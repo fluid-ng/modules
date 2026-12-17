@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<B stYle=Color:><A href><A href>")
+string("")
+int(2026)

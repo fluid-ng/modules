@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<pA0\x00000>")
+string("0")
+int(1917)

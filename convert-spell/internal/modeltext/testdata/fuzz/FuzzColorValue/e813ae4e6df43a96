@@ -1,0 +1,2 @@
+go test fuzz v1
+string("a00\xd0\xe30 00(")

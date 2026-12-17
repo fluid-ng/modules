@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('"')
+byte('¶')
+byte('\x05')
+byte('N')
+byte('\x1a')
+bool(true)

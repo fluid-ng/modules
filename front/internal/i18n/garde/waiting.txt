@@ -1,0 +1,2 @@
+# French left in the sources, a line for each literal: see attente_test.go. Only to shrink.
+

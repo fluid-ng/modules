@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0<!000><stYle>0~*{displAY:</stYle>000<p><p><p><p>")
+string("0")
+int(1988)

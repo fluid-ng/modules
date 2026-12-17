@@ -1,0 +1,568 @@
+{{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
+{{define "tete"}}<!doctype html>
+<html lang="{{.L.Code}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"historyCacheSize":0,"refreshOnHistoryMiss":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":false}]}'>
+<title>{{.Title}} · {{.L.T "Administration"}}</title>
+<link rel="stylesheet" href="{{p "/static/console.css"}}">
+<link rel="icon" type="image/svg+xml" href="{{p "/static/logo.svg"}}">
+<script src="{{p "/static/htmx.min.js"}}" defer></script>
+</head>{{end}}
+
+{{define "debut"}}{{template "tete" .}}
+<body hx-boost="true" hx-history="false">
+<div class="app">
+<aside class="cote">
+  <div class="marque">{{marque}}<span class="administration">{{.L.T "Administration"}}</span></div>
+  <form method="get" action="{{p "/recherche"}}" class="recherche" role="search">
+    <label class="masque" for="recherche-q">{{.L.T "Search an account"}}</label>
+    <input type="search" id="recherche-q" name="q" placeholder="{{.L.T "Search an account"}}" autocomplete="off">
+  </form>
+  <nav class="nav" aria-label="{{.L.T "Sections"}}">
+    <a href="{{p "/domaines"}}" {{if eq .Section "domaines"}}aria-current="page"{{end}}>{{.L.T "Domains"}}</a>
+    <a href="{{p "/cos"}}" {{if eq .Section "cos"}}aria-current="page"{{end}}>{{.L.T "Classes of service"}}</a>
+    <a href="{{p "/administrateurs"}}" {{if eq .Section "administrateurs"}}aria-current="page"{{end}}>{{.L.T "Administrators"}}</a>
+    {{if .Reach.Servers}}<a href="{{p "/serveurs"}}" {{if eq .Section "serveurs"}}aria-current="page"{{end}}>{{.L.T "Servers"}}</a>{{end}}
+    {{if .Reach.Config}}<a href="{{p "/reglages"}}" {{if eq .Section "reglages"}}aria-current="page"{{end}}>{{.L.T "Global settings"}}</a>{{end}}
+    {{if .Reach.Servers}}<a href="{{p "/certificats"}}" {{if eq .Section "certificats"}}aria-current="page"{{end}}>{{.L.T "Certificates"}}</a>{{end}}
+    {{if .Reach.Services}}<a href="{{p "/services"}}" {{if eq .Section "services"}}aria-current="page"{{end}}>{{.L.T "Services"}}</a>{{end}}
+    {{if .Reach.Queues}}<a href="{{p "/files"}}" {{if eq .Section "files"}}aria-current="page"{{end}}>{{.L.T "Mail queues"}}</a>{{end}}
+    {{if .Who.Global}}<a href="{{p "/modules"}}" {{if eq .Section "modules"}}aria-current="page"{{end}}>{{.L.T "Fluid-NG modules"}}</a>{{end}}
+    {{if and .Who.Global .GW}}<a href="{{p "/mcp"}}" {{if eq .Section "mcp"}}aria-current="page"{{end}}>{{.L.T "MCP"}}</a>{{end}}
+    {{if .Who.Global}}<a href="{{p "/droits"}}" {{if eq .Section "droits"}}aria-current="page"{{end}}>{{.L.T "Global rights"}}</a>{{end}}
+  </nav>
+  <div class="qui">
+    <div class="ident"><strong>{{.Who.Name}}</strong><br>{{if .Who.Global}}{{.L.T "Global administrator"}}{{else}}{{.L.T "Delegated administrator"}}{{end}}</div>
+    <form method="post" action="{{p "/deconnexion"}}"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="discret">{{.L.T "Sign out"}}</button></form>
+  </div>
+</aside>
+<main class="principal" id="principal">
+{{template "messages" .}}{{end}}
+
+{{define "fin"}}
+</main>
+</div>
+</body>
+</html>{{end}}
+
+{{define "messages"}}{{if .Flash}}<div class="message ok" role="status">{{.Flash}}</div>{{end}}{{with .Problem}}<div class="message erreur" role="alert">{{.Message}}{{if .Detail}}<details><summary>{{$.L.T "The server's answer"}}</summary><code>{{.Detail}}</code></details>{{end}}</div>{{end}}{{end}}
+
+{{define "erreur"}}{{template "debut" .}}
+<div class="entete"><h1>{{.Title}}</h1></div>
+<p><a href="{{p "/domaines"}}">{{$.L.T "Back to the domains"}}</a></p>
+{{template "fin" .}}{{end}}
+
+{{/* ---------- Sign-in ---------- */}}
+
+{{define "connexion"}}<!doctype html>
+<html lang="{{.L.Code}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{$.L.T "Sign-in"}} · {{$.L.T "Administration"}}</title>
+<link rel="stylesheet" href="{{.Prefix}}/static/console.css">
+<link rel="icon" type="image/svg+xml" href="{{.Prefix}}/static/logo.svg">
+</head>
+<body>
+<main class="connexion">
+<div class="carte">
+  <h1>{{$.L.T "Administration"}}</h1>
+  {{if .Code}}
+  <p class="sous">{{$.L.T "Two-factor authentication code for"}} <strong>{{.Account}}</strong>.</p>
+  {{if .Error}}<div class="message erreur" role="alert">{{.Error}}</div>{{end}}
+  <form method="post" action="{{.Prefix}}/connexion/code" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="suite" value="{{.Continued}}">
+    <label>{{$.L.T "Code"}}<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus required></label>
+    <button type="submit" class="principal-btn">{{$.L.T "Confirm|sign-in"}}</button>
+  </form>
+  {{if .DemoCode}}<p class="demo">{{$.L.T "Demo: the code is"}} <code>{{.DemoCode}}</code>.</p>{{end}}
+  {{else}}
+  <p class="sous">{{$.L.T "Administration console of the mail service. Two-factor authentication is required."}}</p>
+  {{if .Error}}<div class="message erreur" role="alert">{{.Error}}</div>{{end}}
+  <form method="post" action="{{.Prefix}}/connexion" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="suite" value="{{.Continued}}">
+    <label>{{$.L.T "Address"}}<input type="text" name="compte" value="{{.Account}}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required></label>
+    <label>{{$.L.T "Password"}}<input type="password" name="motdepasse" autocomplete="current-password" required></label>
+    <button type="submit" class="principal-btn">{{$.L.T "Continue"}}</button>
+  </form>
+  {{if .Demo}}<div class="demo">{{$.L.T "Demo:"}} <code>admin@exemple.test</code> ({{$.L.T "global"}}), <code>domaine@filiale.test</code> ({{$.L.T "delegated"}}), <code>sans2fa@exemple.test</code> ({{$.L.T "refused: no second factor"}}), <code>zcs-ng-exporter@exemple.test</code> ({{$.L.T "refused: technical account"}}). {{$.L.T "Any password."}}</div>{{end}}
+  {{end}}
+</div>
+</main>
+</body>
+</html>{{end}}
+
+{{/* ---------- Domains ---------- */}}
+
+{{define "domaines"}}{{template "debut" .}}
+<div class="entete">
+  <h1>{{$.L.T "Domains"}}</h1>
+  {{if .Data.CanCreate}}<div class="actions"><a class="bouton principal-btn" href="{{p "/domaines/nouveau"}}">{{$.L.T "New domain"}}</a></div>{{end}}
+</div>
+<div class="carte">
+{{if .Data.Domains}}
+<table>
+  <thead><tr><th>{{$.L.T "Domain"}}</th><th>{{$.L.T "Status"}}</th><th class="masquable">{{$.L.T "Description"}}</th></tr></thead>
+  <tbody>
+  {{range .Data.Domains}}<tr>
+    <td><a href="{{p "/domaines/"}}{{seg .Name}}">{{.Name}}</a></td>
+    <td><span class="etiquette {{.Attrs.Get "zimbraDomainStatus"}}">{{etatDomaine (.Attrs.Get "zimbraDomainStatus")}}</span></td>
+    <td class="masquable sous">{{.Attrs.Get "description"}}</td>
+  </tr>{{end}}
+  </tbody>
+</table>
+{{else}}<p class="vide">{{if $.Who.Global}}{{$.L.T "No domain."}}{{else}}{{$.L.T "No domain visible with your rights."}}{{end}}</p>{{end}}
+</div>
+{{template "fin" .}}{{end}}
+
+{{define "nouveau-domaine"}}{{template "debut" .}}
+<div class="fil"><a href="{{p "/domaines"}}">{{$.L.T "Domains"}}</a></div>
+<div class="entete"><h1>{{$.L.T "New domain"}}</h1></div>
+<div class="carte">
+<form method="post" action="{{p "/domaines"}}" class="champs">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>{{$.L.T "Domain name"}}<input type="text" name="nom" value="{{.Data.Name}}" placeholder="{{$.L.T "example.com"}}" autocapitalize="none" spellcheck="false" required></label>
+  <label>{{$.L.T "Description"}}<input type="text" name="description" value="{{.Data.Description}}"></label>
+  <label>{{$.L.T "Default class of service"}}
+    <select name="cosdefaut"><option value="">{{$.L.T "the server's"}}</option>{{$sel := .Data.DefaultCOS}}{{range .Data.COS}}<option value="{{.ID}}" {{if eq .ID $sel}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  </label>
+  <div class="boutons"><button type="submit" class="principal-btn">{{$.L.T "Create the domain"}}</button><a class="bouton" href="{{p "/domaines"}}">{{$.L.T "Cancel"}}</a></div>
+</form>
+</div>
+{{template "fin" .}}{{end}}
+
+{{define "domaine"}}{{template "debut" .}}{{$d := .Data.Domain}}{{$rg := .Data.Rights}}
+<div class="fil"><a href="{{p "/domaines"}}">{{$.L.T "Domains"}}</a></div>
+<div class="entete">
+  <h1>{{$d.Name}}</h1>
+  <span class="etiquette {{$d.Attrs.Get "zimbraDomainStatus"}}">{{etatDomaine ($d.Attrs.Get "zimbraDomainStatus")}}</span>
+  <div class="actions">
+    {{if $rg.ViewGrants}}<a class="bouton" href="{{p "/domaines/"}}{{seg $d.Name}}/droits">{{$.L.T "Rights"}}</a>{{end}}
+    <a class="bouton" href="{{p "/domaines/"}}{{seg $d.Name}}/listes">{{$.L.T "Distribution lists"}}</a>
+    {{if .Data.EAS}}<a class="bouton" href="{{p "/domaines/"}}{{seg $d.Name}}/appareils">{{$.L.T "ActiveSync devices"}}</a>{{end}}
+    {{if $rg.Can "createAccount"}}<a class="bouton principal-btn" href="{{p "/domaines/"}}{{seg $d.Name}}/nouveau">{{$.L.T "New account"}}</a>{{end}}
+  </div>
+</div>
+<div class="carte" id="comptes">
+  <h2>{{$.L.T "Accounts"}} <span class="sous">· {{.Data.Accounts.Total}}</span></h2>
+  <form method="get" action="{{p "/domaines/"}}{{seg $d.Name}}" class="recherche" role="search">
+    <label class="masque" for="q">{{$.L.T "Search for an account"}}</label>
+    <input type="search" id="q" name="q" value="{{.Data.Query}}" placeholder="{{$.L.T "Name, address or alias"}}" autocomplete="off"
+      hx-get="{{p "/domaines/"}}{{seg $d.Name}}" hx-trigger="input changed delay:300ms, search" hx-target="#comptes" hx-select="#comptes" hx-swap="outerHTML" hx-push-url="true">
+    <button type="submit">{{$.L.T "Search"}}</button>
+  </form>
+  {{if .Data.Accounts.Accounts}}
+  <table>
+    <thead><tr><th><span class="masque">{{$.L.T "Choose"}}</span></th><th>{{$.L.T "Address"}}</th><th class="masquable">{{$.L.T "Name"}}</th><th>{{$.L.T "Status"}}</th><th class="masquable">{{$.L.T "Class"}}</th><th class="num masquable">{{$.L.T "Quota"}}</th><th class="masquable">{{$.L.T "Last sign-in"}}</th></tr></thead>
+    <tbody>
+    {{range .Data.Accounts.Accounts}}<tr>
+      <td><input type="checkbox" name="compte" value="{{.Name}}" form="selection" aria-label="{{$.L.Tf "Choose %s" .Name}}"{{if or (eq .ID $.Who.ID) (vrai .Attrs "zimbraIsSystemAccount")}} disabled title="{{if eq .ID $.Who.ID}}{{$.L.T "your own account: the console does not delete it"}}{{else}}{{$.L.T "technical account: the console does not delete it"}}{{end}}"{{end}}></td>
+      <td><a href="{{p "/comptes/"}}{{seg .Name}}">{{.Name}}</a>
+        {{if vrai .Attrs "zimbraIsAdminAccount"}} <span class="etiquette admin">{{$.L.T "global admin"}}</span>{{else if vrai .Attrs "zimbraIsDelegatedAdminAccount"}} <span class="etiquette admin">{{$.L.T "delegated admin"}}</span>{{end}}
+        {{if vrai .Attrs "zimbraIsSystemAccount"}} <span class="etiquette">{{$.L.T "technical"}}</span>{{end}}</td>
+      <td class="masquable">{{.Attrs.Get "displayName"}}</td>
+      <td><span class="etiquette {{.Attrs.Get "zimbraAccountStatus"}}">{{etatCompte (.Attrs.Get "zimbraAccountStatus")}}</span></td>
+      <td class="masquable">{{with .Attrs.Get "zimbraCOSId"}}{{with index $.Data.COSNames .}}{{.}}{{else}}<span class="sous">{{$.L.T "not visible"}}</span>{{end}}{{else}}<span class="sous">{{$.L.T "the domain's|in a list"}}</span>{{end}}</td>
+      <td class="num masquable">{{quota (.Attrs.Get "zimbraMailQuota")}}</td>
+      <td class="masquable sous">{{date (.Attrs.Get "zimbraLastLogonTimestamp")}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{if gt .Data.Pages 1}}<div class="pages">
+    {{if gt .Data.PageNo 1}}<a href="{{p "/domaines/"}}{{seg $d.Name}}?page={{moins1 .Data.PageNo}}{{q .Data.Query}}">{{$.L.T "Previous"}}</a>{{end}}
+    <span>{{$.L.Tf "Page %d of %d" .Data.PageNo .Data.Pages}}</span>
+    {{if .Data.Accounts.More}}<a href="{{p "/domaines/"}}{{seg $d.Name}}?page={{plus1 .Data.PageNo}}{{q .Data.Query}}">{{$.L.T "Next"}}</a>{{end}}
+  </div>{{end}}
+  <form id="selection" method="post" action="{{p "/lots"}}" class="pied">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="domaine" value="{{$d.Name}}">
+    <div class="boutons"><button type="submit" class="discret">{{$.L.T "Delete the selection…"}}</button></div>
+    <span class="aide">{{$.L.T "The next page says what goes and asks to confirm; nothing is deleted before."}}</span>
+  </form>
+  {{else}}<p class="vide">{{if .Data.Query}}{{$.L.Tf "No account matches “%s”." .Data.Query}}{{else if $.Who.Global}}{{$.L.T "No account."}}{{else}}{{$.L.T "No account visible with your rights."}}{{end}}</p>{{end}}
+</div>
+
+<div class="carte">
+  <h2>{{$.L.T "Domain settings"}}</h2>
+  <form method="post" action="{{p "/domaines/"}}{{seg $d.Name}}" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="champs" value="{{champs $rg "description" "description" "etat" "zimbraDomainStatus" "cosdefaut" "zimbraDomainDefaultCOSId" "maxcomptes" "zimbraDomainMaxAccounts" "quotatotal" "zimbraDomainAggregateQuota"}}">
+    <label>{{$.L.T "Description"}}<input type="text" name="description" value="{{$d.Attrs.Get "description"}}" {{if not ($rg.CanSet "description")}}disabled{{end}}></label>
+    <div class="ligne">
+      <label>{{$.L.T "Status"}}
+        <select name="etat" {{if not ($rg.CanSet "zimbraDomainStatus")}}disabled{{end}}>{{$cur := $d.Attrs.Get "zimbraDomainStatus"}}{{range etatsDomaine}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{etatDomaine .}}</option>{{end}}</select>
+      </label>
+      {{if .Data.DefaultCOSLocked}}<label>{{$.L.T "Default class of service"}}
+        <input type="text" value="{{$.L.T "a class that is not among yours"}}" readonly id="cosdefaut-verrouillee">
+        <span class="aide">{{$.L.T "The server does not list it to you: you cannot give it, nor replace it here. A global administrator can."}}</span>
+      </label>{{else}}<label>{{$.L.T "Default class of service"}}
+        <select name="cosdefaut" {{if not ($rg.CanSet "zimbraDomainDefaultCOSId")}}disabled{{end}}><option value="">{{$.L.T "the server's"}}</option>{{$cur := $d.Attrs.Get "zimbraDomainDefaultCOSId"}}{{range .Data.COS}}<option value="{{.ID}}" {{if eq .ID $cur}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+      </label>{{end}}
+    </div>
+    <div class="ligne">
+      <label>{{$.L.T "Maximum number of accounts"}}<input type="number" min="0" name="maxcomptes" value="{{$d.Attrs.Get "zimbraDomainMaxAccounts"}}" placeholder="{{$.L.T "no limit"}}" {{if not ($rg.CanSet "zimbraDomainMaxAccounts")}}disabled{{end}}></label>
+      <label>{{$.L.T "Total quota of the domain (MB)"}}<input type="number" min="0" name="quotatotal" value="{{mo ($d.Attrs.Get "zimbraDomainAggregateQuota")}}" placeholder="{{$.L.T "no limit"}}" {{if not ($rg.CanSet "zimbraDomainAggregateQuota")}}disabled{{end}}></label>
+    </div>
+    <div class="boutons"><button type="submit" class="principal-btn">{{$.L.T "Save"}}</button></div>
+  </form>
+</div>
+{{if $rg.Can "deleteDomain"}}
+<div class="carte">
+  <h2>{{$.L.T "Delete the domain"}}</h2>
+  <form method="post" action="{{p "/domaines/"}}{{seg $d.Name}}/supprimer" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <span class="aide">{{$.L.T "For a customer who leaves: their accounts and their mailboxes, their resources, their lists and their aliases, then the domain. The next page says what goes and asks to type the domain's name again; nothing is deleted before."}}</span>
+    <div class="boutons"><button type="submit" class="danger">{{$.L.T "Delete the domain and what it holds…"}}</button></div>
+  </form>
+</div>
+{{end}}
+{{template "fin" .}}{{end}}
+
+{{/* ---------- Accounts ---------- */}}
+
+{{define "nouveau-compte"}}{{template "debut" .}}{{$d := .Data.Domain}}
+<div class="fil"><a href="{{p "/domaines"}}">{{$.L.T "Domains"}}</a> / <a href="{{p "/domaines/"}}{{seg $d.Name}}">{{$d.Name}}</a></div>
+<div class="entete"><h1>{{$.L.T "New account"}}</h1></div>
+<div class="carte">
+<form method="post" action="{{p "/domaines/"}}{{seg $d.Name}}/comptes" class="champs">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="adresse">{{$.L.T "Address"}}</label>
+  <div class="adresse"><input type="text" id="adresse" name="adresse" value="{{.Data.Local}}" autocapitalize="none" spellcheck="false" required><span>@{{$d.Name}}</span></div>
+  <label>{{$.L.T "Display name"}}<input type="text" name="nomaffiche" value="{{.Data.Display}}"></label>
+  <div class="ligne">
+    <label>{{$.L.T "First name"}}<input type="text" name="prenom" value="{{.Data.Given}}"></label>
+    <label>{{$.L.T "Last name"}}<input type="text" name="nom" value="{{.Data.Last}}"></label>
+  </div>
+  <label>{{$.L.T "Class of service"}}
+    <select name="cos"><option value="">{{$.L.T "the domain's"}}</option>{{$sel := .Data.COSID}}{{range .Data.COS}}<option value="{{.ID}}" {{if eq .ID $sel}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  </label>
+  <label>{{$.L.T "Password"}}<input type="password" name="motdepasse" autocomplete="new-password">
+    <span class="aide">{{$.L.T "Leave it empty for an external authentication. It is never shown, and is not written to the log."}}</span></label>
+  <label class="case"><input type="checkbox" name="doitchanger" {{if .Data.MustChange}}checked{{end}}> {{$.L.T "The user will have to change it at their first sign-in"}}</label>
+  <div class="boutons"><button type="submit" class="principal-btn">{{$.L.T "Create the account"}}</button><a class="bouton" href="{{p "/domaines/"}}{{seg $d.Name}}">{{$.L.T "Cancel"}}</a></div>
+</form>
+</div>
+{{template "fin" .}}{{end}}
+
+{{define "compte"}}{{template "debut" .}}{{$a := .Data.Account}}{{$rg := .Data.Rights}}
+<div class="fil"><a href="{{p "/domaines"}}">{{$.L.T "Domains"}}</a> / <a href="{{p "/domaines/"}}{{seg .Data.Domain}}">{{.Data.Domain}}</a></div>
+<div class="entete">
+  <h1>{{$a.Name}}</h1>
+  <span class="etiquette {{$a.Attrs.Get "zimbraAccountStatus"}}">{{etatCompte ($a.Attrs.Get "zimbraAccountStatus")}}</span>
+  {{if vrai $a.Attrs "zimbraIsAdminAccount"}}<span class="etiquette admin">{{$.L.T "global admin"}}</span>{{else if vrai $a.Attrs "zimbraIsDelegatedAdminAccount"}}<span class="etiquette admin">{{$.L.T "delegated admin"}}</span>{{end}}
+  {{if vrai $a.Attrs "zimbraIsSystemAccount"}}<span class="etiquette">{{$.L.T "technical account"}}</span>{{end}}
+  <div class="actions"><a class="bouton" href="{{p "/comptes/"}}{{seg $a.Name}}/sessions">{{$.L.T "Sessions and lock"}}</a>{{if and .Data.EAS (.Data.Rights.CanSet "zimbraFeatureMobileSyncEnabled")}} <a class="bouton" href="{{p "/comptes/"}}{{seg $a.Name}}/appareils">{{$.L.T "ActiveSync devices"}}</a>{{end}}{{if .Data.GW}} <a class="bouton" href="{{p "/comptes/"}}{{seg $a.Name}}/mcp">{{.L.T "MCP"}}</a>{{end}} <a class="bouton" href="{{p "/administrateurs/"}}{{seg $a.Name}}">{{$.L.T "Administration"}}</a></div>
+</div>
+<div class="pile">
+<div class="carte">
+  <h2>{{$.L.T "General"}}</h2>
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="champs" value="{{champs $rg "nomaffiche" "displayName" "prenom" "givenName" "nom" "sn" "description" "description" "etat" "zimbraAccountStatus" "cos" "zimbraCOSId" "quota" "zimbraMailQuota" "doitchanger" "zimbraPasswordMustChange"}}">
+    <label>{{$.L.T "Display name"}}<input type="text" name="nomaffiche" value="{{$a.Attrs.Get "displayName"}}" {{if not ($rg.CanSet "displayName")}}disabled{{end}}></label>
+    <div class="ligne">
+      <label>{{$.L.T "First name"}}<input type="text" name="prenom" value="{{$a.Attrs.Get "givenName"}}" {{if not ($rg.CanSet "givenName")}}disabled{{end}}></label>
+      <label>{{$.L.T "Last name"}}<input type="text" name="nom" value="{{$a.Attrs.Get "sn"}}" {{if not ($rg.CanSet "sn")}}disabled{{end}}></label>
+    </div>
+    <label>{{$.L.T "Description"}}<input type="text" name="description" value="{{$a.Attrs.Get "description"}}" {{if not ($rg.CanSet "description")}}disabled{{end}}></label>
+    <div class="ligne">
+      <label>{{$.L.T "Status"}}
+        <select name="etat" {{if not ($rg.CanSet "zimbraAccountStatus")}}disabled{{end}}>{{$cur := $a.Attrs.Get "zimbraAccountStatus"}}{{range etatsCompte}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{etatCompte .}}</option>{{end}}</select>
+      </label>
+      {{if .Data.COSLocked}}<label>{{$.L.T "Class of service"}}
+        <input type="text" value="{{$.L.T "a class that is not among yours"}}" readonly id="cos-verrouillee">
+        <span class="aide">{{$.L.T "The server does not list it to you: you cannot give it, nor replace it here. A global administrator can."}}</span>
+      </label>{{else}}<label>{{$.L.T "Class of service"}}
+        <select name="cos" {{if not ($rg.CanSet "zimbraCOSId")}}disabled{{end}}><option value="">{{$.L.T "the domain's"}}{{with .Data.DefaultCOS}} ({{.}}){{end}}</option>{{$cur := $a.Attrs.Get "zimbraCOSId"}}{{range .Data.COS}}<option value="{{.ID}}" {{if eq .ID $cur}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+      </label>{{end}}
+    </div>
+    <label>{{$.L.T "Quota (MB)"}}<input type="number" min="0" name="quota" value="{{mo ($a.Attrs.Get "zimbraMailQuota")}}" placeholder="{{$.L.T "per the class"}}" {{if not ($rg.CanSet "zimbraMailQuota")}}disabled{{end}}>
+      <span class="aide">{{$.L.T "Empty: the class of service's. 0: unlimited."}}</span></label>
+    <label class="case"><input type="checkbox" name="doitchanger" {{if vrai $a.Attrs "zimbraPasswordMustChange"}}checked{{end}} {{if not ($rg.CanSet "zimbraPasswordMustChange")}}disabled{{end}}> {{$.L.T "Must change their password at the next sign-in"}}</label>
+    <div class="boutons"><button type="submit" class="principal-btn">{{$.L.T "Save"}}</button></div>
+  </form>
+</div>
+
+<div class="pile">
+{{if $rg.Can "setAccountPassword"}}
+<div class="carte">
+  <h2>{{$.L.T "Password"}}</h2>
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/motdepasse" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>{{$.L.T "New password"}}<input type="password" name="motdepasse" autocomplete="new-password" required></label>
+    <label>{{$.L.T "Once more"}}<input type="password" name="confirmation" autocomplete="new-password" required></label>
+    <label class="case"><input type="checkbox" name="doitchanger" checked> {{$.L.T "The user will have to change it at their next sign-in"}}</label>
+    <div class="boutons"><button type="submit">{{$.L.T "Change the password"}}</button></div>
+  </form>
+</div>
+{{end}}
+
+<div class="carte">
+  <h2>{{$.L.T "Aliases"}}</h2>
+  {{with $a.Aliases}}<ul class="alias">{{range .}}<li><span>{{.}}</span>{{if $rg.Can "removeAccountAlias"}}<form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/alias/retirer"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="alias" value="{{.}}"><button type="submit" class="discret" aria-label="{{$.L.Tf "Remove the alias %s" .}}">{{$.L.T "Remove"}}</button></form>{{end}}</li>{{end}}</ul>{{else}}<p class="sous">{{$.L.T "No alias."}}</p>{{end}}
+  {{if $rg.Can "addAccountAlias"}}
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/alias" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>{{$.L.T "New alias"}}<input type="text" name="alias" placeholder="{{$.L.Tf "firstname@%s" .Data.Domain}}" autocapitalize="none" spellcheck="false" required></label>
+    <div class="boutons"><button type="submit">{{$.L.T "Add the alias"}}</button></div>
+  </form>
+  {{end}}
+</div>
+
+{{with .Data.Forwarding}}{{if .Show}}
+<div class="carte" id="transfert">
+  <h2>{{$.L.T "Forwarding"}}</h2>
+  {{with .Hidden}}<div class="message avert" id="transfert-cache">{{$.L.T "Hidden forwarding: the mail of this account also goes to"}} {{range $i, $x := .}}{{if $i}}, {{end}}<code>{{$x}}</code>{{end}}{{$.L.T ", without the user seeing it."}}</div>{{end}}
+  {{if .Champs}}
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/transfert" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="champs" value="{{.Champs}}">
+    <label>{{$.L.T "The user can forward their mail"}}
+      <select name="permis" {{if not (index .Can "permis")}}disabled{{end}}>
+        <option value="">{{$.L.T "the class's"}}{{with .Class}} ({{.}}){{end}}</option>
+        <option value="TRUE" {{if eq .Enabled "TRUE"}}selected{{end}}>{{$.L.T "yes"}}</option>
+        <option value="FALSE" {{if eq .Enabled "FALSE"}}selected{{end}}>{{$.L.T "no"}}</option>
+      </select>
+    </label>
+    <label>{{$.L.T "Forward to"}}<input type="text" name="adresses" value="{{.User}}" placeholder="{{$.L.T "address@example.com, other@example.com"}}" autocapitalize="none" spellcheck="false" {{if not (index .Can "adresses")}}disabled{{end}}>
+      <span class="aide">{{$.L.T "Addresses separated by commas. The user sees them and changes them in their preferences."}}</span></label>
+    <label class="case"><input type="checkbox" name="sanscopie" {{if .NoCopy}}checked{{end}} {{if not (index .Can "sanscopie")}}disabled{{end}}> {{$.L.T "Do not keep a copy in the mailbox"}}</label>
+    <label>{{$.L.T "Hidden forwarding"}}<textarea name="cache" rows="3" spellcheck="false" autocapitalize="none" {{if not (index .Can "cache")}}disabled{{end}}>{{.HiddenText}}</textarea>
+      <span class="aide">{{$.L.T "One address per line. The user does not see it: adding an address goes through a summary, then through the confirmation of your identity."}}</span></label>
+    <div class="boutons"><button type="submit">{{$.L.T "Save the forwarding"}}</button></div>
+  </form>
+  {{else}}
+  <dl class="infos">
+    <dt>{{$.L.T "Can forward their mail"}}</dt><dd>{{if eq .Enabled "TRUE"}}{{$.L.T "yes"}}{{else if eq .Enabled "FALSE"}}{{$.L.T "no"}}{{else}}{{$.L.T "the class's"}}{{with .Class}} ({{.}}){{end}}{{end}}</dd>
+    <dt>{{$.L.T "Forward to"}}</dt><dd>{{with .User}}{{.}}{{else}}<span class="sous">{{$.L.T "no address"}}</span>{{end}}</dd>
+    <dt>{{$.L.T "Copy in the mailbox"}}</dt><dd>{{if .NoCopy}}{{$.L.T "not kept"}}{{else}}{{$.L.T "kept"}}{{end}}</dd>
+  </dl>
+  {{end}}
+</div>
+{{end}}{{end}}
+
+{{with .Data.TwoFactor}}{{if .Show}}
+<div class="carte" id="second-facteur">
+  <h2>{{$.L.T "Second factor"}}</h2>
+  <p>{{if .Enabled}}{{$.L.T "Enabled."}}{{else}}{{$.L.T "Disabled, but some of its data is left."}}{{end}}{{with .Present}} {{$.L.T "The account has"}} {{range $i, $x := .}}{{if $i}}, {{end}}{{$x}}{{end}}.{{end}}</p>
+  {{if .Refusal}}<p class="aide">{{.Refusal}}</p>{{else}}
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/second-facteur" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <span class="aide">{{$.L.T "For the user who lost their phone. The next page says what goes and asks to confirm; nothing is erased before."}}</span>
+    <div class="boutons"><button type="submit" class="danger">{{$.L.T "Reset the second factor…"}}</button></div>
+  </form>{{end}}
+</div>
+{{end}}{{end}}
+
+{{if tfShow .Data.Auth}}{{$l := .L}}
+<div class="carte" id="two-factor">
+  <h2>{{$l.T "Two-factor authentication and application passwords"}}</h2>
+  {{range .Data.Auth}}{{if .Can}}
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/two-factor-settings" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="setting" value="{{.Key}}">
+    {{if and (eq .Key "app-passwords") $.Data.MCPKnown}}<input type="hidden" name="expected" value="{{$.Data.MCPTokens}}">{{end}}
+    <label>{{.Label}}
+      <select name="value">
+        <option value="">{{if .ClassWords}}{{$l.Tf "inherited from the class (%s)" .ClassWords}}{{else}}{{$l.T "inherited from the class"}}{{end}}</option>
+        <option value="TRUE" {{if eq .Own "TRUE"}}selected{{end}}>{{$l.T "yes"}}</option>
+        <option value="FALSE" {{if eq .Own "FALSE"}}selected{{end}}>{{$l.T "no"}}</option>
+      </select>
+      {{if eq .Key "required"}}<span class="aide">{{$l.T "Changing this setting, either way, goes through the confirmation of your identity."}}</span>{{end}}
+      {{if eq .Key "app-passwords"}}
+      {{if $.Data.GW}}<span class="aide">{{$l.T "Opening them goes through the confirmation of your identity. Closing them revokes the account's MCP accesses by application password (their number is shown when the gateway answers; those made with an MCP secret keep serving) and prevents new connections by application password (mail software, devices) while sessions already open last a while."}}</span>
+      {{else if $.Data.GWPresent}}<span class="aide">{{$l.T "Opening them goes through the confirmation of your identity. Closing them prevents new connections by application password (mail software, devices) while sessions already open last a while; the MCP accesses of the account, if it has any, are revoked by a global administrator on the MCP page of the account."}}</span>
+      {{else}}<span class="aide">{{$l.T "Opening them goes through the confirmation of your identity. Closing them prevents new connections by application password (mail software, devices) while sessions already open last a while."}}</span>{{end}}
+      <span class="aide">{{$l.T "Closing erases no application password, and opening them again makes every one serve again: removing one is done in the user's webmail (connected applications)."}}</span>
+      {{if $.Data.MCPKnown}}<span class="aide"><strong>{{$l.Nf $.Data.MCPTokens "%d MCP access by application password" "%d MCP accesses by application password"}}</strong> {{$l.Tf "for this account, %d of them live: closing the application passwords revokes them all." $.Data.MCPLive}}</span>{{end}}{{end}}
+    </label>
+    <div class="boutons"><button type="submit">{{$l.T "Save"}}</button></div>
+  </form>
+  {{else}}<dl class="infos"><dt>{{.Label}}</dt><dd>{{.Words}}</dd></dl>{{end}}{{end}}
+</div>
+{{end}}
+
+{{if .Data.EAS}}{{with .Data.ActiveSync}}{{if .Show}}
+<div class="carte" id="activesync">
+  <h2>ActiveSync</h2>
+  {{if .Closed}}<div class="message avert" id="activesync-ferme">{{if .ByClass}}{{$.L.T "ActiveSync is closed for this account, by its class of service: its phones cannot synchronise."}}{{else}}{{$.L.T "ActiveSync is closed for this account: its phones cannot synchronise."}}{{end}}</div>{{end}}
+  {{if .Can}}
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/activesync" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <label>{{$.L.T "Phone synchronisation"}}
+      <select name="activesync">
+        <option value="">{{$.L.T "inherited from the class"}}{{with .ClassWordsIn $.L}} ({{.}}){{end}}</option>
+        <option value="TRUE" {{if eq .Own "TRUE"}}selected{{end}}>{{$.L.T "open"}}</option>
+        <option value="FALSE" {{if eq .Own "FALSE"}}selected{{end}}>{{$.L.T "closed"}}</option>
+      </select>
+      <span class="aide">{{$.L.T "A phone connects to ActiveSync by password: opening it goes through the confirmation of your identity."}}</span></label>
+    <div class="boutons"><button type="submit">{{$.L.T "Save"}}</button></div>
+  </form>
+  {{else}}
+  <dl class="infos"><dt>ActiveSync</dt><dd>{{.WordsIn $.L}}</dd></dl>
+  {{end}}
+</div>
+{{end}}{{end}}{{end}}
+
+{{if not .Data.Self}}
+{{if $rg.Can "renameAccount"}}
+<div class="carte">
+  <h2>{{$.L.T "Rename"}}</h2>
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/renommer" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="id" value="{{$a.ID}}">
+    <label>{{$.L.T "New address"}}<input type="text" name="adresse" placeholder="{{$.L.Tf "firstname@%s" .Data.Domain}}" autocapitalize="none" spellcheck="false" required></label>
+    <label class="case"><input type="checkbox" name="garder" checked> {{$.L.T "Keep the old address as an alias: without it, the mail sent to it is refused"}}</label>
+    <div class="boutons"><button type="submit">{{$.L.T "Rename"}}</button></div>
+  </form>
+</div>
+{{end}}
+{{if and ($rg.Can "deleteAccount") (not (vrai $a.Attrs "zimbraIsSystemAccount"))}}
+<div class="carte">
+  <h2>{{$.L.T "Delete"}}</h2>
+  <form method="post" action="{{p "/lots"}}" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="compte" value="{{$a.Name}}">
+    <input type="hidden" name="domaine" value="{{.Data.Domain}}">
+    <span class="aide">{{$.L.T "The account goes with its mailbox, with no way back. The next page says what goes and asks to confirm; nothing is deleted before."}}</span>
+    <div class="boutons"><button type="submit" class="danger">{{$.L.T "Delete this account…"}}</button></div>
+  </form>
+</div>
+{{end}}
+{{end}}
+
+<div class="carte">
+  <h2>{{$.L.T "Information"}}</h2>
+  <dl class="infos">
+    <dt>{{$.L.T "Created on"}}</dt><dd>{{date ($a.Attrs.Get "zimbraCreateTimestamp")}}</dd>
+    <dt>{{$.L.T "Last sign-in"}}</dt><dd>{{with date ($a.Attrs.Get "zimbraLastLogonTimestamp")}}{{.}}{{else}}<span class="sous">{{$.L.T "never, or not recorded"}}</span>{{end}}</dd>
+    <dt>{{$.L.T "Two-factor authentication"}}</dt><dd>{{if vrai $a.Attrs "zimbraTwoFactorAuthEnabled"}}{{$.L.T "enabled|two-factor"}}{{else}}{{$.L.T "not enabled"}}{{end}}{{if vrai $a.Attrs "zimbraFeatureTwoFactorAuthRequired"}}{{$.L.T ", required"}}{{end}}</dd>
+    <dt>{{$.L.T "Identifier"}}</dt><dd class="mono">{{$a.ID}}</dd>
+  </dl>
+</div>
+</div>
+</div>
+{{template "fin" .}}{{end}}
+
+{{/* ---------- Classes of service ---------- */}}
+
+{{define "cos-liste"}}{{template "debut" .}}
+<div class="entete"><h1>{{$.L.T "Classes of service"}}</h1></div>
+<div class="carte">
+<table>
+  <thead><tr><th>{{$.L.T "Class"}}</th><th class="num">{{$.L.T "Quota"}}</th><th class="masquable">{{$.L.T "Two-factor authentication"}}</th><th class="masquable">{{$.L.T "Description"}}</th></tr></thead>
+  <tbody>
+  {{range .Data.COS}}<tr>
+    <td><a href="{{p "/cos/"}}{{seg .Name}}">{{.Name}}</a></td>
+    <td class="num">{{quota (.Attrs.Get "zimbraMailQuota")}}</td>
+    <td class="masquable">{{if vrai .Attrs "zimbraFeatureTwoFactorAuthRequired"}}{{$.L.T "required"}}{{else if vrai .Attrs "zimbraFeatureTwoFactorAuthAvailable"}}{{$.L.T "offered"}}{{else}}{{$.L.T "no"}}{{end}}</td>
+    <td class="masquable sous">{{.Attrs.Get "description"}}</td>
+  </tr>{{else}}<tr><td colspan="4" class="vide">{{if $.Who.Global}}{{$.L.T "No class."}}{{else}}{{$.L.T "No class visible with your rights."}}{{end}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{if .Data.CanCopy}}
+<div class="carte">
+  <h2>{{$.L.T "New class, by copy"}}</h2>
+  <form method="post" action="{{p "/cos"}}" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="ligne">
+      <label>{{$.L.T "Copy"}}<select name="source">{{$sel := .Data.Source}}{{range .Data.COS}}<option value="{{.Name}}" {{if eq .Name $sel}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>{{$.L.T "Name of the new class"}}<input type="text" name="nom" value="{{.Data.Name}}" autocapitalize="none" spellcheck="false" required></label>
+    </div>
+    <div class="boutons"><button type="submit" class="principal-btn">{{$.L.T "Create the class"}}</button></div>
+  </form>
+</div>
+{{end}}
+{{template "fin" .}}{{end}}
+
+{{define "cos"}}{{template "debut" .}}{{$c := .Data.COS}}{{$rg := .Data.Rights}}
+<div class="fil"><a href="{{p "/cos"}}">{{$.L.T "Classes of service"}}</a></div>
+<div class="entete"><h1>{{$c.Name}}</h1>{{if $rg.ViewGrants}}<div class="actions"><a class="bouton" href="{{p "/cos/"}}{{seg $c.Name}}/droits">{{$.L.T "Rights"}}</a></div>{{end}}</div>
+<form method="post" action="{{p "/cos/"}}{{seg $c.Name}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="champs" value="{{champs $rg "description" "description" "quota" "zimbraMailQuota" "longueurmin" "zimbraPasswordMinLength" "agemax" "zimbraPasswordMaxAge" "verrouillage" "zimbraPasswordLockoutEnabled" "agenda" "zimbraFeatureCalendarEnabled" "contacts" "zimbraFeatureContactsEnabled" "porte-documents" "zimbraFeatureBriefcasesEnabled" "taches" "zimbraFeatureTasksEnabled" "activesync" "zimbraFeatureMobileSyncEnabled" "2fa-disponible" "zimbraFeatureTwoFactorAuthAvailable" "2fa-exigee" "zimbraFeatureTwoFactorAuthRequired" "app-passwords" "zimbraFeatureAppSpecificPasswordsEnabled" "corbeille" "zimbraDumpsterEnabled" "corbeille-duree" "zimbraMailDumpsterLifetime"}}">
+<div class="pile">
+<div class="carte champs">
+  <h2>{{$.L.T "General"}}</h2>
+  <label>{{$.L.T "Description"}}<input type="text" name="description" value="{{$c.Attrs.Get "description"}}" {{if not ($rg.CanSet "description")}}disabled{{end}}></label>
+  <label>{{$.L.T "Mailbox quota (MB)"}}<input type="number" min="0" name="quota" value="{{mo ($c.Attrs.Get "zimbraMailQuota")}}" {{if not ($rg.CanSet "zimbraMailQuota")}}disabled{{end}}><span class="aide">{{$.L.T "0: unlimited."}}</span></label>
+  <h2>{{$.L.T "Features"}}</h2>
+  <label class="case"><input type="checkbox" name="agenda" {{if vrai $c.Attrs "zimbraFeatureCalendarEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureCalendarEnabled")}}disabled{{end}}> {{$.L.T "Calendar"}}</label>
+  <label class="case"><input type="checkbox" name="contacts" {{if vrai $c.Attrs "zimbraFeatureContactsEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureContactsEnabled")}}disabled{{end}}> {{$.L.T "Contacts"}}</label>
+  <label class="case"><input type="checkbox" name="porte-documents" {{if vrai $c.Attrs "zimbraFeatureBriefcasesEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureBriefcasesEnabled")}}disabled{{end}}> {{$.L.T "Briefcase"}}</label>
+  <label class="case"><input type="checkbox" name="taches" {{if vrai $c.Attrs "zimbraFeatureTasksEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureTasksEnabled")}}disabled{{end}}> {{$.L.T "Tasks"}}</label>
+  <label class="case"><input type="checkbox" name="activesync" {{if vrai $c.Attrs "zimbraFeatureMobileSyncEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureMobileSyncEnabled")}}disabled{{end}}> ActiveSync</label>
+  <span class="aide">{{$.L.T "A phone connects to ActiveSync by password: changing this setting goes through the confirmation of your identity."}}</span>
+</div>
+<div class="carte champs">
+  <h2>{{$.L.T "Password"}}</h2>
+  <div class="ligne">
+    <label>{{$.L.T "Minimum length"}}<input type="number" min="0" name="longueurmin" value="{{$c.Attrs.Get "zimbraPasswordMinLength"}}" {{if not ($rg.CanSet "zimbraPasswordMinLength")}}disabled{{end}}></label>
+    <label>{{$.L.T "Lifetime (days)"}}<input type="number" min="0" name="agemax" value="{{$c.Attrs.Get "zimbraPasswordMaxAge"}}" {{if not ($rg.CanSet "zimbraPasswordMaxAge")}}disabled{{end}}></label>
+  </div>
+  <span class="aide">{{$.L.T "Lifetime: 0 for a password that does not expire."}}</span>
+  <label class="case"><input type="checkbox" name="verrouillage" {{if vrai $c.Attrs "zimbraPasswordLockoutEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraPasswordLockoutEnabled")}}disabled{{end}}> {{$.L.T "Lock the account after repeated failures"}}</label>
+  <h2>{{$.L.T "Two-factor authentication"}}</h2>
+  <label class="case"><input type="checkbox" name="2fa-disponible" {{if vrai $c.Attrs "zimbraFeatureTwoFactorAuthAvailable"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureTwoFactorAuthAvailable")}}disabled{{end}}> {{$.L.T "Offered"}}</label>
+  <label class="case"><input type="checkbox" name="2fa-exigee" {{if vrai $c.Attrs "zimbraFeatureTwoFactorAuthRequired"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureTwoFactorAuthRequired")}}disabled{{end}}> {{$.L.T "Required"}}</label>
+  <label class="case"><input type="checkbox" name="app-passwords" {{if vrai $c.Attrs "zimbraFeatureAppSpecificPasswordsEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureAppSpecificPasswordsEnabled")}}disabled{{end}}> {{$.L.T "Application passwords"}}</label>
+  <span class="aide">{{if eq $.Data.MCPKind "app_password"}}{{$.L.T "MCP, and the mail software that has no second factor, connect by an application password; closing this setting for the class prevents their new connections for all its accounts."}}{{else}}{{$.L.T "The mail software that has no second factor connects by an application password; closing this setting for the class prevents their new connections for all its accounts."}}{{end}}</span>
+  <h2>{{$.L.T "Deleted items"}}</h2>
+  <label class="case"><input type="checkbox" name="corbeille" {{if vrai $c.Attrs "zimbraDumpsterEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraDumpsterEnabled")}}disabled{{end}}> {{$.L.T "Keep the deleted items, recoverable"}}</label>
+  <label>{{$.L.T "Retention period"}}<input type="text" name="corbeille-duree" value="{{$c.Attrs.Get "zimbraMailDumpsterLifetime"}}" placeholder="30d" {{if not ($rg.CanSet "zimbraMailDumpsterLifetime")}}disabled{{end}}><span class="aide">{{$.L.T "For example 30d, 90d."}}</span></label>
+</div>
+</div>
+<p class="boutons pied">{{if $rg.CanSet "zimbraMailQuota"}}<button type="submit" class="principal-btn">{{$.L.T "Save"}}</button>{{else}}<span class="sous">{{$.L.T "Read only: your rights do not allow changing this class."}}</span>{{end}}</p>
+</form>
+{{if and (not .Data.Reserved) ($rg.Can "renameCos")}}
+<div class="carte">
+  <h2>{{$.L.T "Rename the class"}}</h2>
+  <form method="post" action="{{p "/cos/"}}{{seg $c.Name}}/renommer" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="ligne"><label>{{$.L.T "New name"}}<input type="text" name="nom" autocapitalize="none" spellcheck="false" required></label></div>
+    <span class="aide">{{$.L.T "The accounts and domains of the class stay with it: only its name changes."}}</span>
+    <div class="boutons"><button type="submit" class="principal-btn">{{$.L.T "Rename"}}</button></div>
+  </form>
+</div>
+{{end}}
+{{if and (not .Data.Reserved) $.Who.Global ($rg.Can "deleteCos")}}
+<div class="carte">
+  <h2>{{$.L.T "Delete the class"}}</h2>
+  <form method="post" action="{{p "/cos/"}}{{seg $c.Name}}/supprimer" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <span class="aide">{{$.L.T "A class that an account or a domain still holds is not deleted: it is moved first. The rights granted on the class to delegated administrators go with it."}}</span>
+    <div class="boutons"><button type="submit" class="danger">{{$.L.T "Delete the class"}}</button></div>
+  </form>
+</div>
+{{end}}
+{{template "fin" .}}{{end}}
+
+{{/* ---------- Resetting an account's second factor: what goes, before the password and a code ---------- */}}
+
+{{define "second-facteur-recap"}}{{template "debut" .}}{{$v := .Data}}{{$a := $v.Account}}
+<div class="fil"><a href="{{p "/domaines"}}">{{$.L.T "Domains"}}</a> / <a href="{{p "/domaines/"}}{{seg $v.Domain}}">{{$v.Domain}}</a> / <a href="{{p "/comptes/"}}{{seg $a.Name}}">{{$a.Name}}</a></div>
+<div class="entete"><h1>{{$.L.T "Reset the second factor"}}</h1></div>
+<div class="carte" id="second-facteur-recap">
+  <p>{{$.L.T "On"}} <strong>{{$a.Name}}</strong>{{$.L.T ":|after a name"}}</p>
+  <ul>
+    <li>{{$.L.T "the second factor is disabled;"}}</li>
+    <li>{{$.L.T "the secret and the backup codes are erased;"}}</li>
+    <li>{{$.L.T "the application passwords too: the software that uses them (phone, IMAP client) will have to receive a new one;"}}</li>
+    <li>{{$.L.T "the trusted devices are forgotten."}}</li>
+  </ul>
+  {{with $v.TwoFactor.Present}}<p class="aide">{{$.L.T "Today the account has"}} {{range $i, $x := .}}{{if $i}}, {{end}}{{$x}}{{end}}.</p>{{end}}
+  {{if $v.TwoFactor.Required}}<p>{{$.L.T "The second factor is required for this account: the user will enrol it again at their next sign-in to the webmail."}}</p>{{end}}
+  <div class="message avert">{{$.L.T "The open sessions of the account stay open:"}} <a href="{{p "/comptes/"}}{{seg $a.Name}}/sessions">{{$.L.T "Sessions and lock"}}</a> {{$.L.T "closes them."}}</div>
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/second-facteur" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="certain" value="1">
+    <span class="aide">{{if $v.Window}}{{$.L.Tf "Your password and a code, given for a destructive action, are still valid for %d min: nothing will be asked again." $v.Window}}{{else}}{{$.L.T "Your password and a code will then be asked."}}{{end}}</span>
+    <div class="boutons"><button type="submit" class="danger">{{$.L.T "Reset"}}</button> <a class="bouton" href="{{p "/comptes/"}}{{seg $a.Name}}">{{$.L.T "Cancel"}}</a></div>
+  </form>
+</div>
+{{template "fin" .}}{{end}}

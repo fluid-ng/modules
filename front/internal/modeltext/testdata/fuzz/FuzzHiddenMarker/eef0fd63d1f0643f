@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('h')
+byte('¯')
+byte('%')
+byte('µ')
+byte('\x14')
+bool(true)

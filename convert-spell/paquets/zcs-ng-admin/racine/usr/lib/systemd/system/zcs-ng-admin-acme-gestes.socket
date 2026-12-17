@@ -1,0 +1,21 @@
+# zcs-ng-admin-acme-gestes : le socket des gestes faits sous zimbra (demande, deployer, revenir,
+# auto-signe, domaines, etat), tenu par systemd. Seul l'agent, sous zcs-ng-acme, s'y connecte : le
+# socket est à root:zcs-ng-acme en 0660, dans un répertoire à root. Une connexion à la fois, et chacune
+# démarre une instance de zcs-ng-admin-acme-gestes@.service. Ni activé ni démarré par le paquet : voir
+# zcs-ng-admin-config (docs/admin/certificats.md, § 3.3).
+[Unit]
+Description=zcs-ng-admin-acme : socket des gestes sous zimbra
+ConditionPathExists=/etc/zcs-ng-admin/zcs-ng-admin.conf
+
+[Socket]
+ListenStream=/run/zcs-ng-admin-acme-gestes/gestes.sock
+Accept=yes
+MaxConnections=1
+SocketUser=root
+SocketGroup=zcs-ng-acme
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.t{Color:CAnvAs</stYle><C ClAss=\"t\">")
+string("0")
+int(1859)

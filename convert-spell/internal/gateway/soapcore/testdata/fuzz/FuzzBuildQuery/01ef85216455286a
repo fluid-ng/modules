@@ -1,0 +1,9 @@
+go test fuzz v1
+string("0")
+string("鴑튁ﾗ䱐鉇蜮꺼ꌍ")
+string("0")
+string("0")
+int64(1762041600156)
+int64(38)
+byte('$')
+string("0")

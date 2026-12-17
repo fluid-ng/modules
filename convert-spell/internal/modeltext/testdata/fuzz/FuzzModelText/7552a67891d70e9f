@@ -1,0 +1,4 @@
+go test fuzz v1
+string("キスト日本語のテキスト")
+string("")
+int(2000)

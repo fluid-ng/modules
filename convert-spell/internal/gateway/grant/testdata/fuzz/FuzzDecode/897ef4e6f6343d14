@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"\\ud80000AAA\\ud80000AAA\\ud80000AAA\\ud80000AAA\\ud80000AAA\\ud80000AAA\\ud80000AAA\\ud80000AAAA\"")

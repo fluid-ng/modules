@@ -1,0 +1,5 @@
+go test fuzz v1
+byte('Ë')
+byte('ÿ')
+byte('ô')
+byte('\x06')

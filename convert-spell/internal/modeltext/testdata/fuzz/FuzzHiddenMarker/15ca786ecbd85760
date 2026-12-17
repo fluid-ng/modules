@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('ó')
+byte('\u009e')
+byte('P')
+byte('\u0097')
+byte('\u009c')
+bool(true)

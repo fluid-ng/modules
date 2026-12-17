@@ -1,0 +1,76 @@
+{{define "note-profil"}}<p class="secondaire">{{t "This profile contains the server address, your identifier and a password specific to this device, not your own password. The link is valid for 10 minutes and only once. Do not forward it to anyone, nor the QR code: it opens your mailbox to whoever opens it first."}}</p>
+    <p class="secondaire">{{t "The device will say “Not verified”: install it only if you have just asked for it in your webmail. Before installing, delete the old account of this address from the device."}}</p>
+    {{template "note-revoquer"}}{{end}}
+
+{{define "note-revoquer"}}<p class="secondaire">{{t "If the device is lost, revoke its password in Settings › Security. Revoking refuses at once any new connection from the device. A connection it has already opened may last a while: up to 15 minutes with ActiveSync, until it disconnects with IMAP."}}</p>{{end}}
+
+{{define "contenu-profil"}}{{if .}}{{t "the mail, the calendar and the contacts (ActiveSync)"}}{{else}}{{t "the mail (IMAP and SMTP)"}}{{end}}{{end}}
+
+{{define "securite-clients"}}{{template "reglages-haut" .}}
+  <a class="reglages-retour" href="{{p "/reglages/securite"}}">{{icone "back"}}{{t "Security"}}</a>
+  {{if not .Open}}<section class="carte" id="clients"><h2>{{t "Your mail clients"}}</h2>
+    <p class="secondaire">{{.Why}}</p>
+  </section>{{else}}
+  {{with .Result}}<section class="carte" id="client-cree">
+    {{if eq .Kind "iphone"}}<h2>{{tf "%s: aim at this QR code" .Name}}</h2>
+    <p class="secondaire">{{t "With the camera of the iPhone or iPad, aim at the code, tap the link that appears, then “Install the profile”."}} {{t "The device will set up"}} {{template "contenu-profil" .EAS}}.</p>
+    {{.QR}}
+    <p class="secondaire">{{t "If this page is open on the iPhone or iPad itself:"}} <a href="{{.Link}}">{{t "open the profile here"}}</a>.</p>
+    {{template "note-profil"}}
+    {{else if eq .Kind "mac"}}<h2>{{tf "%s: the profile for the Mac" .Name}}</h2>
+    <p class="secondaire">{{t "On the Mac to set up, open this link, then “Install the profile”. The Mac files it among its profiles: open System Settings and look for “Profiles” to install it."}} {{t "It will set up"}} {{template "contenu-profil" false}}.</p>
+    <div class="regle-actions"><a class="btn btn-accent" href="{{.Link}}">{{t "Download the profile"}}</a></div>
+    {{template "note-profil"}}
+    {{else}}<h2>{{.Name}}</h2>
+    <p class="secondaire">{{t "Copy this password into the software or the device, in place of your usual password. It will not be shown again."}}</p>
+    <p class="secret"><code>{{.Password}}</code></p>
+    <div class="regle-actions"><button class="btn" type="button" data-action="copier" data-copier="{{.Password}}" data-annonce="{{t "Password copied."}}">{{t "Copy"}}</button></div>
+    <p class="secondaire">{{t "The clipboard passes from one Apple device to another: copy something else afterwards."}}</p>
+    {{with $.Clients}}<dl class="reglages-serveur">
+      <dt>{{t "Identifier"}}</dt><dd><code>{{$.Account}}</code></dd>
+      <dt>{{t "Incoming (IMAP)"}}</dt><dd><code>{{.IMAP.Host}}</code>, {{tf "port %v" .IMAP.Port}}, {{.IMAP.TLS}}</dd>
+      <dt>{{t "Outgoing (SMTP)"}}</dt><dd><code>{{.SMTP.Host}}</code>, {{tf "port %v" .SMTP.Port}}, {{.SMTP.TLS}}</dd>
+      {{if $.EAS}}<dt>ActiveSync</dt><dd><code>{{.EAS.Host}}</code>{{if ne .EAS.Port 443}}, {{tf "port %v" .EAS.Port}}{{end}}</dd>{{end}}
+    </dl>{{end}}
+    {{template "note-revoquer"}}{{end}}
+  </section>{{end}}
+  <form class="carte" id="clients" method="post" action="{{p "/reglages/securite/clients"}}"><h2>{{if .Result}}{{t "Another device"}}{{else}}{{t "Your mail clients"}}{{end}}</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <p class="secondaire">{{t "Each device gets its own application password, which you can revoke on its own."}}{{if .Apple}} {{t "For an iPhone, an iPad or a Mac, it comes in a profile that sets up the account by itself."}}{{end}}</p>
+    {{if .Apple}}<fieldset class="choix-genre"><legend>{{t "Device"}}</legend>
+      <label><input type="radio" name="genre" value="iphone"{{if eq .Kind "iphone"}} checked{{end}}> {{t "iPhone or iPad, with"}} {{template "contenu-profil" .EAS}}</label>
+      <label><input type="radio" name="genre" value="mac"{{if eq .Kind "mac"}} checked{{end}}> {{t "Mac, with"}} {{template "contenu-profil" false}}</label>
+      <label><input type="radio" name="genre" value="autre"{{if eq .Kind "autre"}} checked{{end}}> {{t "Device already set up, or other software: the password, to copy"}}</label>
+    </fieldset>{{else}}<input type="hidden" name="genre" value="autre">{{end}}
+    <label for="client-nom">{{t "Device name"}}</label>
+    <input id="client-nom" name="nom" value="{{.Name}}" maxlength="64" required placeholder="{{t "iPhone"}}"{{if not .Result}} autofocus{{end}}>
+    <button class="btn btn-accent" type="submit">{{t "Create"}}</button>
+  </form>{{end}}
+{{template "reglages-bas"}}{{end}}
+
+{{define "profil"}}<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{t "Mail profile — Fluid-NG"}}</title>
+<link rel="stylesheet" href="{{p "/static/front.css"}}">
+<link rel="icon" type="image/svg+xml" href="{{p "/static/logo.svg"}}">
+</head>
+<body class="page-connexion">
+<main class="connexion">
+  <div class="marque marque-grande">{{marque}}</div>
+  {{if .Error}}<div class="carte"><h1>{{t "Mail profile"}}</h1><p class="erreur" role="alert">{{.Error}}</p></div>
+  {{else}}<form class="carte" method="post" action="{{.Action}}"><h1>{{tf "Install \"%s\"" .Name}}</h1>
+    <dl class="reglages-serveur">
+      <dt>{{t "Account"}}</dt><dd><code>{{.Account}}</code></dd>
+      <dt>{{t "Device"}}</dt><dd>{{if eq .Kind "iphone"}}{{t "iPhone or iPad"}}{{else}}{{t "Mac"}}{{end}}</dd>
+      <dt>{{t "Content"}}</dt><dd>{{template "contenu-profil" .EAS}}</dd>
+    </dl>
+    {{template "note-profil"}}
+    <button class="btn btn-accent" type="submit">{{t "Install the profile"}}</button>
+  </form>{{end}}
+</main>
+</body>
+</html>{{end}}

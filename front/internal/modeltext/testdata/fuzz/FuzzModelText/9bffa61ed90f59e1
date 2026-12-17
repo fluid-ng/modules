@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<link rel=\"stYlesheet\"href=\"https://fonts.googleapis.com/css?family=||\">")
+string("")
+int(2024)

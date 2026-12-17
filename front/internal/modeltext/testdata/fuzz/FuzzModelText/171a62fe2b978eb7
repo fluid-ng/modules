@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle></stYle><A ClAss=\xba\xba\xba\xba\xba\xba>")
+string("0")
+int(1969)

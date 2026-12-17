@@ -1,0 +1,438 @@
+{{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
+{{/* ---------- Administrators and roles ---------- */}}
+
+{{define "second-facteur"}}{{if .TwoFactor}}<span class="etiquette {{t "active"}}">actif</span>{{else}}<span class="etiquette locked">{{t "not active"}}</span>{{end}}{{if .Required}} <span class="etiquette">{{t "required|badge"}}</span>{{end}}{{end}}
+
+
+{{define "administrateurs"}}{{template "debut" .}}{{$v := .Data}}
+<div class="entete"><h1>{{t "Administrators"}}</h1>{{if .Who.Global}}<div class="actions"><a class="bouton principal-btn" href="{{p "/administrateurs/nouveau"}}">{{t "New delegated administrator"}}</a> <a class="bouton" href="{{p "/roles/nouveau"}}">{{t "New role"}}</a></div>{{end}}</div>
+<div class="pile">
+<div class="carte">
+  <h2>{{t "Administrator accounts"}} <span class="sous">· {{len $v.Admins}}</span></h2>
+  {{if $v.Admins}}
+  <table class="droits">
+    <thead><tr><th>{{t "Account"}}</th><th>{{t "Capacity|account type"}}</th><th class="masquable">{{t "Second factor"}}</th><th class="masquable">{{t "State"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Admins}}<tr>
+      <td><a href="{{p "/administrateurs/"}}{{seg .Name}}">{{.Name}}</a>{{with .Attrs.Get "displayName"}}<br><span class="sous">{{.}}</span>{{end}}</td>
+      <td>{{if .Global}}<span class="etiquette admin">{{t "global"}}</span>{{else}}<span class="etiquette admin">{{t "delegated"}}</span>{{end}}{{if .System}} <span class="etiquette">{{t "system account"}}</span>{{end}}</td>
+      <td class="masquable">{{template "second-facteur" .}}</td>
+      <td class="masquable"><span class="etiquette {{.Attrs.Get "zimbraAccountStatus"}}">{{etatCompte (.Attrs.Get "zimbraAccountStatus")}}</span></td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{if $.Who.Global}}{{t "No administrator."}}{{else}}{{t "No administrator visible with your rights."}}{{end}}</p>{{end}}
+</div>
+
+<div class="carte">
+  <h2>{{t "Roles"}}{{if not $v.RolesError}} <span class="sous">· {{len $v.Roles}}</span>{{end}}</h2>
+  <p class="aide">{{t "A role is a group of administrators (zimbraIsAdminGroup) that holds rights: its members hold them through it."}}</p>
+  {{with $v.RolesError}}<p class="vide">{{.Message}}</p>{{else}}{{if $v.Roles}}
+  <table class="droits">
+    <thead><tr><th>{{t "Role"}}</th><th class="masquable">{{t "Description"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Roles}}<tr>
+      <td><a href="{{p "/roles/"}}{{seg .Name}}">{{.Name}}</a>{{with .Attrs.Get "displayName"}}<br><span class="sous">{{.}}</span>{{end}}{{if .Dynamic}} <span class="etiquette">{{t "dynamic"}}</span>{{end}}</td>
+      <td class="masquable sous">{{.Attrs.Get "description"}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{if $.Who.Global}}{{t "No role."}}{{else}}{{t "No role visible with your rights."}}{{end}}</p>{{end}}{{end}}
+</div>
+
+{{if .Who.Global}}<div class="carte">
+  <h2>{{t "Appoint a delegated administrator"}}</h2>
+  <form method="post" action="{{p "/administrateurs/nommer"}}" class="champs" id="nommer">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>{{t "Existing account"}}<input type="text" name="compte" value="{{$v.Input}}" placeholder="{{t "placeholder=firstname.lastname@domain"}}" autocapitalize="none" spellcheck="false" required></label>
+    {{if $v.Require2FA}}<label class="case"><input type="checkbox" name="exiger_2fa"{{if not $.CodeOptional}} checked{{end}}> {{t "Also require its second factor, on the server side"}}</label>{{end}}
+    <span class="aide">{{t "It becomes a delegated administrator with no right: grant it rights afterwards, on the rights screen of a domain."}} {{if $.CodeOptional}}{{t "It enters the console with its password, and its code if it has a second factor."}}{{else}}{{t "It will need an active second factor to enter the console."}}{{end}} {{fraicheur $v.Fresh}}</span>
+    <div class="boutons"><button type="submit" class="principal-btn">{{t "Appoint"}}</button></div>
+  </form>
+</div>{{end}}
+</div>
+{{template "fin" .}}{{end}}
+
+{{define "administrateur"}}{{template "debut" .}}{{$v := .Data}}
+<div class="fil"><a href="{{p "/administrateurs"}}">{{t "Administrators"}}</a></div>
+<div class="entete">
+  <h1>{{$v.Name}}</h1>
+  {{if $v.Global}}<span class="etiquette admin">{{t "global admin"}}</span>{{else if $v.Delegated}}<span class="etiquette admin">{{t "delegated admin"}}</span>{{else}}<span class="etiquette">{{t "not an administrator"}}</span>{{end}}
+  {{if $v.System}}<span class="etiquette">{{t "system account"}}</span>{{end}}
+  <div class="actions"><a class="bouton" href="{{p "/comptes/"}}{{seg $v.Name}}">{{t "Account sheet"}}</a></div>
+</div>
+{{with $v.Exposure}}<div class="message avert" role="alert" id="exposition">{{.Text}}</div>{{end}}
+<div class="pile">
+<div class="pile">
+<div class="carte">
+  <h2>{{t "Capacity|account type"}}</h2>
+  <dl class="infos">
+    <dt>{{t "Name"}}</dt><dd>{{or ($v.Attrs.Get "displayName") "—"}}</dd>
+    <dt>{{t "State"}}</dt><dd><span class="etiquette {{$v.Attrs.Get "zimbraAccountStatus"}}">{{etatCompte ($v.Attrs.Get "zimbraAccountStatus")}}</span></dd>
+    <dt>{{t "Second factor"}}</dt><dd>{{template "second-facteur" $v}}{{if and $v.Required $.CodeOptional}}<span class="aide"> {{t "The server requires it of this account, and keeps requiring it until it is taken off, on the account's page (Two-factor authentication, required)."}}</span>{{end}}</dd>
+  </dl>
+  {{if $v.Global}}
+  <p>{{t "Global administrator: the server checks no right for this account. The console does not change this status."}}</p>
+  {{else if $v.Delegated}}
+  <p>{{t "Delegated administrator: it can only do what its rights allow, whether it holds them directly or through a role."}}</p>
+  <form method="post" action="{{p "/administrateurs/retirer"}}" class="champs" id="retirer">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="compte" value="{{$v.Name}}">
+    <input type="hidden" name="retour" value="fiche">
+    <span class="aide">{{t "Its rights will stay granted, suspended."}} {{if $v.Self}}{{t "This is your own account.|console"}} {{end}}{{fraicheur $v.Fresh}}</span>
+    <div class="boutons"><button type="submit">{{t "Remove the delegated administrator status"}}</button></div>
+  </form>
+  {{else}}
+  <p>{{t "This account is not an administrator."}}{{if $v.Grants}} {{t "The rights below stay granted to it, but suspended: they will come back if it is appointed."}}{{end}}</p>
+  {{if .Who.Global}}<form method="post" action="{{p "/administrateurs/nommer"}}" class="champs" id="nommer">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="compte" value="{{$v.Name}}">
+    <input type="hidden" name="retour" value="fiche">
+    {{if and $v.Require2FA (not $v.Required)}}<label class="case"><input type="checkbox" name="exiger_2fa"{{if not $.CodeOptional}} checked{{end}}> {{t "Also require its second factor, on the server side"}}</label>{{end}}
+    <span class="aide">{{fraicheur $v.Fresh}}</span>
+    <div class="boutons"><button type="submit" class="principal-btn">{{t "Appoint as delegated administrator"}}</button></div>
+  </form>{{end}}
+  {{end}}
+</div>
+
+{{if not $v.Global}}<div class="carte" id="domaines">
+  <h2>{{t "Domains administered"}}{{if not $v.GrantsError}} <span class="sous">· {{len $v.Domains}}</span>{{end}}</h2>
+  {{with $v.GrantsError}}<p class="vide">{{.Message}}</p>{{else}}{{if $v.Domains}}
+  <table class="droits">
+    <tbody>
+    {{range $v.Domains}}<tr>
+      <td><a href="{{p "/domaines/"}}{{seg .Name}}">{{.Name}}</a><br><span class="sous">{{range $i, $r := .Roles}}{{if $i}}, {{end}}{{t "role|lowercase"}} <a href="{{p "/roles/"}}{{seg $r}}">{{$r}}</a>{{end}}{{if and .Self .Roles}}, {{end}}{{if .Self}}{{t "directly"}}{{end}}</span></td>
+      <td class="num">{{if $.Who.Global}}
+        <form method="post" action="{{p "/administrateurs/domaines/retirer"}}">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="compte" value="{{$v.Name}}">
+          <input type="hidden" name="domaine" value="{{.Name}}">
+          <button type="submit" class="discret">{{t "Remove"}}</button>
+        </form>{{end}}
+      </td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{if $v.Delegated}}{{t "It administers no domain. It stays a delegated administrator: “Remove the status”, above, if that is wanted."}}{{else}}{{t "No domain."}}{{end}}</p>{{end}}
+  <p class="aide">{{t "The domains where it holds domainAdminRights, through a role or directly."}}{{if $.Who.Global}} {{t "“Remove” says first what it will do: a role that covers something other than this domain is never touched."}}{{end}}</p>
+  {{if $v.MoreDomains}}
+  <form method="post" action="{{p "/administrateurs/nouveau"}}" class="champs" id="ajouter-domaine">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="type_compte" value="existant">
+    <input type="hidden" name="compte" value="{{$v.Name}}">
+    <label>{{t "Add a domain"}}
+      <select name="domaines">{{range $v.MoreDomains}}<option value="{{.}}">{{.}}</option>{{end}}</select>
+    </label>
+    {{if $v.Required}}<input type="hidden" name="exiger_2fa" value="1">{{else}}<label class="case"><input type="checkbox" name="exiger_2fa"{{if not $.CodeOptional}} checked{{end}}> {{t "Also require its second factor, on the server side"}}</label>{{end}}
+    <span class="aide">{{t "The same steps as for a new delegated administrator, on this domain: the summary lists them, and asks for the one confirmation."}}</span>
+    <div class="boutons"><button type="submit">{{t "See the summary"}}</button></div>
+  </form>{{end}}{{end}}
+</div>{{end}}
+
+{{with $v.Classes}}<div class="carte" id="classes">
+  <h2>{{t "Classes and ceiling"}}</h2>
+  <p>{{t "Classes of service it can give:"}} {{if .Held}}{{range $i, $c := .Held}}{{if $i}}, {{end}}{{$c}}{{end}}{{else}}{{t "none|feminine"}}{{end}}.</p>
+  <p>{{tf "Quota ceiling: %s." .Ceiling}}</p>
+  {{if .Choices}}<form method="post" action="{{p "/administrateurs/classes"}}" class="champs" id="changer-classes">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="compte" value="{{$v.Name}}">
+    {{template "classes-plafond" .Choices}}{{template "plafond" .Form}}
+    <span class="aide">{{t "A class that is unchecked is removed from it. The summary lists each step and asks for the one confirmation."}}</span>
+    <div class="boutons"><button type="submit">{{t "See the summary"}}</button></div>
+  </form>{{else if $.Who.Global}}{{else}}<p class="aide">{{t "Its classes and its ceiling are for the global administrators to handle."}}</p>{{end}}
+</div>{{end}}
+{{with $v.Reach}}{{template "hors-de-portee" .}}{{end}}
+
+<div class="carte">
+  <h2>{{t "Roles"}}{{if not $v.RolesError}} <span class="sous">· {{len $v.Roles}}</span>{{end}}</h2>
+  {{with $v.RolesError}}<p class="vide">{{.Message}}</p>{{else}}{{if $v.Roles}}
+  <table class="droits">
+    <tbody>
+    {{range $v.Roles}}<tr>
+      <td><a href="{{p "/roles/"}}{{seg .Name}}">{{.Name}}</a>{{with .Via}} <span class="sous">{{tf "by %s" .}}</span>{{end}}</td>
+      <td class="num">{{if not .Via}}
+        <form method="post" action="{{p "/roles/retirer"}}">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="role" value="{{.Name}}">
+          <input type="hidden" name="membre" value="{{$v.Name}}">
+          <input type="hidden" name="retour" value="fiche">
+          <button type="submit" class="discret">{{t "Remove"}}</button>
+        </form>{{end}}
+      </td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{t "No role."}}</p>{{end}}
+  {{if $v.Offered}}
+  <form method="post" action="{{p "/roles/donner"}}" class="champs" id="donner">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="membre" value="{{$v.Name}}">
+    <input type="hidden" name="retour" value="fiche">
+    <label>{{t "Give a role"}}
+      <select name="role">{{range $v.Offered}}<option value="{{.Name}}">{{.Name}}{{with .Attrs.Get "displayName"}} · {{.}}{{end}}</option>{{end}}</select>
+    </label>
+    <span class="aide">{{fraicheur $v.Fresh}}</span>
+    <div class="boutons"><button type="submit">{{t "Give"}}</button></div>
+  </form>{{end}}
+  {{if $v.Lists}}<p class="aide">{{nf $v.Lists "Also a member of %d other group: not roles, or roles your rights do not let you read." "Also a member of %d other groups: not roles, or roles your rights do not let you read."}}</p>{{end}}{{end}}
+</div>
+</div>
+
+<div class="carte">
+  <h2>{{t "Rights granted"}}{{if not $v.GrantsError}} <span class="sous">· {{len $v.Grants}}</span>{{end}}</h2>
+  {{with $v.GrantsError}}<p class="vide">{{.Message}}</p>{{else}}{{if $v.Grants}}
+  <table class="droits">
+    <thead><tr><th>{{t "Right"}}</th><th>{{t "On"}}</th><th class="masquable">{{t "Origin"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Grants}}<tr>
+      <td>{{with .Label}}{{.}}<br>{{end}}<code class="sous">{{.Right}}</code>{{if .Deny}} <span class="etiquette locked">{{t "explicit denial"}}</span>{{end}}{{if .CanDelegate}} <span class="etiquette admin">{{t "can delegate"}}</span>{{end}}</td>
+      <td>{{if .TargetURL}}<a href="{{.TargetURL}}">{{.Where}}</a>{{else}}{{.Where}}{{end}}</td>
+      <td class="masquable">{{with .Via}}{{t "role|lowercase"}} <a href="{{p "/roles/"}}{{seg .}}">{{.}}</a>{{else}}{{t "direct"}}{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  <p class="aide">{{t "To remove a right, open the rights screen of its target."}}</p>
+  {{else}}<p class="vide">{{t "No right granted, neither directly nor through a role."}}</p>{{end}}{{end}}
+</div>
+
+<div class="carte">
+  <h2>{{t "Effective rights"}}</h2>
+  {{if $v.Global}}<p>{{t "All of them, on everything."}}</p>{{else}}
+  <form method="get" action="{{p "/administrateurs/"}}{{seg $v.Name}}" class="champs" id="effectifs">
+    <div class="ligne">
+      <label>{{t "On"}}
+        <select name="cible_type">
+          <option value="domain" {{if eq $v.EffType "domain"}}selected{{end}}>{{t "the domain"}}</option>
+          <option value="cos" {{if eq $v.EffType "cos"}}selected{{end}}>{{t "the class of service"}}</option>
+          <option value="global" {{if eq $v.EffType "global"}}selected{{end}}>{{t "the global level"}}</option>
+        </select>
+      </label>
+      <label>{{t "Name"}}<input type="text" name="cible" value="{{$v.EffTarget}}" placeholder="{{t "placeholder=example.test"}}" autocapitalize="none" spellcheck="false"></label>
+    </div>
+    <span class="aide">{{t "What the server would let it do, its rights and those of its roles put together, explicit denials deducted."}}</span>
+    <div class="boutons"><button type="submit">{{t "Compute"}}</button></div>
+  </form>
+  {{with $v.EffError}}<div class="message erreur" role="alert">{{.Message}}{{if .Detail}}<details><summary>{{t "The server's answer"}}</summary><code>{{.Detail}}</code></details>{{end}}</div>{{end}}
+  {{with $v.Effective}}
+  <h3>{{tf "Rights %s" .Where}}</h3>
+  {{if or .Presets .Attrs .SetAll}}
+  {{if .Presets}}<ul class="roles">{{range .Presets}}<li>{{with .Label}}{{.}} {{end}}<code class="sous">{{.Name}}</code></li>{{end}}</ul>{{end}}
+  {{if .SetAll}}<p>{{t "Can modify all the attributes."}}</p>{{else if .Attrs}}<p class="sous">{{t "Attributes that can be modified:"}} {{range $i, $a := .Attrs}}{{if $i}}, {{end}}<code>{{$a}}</code>{{end}}</p>{{end}}
+  {{else}}<p class="vide">{{t "No right here."}}</p>{{end}}
+  {{end}}{{end}}
+</div>
+</div>
+{{template "fin" .}}{{end}}
+
+{{define "role"}}{{template "debut" .}}{{$v := .Data}}{{$g := $v.Group}}
+<div class="fil"><a href="{{p "/administrateurs"}}">{{t "Administrators"}}</a> {{t "· Roles"}}</div>
+<div class="entete">
+  <h1>{{$g.Name}}</h1>
+  {{if $g.AdminGroup}}<span class="etiquette admin">{{t "role"}}</span>{{else}}<span class="etiquette locked">{{t "not a role"}}</span>{{end}}
+  {{if $g.Dynamic}}<span class="etiquette">{{t "dynamic group"}}</span>{{end}}
+</div>
+{{if not $g.AdminGroup}}<div class="message erreur" role="alert">{{t "This group is not marked as an administrators group (zimbraIsAdminGroup): the rights it holds are suspended."}}</div>{{end}}
+{{with $g.Attrs.Get "description"}}<p class="sous">{{.}}</p>{{end}}
+<div class="pile">
+<div class="carte">
+  <h2>{{t "Members"}}{{if not $g.Hidden}} <span class="sous">· {{$g.Total}}</span>{{end}}</h2>
+  {{if $g.Hidden}}<p class="vide">{{t "The server does not show you its members."}}</p>{{else if $g.Members}}
+  <table class="droits">
+    <tbody>
+    {{range $g.Members}}<tr>
+      <td><a href="{{p "/administrateurs/"}}{{seg .}}">{{.}}</a></td>
+      <td class="num">{{if not $g.Dynamic}}
+        <form method="post" action="{{p "/roles/retirer"}}">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="role" value="{{$g.Name}}">
+          <input type="hidden" name="membre" value="{{.}}">
+          <button type="submit" class="discret">{{t "Remove"}}</button>
+        </form>{{end}}
+      </td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{if gt $g.Total (len $g.Members)}}<p class="aide">{{tf "The server counts %d; %d are listed." $g.Total (len $g.Members)}}</p>{{end}}
+  {{else}}<p class="vide">{{t "No member."}}</p>{{end}}
+  {{if $g.Dynamic}}<p class="aide">{{t "Dynamic group: its members come from a query, which the console does not change."}}</p>{{else}}
+  <form method="post" action="{{p "/roles/donner"}}" class="champs" id="donner">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="role" value="{{$g.Name}}">
+    <label>{{t "Give this role to"}}<input type="text" name="membre" value="{{$v.Member}}" placeholder="{{t "placeholder=admin@domain"}}" autocapitalize="none" spellcheck="false" required></label>
+    <span class="aide">{{t "An existing account; it will hold the role's rights if it is a delegated administrator."}} {{fraicheur $v.Fresh}}</span>
+    <div class="boutons"><button type="submit" class="principal-btn">{{t "Give"}}</button></div>
+  </form>{{end}}
+</div>
+
+<div class="carte">
+  <h2>{{t "Rights of the role"}}{{if not $v.GrantsError}} <span class="sous">· {{len $v.Grants}}</span>{{end}}</h2>
+  {{with $v.GrantsError}}<p class="vide">{{.Message}}</p>{{else}}{{if $v.Grants}}
+  <table class="droits">
+    <thead><tr><th>{{t "Right"}}</th><th>{{t "On"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Grants}}<tr>
+      <td>{{with .Label}}{{.}}<br>{{end}}<code class="sous">{{.Right}}</code>{{if .Deny}} <span class="etiquette locked">{{t "explicit denial"}}</span>{{end}}{{if .CanDelegate}} <span class="etiquette admin">{{t "can delegate"}}</span>{{end}}</td>
+      <td>{{if .TargetURL}}<a href="{{.TargetURL}}">{{.Where}}</a>{{else}}{{.Where}}{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{t "No right granted to this role."}}</p>{{end}}{{end}}
+</div>
+</div>
+{{template "fin" .}}{{end}}
+
+{{define "nouveau-role"}}{{template "debut" .}}{{$v := .Data}}
+<div class="fil"><a href="{{p "/administrateurs"}}">{{t "Administrators"}}</a></div>
+<div class="entete"><h1>{{t "New role"}}</h1></div>
+<div class="carte">
+  <form method="post" action="{{p "/roles"}}" class="champs" id="creer">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>{{t "Role address"}}<input type="text" name="adresse" value="{{$v.Input.Address}}" placeholder="{{t "placeholder=support@domain"}}" autocapitalize="none" spellcheck="false" required></label>
+    <div class="ligne">
+      <label>{{t "Display name"}}<input type="text" name="nom" value="{{$v.Input.Display}}" placeholder="{{t "placeholder=Support role"}}"></label>
+      <label>{{t "Description"}}<input type="text" name="description" value="{{$v.Input.Description}}"></label>
+    </div>
+    <label>{{t "Rights"}}
+      <select name="modele">{{range $v.Models}}<option value="{{.Name}}" {{if eq .Name $v.Input.Model}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+    </label>
+    <label>{{t "On the domain"}}<input type="text" name="domaine" value="{{$v.Input.Domain}}" placeholder="{{t "placeholder=empty: the address's own"}}" autocapitalize="none" spellcheck="false"></label>
+    <ul class="roles aide">{{range $v.Models}}{{if .Grants}}<li>{{.Label}} : <code>{{.Rights}}</code></li>{{end}}{{end}}</ul>
+    <span class="aide">{{t "A group of administrators (zimbraIsAdminGroup), hidden from the address book, which receives no mail. Other rights are added afterwards on the rights screen of a domain, of a class or at the global level, by choosing “a group of administrators”."}} {{fraicheur $v.Fresh}}</span>
+    <div class="boutons"><button type="submit" class="principal-btn">{{t "Create the role"}}</button> <a class="bouton" href="{{p "/administrateurs"}}">{{t "Cancel"}}</a></div>
+  </form>
+</div>
+{{template "fin" .}}{{end}}
+
+{{/* ---------- A delegated administrator in one gesture ---------- */}}
+
+{{define "delegue-champs"}}<input type="hidden" name="type_compte" value="{{.Kind}}">
+    <input type="hidden" name="compte" value="{{.Account}}">
+    {{if .Display}}<input type="hidden" name="nom" value="{{.Display}}">
+    {{end}}{{if .COSID}}<input type="hidden" name="cos" value="{{.COSID}}">
+    {{end}}{{range .Domains}}<input type="hidden" name="domaines" value="{{.}}">
+    {{end}}{{if .Require2FA}}<input type="hidden" name="exiger_2fa" value="1">
+    {{end}}{{if .MustChange}}<input type="hidden" name="doitchanger" value="1">
+    {{end}}{{range .Classes}}<input type="hidden" name="classes" value="{{.}}">
+    {{end}}{{if .Ceiling}}<input type="hidden" name="plafond" value="{{.Ceiling}}">
+    {{end}}{{if .NoLimit}}<input type="hidden" name="sans_limite" value="1">
+    {{end}}{{if .Seen}}<input type="hidden" name="domaines_vus" value="{{.Seen}}">
+    {{end}}{{end}}
+
+{{define "nouveau-delegue"}}{{template "debut" .}}{{$v := .Data}}{{$in := $v.Input}}
+<div class="fil"><a href="{{p "/administrateurs"}}">{{t "Administrators"}}</a></div>
+<div class="entete"><h1>{{t "New delegated administrator"}}</h1></div>
+<div class="carte">
+  <form method="post" action="{{p "/administrateurs/nouveau"}}" class="champs" id="nouveau-delegue">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <h2>{{t "The account"}}</h2>
+    <label class="case"><input type="radio" name="type_compte" value="existant" {{if ne $in.Kind "nouveau"}}checked{{end}}> {{t "Existing account"}}</label>
+    <label class="case"><input type="radio" name="type_compte" value="nouveau" {{if eq $in.Kind "nouveau"}}checked{{end}}> {{t "New account"}}</label>
+    <label>{{t "Address"}}<input type="text" name="compte" value="{{$in.Account}}" placeholder="{{t "placeholder=firstname.lastname@domain"}}" autocapitalize="none" spellcheck="false" required></label>
+    <div class="ligne">
+      <label>{{t "Display name"}} <span class="sous">{{t "(new account)"}}</span><input type="text" name="nom" value="{{$in.Display}}"></label>
+      <label>{{t "Class of service"}} <span class="sous">{{t "(new account)"}}</span>
+        <select name="cos"><option value="">{{t "the domain's"}}</option>{{range $v.COS}}<option value="{{.ID}}" {{if eq .ID $in.COSID}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+      </label>
+    </div>
+    <label class="case"><input type="checkbox" name="doitchanger" {{if $in.MustChange}}checked{{end}}> {{t "New account: it will have to change its password at its first sign-in"}}</label>
+    <span class="aide">{{t "The initial password of a new account is typed on the summary, and nowhere else."}}</span>
+    <h2>{{t "The domains it administers"}}</h2>
+    {{range $v.Domains}}<label class="case"><input type="checkbox" name="domaines" value="{{.Name}}" {{if .Checked}}checked{{end}}> {{.Name}}</label>
+    {{else}}<p class="vide">{{t "No domain."}}</p>{{end}}
+    <span class="aide">{{t "On each domain checked, it receives the role of administrator of that domain: the one that exists, if it does no more, or else a role created, admin-domaine@domain, with the rights of the “Domain admin” template:"}} <code>{{$v.Model}}</code>.</span>
+    {{if $in.Seen}}<input type="hidden" name="domaines_vus" value="{{$in.Seen}}">
+    {{if $v.Prefilled}}<div class="message avert" id="classes-preremplies">{{t "The classes of service and the quota ceiling follow the domains checked: check them, then see the summary."}}</div>{{end}}
+    {{template "classes-plafond" $v.Classes}}{{template "plafond" $in}}
+    {{else}}<span class="aide">{{t "The classes of service it will be able to give and its quota ceiling show after the domains, filled in from them."}}</span>
+    {{end}}<h2>{{t "Second factor"}}</h2>
+    <label class="case"><input type="checkbox" name="exiger_2fa" {{if $in.Require2FA}}checked{{end}}> {{t "Require its second factor, on the server side"}}</label>
+    <span class="aide">{{t "Nothing is done before the summary, which lists each step and asks for the one confirmation."}} {{fraicheur $v.Fresh}}</span>
+    <div class="boutons"><button type="submit" class="principal-btn">{{if $in.Seen}}{{t "See the summary"}}{{else}}{{t "Next|step"}}{{end}}</button> <a class="bouton" href="{{p "/administrateurs"}}">{{t "Cancel"}}</a></div>
+  </form>
+</div>
+{{template "fin" .}}{{end}}
+
+{{define "nouveau-delegue-recap"}}{{template "debut" .}}{{$v := .Data}}{{$in := $v.Input}}
+<div class="fil"><a href="{{p "/administrateurs"}}">{{t "Administrators"}}</a></div>
+<div class="entete"><h1>{{if $v.Ran}}{{t "New delegated administrator: what was done"}}{{else}}{{t "Summary"}}{{end}}</h1></div>
+<div class="carte" id="recapitulatif">
+  <p>{{if $v.Ran}}{{t "The course stopped at the first refusal. The steps done stay done: nothing is undone."}}{{else}}{{if $v.New}}{{tf "Each step, in order. Nothing is done before “%s”." (t "Create")}}{{else}}{{tf "Each step, in order. Nothing is done before “%s”." (t "Confirm")}}{{end}}{{end}}</p>
+  <ol class="etapes">
+    {{range $v.Steps}}<li>{{.Text}}{{if $v.Ran}} <span class="etiquette{{if eq .State "done"}} actif{{else if eq .State "refused"}} locked{{end}}">{{t .State}}</span>{{end}}</li>
+    {{end}}
+  </ol>
+  {{range $v.Notes}}<div class="message avert">{{.}}</div>
+  {{end}}
+  {{if $v.Ran}}<div class="boutons">{{with $v.Sheet}}<a class="bouton principal-btn" href="{{.}}">{{t "Account sheet"}}</a> {{end}}<a class="bouton" href="{{p "/administrateurs"}}">{{t "Administrators"}}</a></div>
+  {{else}}<form method="post" action="{{p "/administrateurs/nouveau/creer"}}" class="champs" id="creer">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{template "delegue-champs" $in}}<input type="hidden" name="plan" value="{{$v.Sum}}">
+    {{if $v.New}}<label>{{tf "Initial password of %s" $in.Account}}<input type="password" name="motdepasse_compte" autocomplete="new-password" required></label>
+    <label>{{t "The same, a second time"}}<input type="password" name="motdepasse_compte2" autocomplete="new-password" required></label>
+    <span class="aide">{{t "It is never shown, does not pass from one page to the next, and the audit journal notes only that it is set. Hand it to its holder by another means than this account's mail."}}</span>
+    {{end}}{{if $v.Ask}}<input type="hidden" name="confirmer" value="1">
+    <span class="aide">{{if $.CodeOptional}}{{t "Your last code is more than 5 minutes old: your password is asked, and the code if your account has a second factor. The server checks them; the console keeps nothing of them."}}{{else}}{{t "Your last code is more than 5 minutes old: your password and a code are asked. The server checks them; the console keeps nothing of them."}}{{end}}</span>
+    <label>{{t "Your account"}}<input type="text" value="{{$v.Me}}" autocomplete="username" readonly></label>
+    <label>{{t "Your password"}}<input type="password" name="motdepasse" autocomplete="current-password" required></label>
+    <label>{{if $.CodeOptional}}{{t "Code, if your account has a second factor"}}{{else}}{{t "Code"}}{{end}}<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"{{if not $.CodeOptional}} required{{end}}></label>
+    {{end}}<div class="boutons"><button type="submit" class="principal-btn">{{if $v.New}}{{t "Create"}}{{else}}{{t "Confirm"}}{{end}}</button> <a class="bouton" href="{{p "/administrateurs"}}">{{t "Cancel"}}</a></div>
+  </form>
+  <form method="post" action="{{p "/administrateurs/nouveau"}}" id="modifier">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="modifier" value="1">
+    {{template "delegue-champs" $in}}<div class="boutons"><button type="submit" class="bouton">{{t "Modify|button"}}</button></div>
+  </form>
+  {{if and $v.Ask $v.DemoCode}}<p class="demo">{{t "Demo: any password, and the code"}} <code>{{$v.DemoCode}}</code>.</p>{{end}}
+  {{end}}
+</div>
+{{with $v.Reach}}{{template "hors-de-portee" .}}{{end}}
+{{template "fin" .}}{{end}}
+
+{{define "classes-plafond"}}<h2>{{t "The classes of service it can give"}}</h2>
+    {{range .}}<label class="case"><input type="checkbox" name="classes" value="{{.Name}}" {{if .Checked}}checked{{end}}> {{.Name}} <span class="sous">· {{.Quota}}{{if .Defaults}} · {{t "default of"}} {{range $i, $d := .Defaults}}{{if $i}}, {{end}}{{$d}}{{end}}{{end}}</span></label>
+    {{else}}<p class="vide">{{t "No class of service."}}</p>{{end}}
+    <span class="aide">{{t "On each class checked, it receives domainAdminCosRights, on its own account: it will be able to give it to an account of its domains, and make it their default class. It never changes a class's settings: it is shared between the domains."}}</span>{{end}}
+
+{{define "plafond"}}<h2>{{t "Its quota ceiling"}}</h2>
+    <label>{{t "Largest quota it can give to an account"}} <span class="sous">{{t "(MB)"}}</span><input type="text" name="plafond" value="{{.Ceiling}}" inputmode="numeric"></label>
+    <label class="case"><input type="checkbox" name="sans_limite" {{if .NoLimit}}checked{{end}}> {{t "No limit: it will be able to give an account any quota, no limit included"}}</label>
+    <span class="aide">{{t "Empty, it will not be able to change any account's quota. With a ceiling, it gives a quota below that ceiling. The field is filled in with the largest quota of the classes checked, and stays empty if one of them has no limit: “no limit” is never checked by itself."}}</span>{{end}}
+
+{{define "hors-de-portee"}}<div class="carte" id="hors-de-portee">
+  <h2>{{t "Out of a domain administrator's reach"}}</h2>
+  <p>{{t "Classes of service it can give:"}} {{if .Classes}}{{range $i, $c := .Classes}}{{if $i}}, {{end}}{{$c}}{{end}}{{else}}{{t "none|feminine"}}{{end}}.</p>
+  <p>{{tf "Quota ceiling: %s." .Ceiling}}</p>
+  <p class="sous">{{t "The global administrator keeps:"}}</p>
+  <ul>{{range .Kept}}<li>{{.}}</li>{{end}}</ul>
+  <p class="sous">{{t "No one delegates them:"}}</p>
+  <ul>{{range .Never}}<li>{{.}}</li>{{end}}</ul>
+</div>{{end}}
+
+{{define "delegue-changements"}}{{template "debut" .}}{{$v := .Data}}
+<div class="fil"><a href="{{p "/administrateurs"}}">{{t "Administrators"}}</a> · <a href="{{$v.Sheet}}">{{$v.Account}}</a></div>
+<div class="entete"><h1>{{$v.Title}}{{if $v.Ran}}{{t ": what was done"}}{{end}}</h1></div>
+<div class="carte" id="recapitulatif">
+  <p>{{if $v.Ran}}{{t "The gesture stopped at the first refusal. The steps done stay done: nothing is undone."}}{{else}}{{tf "Each step, in order. Nothing is done before “%s”." $v.Button}}{{end}}</p>
+  <ol class="etapes">
+    {{range $v.Steps}}<li>{{.Text}}{{if $v.Ran}} <span class="etiquette{{if eq .State "done"}} actif{{else if eq .State "refused"}} locked{{end}}">{{t .State}}</span>{{end}}</li>
+    {{end}}
+  </ol>
+  {{range $v.Notes}}<div class="message avert">{{.}}</div>
+  {{end}}
+  {{if $v.Ran}}<div class="boutons"><a class="bouton principal-btn" href="{{$v.Sheet}}">{{t "Administrator sheet"}}</a></div>
+  {{else}}<form method="post" action="{{p $v.Action}}" class="champs" id="confirmer-changement">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{range $v.Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">
+    {{end}}<input type="hidden" name="plan" value="{{$v.Sum}}">
+    {{if $v.Ask}}<input type="hidden" name="confirmer" value="1">
+    <span class="aide">{{if $.CodeOptional}}{{t "Your last code is more than 5 minutes old: your password is asked, and the code if your account has a second factor. The server checks them; the console keeps nothing of them."}}{{else}}{{t "Your last code is more than 5 minutes old: your password and a code are asked. The server checks them; the console keeps nothing of them."}}{{end}}</span>
+    <label>{{t "Your account"}}<input type="text" value="{{$v.Me}}" autocomplete="username" readonly></label>
+    <label>{{t "Your password"}}<input type="password" name="motdepasse" autocomplete="current-password" required></label>
+    <label>{{if $.CodeOptional}}{{t "Code, if your account has a second factor"}}{{else}}{{t "Code"}}{{end}}<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"{{if not $.CodeOptional}} required{{end}}></label>
+    {{end}}<div class="boutons"><button type="submit" class="principal-btn">{{$v.Button}}</button> <a class="bouton" href="{{$v.Sheet}}">{{t "Cancel"}}</a></div>
+  </form>
+  {{if and $v.Ask $v.DemoCode}}<p class="demo">{{t "Demo: any password, and the code"}} <code>{{$v.DemoCode}}</code>.</p>{{end}}
+  {{end}}
+</div>
+{{with $v.Reach}}{{template "hors-de-portee" .}}{{end}}
+{{template "fin" .}}{{end}}

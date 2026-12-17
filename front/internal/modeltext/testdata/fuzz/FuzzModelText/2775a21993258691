@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>:Before{Content:</stYle><A ClAss=\"\x9f\x9f\x9f\x9f \">")
+string("0")
+int(1958)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>!{displAY:</stYle><div ClAss=0><A ClAss=0>")
+string("0")
+int(2000)

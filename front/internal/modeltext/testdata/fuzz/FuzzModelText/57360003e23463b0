@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C.C,00000000000000000000{Color:}00000000000000{0:</stYle><A ClAss=\"C\">")
+string("0")
+int(2000)

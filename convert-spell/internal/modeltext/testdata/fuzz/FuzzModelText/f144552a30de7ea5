@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<B><tABle><td><td><td><A><B><td><td><td><td><td><td><A><tABle>")
+string("")
+int(2118)

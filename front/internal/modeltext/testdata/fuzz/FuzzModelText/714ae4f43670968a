@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0")
+string("\xaaܗ\x87A\x89A\xa8\xfa\xe9\xd1\xd9AAA\xbfҿ")
+int(2000)

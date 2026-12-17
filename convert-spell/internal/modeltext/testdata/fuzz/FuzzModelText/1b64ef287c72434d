@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<mAth><mteXt 0>")
+string("0")
+int(1933)

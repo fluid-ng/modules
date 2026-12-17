@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.m{letter-spACing:0}.l{letter-spACing:0</stYle><A stYle=overflow:hidden;width:><B ClAss=\"l m\">")
+string("")
+int(2000)

@@ -1,0 +1,3987 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# The contract of zcsng-admin's service, rendered from its catalog (internal/adminapi): an essay compares this file
+# to the rendering. Within v1, it changes by additions alone.
+openapi: "3.1.0"
+info:
+  title: zcsng-admin
+  version: "1.4"
+  description: The console's gestures, as the admin role; each answer has its version in API-Version
+security:
+  - bearer: []
+paths:
+  /admin/v1/me:
+    get:
+      operationId: me
+      summary: "The caller: an administrator of the server, or a delegate, and the active domains it administers"
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/domains:
+    get:
+      operationId: domains
+      summary: The domains, by name, a page at a time; alias domains included
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: after
+          in: query
+          description: the next of the page before; none for the first
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: "how many lines at most: 100 unless said, 500 at most"
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainList"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+    post:
+      operationId: domain-create
+      summary: A new domain, active, with no account
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DomainIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (exists)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (bad_address, in_domain)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/domains/{id}:
+    get:
+      operationId: domain
+      summary: A domain, and the addresses that its closing tells
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (alias_domain)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/domains/{id}/contact:
+    put:
+      operationId: domain-contact
+      summary: A domain's contract's contact, set or cleared
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (alias_domain, bad_address, in_domain)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/domains/{id}/close:
+    post:
+      operationId: domain-close
+      summary: "A domain closed on request, by the eraser: deleted when its month is over, unless reopened"
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (last_admin)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (alias_domain)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down, eraser_down, eraser_timeout)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/domains/{id}/reopen:
+    post:
+      operationId: domain-reopen
+      summary: "A domain's request of erasure cancelled, by the eraser: the domain back in its state before it"
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DomainDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (alias_domain)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down, eraser_down, eraser_timeout)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/domains/{id}/accounts:
+    get:
+      operationId: accounts
+      summary: A domain's accounts, by their primary address, a page at a time
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: after
+          in: query
+          description: the next of the page before; none for the first
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: "how many lines at most: 100 unless said, 500 at most"
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountList"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (alias_domain)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts:
+    post:
+      operationId: account-create
+      summary: A new account, active, its address its primary one, in an active domain
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (exists, state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (alias_domain, bad_address, bad_name, weak)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts/{id}:
+    get:
+      operationId: account
+      summary: An account
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+    patch:
+      operationId: account-name
+      summary: An account's display name
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NameIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (admin, state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (bad_name)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts/{id}/password:
+    put:
+      operationId: account-password
+      summary: An account's password, set against the rules; all its tokens end
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (admin, state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (weak)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts/{id}/quota:
+    put:
+      operationId: account-quota
+      summary: An account's own limit of its mail, or the server's again; the core reads it at each write
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuotaIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (bad_quota)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts/{id}/lock:
+    post:
+      operationId: account-lock
+      summary: "An active account locked: it logs in no more, its tokens open nothing"
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (admin, last_admin, state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts/{id}/unlock:
+    post:
+      operationId: account-unlock
+      summary: A locked account active again, and its password's lock lifted
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (admin, state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts/{id}/factor-reset:
+    post:
+      operationId: factor-reset
+      summary: An account's second factor removed, its recovery codes too; all its tokens end
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (admin)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts/{id}/close:
+    post:
+      operationId: account-close
+      summary: An account closed, its state kept to reopen it; an administrator's is not
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (admin)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts/{id}/reopen:
+    post:
+      operationId: account-reopen
+      summary: A closed account given back its state, or as when none is known
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReopenIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (admin, state_known, state_unknown)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts/{id}/aliases:
+    post:
+      operationId: alias-add
+      summary: An address more for an account, in its domain
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AliasIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (admin, exists, state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (bad_address)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/accounts/{id}/aliases/{address}:
+    delete:
+      operationId: alias-remove
+      summary: An address of an account removed, never its primary one
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (admin, primary, state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/search:
+    get:
+      operationId: search
+      summary: The addresses of accounts or lists, aliases included, and the domains, that begin so, 50 at most in all
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: q
+          in: query
+          description: the beginning of an address or of a domain's name, as the directory keeps it
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: "how many lines at most: 50 unless said, 50 at most"
+          schema:
+            type: integer
+        - name: kinds
+          in: query
+          description: what is searched, by commas among account, list and domain; account unless said
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchList"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/domains/{id}/lists:
+    get:
+      operationId: lists
+      summary: A domain's distribution lists, by their primary address, a page at a time
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: after
+          in: query
+          description: the next of the page before; none for the first
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: "how many lines at most: 100 unless said, 500 at most"
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListList"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (alias_domain)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/lists:
+    post:
+      operationId: list-create
+      summary: A new distribution list, with no member, its address its primary one, in an active domain
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ListIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (exists, state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (alias_domain, bad_address, bad_name)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/lists/{id}:
+    get:
+      operationId: list
+      summary: A distribution list, and how many addresses its members make
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+    patch:
+      operationId: list-change
+      summary: A list's display name, its description, or whether its domain's address book hides it
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ListChangeIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (bad_name)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+    delete:
+      operationId: list-delete
+      summary: "A distribution list deleted: its addresses leave every list first, its members and the shares given to it go with it"
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListGone"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/lists/{id}/members:
+    get:
+      operationId: list-members
+      summary: A list's members, by address, a page at a time
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: after
+          in: query
+          description: the next of the page before; none for the first
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: "how many lines at most: 100 unless said, 500 at most"
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberList"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+    post:
+      operationId: list-members-add
+      summary: Addresses made members of a list, 1 to 100, inside or outside the server
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MembersIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembersAdded"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (bad_address, self)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/lists/{id}/members/{address}:
+    delete:
+      operationId: list-member-remove
+      summary: A member of a list removed
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/lists/{id}/aliases:
+    post:
+      operationId: list-alias-add
+      summary: An address more for a list, in its domain
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AliasIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (exists)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (bad_address)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/lists/{id}/aliases/{address}:
+    delete:
+      operationId: list-alias-remove
+      summary: An address of a list removed, never its primary one; it leaves every list first
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: address
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (primary)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/admins:
+    get:
+      operationId: admins
+      summary: The administrators, whatever their state; root names them (zcsng-admin admin-add)
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminList"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/domains/{id}/delegates:
+    get:
+      operationId: delegates
+      summary: A domain's delegates, whatever their state, the oldest first
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DelegateList"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (alias_domain)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+    post:
+      operationId: delegate-add
+      summary: "An account made a delegate of a domain: it administers the domain, and what the domain holds"
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DelegateIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (state)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "422":
+          description: Refused (alias_domain)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/domains/{id}/delegates/{account}:
+    delete:
+      operationId: delegate-remove
+      summary: A delegation taken away; with the account's last, its tokens of the console end
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: account
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDocument"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: Refused (not_found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/settings:
+    get:
+      operationId: settings
+      summary: The store's settings and its backups', as zcsng-core settings-show says them; key_file_id empty
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsShown"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/services:
+    get:
+      operationId: services
+      summary: The state of the server's units, as systemd says it, those that the installation names alone
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceList"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/journal:
+    get:
+      operationId: journal
+      summary: The console's journal, the most recent line first, a page at a time
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: after
+          in: query
+          description: the next of the page before; none for the first
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: "how many lines at most: 100 unless said, 500 at most"
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JournalList"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/backup/retention:
+    put:
+      operationId: backup-retention
+      summary: The retention of the backups of the base, as zcsng-core backup-retention sets it; a lowering holds once the backups taken before it are past the retention they were taken under
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DaysIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionResult"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/store/cold-days:
+    put:
+      operationId: store-cold-days
+      summary: The age past which a message leaves the disk of two tiers for the cold tier, as zcsng-core store-cold-days sets it; the server's mover takes it at its next round
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DaysIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ColdDaysResult"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (not_tiered)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/store/keys:
+    put:
+      operationId: store-keys
+      summary: "New keys for the store's access in the base, by the agent of the settings: the endpoint, the region, the bucket, the prefix and the roots stay; the keys are tried on the store's mark, and the server takes them within a minute. The store's first access is the operator's (zcsng-core store-s3)"
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeysIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StoreS3Result"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (busy, nested, other_store, same_bucket, state, unmarked)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "502":
+          description: Refused (access_failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down, settings_down, settings_timeout)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/backup/targets:
+    post:
+      operationId: backup-target-add
+      summary: "A new target of the backup, its access whole, by the agent of the settings: tried, marked under the backup's key unless it is already, then kept in the base, bound to nothing; never a target the base knows (known_target), whose keys change by their own gesture"
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TargetIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupInitResult"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (known_target, nested, other_target, same_bucket)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "502":
+          description: Refused (access_failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down, settings_down, settings_timeout)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/backup/targets/{target}/keys:
+    put:
+      operationId: backup-target-keys
+      summary: "New keys for a target's access in the base, by the agent of the settings: the endpoint, the region, the bucket, the prefix and the roots stay; the keys are tried, and the target's mark must say it. The backup's process, bound to it, starts again on them"
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+        - name: target
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KeysIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupInitResult"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (busy, nested, no_access, other_target, same_bucket, unmarked)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "502":
+          description: Refused (access_failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down, settings_down, settings_timeout)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/backup/start:
+    post:
+      operationId: backup-start
+      summary: "The base bound to a target whose access it has, by the agent of the settings, as zcsng-core backup-start does: the backup turned from off to seeding; it never goes back to off"
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupTargetIn"
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupStartResult"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (nested, no_access, other_target, same_bucket, state, unmarked)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "502":
+          description: Refused (access_failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down, settings_down, settings_timeout)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+  /admin/v1/backup/move:
+    post:
+      operationId: backup-move
+      summary: "The backup moved to a target whose access the base has, by the agent of the settings, as zcsng-core backup-move does: answered once the backup's process is asked to let go of its lock (202); the agent carries the move on, and writes its end in the journal (backup-move-end), its outcome ok, move_timeout, interrupted, or another refusal. The console reads the settings again"
+      x-fresh-proof: true
+      parameters:
+        - $ref: "#/components/parameters/X-Real-IP"
+        - $ref: "#/components/parameters/X-Request-Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackupTargetIn"
+      responses:
+        "202":
+          description: "Accepted: carried on; its end is in the journal"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MoveAccepted"
+        "400":
+          description: Refused (bad_request)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Refused (token)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "403":
+          description: Refused (forbidden, reauth)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: Refused (busy, nested, no_access, other_target, same_bucket, same_target, state, unmarked)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "500":
+          description: Refused (failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "502":
+          description: Refused (access_failed)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "503":
+          description: Refused (core_down, settings_down, settings_timeout)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: A token of the console, from the core's socket of the console
+  parameters:
+    X-Real-IP:
+      name: X-Real-IP
+      in: header
+      required: true
+      description: The client's address, as on the core's socket of the console
+      schema:
+        type: string
+    X-Request-Id:
+      name: X-Request-Id
+      in: header
+      description: The console's id of the request, which the journal keeps
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9._-]{0,64}$"
+  schemas:
+    AccessShown:
+      type: object
+      required:
+        - endpoint
+        - region
+        - bucket
+        - prefix
+        - ca
+        - access_key
+        - secret
+        - changed_at
+      properties:
+        endpoint:
+          type: string
+        region:
+          type: string
+        bucket:
+          type: string
+        prefix:
+          type: string
+        ca:
+          type: boolean
+        access_key:
+          type: string
+        secret:
+          type: boolean
+        changed_at:
+          type: string
+          format: date-time
+    AccountDocument:
+      type: object
+      required:
+        - id
+        - domain
+        - address
+        - aliases
+        - display_name
+        - status
+        - created_at
+        - closed_at
+        - closed_from
+        - factor_since
+        - app_passwords
+        - password_set
+        - locked_until
+        - quota
+        - admin
+        - delegate_of
+        - changed
+      properties:
+        id:
+          type: string
+        domain:
+          type: string
+          description: its domain's id
+        address:
+          type: string
+          description: its primary address, its domain an A-label; empty for none
+        aliases:
+          type: array
+          items:
+            type: string
+          description: its other addresses, in its domain
+        display_name:
+          type: string
+        status:
+          type: string
+          description: active, maintenance, locked or closed
+        created_at:
+          type: string
+          format: date-time
+        closed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        closed_from:
+          type:
+            - string
+            - "null"
+          description: "what reopening gives back; null: as says it"
+        factor_since:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: its second factor's; null for none
+        app_passwords:
+          type: integer
+          description: how many application passwords it has
+        password_set:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: when its password was set; null for none
+        locked_until:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: "its password locked, after wrong ones: until when"
+        quota:
+          oneOf:
+            - $ref: "#/components/schemas/AccountQuota"
+            - type: "null"
+          description: "its own limit of its mail; null: the server's, which the core holds"
+        admin:
+          type: boolean
+          description: an administrator of the server
+        delegate_of:
+          type: array
+          items:
+            type: string
+          description: the domains it administers as a delegate, by id; empty for none
+        changed:
+          type: boolean
+          description: false for a reading, or a state that was there already
+    AccountIn:
+      type: object
+      required:
+        - address
+        - password
+      properties:
+        address:
+          type: string
+          description: its primary address, in a domain of the server
+        display_name:
+          type: string
+        password:
+          type: string
+          description: against the rules of an account with no second factor
+    AccountLine:
+      type: object
+      required:
+        - id
+        - address
+        - display_name
+        - status
+      properties:
+        id:
+          type: string
+        address:
+          type: string
+          description: its primary address; empty for none
+        display_name:
+          type: string
+        status:
+          type: string
+          description: active, maintenance, locked or closed
+    AccountList:
+      type: object
+      required:
+        - accounts
+        - next
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountLine"
+        next:
+          type:
+            - string
+            - "null"
+          description: the after of the next page; null for the last
+    AccountQuota:
+      type: object
+      required:
+        - octets
+      properties:
+        octets:
+          type: integer
+          description: what its mail may take; 0 for no limit
+    AdminLine:
+      type: object
+      required:
+        - account
+        - domain
+        - address
+        - status
+        - domain_status
+        - added_at
+        - added_by
+      properties:
+        account:
+          type: string
+        domain:
+          type: string
+        address:
+          type: string
+          description: the account's primary address, its domain an A-label; empty for none
+        status:
+          type: string
+          description: "the account's: active, maintenance, locked or closed"
+        domain_status:
+          type: string
+          description: "its domain's: active or closed"
+        added_at:
+          type: string
+          format: date-time
+        added_by:
+          type: string
+          description: "an administrator's account, or unix:<user> for a command of root"
+    AdminList:
+      type: object
+      required:
+        - admins
+      properties:
+        admins:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminLine"
+    AliasIn:
+      type: object
+      required:
+        - address
+      properties:
+        address:
+          type: string
+          description: in its account's or list's domain
+    BackupInitResult:
+      type: object
+      required:
+        - target
+        - key_id
+        - new
+        - clock_skew_ms
+      properties:
+        target:
+          type: string
+        key_id:
+          type: string
+        new:
+          type: boolean
+        clock_skew_ms:
+          type:
+            - integer
+            - "null"
+    BackupShown:
+      type: object
+      required:
+        - state
+        - target
+        - targets
+        - ready
+        - key_file_id
+        - retention_days
+        - effective_days
+        - until
+        - beat
+        - move_request
+      properties:
+        state:
+          type: string
+        target:
+          oneOf:
+            - $ref: "#/components/schemas/TargetShown"
+            - type: "null"
+        targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeftShown"
+        ready:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReadyShown"
+        key_file_id:
+          type: string
+        retention_days:
+          type: integer
+        effective_days:
+          type: integer
+        until:
+          type:
+            - string
+            - "null"
+          format: date-time
+        beat:
+          $ref: "#/components/schemas/BeatShown"
+        move_request:
+          oneOf:
+            - $ref: "#/components/schemas/MoveShown"
+            - type: "null"
+    BackupStartResult:
+      type: object
+      required:
+        - target
+        - key_id
+        - state
+      properties:
+        target:
+          type: string
+        key_id:
+          type: string
+        state:
+          type: string
+    BackupTargetIn:
+      type: object
+      required:
+        - target
+      properties:
+        target:
+          type: string
+          description: a target's ID, as GET /admin/v1/settings says it
+    BeatShown:
+      type: object
+      required:
+        - at
+        - first_left
+        - down_since
+        - down_kind
+      properties:
+        at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        first_left:
+          type: integer
+        down_since:
+          type:
+            - string
+            - "null"
+          format: date-time
+        down_kind:
+          type: string
+    ColdDaysResult:
+      type: object
+      required:
+        - cold_days
+      properties:
+        cold_days:
+          type: integer
+    ContactIn:
+      type: object
+      required:
+        - address
+      properties:
+        address:
+          type:
+            - string
+            - "null"
+          description: the contract's contact, an address outside the domain; null clears it
+    DBBackupShown:
+      type: object
+      required:
+        - at
+        - target
+        - last_copy
+        - last_good_copy
+        - last_good_full
+        - last_verify
+        - last_good_verify
+        - wal
+        - restore_from
+        - no_target_marker
+        - serving
+      properties:
+        at:
+          type: string
+          format: date-time
+        target:
+          oneOf:
+            - $ref: "#/components/schemas/DBTargetSetShown"
+            - type: "null"
+        last_copy:
+          oneOf:
+            - $ref: "#/components/schemas/DBRunShown"
+            - type: "null"
+        last_good_copy:
+          oneOf:
+            - $ref: "#/components/schemas/DBRunShown"
+            - type: "null"
+        last_good_full:
+          oneOf:
+            - $ref: "#/components/schemas/DBRunShown"
+            - type: "null"
+        last_verify:
+          oneOf:
+            - $ref: "#/components/schemas/DBRunShown"
+            - type: "null"
+        last_good_verify:
+          oneOf:
+            - $ref: "#/components/schemas/DBRunShown"
+            - type: "null"
+        wal:
+          $ref: "#/components/schemas/WALShown"
+        restore_from:
+          type:
+            - string
+            - "null"
+          format: date-time
+        no_target_marker:
+          type:
+            - boolean
+            - "null"
+        serving:
+          $ref: "#/components/schemas/DBServingShown"
+    DBRunShown:
+      type: object
+      required:
+        - kind
+        - started
+        - ended
+        - ok
+        - label
+        - db_size
+        - repo_size
+        - exit_code
+        - page_errors
+        - oldest_stop
+        - error
+      properties:
+        kind:
+          type: string
+        started:
+          type: string
+          format: date-time
+        ended:
+          type: string
+          format: date-time
+        ok:
+          type: boolean
+        label:
+          type:
+            - string
+            - "null"
+        db_size:
+          type:
+            - integer
+            - "null"
+        repo_size:
+          type:
+            - integer
+            - "null"
+        exit_code:
+          type:
+            - integer
+            - "null"
+        page_errors:
+          type:
+            - integer
+            - "null"
+        oldest_stop:
+          type:
+            - string
+            - "null"
+          format: date-time
+        error:
+          type:
+            - string
+            - "null"
+    DBServingShown:
+      type: object
+      required:
+        - stopped
+        - since
+      properties:
+        stopped:
+          type: boolean
+        since:
+          type:
+            - string
+            - "null"
+          format: date-time
+    DBTargetSetShown:
+      type: object
+      required:
+        - kind
+        - path
+        - endpoint
+        - region
+        - bucket
+        - prefix
+        - uri_style
+        - key_id
+        - key_file_id
+        - stanza
+        - system_id
+        - set_at
+      properties:
+        kind:
+          type: string
+        path:
+          type: string
+        endpoint:
+          type: string
+        region:
+          type: string
+        bucket:
+          type: string
+        prefix:
+          type: string
+        uri_style:
+          type: string
+        key_id:
+          type: string
+        key_file_id:
+          type:
+            - string
+            - "null"
+        stanza:
+          type: string
+        system_id:
+          type: string
+        set_at:
+          type: string
+          format: date-time
+    DaysIn:
+      type: object
+      required:
+        - days
+      properties:
+        days:
+          type: integer
+          description: from 1 to 3650
+    DelegateIn:
+      type: object
+      required:
+        - account
+      properties:
+        account:
+          type: string
+          description: the account's id, of any domain
+    DelegateList:
+      type: object
+      required:
+        - delegates
+      properties:
+        delegates:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminLine"
+          description: "as the administrators' lines: domain is the account's own"
+    DomainDocument:
+      type: object
+      required:
+        - domain
+        - id
+        - changed
+        - status
+        - closed_at
+        - delete_after
+        - contract_contact
+        - client
+        - client_addresses
+        - left_in_domain
+      properties:
+        domain:
+          type: string
+          description: its name, an A-label
+        id:
+          type: string
+        changed:
+          type: boolean
+          description: false for a reading, or a state that was there already
+        status:
+          type: string
+          description: active or closed
+        closed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        delete_after:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: "while a request of its erasure stands: when it is deleted"
+        contract_contact:
+          type:
+            - string
+            - "null"
+        client:
+          type: array
+          items:
+            type: string
+          description: the addresses outside it that its closing tells, its contact first
+        client_addresses:
+          type: integer
+          description: how many client has
+        left_in_domain:
+          type: integer
+          description: those of its list of the alerts in it, unread once closed
+        warning:
+          type: string
+          description: no address in client
+        support_warning:
+          type: string
+          description: "a closing's: no support's address on the server"
+    DomainIn:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          description: in Unicode, or an A-label
+        contact:
+          type: string
+          description: its contract's contact, an address outside it
+    DomainLine:
+      type: object
+      required:
+        - id
+        - name
+        - status
+        - alias_of
+        - closing
+        - accounts
+        - lists
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: an A-label
+        status:
+          type: string
+          description: active or closed
+        alias_of:
+          type:
+            - string
+            - "null"
+          description: an alias domain's target, whose addresses it has
+        closing:
+          type: boolean
+          description: "a request of its erasure stands: it is deleted once its month is over"
+        accounts:
+          type: integer
+          description: its accounts, whatever their state
+        lists:
+          type: integer
+          description: its distribution lists
+    DomainList:
+      type: object
+      required:
+        - domains
+        - next
+      properties:
+        domains:
+          type: array
+          items:
+            $ref: "#/components/schemas/DomainLine"
+        next:
+          type:
+            - string
+            - "null"
+          description: the after of the next page; null for the last
+    JournalLine:
+      type: object
+      required:
+        - seq
+        - at
+        - actor
+        - gesture
+        - target
+        - outcome
+        - request
+      properties:
+        seq:
+          type: integer
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: "an administrator's or a delegate's account id; unix:<user>, root's command"
+        gesture:
+          type: string
+          description: the contract's operationId, or the name of a command of root
+        target:
+          type:
+            - string
+            - "null"
+          description: the domain's or the account's id; null for a reading of the whole server
+        outcome:
+          type: string
+          description: ok, unchanged, unknown (eraser_timeout), failed, or the refusal's code
+        request:
+          type: string
+          description: the console's X-Request-Id; empty for none
+    JournalList:
+      type: object
+      required:
+        - lines
+        - next
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/JournalLine"
+        next:
+          type:
+            - string
+            - "null"
+          description: the after of the next page, of older lines; null for the last
+    KeysIn:
+      type: object
+      required:
+        - access_key
+        - secret_key
+      properties:
+        access_key:
+          type: string
+        secret_key:
+          type: string
+          description: never said again
+          writeOnly: true
+    LeftShown:
+      type: object
+      required:
+        - target
+        - key_id
+        - bound_at
+        - left_at
+        - keep_until
+      properties:
+        target:
+          type: string
+        key_id:
+          type: string
+        bound_at:
+          type: string
+          format: date-time
+        left_at:
+          type: string
+          format: date-time
+        keep_until:
+          type: string
+          format: date-time
+    ListChangeIn:
+      type: object
+      properties:
+        display_name:
+          type:
+            - string
+            - "null"
+          description: "256 characters at most; empty for none"
+        description:
+          type:
+            - string
+            - "null"
+          description: "256 characters at most; empty for none"
+        hidden:
+          type:
+            - boolean
+            - "null"
+          description: hidden from its domain's address book
+    ListDocument:
+      type: object
+      required:
+        - id
+        - domain
+        - address
+        - aliases
+        - display_name
+        - description
+        - hidden
+        - created_at
+        - members
+        - expansion
+        - shares
+        - changed
+      properties:
+        id:
+          type: string
+        domain:
+          type: string
+          description: its domain's id
+        address:
+          type: string
+          description: its primary address, its domain an A-label; empty for none
+        aliases:
+          type: array
+          items:
+            type: string
+          description: its other addresses, in its domain
+        display_name:
+          type: string
+        description:
+          type: string
+        hidden:
+          type: boolean
+          description: hidden from its domain's address book
+        created_at:
+          type: string
+          format: date-time
+        members:
+          type: integer
+          description: how many addresses are its members
+        expansion:
+          type: integer
+          description: how many addresses the MTA makes of it, its lists' members included
+        shares:
+          type: integer
+          description: how many shares are given to it, which its deletion takes away
+        changed:
+          type: boolean
+          description: false for a reading, or a state that was there already
+    ListGone:
+      type: object
+      required:
+        - id
+        - members
+        - shares
+        - changed
+      properties:
+        id:
+          type: string
+        members:
+          type: integer
+          description: its members, which went with it
+        shares:
+          type: integer
+          description: the shares given to it, which went with it
+        changed:
+          type: boolean
+          description: "true: a list already gone is not_found"
+    ListIn:
+      type: object
+      required:
+        - address
+      properties:
+        address:
+          type: string
+          description: its primary address, in a domain of the server
+        display_name:
+          type: string
+        description:
+          type: string
+          description: "256 characters at most"
+        hidden:
+          type: boolean
+          description: hidden from its domain's address book; false unless said
+    ListLine:
+      type: object
+      required:
+        - id
+        - address
+        - display_name
+        - members
+        - hidden
+      properties:
+        id:
+          type: string
+        address:
+          type: string
+          description: its primary address; empty for none
+        display_name:
+          type: string
+        members:
+          type: integer
+          description: how many addresses are its members
+        hidden:
+          type: boolean
+          description: hidden from its domain's address book
+    ListList:
+      type: object
+      required:
+        - lists
+        - next
+      properties:
+        lists:
+          type: array
+          items:
+            $ref: "#/components/schemas/ListLine"
+        next:
+          type:
+            - string
+            - "null"
+          description: the after of the next page; null for the last
+    Me:
+      type: object
+      required:
+        - account
+        - role
+        - domains
+      properties:
+        account:
+          type: string
+        role:
+          type: string
+          description: global, an administrator of the server; delegate, of its domains alone
+        domains:
+          type: array
+          items:
+            type: string
+          description: a delegate's active domains, by their ids' order; empty for global
+    MemberList:
+      type: object
+      required:
+        - members
+        - next
+      properties:
+        members:
+          type: array
+          items:
+            type: string
+          description: as the directory keeps them, in lower case
+        next:
+          type:
+            - string
+            - "null"
+          description: the after of the next page; null for the last
+    MembersAdded:
+      type: object
+      required:
+        - added
+        - unchanged
+        - list
+      properties:
+        added:
+          type: array
+          items:
+            type: string
+          description: the addresses made members, as the directory keeps them
+        unchanged:
+          type: array
+          items:
+            type: string
+          description: those that were members already
+        list:
+          $ref: "#/components/schemas/ListDocument"
+    MembersIn:
+      type: object
+      required:
+        - addresses
+      properties:
+        addresses:
+          type: array
+          items:
+            type: string
+          description: "1 to 100, inside or outside the server, none the list's own"
+    MoveAccepted:
+      type: object
+      required:
+        - accepted
+        - requested_at
+      properties:
+        accepted:
+          type: boolean
+        requested_at:
+          type: string
+          format: date-time
+          description: when the backup's process was asked to let go of its lock
+    MoveShown:
+      type: object
+      required:
+        - target
+        - requested_at
+      properties:
+        target:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
+    NameIn:
+      type: object
+      required:
+        - display_name
+      properties:
+        display_name:
+          type: string
+          description: "256 characters at most; empty for none"
+    PasswordIn:
+      type: object
+      required:
+        - password
+      properties:
+        password:
+          type: string
+          description: against the rules, by the account's second factor
+    QuotaIn:
+      type: object
+      required:
+        - octets
+      properties:
+        octets:
+          type:
+            - integer
+            - "null"
+          description: "0 to 2^53 - 1, 0 for no limit; null takes the account's own away"
+    ReadyShown:
+      type: object
+      required:
+        - target
+        - key_id
+        - access
+      properties:
+        target:
+          type: string
+        key_id:
+          type: string
+        access:
+          $ref: "#/components/schemas/AccessShown"
+    Refusal:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: the refusal's code, for the console to translate
+        message:
+          type: string
+          description: in English, for the console's log
+        rule:
+          type: string
+          description: "weak alone: the rule that the password breaks"
+        "n":
+          type: integer
+          description: "weak alone: the number that the rule asks for"
+    ReopenIn:
+      type: object
+      properties:
+        as:
+          type: string
+          description: active or locked, for an account closed with no state kept
+    RetentionResult:
+      type: object
+      required:
+        - retention_days
+        - effective_days
+        - until
+      properties:
+        retention_days:
+          type: integer
+        effective_days:
+          type: integer
+        until:
+          type:
+            - string
+            - "null"
+          format: date-time
+    SearchDomain:
+      type: object
+      required:
+        - id
+        - name
+        - status
+        - alias_of
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: an A-label
+        status:
+          type: string
+          description: active or closed
+        alias_of:
+          type:
+            - string
+            - "null"
+          description: an alias domain's target, whose addresses it has
+    SearchLine:
+      type: object
+      required:
+        - address
+        - primary
+        - account
+        - domain
+        - status
+        - kind
+        - list
+      properties:
+        address:
+          type: string
+          description: its domain an A-label
+        primary:
+          type: boolean
+          description: its account's or list's primary address, else an alias
+        account:
+          type: string
+          description: its account's id; empty for a list's
+        domain:
+          type: string
+          description: its account's or list's domain's id
+        status:
+          type: string
+          description: "its account's: active, maintenance, locked or closed; empty for a list's"
+        kind:
+          type: string
+          description: account or list
+        list:
+          type: string
+          description: its list's id; empty for an account's
+    SearchList:
+      type: object
+      required:
+        - addresses
+        - domains
+      properties:
+        addresses:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchLine"
+        domains:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchDomain"
+          description: the domains whose names begin so, when kinds names domain
+    ServiceLine:
+      type: object
+      required:
+        - unit
+        - load
+        - active
+        - sub
+        - since
+        - restarts
+      properties:
+        unit:
+          type: string
+        load:
+          type: string
+          description: "systemd's LoadState: loaded, not-found, masked, and so on"
+        active:
+          type: string
+          description: "systemd's ActiveState: active, inactive, failed, activating, and so on"
+        sub:
+          type: string
+          description: "systemd's SubState: running, exited, dead, waiting, and so on"
+        since:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: when it last became active (ActiveEnterTimestamp); null, not since the boot
+        restarts:
+          type: integer
+          description: how many times systemd restarted it since the boot; 0 for no service
+    ServiceList:
+      type: object
+      required:
+        - services
+      properties:
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceLine"
+    SettingsShown:
+      type: object
+      required:
+        - store
+        - backup
+        - db_backup
+      properties:
+        store:
+          $ref: "#/components/schemas/StoreShown"
+        backup:
+          $ref: "#/components/schemas/BackupShown"
+        db_backup:
+          $ref: "#/components/schemas/DBBackupShown"
+    StoreS3Result:
+      type: object
+      required:
+        - store_id
+        - tier
+        - applies
+      properties:
+        store_id:
+          type: string
+        tier:
+          type: string
+        applies:
+          type: string
+    StoreShown:
+      type: object
+      required:
+        - kind
+        - dir
+        - spool
+        - s3
+        - cold_days
+        - id
+        - cold_id
+      properties:
+        kind:
+          type: string
+        dir:
+          type: string
+        spool:
+          type: string
+        s3:
+          oneOf:
+            - $ref: "#/components/schemas/AccessShown"
+            - type: "null"
+        cold_days:
+          type:
+            - integer
+            - "null"
+        id:
+          type:
+            - string
+            - "null"
+        cold_id:
+          type:
+            - string
+            - "null"
+    TargetIn:
+      type: object
+      required:
+        - endpoint
+        - region
+        - bucket
+        - prefix
+        - ca_pem
+        - access_key
+        - secret_key
+      properties:
+        endpoint:
+          type: string
+          description: S3's, in https
+        region:
+          type: string
+        bucket:
+          type: string
+          description: not the store's
+        prefix:
+          type: string
+        ca_pem:
+          type: string
+          description: the roots that TLS trusts, in PEM; empty for the system's
+        access_key:
+          type: string
+        secret_key:
+          type: string
+          description: never said again
+          writeOnly: true
+    TargetShown:
+      type: object
+      required:
+        - target
+        - key_id
+        - bound_at
+        - access
+      properties:
+        target:
+          type: string
+        key_id:
+          type: string
+        bound_at:
+          type: string
+          format: date-time
+        access:
+          oneOf:
+            - $ref: "#/components/schemas/AccessShown"
+            - type: "null"
+    WALShown:
+      type: object
+      required:
+        - ready
+        - oldest
+        - waiting_seconds
+        - last_archived
+        - last_archived_at
+        - last_failed
+        - last_failed_at
+      properties:
+        ready:
+          type: integer
+        oldest:
+          type:
+            - string
+            - "null"
+          format: date-time
+        waiting_seconds:
+          type: integer
+        last_archived:
+          type:
+            - string
+            - "null"
+        last_archived_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        last_failed:
+          type:
+            - string
+            - "null"
+        last_failed_at:
+          type:
+            - string
+            - "null"
+          format: date-time

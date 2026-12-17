@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>:0{Color-sCheme:0000000000000\xff\xff00000000000\"\x00\xff0")
+string("0")
+int(2102)

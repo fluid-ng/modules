@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<tABle><td><svg><sCript></td></A>")
+string("0")
+int(1983)

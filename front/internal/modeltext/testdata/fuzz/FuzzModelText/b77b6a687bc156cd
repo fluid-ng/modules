@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>\x9f\x9f\x9f\x9f\x9f\x9f\x9f000{,0{0:}0{0:")
+string("0")
+int(1908)

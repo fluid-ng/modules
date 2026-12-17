@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>html{font:(")
+string("0")
+int(2000)

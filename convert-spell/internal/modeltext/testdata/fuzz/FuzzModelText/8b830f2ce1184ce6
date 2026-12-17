@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A stYle=\"Color-sCheme:dArk\"><B stYle=\"Color:CAnvAs 0 0 00000000 0 0 0 0 000 0 0 0 000 0 0 0\">")
+string("0")
+int(2000)

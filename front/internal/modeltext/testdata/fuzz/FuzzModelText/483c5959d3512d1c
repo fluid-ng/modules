@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<li></li><li></li><li></li>")
+string("0")
+int(1913)

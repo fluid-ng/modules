@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('g')
+byte('#')
+byte('Q')
+byte('î')
+byte('\x11')
+bool(true)

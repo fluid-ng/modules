@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<font Color=\xd0\xd0\xd0>")
+string("0")
+int(1971)

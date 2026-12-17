@@ -1,0 +1,2 @@
+go test fuzz v1
+string("hsl(61e30 1 0)")

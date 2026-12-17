@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<B 00><tABle 0 0 0000000000000 w 00000 00><td BgColor=\"0000000X100XXXXXX0X\"/0 0 0 100 0=''1 w 000\x8b\x8b\x8b\x8b\x8b\x8b\x8b0000 2 00//0><f\x00dt 080000\"><B/0>")
+string("0")
+int(2039)

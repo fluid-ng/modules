@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\u20290\u2029")
+string("0")
+int(2053)

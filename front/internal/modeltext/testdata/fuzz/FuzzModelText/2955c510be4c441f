@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A 0 1 2 00 7 8 01 02 07 9 A B C><A A B C 1 2 7 X 8 9 X0 0 Y Z>")
+string("0")
+int(2019)

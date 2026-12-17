@@ -1,0 +1,23 @@
+Package: zcs-ng-admin
+Version: {version}
+Architecture: amd64
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Depends: zimbra-proxy, e2fsprogs, logrotate
+Recommends: zcs-ng-2fa (>= 0.9.5-zcsng5)
+Section: mail
+Priority: optional
+Homepage: {depot}
+Description: Console d'administration pour Zimbra (zcs-ng)
+ Console d'administration en Go devant l'API d'administration de mailboxd :
+ domaines, comptes, classes de service, certificat Let's Encrypt. Second
+ facteur sur demande (avec zcs-ng-2fa), droits jugés par le serveur, journal
+ d'audit chaîné en ajout seul. Trois binaires statiques construits depuis
+ {depot},
+ commit {commit} :
+ la console, SHA-256 {sha256_binaire} ;
+ l'agent Let's Encrypt, SHA-256 {sha256_acme} ;
+ ses gestes sous zimbra, SHA-256 {sha256_acme_gestes}.
+ Une première installation n'active rien : c'est zcs-ng-admin-config install
+ qui pose les journaux et les routes, et démarre la console et l'agent. Une
+ mise à jour relance un module actif.

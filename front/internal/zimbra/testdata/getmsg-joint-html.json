@@ -1,0 +1,66 @@
+{
+ "Body": {
+  "GetMsgResponse": {
+   "m": [
+    {
+     "id": "310",
+     "part": "2",
+     "fr": "Voici le message transféré.",
+     "e": [
+      {
+       "a": "alice@example.org",
+       "d": "Alice",
+       "p": "Alice Exemple",
+       "t": "f"
+      },
+      {
+       "a": "bob@example.org",
+       "d": "Bob",
+       "p": "Bob Exemple",
+       "t": "t"
+      }
+     ],
+     "su": "Joint HTML, été",
+     "mid": "<joint-html@example.org>",
+     "s": 751,
+     "sd": 1795424400000,
+     "mp": [
+      {
+       "part": "2.TEXT",
+       "ct": "multipart/alternative",
+       "mp": [
+        {
+         "part": "2.1",
+         "ct": "text/plain",
+         "s": 33
+        },
+        {
+         "part": "2.2",
+         "ct": "multipart/related",
+         "mp": [
+          {
+           "part": "2.2.1",
+           "ct": "text/html",
+           "s": 186,
+           "body": true,
+           "content": "<html><body><p>Bonjour <b>en gras</b>, voici l’été.</p><p><img src=\"cid:logo&#64;example.org\" alt=\"logo\" /><img src=\"https://images.example.org/pixel.png\" alt=\"distante\" /></p></body></html>"
+          },
+          {
+           "part": "2.2.2",
+           "ct": "image/png",
+           "s": 67,
+           "cd": "inline",
+           "filename": "logo.png",
+           "ci": "<logo@example.org>"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "_jsns": "urn:zimbraMail"
+  }
+ }
+}

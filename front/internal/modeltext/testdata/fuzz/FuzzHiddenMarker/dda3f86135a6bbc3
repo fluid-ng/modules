@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('\x14')
+byte('I')
+byte('\x0e')
+byte('¦')
+byte('K')
+bool(false)

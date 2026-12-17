@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<tABle><tr><font Color></font>")
+string("0")
+int(2000)

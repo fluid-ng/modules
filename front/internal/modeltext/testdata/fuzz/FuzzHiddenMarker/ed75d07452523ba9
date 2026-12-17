@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('A')
+byte('ë')
+byte('u')
+byte('Û')
+byte('.')
+bool(true)

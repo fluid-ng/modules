@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('k')
+byte('ã')
+byte('\a')
+byte('Þ')
+byte(')')
+bool(true)

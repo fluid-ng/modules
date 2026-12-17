@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<C stYle=\"uniCode-Bidi:override\">ˎ")
+string("0")
+int(1967)

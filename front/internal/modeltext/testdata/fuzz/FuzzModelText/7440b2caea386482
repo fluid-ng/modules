@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>*{font-siZe-Adjust:0</stYle 000><A0>")
+string("0")
+int(2000)

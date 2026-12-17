@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<nosCript><A0000000000000000000000000>")
+string("")
+int(1967)

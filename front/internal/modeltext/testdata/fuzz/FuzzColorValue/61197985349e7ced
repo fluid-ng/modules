@@ -1,0 +1,2 @@
+go test fuzz v1
+string("AAAAA0AAA(AA AAAA  AAA$A0AAAA")

@@ -1,0 +1,117 @@
+{{define "contacts"}}{{template "debut" .}}
+  <aside class="lateral">
+    <nav id="lateral" class="lateral-nav" aria-label="Carnets">{{template "lateral-contacts" .}}</nav>
+  </aside>
+  <div class="tiroir-voile" data-action="tiroir"></div>
+
+  <section class="liste" aria-label="Contacts">
+    <div class="liste-tete"><h1 title="{{.AddressBook.Name}}">{{.AddressBook.Name}}</h1>
+      {{if .Exportable}}<div class="filtres">
+        <a class="chip" href="{{lien "/contacts/c/" .AddressBook.ID}}/export.vcf" title="Télécharger ce carnet au format vCard">Exporter</a>
+        {{if .Editable}}<button class="chip chip-bouton" type="button" data-action="importer" title="Ajouter les fiches d’un fichier .vcf">Importer</button>{{end}}
+      </div>{{end}}
+    </div>
+    {{if .Editable}}<form id="import-vcf" method="post" action="{{lien "/contacts/c/" .AddressBook.ID}}/import" enctype="multipart/form-data" hidden><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="file" name="fichier" accept=".vcf,text/vcard" aria-label="Fichier vCard"></form>{{end}}
+    <form class="filtre-liste" role="search" action="{{lien "/contacts/c/" .AddressBook.ID}}">
+      <label class="masque" for="filtre-contacts">Filtrer ce carnet</label>
+      <input id="filtre-contacts" name="q" type="search" value="{{.Filter}}" placeholder="Filtrer {{.AddressBook.Name}}…" autocomplete="off" spellcheck="false"
+             hx-get="{{lien "/contacts/c/" .AddressBook.ID}}" hx-trigger="input changed delay:180ms, search" hx-target="#lignes" hx-sync="this:replace">
+    </form>
+    <ul id="lignes" class="lignes" role="list" data-suivi>{{template "lignes-contacts" .}}</ul>
+  </section>
+
+  <article id="lecture" class="lecture" aria-live="polite">{{template "fiche-zone" .}}</article>
+{{template "fin" .}}{{end}}
+
+{{define "lateral-contacts"}}
+{{if .Editable}}<a class="btn btn-accent nouveau" href="{{lien "/contacts/c/" .AddressBook.ID}}/nouveau" hx-get="{{lien "/contacts/c/" .AddressBook.ID}}/nouveau" hx-target="#lecture" data-touche="c">{{icone "user"}}<span>Nouveau contact</span><kbd>C</kbd></a>
+<a class="btn nouveau-sec" href="{{lien "/contacts/c/" .AddressBook.ID}}/nouveau?groupe=1" hx-get="{{lien "/contacts/c/" .AddressBook.ID}}/nouveau?groupe=1" hx-target="#lecture">Nouveau groupe</a>
+{{else}}<a class="btn btn-accent nouveau" href="{{p "/contacts/c/7/nouveau"}}">{{icone "user"}}<span>Nouveau contact</span></a>{{end}}
+<div class="titre-section titre-dossiers"><button class="titre-repli" type="button" data-action="replier" data-section="carnets" aria-expanded="true" aria-controls="section-carnets">{{icone "chevron"}}<span>Carnets</span></button><button class="ibtn" type="button" data-action="carnet" aria-label="Créer un carnet" title="Créer un carnet">{{icone "plusdossier"}}</button></div>
+<div class="section-repli" id="section-carnets">{{range .AddressBooks}}{{if and (not .Share) (not .Trash) (sauf .ID "3")}}{{template "nav-carnet" (navcarnet . $.AddressBook.ID)}}{{end}}{{end}}</div>
+<div class="titre-section titre-dossiers"><button class="titre-repli" type="button" data-action="replier" data-section="partages" aria-expanded="true" aria-controls="section-partages">{{icone "chevron"}}<span>Partagés avec moi</span></button><a class="ibtn" href="{{p "/reglages"}}#partages" aria-label="Voir les partages reçus" title="Voir les partages reçus">{{icone "plusdossier"}}</a></div>
+<div class="section-repli" id="section-partages">{{range .AddressBooks}}{{if .Share}}{{template "nav-carnet" (navcarnet . $.AddressBook.ID)}}{{end}}{{end}}</div>
+<div class="titre-section"></div>
+{{$trashed := intrash .AddressBooks}}{{range .AddressBooks}}{{if egal .ID "3"}}<div class="corbeille-tete">{{template "nav-carnet" (navcarnet . $.AddressBook.ID)}}{{if $trashed}}{{template "repli-corbeille"}}{{end}}<button class="ibtn nav-vider" type="button" data-action="corbeille-vider" data-texte="Les contacts et les carnets de la corbeille seront supprimés définitivement. Cela ne s’annule pas. Le reste de la corbeille ne change pas." data-adresse="{{p "/contacts/corbeille/vider"}}" aria-label="Vider la corbeille des contacts" title="Vider la corbeille des contacts">{{icone "trash"}}</button></div>{{end}}{{end}}
+{{if $trashed}}<div class="section-repli" id="section-corbeille">{{range $trashed}}{{template "nav-carnet" (navcarnet . $.AddressBook.ID)}}{{end}}</div>{{end}}
+{{end}}
+
+{{define "nav-carnet"}}<div class="nav-ligne">
+<a class="nav prof-{{.Depth}}{{if .Current}} on{{end}}" href="{{lien "/contacts/c/" .ID}}" title="{{.Name}}{{if .Owner}} — {{.Owner}}{{end}}"{{if .Current}} aria-current="page"{{end}}>{{icone .Icon}}<span class="nom">{{.Name}}</span></a>{{if .AActions}}<button class="ibtn nav-plus" type="button" data-palette="dossier" data-id="{{.ID}}" aria-label="Actions sur {{.Name}}" title="Actions sur ce carnet">{{icone "plus"}}</button>{{end}}
+</div>{{end}}
+
+{{define "lignes-contacts"}}
+{{$v := .}}{{range .Contacts}}<li>
+  <a class="ligne ligne-contact{{if $v.Card}}{{if egal .ID $v.Card.ID}} sel{{end}}{{end}}" href="{{p ""}}{{$v.Link .ID}}" hx-get="{{p ""}}{{$v.Link .ID}}" hx-target="#lecture" hx-swap="innerHTML" hx-push-url="true" data-ligne>
+    <span class="av {{avatar (or .Email .Label)}}" aria-hidden="true">{{if .Group}}{{icone "user"}}{{else}}{{.Initials}}{{end}}</span>
+    <span class="ligne-texte"><span class="ligne-haut"><span class="de">{{.Label}}</span>{{if .Group}}<span class="nb">{{len .Members}}</span>{{end}}</span>
+      <span class="ligne-bas"><span class="extrait">{{if .Group}}Groupe{{else if .Role}}{{.Role}}{{else}}{{.Email}}{{end}}</span></span></span>
+  </a>
+</li>{{else}}<li class="vide">{{if .Filter}}Aucun contact pour « {{.Filter}} ».{{else if egal .AddressBook.ID "gal"}}Tapez un nom pour chercher dans l’annuaire.{{else}}Aucun contact ici pour l’instant.{{end}}</li>{{end}}
+{{if .Plus}}<li class="plus"><a href="{{lien "/contacts/c/" .AddressBook.ID}}?debut={{.Plus}}{{if .Filter}}&q={{urlquery .Filter}}{{end}}" hx-get="{{lien "/contacts/c/" .AddressBook.ID}}/plus?debut={{.Plus}}{{if .Filter}}&q={{urlquery .Filter}}{{end}}" hx-trigger="intersect once" hx-target="closest li" hx-swap="outerHTML">Afficher la suite</a></li>{{end}}
+{{end}}
+
+{{define "fiche-zone"}}
+{{if .Done}}<p class="confirme bandeau-haut" role="status">{{.Done}}</p>{{end}}
+{{if .Form}}{{template "form-contact" .}}{{else if .Card}}{{template "fiche" .}}{{else}}<div class="accueil"><p>Choisissez un contact, ou appuyez sur <kbd>J</kbd> pour ouvrir le premier.</p></div>{{end}}
+{{end}}
+
+{{define "fiche"}}{{$v := .}}{{with .Card}}
+{{$lien := printf "%s%s" (p "") ($v.Link .ID)}}
+<div class="actions">
+  <a class="ibtn retour" href="{{lien "/contacts/c/" $v.AddressBook.ID}}" aria-label="Retour à la liste" title="Retour à la liste">{{icone "back"}}</a>
+  {{if .Email}}<a class="btn" href="{{p "/nouveau"}}?a={{urlquery (valeurA .)}}" hx-get="{{p "/nouveau"}}?a={{urlquery (valeurA .)}}" hx-target="#redaction-zone" data-touche="r">{{icone "pen"}}Écrire<kbd>R</kbd></a>{{end}}
+  {{if and .Group .Members}}{{$q := requeteMembres .Members}}<a class="btn" href="{{p "/nouveau"}}?{{$q}}" hx-get="{{p "/nouveau"}}?{{$q}}" hx-target="#redaction-zone" data-touche="r">{{icone "pen"}}Écrire au groupe<kbd>R</kbd></a>{{end}}
+  <span class="espace"></span>
+  {{if $v.Editable}}<a class="ibtn" href="{{$lien}}/modifier" hx-get="{{$lien}}/modifier" hx-target="#lecture" data-touche="e" aria-label="Modifier (E)" title="Modifier (E)">{{icone "pen"}}</a>
+  <button class="ibtn" type="button" data-action="contact-deplacer" data-url="{{$lien}}/action" data-carnet="{{$v.AddressBook.ID}}" aria-label="Déplacer vers un autre carnet" title="Déplacer vers un autre carnet">{{icone "folder"}}</button>
+  <button class="ibtn" type="button" hx-post="{{$lien}}/action" hx-vals='{"op":"trash"}' hx-swap="none" data-touche="#" aria-label="Supprimer (#)" title="Supprimer (#)">{{icone "trash"}}</button>{{end}}
+  {{if $v.InTrash}}<button class="btn" type="button" hx-post="{{$lien}}/action" hx-vals='{"op":"move","cible":"7"}' hx-swap="none">Restaurer</button>
+  <button class="btn btn-danger" type="button" data-action="contact-detruire" data-url="{{$lien}}/action" data-nom="{{.Label}}">Supprimer</button>{{end}}
+</div>
+<div class="fiche">
+  <div class="fiche-tete"><span class="av av-grand {{avatar (or .Email .Label)}}" aria-hidden="true">{{if .Group}}{{icone "user"}}{{else}}{{.Initials}}{{end}}</span>
+    <div><h2>{{.Label}}</h2>{{if .Role}}<p class="secondaire">{{.Role}}</p>{{end}}{{if .Group}}<p class="secondaire">Groupe de {{len .Members}} membre(s)</p>{{end}}</div></div>
+  <dl class="fiche-champs">
+    {{range .Emails}}<dt>E-mail</dt><dd><a class="lien" href="{{p "/nouveau"}}?a={{urlquery .}}" hx-get="{{p "/nouveau"}}?a={{urlquery .}}" hx-target="#redaction-zone">{{.}}</a></dd>{{end}}
+    {{if .Mobile}}<dt>Mobile</dt><dd><a class="lien" href="tel:{{.Mobile}}">{{.Mobile}}</a></dd>{{end}}
+    {{if .PhoneWork}}<dt>Travail</dt><dd><a class="lien" href="tel:{{.PhoneWork}}">{{.PhoneWork}}</a></dd>{{end}}
+    {{if .PhoneHome}}<dt>Domicile</dt><dd><a class="lien" href="tel:{{.PhoneHome}}">{{.PhoneHome}}</a></dd>{{end}}
+    {{if .HasPostalAddress}}<dt>Adresse postale</dt><dd>{{if .Street}}{{.Street}}<br>{{end}}{{.CodePostal}} {{.City}}{{if .Country}}<br>{{.Country}}{{end}}</dd>{{end}}
+    {{if .Site}}<dt>Site</dt><dd>{{.Site}}</dd>{{end}}
+    {{if .Birthday}}<dt>Anniversaire</dt><dd>{{dateCourte .Birthday}}</dd>{{end}}
+    {{if .Notes}}<dt>Notes</dt><dd class="notes">{{.Notes}}</dd>{{end}}
+  </dl>
+  {{if .Group}}<ul class="membres" role="list">{{range .Members}}<li><span class="av av-petit {{avatar (or .Email .Name)}}" aria-hidden="true">{{initialesM .}}</span><span class="acces-nom">{{if .Name}}{{.Name}}{{else}}{{.Email}}{{end}}</span>{{if and .Name .Email}}<span class="secondaire">{{.Email}}</span>{{end}}</li>{{else}}<li class="secondaire">Ce groupe est vide.</li>{{end}}</ul>{{end}}
+</div>
+{{end}}{{end}}
+
+{{define "form-contact"}}{{with .Form}}{{$c := .Contact}}
+<form class="form-contact" hx-post="{{.Action}}" hx-target="#lecture" method="post" action="{{.Action}}">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="groupe" value="{{if $c.Group}}1{{end}}">
+  <h2>{{if .New}}{{if $c.Group}}Nouveau groupe{{else}}Nouveau contact{{end}}{{else}}Modifier {{$c.Label}}{{end}}</h2>
+  {{if .Error}}<p class="erreur" role="alert">{{.Error}}</p>{{end}}
+  {{if $c.Group}}
+  <label for="c-nomgroupe">Nom du groupe</label><input id="c-nomgroupe" name="nomgroupe" value="{{$c.NameFull}}" required autocomplete="off" autofocus>
+  <label for="c-membres">Membres, une adresse par ligne</label><textarea id="c-membres" name="membres" rows="8" spellcheck="false" placeholder="Claire Martin <claire@exemple.fr>">{{.Members}}</textarea>
+  {{else}}
+  <div class="form-ligne"><div><label for="c-prenom">Prénom</label><input id="c-prenom" name="prenom" value="{{$c.FirstName}}" autocomplete="off" autofocus></div><div><label for="c-nom">Nom</label><input id="c-nom" name="nom" value="{{$c.NameFamily}}" autocomplete="off"></div></div>
+  <div class="form-ligne"><div><label for="c-societe">Société</label><input id="c-societe" name="societe" value="{{$c.Company}}" autocomplete="off"></div><div><label for="c-poste">Poste</label><input id="c-poste" name="poste" value="{{$c.Position}}" autocomplete="off"></div></div>
+  <label for="c-email">E-mail</label><input id="c-email" name="email" type="email" value="{{emailDe $c.Emails 0}}" autocomplete="off">
+  <label for="c-mobile">Mobile</label><input id="c-mobile" name="mobile" type="tel" value="{{$c.Mobile}}" autocomplete="off">
+  <details class="form-plus"{{if or (emailDe $c.Emails 1) $c.PhoneWork $c.PhoneHome $c.Service $c.Street $c.City $c.Site $c.Birthday $c.Notes}} open{{end}}><summary>Plus de champs</summary>
+    <label for="c-email2">Deuxième e-mail</label><input id="c-email2" name="email2" type="email" value="{{emailDe $c.Emails 1}}" autocomplete="off">
+    <label for="c-email3">Troisième e-mail</label><input id="c-email3" name="email3" type="email" value="{{emailDe $c.Emails 2}}" autocomplete="off">
+    <div class="form-ligne"><div><label for="c-teltravail">Téléphone travail</label><input id="c-teltravail" name="teltravail" type="tel" value="{{$c.PhoneWork}}" autocomplete="off"></div><div><label for="c-teldomicile">Téléphone domicile</label><input id="c-teldomicile" name="teldomicile" type="tel" value="{{$c.PhoneHome}}" autocomplete="off"></div></div>
+    <label for="c-service">Service</label><input id="c-service" name="service" value="{{$c.Service}}" autocomplete="off">
+    <label for="c-rue">Rue</label><input id="c-rue" name="rue" value="{{$c.Street}}" autocomplete="off">
+    <div class="form-ligne"><div><label for="c-cp">Code postal</label><input id="c-cp" name="cp" value="{{$c.CodePostal}}" autocomplete="off"></div><div><label for="c-ville">Ville</label><input id="c-ville" name="ville" value="{{$c.City}}" autocomplete="off"></div></div>
+    <label for="c-pays">Pays</label><input id="c-pays" name="pays" value="{{$c.Country}}" autocomplete="off">
+    <label for="c-site">Site</label><input id="c-site" name="site" value="{{$c.Site}}" autocomplete="off">
+    <label for="c-anniversaire">Anniversaire</label><input id="c-anniversaire" name="anniversaire" type="date" value="{{$c.Birthday}}">
+    <label for="c-notes">Notes</label><textarea id="c-notes" name="notes" rows="4">{{$c.Notes}}</textarea>
+  </details>
+  {{end}}
+  <div class="rapide-pied"><span class="espace"></span><a class="btn" href="{{.Back}}" data-annuler-form>Annuler</a><button class="btn btn-accent" type="submit">Enregistrer</button></div>
+</form>
+{{end}}{{end}}

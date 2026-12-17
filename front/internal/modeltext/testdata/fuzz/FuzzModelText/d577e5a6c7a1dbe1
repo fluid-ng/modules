@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@media 0{.C{font-siZe-Adjust:A</stYle><A stYle=\"font-siZe-Adjust:0\"000 ClAss=\"C\">")
+string("0")
+int(2000)

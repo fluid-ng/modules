@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<C stYle=Color:#000;Color:#001;Color:#002;Color:#009;Color:#00A;Color:#00B;Color:#00C;Color:#007;Color:#0080>")
+string("")
+int(2087)

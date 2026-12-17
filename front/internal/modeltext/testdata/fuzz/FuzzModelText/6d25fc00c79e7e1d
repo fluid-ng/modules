@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<svg><filter ><A></filter><A0></svg>")
+string("")
+int(1960)

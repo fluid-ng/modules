@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A stYle=\"Color-sCheme:dArk\"><B stYle=\"Color:CAnvAs\xa0   \xa2\x97\xa9\x8a\xb5\x8b\xa6  \xc3\xf4\xc7  \x8d\x94\xcc  \xe8\x00\x00 \xc3\">")
+string("")
+int(2000)

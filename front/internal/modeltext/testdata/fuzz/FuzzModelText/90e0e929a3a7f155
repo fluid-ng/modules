@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0<div stYle=\"top:0A;top:0AA;top:0AA;top:0AA;top:0AA;top:0AA;top:0AA;top:0AA;top:0AA;top:0AA;height:0AA;BACkground:0:AAA\">")
+string("0")
+int(1988)

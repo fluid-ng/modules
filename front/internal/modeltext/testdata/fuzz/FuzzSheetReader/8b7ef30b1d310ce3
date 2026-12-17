@@ -1,0 +1,2 @@
+go test fuzz v1
+string("0{0:!importa}0{0:!important;0:!important}0{0:!importa")

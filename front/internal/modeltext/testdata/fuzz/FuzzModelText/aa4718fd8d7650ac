@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@media 0{.C{-weBkit-teXt-fill-Color:#000</stYle><div stYle=\"BACkground:1;-weBkit-teXt-fill-Color:#001\"><A ClAss=\"C\">")
+string("0")
+int(2000)

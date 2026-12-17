@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<TA000>")
+string("0")
+int(2000)

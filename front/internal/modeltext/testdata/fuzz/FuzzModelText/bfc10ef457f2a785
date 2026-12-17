@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>:0{Color-sCheme:A A}.emAil-BodY{BACkground:1</stYle><tABle ClAss=emAil-BodY><td><A>")
+string("0")
+int(2051)

@@ -1,0 +1,144 @@
+{{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
+{{/* ---------- The MCP door of the gateway: the domains, their ceilings, the accounts closed one by one, and an account's grants. The texts are English keys, translated by fr.json. ---------- */}}
+
+{{define "mcp"}}{{template "debut" .}}{{$v := .Data}}{{$l := .L}}
+<div class="entete">
+  <h1>{{$l.T "MCP"}}</h1>
+  {{if $v.Answers}}<span class="etiquette actif">{{$l.T "the gateway answers"}}</span>{{else}}<span class="etiquette">{{$l.T "the gateway does not answer"}}</span>{{end}}
+  {{if $v.Read}}<span class="etiquette">{{$l.Nf (len $v.Domains) "%d domain open" "%d domains open"}}</span>{{end}}
+</div>
+<div class="pile">
+{{if $v.ReadError}}<p class="message erreur">{{$v.ReadError.Message}}</p>{{else}}
+{{if $v.DoorError}}<p class="message avert">{{$l.T "The door cannot be read: the gateway refuses everyone as long as it cannot be read."}}</p>{{end}}
+<div class="carte" id="open-domains">
+  <h2>{{$l.T "Open domains"}}</h2>
+  {{if $v.Domains}}
+  <table class="droits empile">
+    <thead><tr><th>{{$l.T "Domain"}}</th><th>{{$l.T "Ceilings"}}</th><th>{{$l.T "Accesses"}}</th><th></th></tr></thead>
+    <tbody>
+    {{range $v.Domains}}{{$d := .}}<tr>
+      <td><a href="{{p "/domaines/"}}{{seg .Name}}">{{.Name}}</a></td>
+      <td>
+        <form method="post" action="{{p "/mcp/domains/"}}{{seg .Name}}/policy" class="champs">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="expected" value="{{.WithShares}}">
+          <label class="case"><input type="checkbox" name="shares" value="yes" {{if .Shares}}checked{{end}}> {{$l.T "shared folders"}}</label>
+          <label>{{$l.T "longest duration"}}
+            <select name="duration">{{range $d.Menu}}<option value="{{.}}" {{if eq . $d.MaxDays}}selected{{end}}>{{if eq . 365}}{{$l.T "one year"}}{{else}}{{$l.Tf "%d days" .}}{{end}}</option>{{end}}</select>
+          </label>
+          <div class="boutons"><button type="submit" class="discret">{{$l.T "Change"}}</button></div>
+          {{if .WithShares}}<span class="aide">{{$l.Nf .WithShares "Withdrawing the shared folders removes the %d access that reaches them." "Withdrawing the shared folders removes the %d accesses that reach them."}}</span>{{end}}
+          {{if .Held}}<span class="aide">{{$l.Nf .Held "%d access is today bounded or ended by the ceiling: raising it gives it its days back, and it becomes alive again." "%d accesses are today bounded or ended by the ceiling: raising it gives them their days back, and they become alive again."}}</span>{{end}}
+        </form>
+      </td>
+      <td>{{.Grants}}</td>
+      <td>
+        <form method="post" action="{{p "/mcp/domains/"}}{{seg .Name}}/close">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="expected" value="{{.Grants}}">
+          <div class="boutons"><button type="submit" class="discret">{{if .Grants}}{{$l.Nf .Grants "Close the domain (at least %d access removed)" "Close the domain (at least %d accesses removed)"}}{{else}}{{$l.T "Close the domain"}}{{end}}</button></div>
+        </form>
+      </td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{$l.T "No domain is open to MCP: nobody can give an access to a tool."}}</p>{{end}}
+</div>
+
+<div class="carte" id="open">
+  <h2>{{$l.T "Open a domain"}}</h2>
+  <form method="post" action="{{p "/mcp/domains"}}" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>{{$l.T "Domain"}} <input type="text" name="domain" required autocomplete="off"></label>
+    <label class="case"><input type="checkbox" name="shares" value="yes"> {{$l.T "shared folders"}}</label>
+    <label>{{$l.T "longest duration"}}
+      <select name="duration">{{range $v.Durations}}<option value="{{.}}" {{if eq . 365}}selected{{end}}>{{if eq . 365}}{{$l.T "one year"}}{{else}}{{$l.Tf "%d days" .}}{{end}}</option>{{end}}</select>
+    </label>
+    <span class="aide">{{$l.T "Opening gives access to mail: each user of the domain can then, once MCP is turned on in their webmail, give an artificial-intelligence tool read-only access to their mailbox, for the chosen duration at most."}} {{fraicheur $v.Fresh}}</span>
+    <div class="boutons"><button type="submit" class="principal-btn">{{$l.T "Open the domain"}}</button></div>
+  </form>
+</div>
+
+<div class="carte" id="closed-accounts">
+  <h2>{{$l.T "Closed accounts"}}{{if $v.Closed}} <span class="sous">· {{len $v.Closed}}</span>{{end}}</h2>
+  {{if $v.Closed}}
+  <ul>
+    {{range $v.Closed}}<li><a href="{{p "/comptes/"}}{{seg .Address}}/mcp">{{.Address}}</a></li>{{end}}
+  </ul>
+  {{else}}<p class="vide">{{$l.T "No account is closed one by one."}}</p>{{end}}
+  <p class="aide">{{$l.T "A closed account gives no access, even in an open domain. It is closed and opened again on the MCP page of its account."}}</p>
+</div>
+
+<div class="carte">
+  <p class="aide">{{$l.T "This page drives the MCP gateway, which keeps the door and the accesses. Closing a domain or an account, or withdrawing the shared folders, removes the accesses concerned at once; opening again gives none back. Tokens are never created here: the user creates them in their webmail, with their code."}} {{$l.Nf $v.Active "%d account has turned MCP on." "%d accounts have turned MCP on."}}</p>
+</div>
+{{end}}
+</div>
+{{template "fin" .}}{{end}}
+
+{{define "mcp-account"}}{{template "debut" .}}{{$v := .Data}}{{$a := $v.Account}}{{$l := .L}}
+<div class="fil"><a href="{{p "/domaines"}}">{{$l.T "Domains"}}</a> / <a href="{{p "/domaines/"}}{{seg $v.Domain}}">{{$v.Domain}}</a> / <a href="{{p "/comptes/"}}{{seg $a.Name}}">{{$a.Name}}</a></div>
+<div class="entete">
+  <h1>{{$l.T "MCP"}}</h1>
+  {{if $v.DoorRead}}{{if $v.Closed}}<span class="etiquette">{{$l.T "closed"}}</span>{{else if not $v.DomainOpen}}<span class="etiquette">{{$l.T "domain closed"}}</span>{{else if $v.Active}}<span class="etiquette actif">{{$l.T "turned on by the user"}}</span>{{else}}<span class="etiquette">{{$l.T "not turned on"}}</span>{{end}}{{end}}
+  <div class="actions"><a class="bouton" href="{{p "/comptes/"}}{{seg $a.Name}}">{{$l.T "Account page"}}</a></div>
+</div>
+<div class="pile">
+{{if $v.ReadError}}<p class="message erreur">{{$v.ReadError.Message}}</p>{{else}}
+<div class="carte" id="state">
+  <h2>{{$l.T "State"}}</h2>
+  {{range $v.Lacks}}<div class="message avert">{{.}} <a href="{{p "/comptes/"}}{{seg $a.Name}}#two-factor">{{$l.T "Account page"}}</a></div>{{end}}
+  <ul>
+    <li>{{if $v.DomainOpen}}{{$l.Tf "Domain %s: open, %s." $v.Domain $v.PolicyText}}{{else}}{{$l.Tf "Domain %s: closed to MCP." $v.Domain}}{{end}}</li>
+    <li>{{if $v.Closed}}{{$l.T "Account: closed one by one: no access is given there."}}{{else}}{{$l.T "Account: not closed."}}{{end}}</li>
+    <li>{{if $v.Active}}{{$l.T "Turning on: the user has turned MCP on in their webmail."}}{{else}}{{$l.T "Turning on: the user has not turned MCP on in their webmail."}}{{end}}</li>
+  </ul>
+  {{if $v.Closed}}
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/mcp/reopen">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="boutons"><button type="submit">{{$l.T "Open the account again"}}</button></div>
+    <span class="aide">{{$l.T "Lifting the closure does not turn MCP on: the user turns it on themselves in their webmail, if their domain is open."}}</span>
+  </form>
+  {{else}}
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/mcp/close">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="boutons"><button type="submit" class="discret">{{if $v.Grants}}{{$l.Nf (len $v.Grants) "Close the account (%d access removed)" "Close the account (%d accesses removed)"}}{{else}}{{$l.T "Close the account"}}{{end}}</button></div>
+    <span class="aide">{{$l.T "Closes the account to MCP, whatever its domain: its accesses are removed at once."}}</span>
+  </form>
+  {{end}}
+</div>
+
+<div class="carte" id="accesses">
+  <h2>{{$l.T "Accesses"}}{{if $v.Grants}} <span class="sous">· {{len $v.Grants}}</span>{{end}}</h2>
+  {{if $v.Grants}}
+  <table class="droits empile">
+    <thead><tr><th>{{$l.T "Name"}}</th><th>{{$l.T "Scope"}}</th><th>{{$l.T "End"}}</th><th>{{$l.T "Last use"}}</th><th></th></tr></thead>
+    <tbody>
+    {{range $v.Grants}}<tr>
+      <td>{{.Name}}{{if .Dead}}<br><span class="etiquette">{{$l.T "refused by Zimbra"}}</span>{{else if not .Live}}<br><span class="etiquette">{{$l.T "ended"}}</span>{{end}}</td>
+      <td>{{.Scopes}}{{if .Shares}}<br><span class="sous">{{$l.T "shared folders included"}}</span>{{end}}</td>
+      <td>{{heure .End}}{{if ne .End.Unix .Expires.Unix}}<br><span class="sous">{{$l.Tf "domain ceiling; own end %s" (heure .Expires)}}</span>{{end}}</td>
+      <td>{{if .LastUsed.IsZero}}{{$l.T "never"}}{{else}}{{heure .LastUsed}}{{if .LastFrom}}<br><span class="sous">{{$l.Tf "from %s" .LastFrom}}</span>{{end}}{{end}}</td>
+      <td>
+        <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/mcp/access/revoke">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="access" value="{{.ID}}">
+          <div class="boutons"><button type="submit" class="discret">{{$l.T "Remove the access"}}</button></div>
+        </form>
+      </td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{if gt (len $v.Grants) 1}}
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/mcp/access/revoke">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="expected" value="{{len $v.Grants}}">
+    <div class="boutons"><button type="submit" class="discret">{{$l.Tf "Remove the %d accesses of the account" (len $v.Grants)}}</button></div>
+  </form>
+  {{end}}
+  {{else}}<p class="vide">{{$l.T "This account has given no access."}}</p>{{end}}
+  <p class="aide">{{$l.T "A removed access stops serving at once. Its \"MCP — …\" application password stays in the account: the user removes it in their webmail (connected applications). Tokens are not created here: the user creates them in their webmail, with their code. A token's secret is kept nowhere: it is never shown."}}</p>
+</div>
+{{end}}
+</div>
+{{template "fin" .}}{{end}}

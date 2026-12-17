@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>p{All:revert-lAYer </stYle><A stYle=Color:><p >")
+string("")
+int(2000)

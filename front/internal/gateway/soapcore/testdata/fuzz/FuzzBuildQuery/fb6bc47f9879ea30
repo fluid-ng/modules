@@ -1,0 +1,9 @@
+go test fuzz v1
+string("ˁ ǒ я ߍ ֩ ت ԅ ˕ ⻭ Ѱ ױ م ˹ ʬ Э ĝ \u05ee ܋ س ݇ Խ ˕ ̕ ̕ ׂ ׂ ϴ \u061c ʼ ԇ Խ ˕ ⻭ \u07b2 ͳ ͙ ѐ")
+string("0")
+string("0")
+string("ց \U0006deae Ϳ ޗ ϶ ؈ ԠȬ Ŵ Ǟ ܫ ٠ ո ί ݠ х ҥ ȴ ʡ ߿ \U000ec2ac Œ ã Ժ ȵ ԭ ɪ Ħ֜")
+int64(1762041600123)
+int64(90)
+byte('\f')
+string("0")

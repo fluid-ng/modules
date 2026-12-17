@@ -1,0 +1,9 @@
+go test fuzz v1
+string("\U000644df \U00071c5f \U00067e15 愖 愖 톊 \U0007b42a \U000644df \U00071c5f \U00067e15 裒 裒 \U00071c5f \U00067e15 裒 愖 愖 톊 \U0007b42a \U000644df \U00071c5f \U00067e15 裒 裒 愖 愖 톊 \U0007b42a \U000644df \U000644c4")
+string("0")
+string("\uf267")
+string("戎")
+int64(1762041600050)
+int64(141)
+byte('\x1c')
+string("0")

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<tABle >><A>\"\">>>")
+string("")
+int(1996)

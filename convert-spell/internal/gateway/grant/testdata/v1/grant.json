@@ -1,0 +1,34 @@
+{
+	"version": 1,
+	"id": "b8953d8754dd696a89301c1b447b6025",
+	"terms": {
+		"account": "acc-a",
+		"address": "a@example.org",
+		"name": "Outil d'avant",
+		"scopes": [
+			"mail.read",
+			"mail.search"
+		],
+		"perimeter": {
+			"folders": [
+				"2",
+				"257"
+			],
+			"exclude": [
+				"4"
+			],
+			"window": 2592000000000000
+		},
+		"caps": {
+			"per_minute": 60,
+			"bytes_per_day": 50000000
+		},
+		"allowed_from": "198.51.100.0/24",
+		"created": "2026-11-14T10:00:00Z"
+	},
+	"expires": "2026-12-14T10:00:00Z",
+	"last_used": "2026-11-14T11:00:00Z",
+	"last_from": "198.51.100.20",
+	"secret_sha256": "/9P/Y+eb71L1gYSaiYx7bW8JGsIr0wukNl+KNgAT/lw=",
+	"sealed_app_password": "h0kuJkofN5CEm4K+MQ9xjIhT5MEW4zlkTZ6XjJXMhiYYR8C/Jp9j+rAh5IM="
+}

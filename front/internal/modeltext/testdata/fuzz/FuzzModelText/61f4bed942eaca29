@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<B><B 000000 Class 000AAA 0 0 0 0 1 2 00 lA 01 7 000/0>")
+string("")
+int(2000)

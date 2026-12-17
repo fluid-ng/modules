@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('[')
+byte('N')
+byte('n')
+byte('V')
+byte('B')
+bool(true)

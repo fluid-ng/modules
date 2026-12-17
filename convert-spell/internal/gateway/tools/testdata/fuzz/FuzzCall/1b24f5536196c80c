@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"after\":\"000\",\"before\":\"0000000000000000000000\",\"within_days\":10")

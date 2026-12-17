@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<C stYle=fleX-shrink:00>")
+string("")
+int(2000)

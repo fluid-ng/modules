@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('o')
+byte('i')
+byte('d')
+byte('\x12')
+byte('\u008d')
+bool(true)

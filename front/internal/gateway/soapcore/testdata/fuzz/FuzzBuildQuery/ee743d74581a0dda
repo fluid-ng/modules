@@ -1,0 +1,9 @@
+go test fuzz v1
+string("0")
+string("é\u202e")
+string("é\u202e")
+string(" \xc2\u202e")
+int64(1762041600123)
+int64(-5)
+byte('\a')
+string("0")

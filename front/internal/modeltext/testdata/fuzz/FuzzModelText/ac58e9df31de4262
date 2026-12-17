@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@media 0{.C{Color:}.C{Color:</stYle><A ClAss=\"C\"><A ClAss=\"C\">")
+string("")
+int(1910)

@@ -1,0 +1,2 @@
+go test fuzz v1
+string("\u05fe )0 ŭ 0 0, 0 ع,, 0 ,,ϐ,0,{0 0\x11\x160{")

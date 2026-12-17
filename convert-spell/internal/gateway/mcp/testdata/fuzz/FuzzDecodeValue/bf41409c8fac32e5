@@ -1,0 +1,2 @@
+go test fuzz v1
+string("\U0005278e\xf1\x92\xf10")

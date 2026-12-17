@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.C{BACkground:lineAr-grAdient(#200)</stYle><A ClAss=\"C\">")
+string("0")
+int(2000)

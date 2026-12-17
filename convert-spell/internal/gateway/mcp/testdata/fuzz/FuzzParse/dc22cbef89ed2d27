@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"\x9e\xf5\xefQ\xd8\x15\xd8id\":7,\"jsonrpc\":\"2.0\",\"method\":\"ping\"}")

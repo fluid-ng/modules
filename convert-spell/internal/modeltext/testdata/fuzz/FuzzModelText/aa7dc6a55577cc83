@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=overflow:hidden;width:0><font siZe=0></div>")
+string("")
+int(1914)

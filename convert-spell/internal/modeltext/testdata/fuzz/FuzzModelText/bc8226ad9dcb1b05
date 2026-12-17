@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<B>0<B>0<B><B>0<C><td>0<<td>0<A0><A1>0<A2><A7>0<A8><A9>0<AA><AB>0<AC><AX>0<AY><AZ>0<A!><A\">0<td><0")
+string("")
+int(2000)

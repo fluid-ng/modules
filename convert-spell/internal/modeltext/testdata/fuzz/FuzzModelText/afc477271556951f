@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<C stYle=displAY:fleX;overflow:0><A stYle=\"fleX:0 0 0pC\">")
+string("")
+int(2000)

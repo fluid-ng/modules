@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('H')
+byte('\r')
+byte('\x04')
+byte('\u008b')
+byte('&')
+bool(true)

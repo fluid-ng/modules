@@ -1,0 +1,5 @@
+go test fuzz v1
+byte('\t')
+byte('\u0091')
+byte('V')
+byte('\f')

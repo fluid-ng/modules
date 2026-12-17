@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=line-height:>&#1&#1&#1&#1A")
+string("0")
+int(2000)

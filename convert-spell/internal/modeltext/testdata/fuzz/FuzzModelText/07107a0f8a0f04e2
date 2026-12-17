@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<B stYle=overflow:hidden;width:><A stYle=\"white-spACe:' 0 0\">")
+string("0")
+int(2258)

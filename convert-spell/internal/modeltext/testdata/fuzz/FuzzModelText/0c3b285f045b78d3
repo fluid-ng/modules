@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<C stYle=floAt:><div stYle=\"width:100pC\">0")
+string("")
+int(2000)

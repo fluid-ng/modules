@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<nosCript><p 00>")
+string("")
+int(1967)

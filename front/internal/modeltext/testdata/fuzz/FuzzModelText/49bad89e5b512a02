@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0<stYle>.B:Before{Content:0000000000000000000000000000000000000000000000\"}</stYle><div ClAss=\"B\"stYle=overflow:0>")
+string("")
+int(2059)

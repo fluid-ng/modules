@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<svg><![CDATA[><sCript>><>")
+string("")
+int(1902)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>#p{uniCode-Bidi:</stYle><div stYle=\"uniCode-Bidi:\"0 id=\"p\">")
+string("")
+int(2000)

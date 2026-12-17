@@ -1,0 +1,5 @@
+go test fuzz v1
+byte('ÿ')
+byte('³')
+byte('_')
+byte('D')

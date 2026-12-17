@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<pre>\r<pre>\r")
+string("0")
+int(2068)

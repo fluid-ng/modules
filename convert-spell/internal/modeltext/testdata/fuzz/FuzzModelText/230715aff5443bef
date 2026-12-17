@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@font-fACe{font-fAmilY:0;srC:url(dAtA:\\0\\")
+string("0")
+int(2000)

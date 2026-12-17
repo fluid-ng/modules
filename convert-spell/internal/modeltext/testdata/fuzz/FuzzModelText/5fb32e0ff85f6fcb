@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div dir stBXidiB AAAAA stYwidiA AAAAB2AAiB AAAAAAAAAAAAAAAAAAAA>")
+string("")
+int(2000)

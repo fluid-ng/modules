@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"uniCode-Bidi:override\">\x9d\x8b\xe6\xd70\xa8\x90")
+string("0")
+int(1837)

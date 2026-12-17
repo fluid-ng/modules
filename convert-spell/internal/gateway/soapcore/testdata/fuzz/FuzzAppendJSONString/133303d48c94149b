@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("\xef\xb1\uf886\xec\xb4\xe1\x88\xe4\x81錥鄒\xe1\xb8\uea77\xf3\x88Ȕ弁ބܚ\xf2\x99٘ǳĎё\u0092ʶδ\u05cdǅ\U000702d2׆㟪벰ݳ恢ĺ̷ͳ\xef\xa6䀌㱎崯̝Ǚ\U0006e120\xeb\x89")

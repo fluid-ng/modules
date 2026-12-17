@@ -1,0 +1,2 @@
+go test fuzz v1
+string("lCh(0 0 9e8turn)")

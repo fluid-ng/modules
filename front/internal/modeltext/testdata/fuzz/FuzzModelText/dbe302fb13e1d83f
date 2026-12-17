@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>:Before{Content:</stYle><A ClAss=\"000000000000 0 \">")
+string("0")
+int(2000)

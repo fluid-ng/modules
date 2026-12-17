@@ -1,0 +1,4 @@
+go test fuzz v1
+string("&#11200000")
+string("0")
+int(2077)

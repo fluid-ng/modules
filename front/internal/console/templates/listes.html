@@ -1,0 +1,214 @@
+{{/* SPDX-License-Identifier: AGPL-3.0-or-later */}}
+{{/* The distribution lists of a domain, and the page of one list (#136, listes.go). */}}
+
+{{define "listes"}}{{template "debut" .}}{{$v := .Data}}{{$d := $v.Domain}}
+<div class="fil"><a href="{{p "/domaines"}}">{{t "Domains"}}</a> › <a href="{{p "/domaines/"}}{{seg $d.Name}}">{{$d.Name}}</a></div>
+<div class="entete">
+  <h1>{{t "Distribution lists"}}</h1>
+</div>
+<div class="carte" id="listes">
+  <h2>{{$d.Name}} <span class="sous">· {{$v.Lists.Total}}</span></h2>
+  <form method="get" action="{{p "/domaines/"}}{{seg $d.Name}}/listes" class="recherche" role="search">
+    <label class="masque" for="q">{{t "Search for a list"}}</label>
+    <input type="search" id="q" name="q" value="{{$v.Query}}" placeholder="{{t "Name, address or alias"}}" autocomplete="off"
+      hx-get="{{p "/domaines/"}}{{seg $d.Name}}/listes" hx-trigger="input changed delay:300ms, search" hx-target="#listes" hx-select="#listes" hx-swap="outerHTML" hx-push-url="true">
+    <button type="submit">{{t "Search"}}</button>
+  </form>
+  {{if $v.Lists.Groups}}
+  <table>
+    <thead><tr><th>{{t "Address"}}</th><th class="masquable">{{t "Name"}}</th><th>{{t "Type"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Lists.Groups}}<tr>
+      <td>{{if .AdminGroup}}<a href="{{p "/roles/"}}{{seg .Name}}">{{.Name}}</a>{{else}}<a href="{{p "/listes/"}}{{seg .Name}}">{{.Name}}</a>{{end}}</td>
+      <td class="masquable">{{.Attrs.Get "displayName"}}</td>
+      <td>{{if .AdminGroup}}<span class="etiquette admin">{{t "role"}}</span>{{else if .RoleUnknown}}<span class="etiquette locked">{{t "maybe a role"}}</span>{{else if .Dynamic}}<span class="etiquette">{{t "dynamic group"}}</span>{{else}}<span class="etiquette">{{t "list"}}</span>{{end}}{{if eq (.Attrs.Get "zimbraMailStatus") "disabled"}} <span class="etiquette locked">{{t "receives no mail"}}</span>{{end}}{{if vrai .Attrs "zimbraHideInGal"}} <span class="etiquette">{{t "hidden from the address book"}}</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{if gt $v.Pages 1}}<div class="pages">
+    {{if gt $v.PageNo 1}}<a href="{{p "/domaines/"}}{{seg $d.Name}}/listes?page={{moins1 $v.PageNo}}{{q $v.Query}}">{{t "Previous"}}</a>{{end}}
+    <span>{{tf "Page %d of %d" $v.PageNo $v.Pages}}</span>
+    {{if $v.Lists.More}}<a href="{{p "/domaines/"}}{{seg $d.Name}}/listes?page={{plus1 $v.PageNo}}{{q $v.Query}}">{{t "Next"}}</a>{{end}}
+  </div>{{end}}
+  {{else}}<p class="vide">{{if $v.Query}}{{tf "No list matches “%s”." $v.Query}}{{else if $.Who.Global}}{{t "No list."}}{{else}}{{t "No list visible with your rights."}}{{end}}</p>{{end}}
+</div>
+{{if $v.Rights.Can "createDistributionList"}}<div class="carte" id="nouvelle-liste">
+  <h2>{{t "New list"}}</h2>
+  <form method="post" action="{{p "/domaines/"}}{{seg $d.Name}}/listes" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <label for="adresse">{{t "Address"}}</label>
+    <div class="adresse"><input type="text" id="adresse" name="adresse" value="{{$v.Address}}" autocapitalize="none" spellcheck="false" required><span>@{{$d.Name}}</span></div>
+    <label>{{t "Display name"}}<input type="text" name="nomaffiche" value="{{$v.Display}}"></label>
+    <p class="aide">{{t "A list, not a role: a role is made under Administrators."}}</p>
+    <div class="boutons"><button type="submit" class="principal-btn">{{t "Create the list"}}</button></div>
+  </form>
+</div>{{end}}
+{{template "fin" .}}{{end}}
+
+{{define "liste"}}{{template "debut" .}}{{$v := .Data}}{{$g := $v.Group}}
+<div class="fil"><a href="{{p "/domaines"}}">{{t "Domains"}}</a> › <a href="{{p "/domaines/"}}{{seg $v.Domain}}">{{$v.Domain}}</a> › <a href="{{p "/domaines/"}}{{seg $v.Domain}}/listes">{{t "Distribution lists"}}</a></div>
+<div class="entete">
+  <h1>{{$g.Name}}</h1>
+  {{if $v.Unsure}}<span class="etiquette locked">{{t "maybe a role"}}</span>{{else if $g.Dynamic}}<span class="etiquette">{{t "dynamic group"}}</span>{{else}}<span class="etiquette">{{t "list"}}</span>{{end}}
+  {{if eq ($g.Attrs.Get "zimbraMailStatus") "disabled"}}<span class="etiquette locked">{{t "receives no mail"}}</span>{{end}}
+</div>
+{{with $g.Attrs.Get "displayName"}}<p>{{.}}</p>{{end}}
+{{with $g.Attrs.Get "description"}}<p class="sous">{{.}}</p>{{end}}
+{{if $v.Unsure}}<div class="message erreur" role="alert">{{t "The server does not show you whether this group is a role: the console changes nothing on it. A global administrator can."}}</div>{{end}}
+{{if $g.Dynamic}}<p class="aide">{{t "Dynamic group: its members come from a query, which the console does not change."}}</p>{{end}}
+
+<div class="carte" id="roles-au-dessus">
+  <h2>{{t "Roles it belongs to"}}</h2>
+  {{with $v.RolesError}}<p class="vide">{{.Message}}</p>{{else}}{{if $v.Roles}}
+  <p class="aide">{{t "Every member of this list holds the rights of these roles, as long as it is a delegated administrator."}}</p>
+  <table class="droits">
+    <tbody>
+    {{range $v.Roles}}<tr>
+      <td>{{if .AdminGroup}}<a href="{{p "/roles/"}}{{seg .Name}}">{{.Name}}</a> <span class="etiquette admin">{{t "role"}}</span>{{else}}{{.Name}} <span class="etiquette locked">{{t "maybe a role"}}</span>{{end}}</td>
+      <td class="sous">{{with .Via}}{{tf "through %s" .}}{{else}}{{t "directly"}}{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{t "None: its members hold no administration right through it."}}</p>{{end}}{{end}}
+</div>
+
+{{if $v.Editable}}{{$rg := $v.Rights}}<div class="carte" id="reglages">
+  <h2>{{t "List settings"}}</h2>
+  <form method="post" action="{{p "/listes/"}}{{seg $g.Name}}" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{$g.ID}}">
+    <input type="hidden" name="champs" value="{{champs $rg "nomaffiche" "displayName" "description" "description" "courrier" "zimbraMailStatus" "cacher" "zimbraHideInGal" "abonnement" "zimbraDistributionListSubscriptionPolicy" "desabonnement" "zimbraDistributionListUnsubscriptionPolicy"}}">
+    <label>{{t "Display name"}}<input type="text" name="nomaffiche" value="{{$g.Attrs.Get "displayName"}}" {{if not ($rg.CanSet "displayName")}}disabled{{end}}></label>
+    <label>{{t "Description"}}<input type="text" name="description" value="{{$g.Attrs.Get "description"}}" {{if not ($rg.CanSet "description")}}disabled{{end}}></label>
+    <div class="ligne">
+      <label>{{t "Mail"}}
+        <select name="courrier" {{if not ($rg.CanSet "zimbraMailStatus")}}disabled{{end}}>{{$cur := $g.Attrs.Get "zimbraMailStatus"}}{{if eq $cur ""}}<option value="" selected>—</option>{{end}}<option value="enabled" {{if eq $cur "enabled"}}selected{{end}}>{{t "receives mail"}}</option><option value="disabled" {{if eq $cur "disabled"}}selected{{end}}>{{t "receives no mail"}}</option></select>
+      </label>
+      <label>{{t "Joining"}}
+        <select name="abonnement" {{if not ($rg.CanSet "zimbraDistributionListSubscriptionPolicy")}}disabled{{end}}>{{$cur := $g.Attrs.Get "zimbraDistributionListSubscriptionPolicy"}}<option value="" {{if eq $cur ""}}selected{{end}}>{{t "the server's|policy"}}</option><option value="ACCEPT" {{if eq $cur "ACCEPT"}}selected{{end}}>{{t "open|joining"}}</option><option value="APPROVAL" {{if eq $cur "APPROVAL"}}selected{{end}}>{{t "on approval"}}</option><option value="REJECT" {{if eq $cur "REJECT"}}selected{{end}}>{{t "closed|joining"}}</option></select>
+      </label>
+      <label>{{t "Leaving"}}
+        <select name="desabonnement" {{if not ($rg.CanSet "zimbraDistributionListUnsubscriptionPolicy")}}disabled{{end}}>{{$cur := $g.Attrs.Get "zimbraDistributionListUnsubscriptionPolicy"}}<option value="" {{if eq $cur ""}}selected{{end}}>{{t "the server's|policy"}}</option><option value="ACCEPT" {{if eq $cur "ACCEPT"}}selected{{end}}>{{t "open|joining"}}</option><option value="APPROVAL" {{if eq $cur "APPROVAL"}}selected{{end}}>{{t "on approval"}}</option><option value="REJECT" {{if eq $cur "REJECT"}}selected{{end}}>{{t "closed|joining"}}</option></select>
+      </label>
+    </div>
+    <label class="case"><input type="checkbox" name="cacher" {{if vrai $g.Attrs "zimbraHideInGal"}}checked{{end}} {{if not ($rg.CanSet "zimbraHideInGal")}}disabled{{end}}> {{t "Hide from the address book"}}</label>
+    <div class="boutons"><button type="submit" class="principal-btn">{{t "Save"}}</button></div>
+  </form>
+</div>{{end}}
+
+<div class="carte" id="membres">
+  <h2>{{t "Members"}}{{if not $g.Hidden}} <span class="sous">· {{$g.Total}}</span>{{end}}</h2>
+  {{if $g.Hidden}}<p class="vide">{{t "The server does not show you its members."}}</p>{{else if $g.Members}}
+  {{with $v.NestedError}}<p class="aide">{{.Message}}</p>{{end}}
+  <table>
+    <tbody>
+    {{range $g.Members}}<tr>
+      <td>{{if index $v.Nested .}}<a href="{{p "/listes/"}}{{seg .}}">{{.}}</a> <span class="etiquette">{{t "list"}}</span>{{else}}{{if and $v.Editable ($v.Rights.Can "removeDistributionListMember")}}<input type="checkbox" name="membre" value="{{.}}" form="retrait" aria-label="{{tf "Choose %s" .}}"> {{end}}{{.}}{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{if gt $v.Pages 1}}<div class="pages">
+    {{if gt $v.PageNo 1}}<a href="{{p "/listes/"}}{{seg $g.Name}}?page={{moins1 $v.PageNo}}">{{t "Previous"}}</a>{{end}}
+    <span>{{tf "Page %d of %d" $v.PageNo $v.Pages}}</span>
+    {{if $g.More}}<a href="{{p "/listes/"}}{{seg $g.Name}}?page={{plus1 $v.PageNo}}">{{t "Next"}}</a>{{end}}
+  </div>{{end}}
+  {{if and $v.Editable ($v.Rights.Can "removeDistributionListMember")}}<form id="retrait" method="post" action="{{p "/listes/"}}{{seg $g.Name}}/membres/retirer" class="pied">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{$g.ID}}">
+    <div class="boutons"><button type="submit" class="discret">{{t "Remove the members chosen"}}</button></div>
+  </form>{{end}}
+  {{else}}<p class="vide">{{t "No member."}}</p>{{end}}
+  {{if $v.Nested}}{{if not $g.Dynamic}}<p class="aide">{{t "A list among the members was put there elsewhere: the console shows it, and does not nest lists."}}</p>{{end}}{{end}}
+  {{if and $v.Editable ($v.Rights.Can "addDistributionListMember")}}<form method="post" action="{{p "/listes/"}}{{seg $g.Name}}/membres" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{$g.ID}}">
+    <label>{{t "Add members"}}<textarea name="membres" rows="3" autocapitalize="none" spellcheck="false" required></textarea></label>
+    <p class="aide">{{t "One address per line, inside the domain or outside. Not a list: the console does not nest lists."}}</p>
+    <div class="boutons"><button type="submit">{{t "Add"}}</button></div>
+  </form>{{end}}
+</div>
+
+<div class="carte" id="alias">
+  <h2>{{t "Aliases"}}</h2>
+  {{with $g.Aliases}}<ul class="alias">{{range .}}<li><span>{{.}}</span>{{if and $v.Editable ($v.Rights.Can "removeDistributionListAlias")}}<form method="post" action="{{p "/listes/"}}{{seg $g.Name}}/alias/retirer"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$g.ID}}"><input type="hidden" name="alias" value="{{.}}"><button type="submit" class="discret" aria-label="{{tf "Remove the alias %s" .}}">{{t "Remove"}}</button></form>{{end}}</li>{{end}}</ul>{{else}}<p class="vide">{{t "No alias."}}</p>{{end}}
+  {{if and $v.Editable ($v.Rights.Can "addDistributionListAlias")}}<form method="post" action="{{p "/listes/"}}{{seg $g.Name}}/alias" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{$g.ID}}">
+    <label>{{t "New alias"}}<input type="text" name="alias" placeholder="{{tf "firstname@%s" $v.Domain}}" autocapitalize="none" spellcheck="false" required></label>
+    <div class="boutons"><button type="submit">{{t "Add the alias"}}</button></div>
+  </form>{{end}}
+</div>
+
+<div class="carte" id="proprietaires">
+  <h2>{{t "Owners"}}</h2>
+  {{if $g.Owners}}<ul class="alias">{{range $g.Owners}}<li><span>{{.Name}}{{if eq .Type "grp"}} <span class="etiquette">{{t "group"}}</span>{{end}}</span>{{if $v.Editable}}<form method="post" action="{{p "/listes/"}}{{seg $g.Name}}/proprietaires/retirer"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$g.ID}}"><input type="hidden" name="proprietaire" value="{{.Name}}"><button type="submit" class="discret" aria-label="{{tf "Take %s off the owners" .Name}}">{{t "Remove"}}</button></form>{{end}}</li>{{end}}</ul>
+  {{else}}<p class="vide">{{t "No owner."}}</p>{{end}}
+  <p class="aide">{{t "An owner manages the list from the webmail."}}</p>
+  {{if $v.Editable}}<form method="post" action="{{p "/listes/"}}{{seg $g.Name}}/proprietaires" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{$g.ID}}">
+    <label>{{t "New owner"}}<input type="text" name="proprietaire" placeholder="{{tf "firstname@%s" $v.Domain}}" autocapitalize="none" spellcheck="false" required></label>
+    <p class="aide">{{t "An account or a list. An owner holds a right on the list: the console asks you to confirm."}}</p>
+    <div class="boutons"><button type="submit">{{t "Add the owner"}}</button></div>
+  </form>{{end}}
+</div>
+<div class="carte" id="ecrire">{{$s := $v.Senders}}
+  <h2>{{t "Who can write"}}</h2>
+  {{with $s.Problem}}<p class="vide">{{.Message}}</p>{{else}}{{if $s.Rules}}
+  <table class="droits">
+    <tbody>
+    {{range $s.Rules}}<tr>
+      <td>{{.Who}}{{if .Deny}} <span class="etiquette locked">{{t "refused"}}</span>{{end}}</td>
+      <td class="sous">{{with .From}}{{.}}{{else}}{{if $v.Editable}}<form method="post" action="{{p "/listes/"}}{{seg $g.Name}}/ecrire/retirer"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{$g.ID}}"><input type="hidden" name="type" value="{{.GranteeType}}"><input type="hidden" name="beneficiaire" value="{{.Grantee}}">{{if .Deny}}<input type="hidden" name="refus" value="1">{{end}}<button type="submit" class="discret" aria-label="{{tf "Remove the rule for %s" .Who}}">{{t "Remove"}}</button></form>{{end}}{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  <p class="aide">{{t "Once a rule exists, only the senders a rule allows can write. For a sender, the closest place with a rule that applies to them decides: this list, then the lists that contain it, the domain, the global configuration. At that place, the most precise rule wins: an address or an outside domain, then the members of a list, the accounts of a domain, any account of this server, anyone; a refusal wins only at equal precision."}}</p>
+  {{else if $s.Open}}<p class="vide">{{t "Anyone can write to this list, the outside included."}}</p>{{end}}
+  {{with $s.Unknown}}<p class="aide">{{tf "The console cannot read everything: other rules may apply (%s)." .}}</p>{{end}}
+  {{with $s.Off}}<div class="message avert" role="alert">{{tf "The mail server does not check the senders yet (%s): these rules have no effect while its milter is off." .}}</div>{{else}}{{if not $s.MilterKnown}}<p class="aide">{{t "The console does not know whether the mail server checks the senders."}}</p>{{end}}{{end}}
+  {{if $v.Editable}}<form method="post" action="{{p "/listes/"}}{{seg $g.Name}}/ecrire" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{$g.ID}}">
+    <div class="ligne">
+      <label>{{t "Who"}}<select name="qui"><option value="adresse">{{t "an address"}}</option><option value="membres">{{t "the members of the list"}}</option><option value="domaine">{{t "a domain"}}</option><option value="comptes">{{t "any account of this server"}}</option><option value="public">{{t "anyone, the outside included"}}</option></select></label>
+      <label>{{t "Address or domain"}}<input type="text" name="valeur" placeholder="{{tf "firstname@%s" $v.Domain}}" autocapitalize="none" spellcheck="false"></label>
+    </div>
+    <label class="case"><input type="checkbox" name="refuser"> {{t "Refuse instead of allowing"}}</label>
+    <p class="aide">{{t "An address of this server is an account or a list; any other is an outside address. A domain this server does not hold is an outside domain."}}</p>
+    <div class="boutons"><button type="submit">{{t "Add the rule"}}</button></div>
+  </form>{{end}}{{end}}
+</div>
+{{if and $v.Editable ($v.Rights.Can "renameDistributionList")}}<div class="carte" id="renommer">
+  <h2>{{t "Rename"}}</h2>
+  <form method="post" action="{{p "/listes/"}}{{seg $g.Name}}/renommer" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{$g.ID}}">
+    <label>{{t "New address"}}<input type="text" name="adresse" placeholder="{{tf "list@%s" $v.Domain}}" autocapitalize="none" spellcheck="false" required></label>
+    <label class="case"><input type="checkbox" name="garder" checked> {{t "Keep the old address as an alias: without it, the mail sent to it is refused"}}</label>
+    <div class="boutons"><button type="submit">{{t "Rename"}}</button></div>
+  </form>
+</div>{{end}}
+{{if and $v.Editable ($v.Rights.Can "deleteDistributionList")}}<div class="carte" id="supprimer">
+  <h2>{{t "Delete"}}</h2>
+  <form method="post" action="{{p "/listes/"}}{{seg $g.Name}}/supprimer" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{$g.ID}}">
+    <span class="aide">{{t "The list goes with its aliases, with no way back; its members stay. The next page asks your password, and a code if your account has a second factor; nothing is deleted before."}}</span>
+    <div class="boutons"><button type="submit" class="danger">{{t "Delete this list…"}}</button></div>
+  </form>
+</div>{{end}}
+{{template "fin" .}}{{end}}
+
+{{define "effet"}}{{template "debut" .}}{{$v := .Data}}
+<div class="entete"><h1>{{t "Confirm the rule"}}</h1></div>
+<div class="carte">
+  {{range $v.Summary}}<p>{{.}}</p>
+  {{end}}<form method="post" action="{{$v.Action}}" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="effet" value="1">
+    {{range $v.Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">
+    {{end}}<div class="boutons"><button type="submit" class="principal-btn">{{t "Add the rule"}}</button> <a class="bouton" href="{{$v.Back}}">{{t "Cancel"}}</a></div>
+  </form>
+</div>
+{{template "fin" .}}{{end}}

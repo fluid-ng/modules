@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"overflow:0\"><A stYle=\"trAnsform:trAnslAte(1pC)\"><div stYle=\"overflow:0\"><A 00000000000000000000000000000000>")
+string("")
+int(1948)

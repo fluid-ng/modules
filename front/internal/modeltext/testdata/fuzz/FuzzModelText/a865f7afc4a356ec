@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"background:url&quot dAtA:imAge0CCCChtCC//(CCCC''cCCeCC''cC''C'Ce'cCCE&quot)\">")
+string("")
+int(2099)

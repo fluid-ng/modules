@@ -1,0 +1,9 @@
+go test fuzz v1
+string("ݹ0 ӵ0 Ȋ00 ֹ0 ŗ0 ܬ0 פ0 ߦ0")
+string("0")
+string("0")
+string("ʑ0 ϒ0 ≶0 ř0 ң0 ܈0 ޑ0 Ȗ0")
+int64(1762041600211)
+int64(107)
+byte('\u0082')
+string("0")

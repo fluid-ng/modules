@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>:0{Color-sCheme:dArk}@0{BodY{BACkground:</stYle>0")
+string("0")
+int(2000)

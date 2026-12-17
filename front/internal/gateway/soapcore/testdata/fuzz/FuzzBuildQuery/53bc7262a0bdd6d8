@@ -1,0 +1,9 @@
+go test fuzz v1
+string("\"\U0007b42a\U0007b42a\U000644df\U00071c5f\U00067e15\U0007b42a\U000644df\U000644f8")
+string("0")
+string("0")
+string("0")
+int64(1762041600123)
+int64(-75)
+byte('@')
+string("0")

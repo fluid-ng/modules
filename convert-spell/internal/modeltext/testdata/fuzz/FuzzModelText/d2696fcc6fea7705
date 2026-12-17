@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<font fACe 000 0 Y Z u 1 X0 X1 l 2 \xa0 X n>")
+string("")
+int(2041)

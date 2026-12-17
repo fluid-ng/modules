@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.C{displAY:-weBkit-BoX;overflow:0</stYle><B>0<B><div ClAss=\"C\">a<C 0 1 0 2 7 8 9 A 00 B C/X>")
+string("0")
+int(2000)

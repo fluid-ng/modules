@@ -1,0 +1,24 @@
+{
+ "Body": {
+  "GetMsgResponse": {
+   "m": [
+    {
+     "id": "310",
+     "part": "2.1",
+     "fr": "Voici le message transféré.",
+     "s": 19,
+     "mp": [
+      {
+       "part": "2.1.1",
+       "ct": "text/plain",
+       "s": 19,
+       "body": true,
+       "content": "> une ligne citée\r\n"
+      }
+     ]
+    }
+   ],
+   "_jsns": "urn:zimbraMail"
+  }
+ }
+}

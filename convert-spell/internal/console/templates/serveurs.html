@@ -1,0 +1,188 @@
+{{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
+{{/* ---------- Servers: the list ---------- */}}
+
+{{define "serveurs"}}{{template "debut" .}}{{$v := .Data}}
+<div class="entete"><h1>{{$.L.T "Servers"}}</h1></div>
+{{if and $v.Servers (not $v.Known)}}<div class="message avert">{{$.L.T "The console does not know which server it talks to (-zimbra-name): it protects mailbox, ldap and proxy on all the servers."}}</div>{{end}}
+<div class="carte">
+  {{if $v.Servers}}
+  <table class="droits">
+    <thead><tr><th>{{$.L.T "Server"}}</th><th>{{$.L.T "Enabled services"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Servers}}<tr>
+      <td><a href="{{p "/serveurs/"}}{{seg .Name}}">{{.Name}}</a>{{if .Own}} <span class="etiquette admin">{{$.L.T "the console talks to it"}}</span>{{end}}{{with .Attrs.Get "description"}}<br><span class="sous">{{.}}</span>{{end}}</td>
+      <td>{{range $i, $x := .Services}}{{if $i}}, {{end}}{{$x}}{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{$.L.T "No server visible with your rights: listServer is needed."}}</p>{{end}}
+</div>
+{{template "fin" .}}{{end}}
+
+{{/* ---------- A server ---------- */}}
+
+{{define "serveur"}}{{template "debut" .}}{{$v := .Data}}{{$sv := $v.Server}}
+<div class="fil"><a href="{{p "/serveurs"}}">{{$.L.T "Servers"}}</a></div>
+<div class="entete">
+  <h1>{{$sv.Name}}</h1>
+  {{if and $v.Own $v.Known}}<span class="etiquette admin">{{$.L.T "the console talks to it"}}</span>{{end}}
+  <div class="actions"><a class="bouton" href="{{p "/services"}}">{{$.L.T "Status of the services"}}</a></div>
+</div>
+{{if not $v.Known}}<div class="message avert">{{$.L.T "The console does not know which server it talks to (-zimbra-name): it protects mailbox, ldap and proxy on all the servers."}}</div>{{end}}
+<p class="sous">{{$.L.T "Each setting is the server's own, or inherited from the global configuration. The console restarts nothing: depending on the setting, Zimbra applies it at once, zmconfigd within one or two minutes, or at the restart of the service shown."}}</p>
+<div class="pile">
+<div class="pile">
+{{range $v.Groups}}{{template "groupe-carte" (carte . (printf "%s/serveurs/%s" (p "") (seg $sv.Name)) $.CSRF)}}{{end}}
+
+<div class="carte">
+  <h2>{{$.L.T "Services"}}</h2>
+  {{if $v.Services}}
+  <form method="post" action="{{p "/serveurs/"}}{{seg $sv.Name}}" class="champs" id="services">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{if $v.CanServices}}<input type="hidden" name="champs" value="zimbraServiceEnabled">{{end}}
+    <table class="droits">
+      <thead><tr><th>{{$.L.T "Service"}}</th><th>{{$.L.T "Enabled"}}</th></tr></thead>
+      <tbody>
+      {{range $v.Services}}<tr>
+        <td>{{with .Label}}{{.}}<br>{{end}}<code class="sous">{{.Name}}</code>{{if .Protected}} <span class="etiquette admin">{{if $v.Known}}{{$.L.T "the console depends on it"}}{{else}}{{$.L.T "protected"}}{{end}}</span>{{end}}</td>
+        <td><label class="case"><input type="checkbox" name="service-{{.Name}}" {{if .Enabled}}checked{{end}} {{if or .Protected (not $v.CanServices)}}disabled{{end}}><span class="masque">{{$.L.Tf "%s enabled" .Name}}</span></label>{{if .Protected}}<input type="hidden" name="service-{{.Name}}" value="on">{{end}}</td>
+      </tr>{{end}}
+      </tbody>
+    </table>
+    <span class="aide">{{$.L.T "The services installed on this server. zmcontrol starts only those that are enabled; the console stops and starts nothing. Confirmation asked."}}</span>
+    {{if $v.CanServices}}<div class="boutons"><button type="submit" class="principal-btn">{{$.L.T "Save"}}</button></div>{{end}}
+  </form>
+  {{else}}<p class="vide">{{$.L.T "No installed service visible."}}</p>{{end}}
+</div>
+</div>
+
+<div class="carte">
+  <h2>{{$.L.T "Volumes"}}{{if not $v.VolumesError}} <span class="sous">· {{len $v.Volumes}}</span>{{end}}</h2>
+  {{with $v.VolumesError}}<p class="vide">{{.Message}}</p>{{else}}{{if $v.Volumes}}
+  <table class="droits">
+    <thead><tr><th>{{$.L.T "Name"}}</th><th>{{$.L.T "Type"}}</th><th>{{$.L.T "Path"}}</th><th>{{$.L.T "Current"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Volumes}}<tr><td>{{.Name}}</td><td>{{volume .Type}}</td><td><code>{{.Path}}</code>{{if .Compress}} <span class="etiquette">{{$.L.T "compressed"}}</span>{{end}}</td><td>{{if .Current}}<span class="etiquette actif">{{$.L.T "current"}}</span>{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{$.L.T "No volume."}}</p>{{end}}
+  <p class="aide">{{$.L.T "Read only: the console asks the server itself for the volumes (GetAllVolumes, manageVolume right)."}}</p>{{end}}
+</div>
+</div>
+{{template "fin" .}}{{end}}
+
+{{/* ---------- Summary before a sensitive change ---------- */}}
+
+{{define "serveur-recap"}}{{template "debut" .}}{{$v := .Data}}
+<div class="fil"><a href="{{index $v.Fil 1}}">{{index $v.Fil 0}}</a>{{if ne $v.Back (index $v.Fil 1)}} / <a href="{{$v.Back}}">{{$v.Where}}</a>{{end}}</div>
+<div class="entete"><h1>{{$.L.T "Check the changes"}}</h1></div>
+{{range $v.Warnings}}<div class="message avert" role="alert">{{.}}</div>{{end}}
+<div class="carte">
+  <p>{{$.L.T "On"}} <strong>{{$v.Where}}</strong>{{$.L.T ":|after a name"}}</p>
+  {{if $v.Rows}}<table class="droits">
+    <thead><tr><th>{{$.L.T "Setting"}}</th><th>{{$.L.T "Before"}}</th><th>{{$.L.T "After"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Changes}}{{if not .Services}}<tr><td>{{.Label}}</td><td>{{or .Before ($.L.T "not set")}}</td><td>{{.After}}</td></tr>{{end}}{{end}}
+    </tbody>
+  </table>{{end}}
+  {{range $v.Changes}}{{if .Services}}
+  <h3>{{$.L.T "Services"}}</h3>
+  <dl class="infos" id="services-change">
+    <dt>{{$.L.T "Enabled|services"}}</dt><dd>{{range $i, $x := .Added}}{{if $i}} {{end}}<code>{{$x}}</code>{{else}}{{$.L.T "none"}}{{end}}</dd>
+    <dt>{{$.L.T "Disabled|services"}}</dt><dd>{{range $i, $x := .Removed}}{{if $i}} {{end}}<code>{{$x}}</code>{{else}}{{$.L.T "none"}}{{end}}</dd>
+  </dl>
+  {{end}}{{end}}
+  {{range $v.Changes}}{{if .Networks}}
+  <h3>{{$.L.Tf "%s: what changes" .Label}}</h3>
+  <dl class="infos" id="reseaux">
+    <dt>{{$.L.T "Added|networks"}}</dt><dd>{{range $i, $x := .Added}}{{if $i}} {{end}}<code>{{$x}}</code>{{else}}{{$.L.T "none"}}{{end}}</dd>
+    <dt>{{$.L.T "Removed|networks"}}</dt><dd>{{range $i, $x := .Removed}}{{if $i}} {{end}}<code>{{$x}}</code>{{else}}{{$.L.T "none"}}{{end}}</dd>
+  </dl>
+  {{end}}{{end}}
+  {{with $v.Effect}}<p class="aide">{{.}}</p>{{end}}
+  <form method="post" action="{{or $v.Action $v.Back}}" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{range $v.Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">
+    {{end}}<input type="hidden" name="certain" value="1">
+    <span class="aide">{{if $v.Fresh}}{{$.L.Tf "Your last code is less than 5 minutes old: nothing will be asked again for %d more min." $v.Fresh}}{{else}}{{$.L.T "Your password and a code will then be asked again."}}{{end}}</span>
+    <div class="boutons"><button type="submit" class="principal-btn">{{$.L.T "Continue"}}</button> <a class="bouton" href="{{$v.Back}}">{{$.L.T "Cancel"}}</a></div>
+  </form>
+</div>
+{{template "fin" .}}{{end}}
+
+{{/* ---------- A group of settings, with its form: a server's or the global configuration's ---------- */}}
+
+{{define "groupe-carte"}}{{$c := .}}
+<div class="carte">
+  <h2>{{.Title}}</h2>
+  {{with .Help}}<p class="aide">{{.}}</p>{{end}}
+  {{if .Champs}}
+  <form method="post" action="{{$c.Action}}" class="champs" id="groupe-{{.ID}}">
+    <input type="hidden" name="csrf" value="{{$c.CSRF}}">
+    <input type="hidden" name="champs" value="{{.Champs}}">
+    {{range .Fields}}{{$f := .}}
+    <label>{{.Label}}
+      {{if .Select}}<select name="{{.Attr}}">
+        {{if not .Required}}<option value="">{{if .Inherits}}{{$c.L.T "global value"}}{{with .GlobalValue}} ({{.}}){{end}}{{else}}{{$c.L.T "not set"}}{{end}}</option>{{end}}
+        {{range .Choices}}<option value="{{index . 0}}" {{if eq (index . 0) $f.Input}}selected{{end}}>{{index . 1}}</option>{{end}}
+      </select>
+      {{else if .Multiline}}<textarea name="{{.Attr}}" rows="3" spellcheck="false" autocapitalize="none">{{.Input}}</textarea>
+      {{else}}<input type="{{if .Number}}number{{else}}text{{end}}" name="{{.Attr}}" value="{{.Input}}" {{if .Number}}min="0"{{end}} {{if .Inherits}}placeholder="{{.GlobalValue}}"{{end}} spellcheck="false" autocapitalize="none">{{end}}
+      <span class="aide">{{if .InConfig}}{{if .Required}}{{$c.L.T "A value is needed."}}{{else if not .Own}}{{$c.L.T "Not set."}}{{end}}{{else if .Inherited}}{{$c.L.Tf "Inherited: %s." .Value}}{{else if .Own}}{{$c.L.T "The server's own"}}{{if .Inherits}}{{$c.L.T "; empty: the global value"}}{{with .GlobalValue}} ({{.}}){{end}}{{end}}.{{else}}{{$c.L.T "Not set"}}{{if .Inherits}}{{$c.L.T ", neither here nor in the global configuration"}}{{end}}.{{end}}{{with .Help}} {{.}}{{end}}{{with .EffectHelp}} {{.}}{{end}}{{if .Sensitive}} {{$c.L.T "Confirmation asked."}}{{end}}</span>
+    </label>
+    {{end}}
+    <div class="boutons"><button type="submit" class="principal-btn">{{$c.L.T "Save"}}</button></div>
+  </form>
+  {{end}}
+  {{if .Shown}}
+  <dl class="infos">
+    {{range .Shown}}<dt>{{.Label}}</dt><dd>{{if .Denied}}<span class="etiquette">{{$c.L.T "unreadable"}}</span>{{else}}{{or .Value "—"}}{{if .Inherited}} <span class="sous">{{$c.L.T "inherited"}}</span>{{end}}{{end}}{{with .Help}}<br><span class="sous">{{.}}</span>{{end}}</dd>
+    {{end}}
+  </dl>
+  {{end}}
+</div>
+{{end}}
+
+{{/* ---------- The global settings ---------- */}}
+
+{{define "reglages"}}{{template "debut" .}}{{$v := .Data}}
+<div class="entete"><h1>{{$.L.T "Global settings"}}</h1></div>
+<p class="sous">{{$.L.T "The global configuration: what all the servers apply, except those that have their own value. The security settings go through a summary, then your password and a code. The console restarts nothing. A few settings are read here without being written, on purpose: changing them would cut access, the administrators' included; the reason is given next to each. The password policy is that of the classes of service."}}</p>
+<div class="pile">
+{{range $v.Groups}}{{template "groupe-carte" (carte . (p "/reglages") $.CSRF)}}{{end}}
+</div>
+{{template "fin" .}}{{end}}
+
+{{/* ---------- The certificates, read only ---------- */}}
+
+{{define "certificats"}}{{template "debut" .}}{{$v := .Data}}
+<div class="entete">
+  <h1>{{$.L.T "Certificates"}}</h1>
+  {{if $v.Expired}}<span class="etiquette closed">{{$.L.Nf $v.Expired "%d expired" "%d expired|plural"}}</span>{{end}}
+  {{if $v.Soon}}<span class="etiquette locked">{{$.L.Nf $v.Soon "%d expires within 20 days" "%d expire within 20 days"}}</span>{{end}}
+  {{if and $v.Servers (not $v.Expired) (not $v.Soon)}}<span class="etiquette actif">{{$.L.T "all valid"}}</span>{{end}}
+</div>
+<p class="sous">{{$.L.T "The certificates in service on each server, as zmcertmgr reads them there (GetCertRequest). The chain is not shown: Zimbra's API does not return it, only the certificate's issuer is. A commercial certificate is deployed on the server the console talks to, and the Let's Encrypt one is obtained there, by the agent that runs there."}}</p>
+<div class="pile">
+{{range $v.Servers}}
+<div class="carte">
+  <h2>{{.Name}}</h2>
+  {{if .Own}}<div class="boutons"><a class="bouton" href="{{p "/certificats/"}}{{seg .Name}}/commercial">{{$.L.T "Commercial certificate"}}</a>{{if $v.ACME}}<a class="bouton" href="{{p "/certificats/"}}{{seg .Name}}/letsencrypt">Let's Encrypt</a>{{end}}</div>{{end}}
+  {{with .Error}}<p class="vide">{{.Message}}</p>{{else}}{{if .Certs}}
+  <table class="droits empile">
+    <thead><tr><th>{{$.L.T "Service"}}</th><th>{{$.L.T "Names"}}</th><th class="masquable">{{$.L.T "Issuer"}}</th><th>{{$.L.T "Expiry"}}</th></tr></thead>
+    <tbody>
+    {{range .Certs}}<tr>
+      <td>{{or .Label .Service}}<br><code class="sous">{{.Service}}</code></td>
+      <td>{{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{else}}{{.Subject}}{{end}}</td>
+      <td class="masquable sous">{{.Issuer}}</td>
+      <td>{{heure .Expiry}}<br><span class="etiquette {{.Badge}}">{{.WordsIn $.L}}</span></td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{$.L.T "No certificate read on this server."}}</p>{{end}}{{end}}
+  <p class="aide">{{$.L.T "zmcertmgr also deploys a certificate for imapd, the IMAP service apart from mailboxd, even where it does not run; Zimbra does not read it through its API (GetCertRequest reads only ldap, mailboxd, mta and proxy):"}} <code>zmcertmgr viewdeployedcrt imapd</code> {{$.L.T "shows it on the server."}}{{if .Imapd}} {{$.L.T "This server runs imapd: this is the certificate of its IMAP."}}{{end}}</p>
+</div>
+{{else}}<div class="carte"><p class="vide">{{$.L.T "No server visible with your rights: listServer is needed."}}</p></div>{{end}}
+</div>
+{{template "fin" .}}{{end}}

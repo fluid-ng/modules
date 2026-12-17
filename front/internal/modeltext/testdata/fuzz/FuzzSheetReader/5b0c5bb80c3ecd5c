@@ -1,0 +1,2 @@
+go test fuzz v1
+string("\xfb,\xfb,\xfb{\xfb&0,0&00\xfb,\xfb&00\xfb{000")

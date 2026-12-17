@@ -1,0 +1,24 @@
+{
+  "id": "gateway-testmodule",
+  "name": "Test module",
+  "version": "0.1.0",
+  "publisher": "Eyona",
+  "core": ">=1.0 <2.0",
+  "kind": ["service", "ui"],
+  "user": "gateway-testmodule",
+  "socket": "/run/gateway-testmodule/front.sock",
+  "binary": "/usr/lib/gateway-testmodule/gateway-testmodule",
+  "binary_sha256": "5f3e0c6b8d1a2b4c6e8f0a1b3c5d7e9f1a2b3c4d5e6f708192a3b4c5d6e7f809",
+  "scopes": {
+    "required": ["mail.search", "mail.read"],
+    "optional": ["contacts.read", "user.confirm"]
+  },
+  "models": [],
+  "events": [],
+  "ui": [
+    {"slot": "message.panel", "title": "Test module", "path": "/panel"}
+  ],
+  "origin": null,
+  "routes": [],
+  "data": {"stores_content": false, "retention": "none"}
+}

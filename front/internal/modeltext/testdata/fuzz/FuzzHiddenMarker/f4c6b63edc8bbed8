@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('\x18')
+byte('\x06')
+byte('\x01')
+byte('\x03')
+byte('}')
+bool(true)

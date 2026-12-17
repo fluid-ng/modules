@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('\x14')
+byte('\x01')
+byte('\x00')
+byte('"')
+byte('\x0f')
+bool(true)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A stYle=\"Border:0 solid\">")
+string("0")
+int(2003)

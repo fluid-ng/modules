@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.C{-weBkit-BoX-orient:\xac\xac\xac\xac\xac\xac</stYle><div ClAss=\"C\">")
+string("")
+int(1988)

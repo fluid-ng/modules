@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<svg><A 0 1 2 7 8 9 A B>")
+string("0")
+int(2000)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<p><font Color=#0000><p>0<p>")
+string("")
+int(2000)

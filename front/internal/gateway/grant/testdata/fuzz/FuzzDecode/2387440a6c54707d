@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"version\":0,\"id\":\"\",\"terms\":{\"account\":\"\",\"adess\":\"\",\"name\":\"\",\"scopes\":[],\"perimeter\":{},\"caps\":{\"per_minute\":0,\"0aaa0aaa_a_a\":0},\"allowed_from\":\"\",\"created\":\"0000-01-01T0:00:00Z\"},\"expires\":\"0000-01-01T0:00:00Z\",\"secret_sha256\":\"\",\"sealed_app_password\":\"\"}")

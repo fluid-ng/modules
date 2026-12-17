@@ -1,0 +1,114 @@
+{{define "fichiers"}}{{template "debut" .}}
+  <aside class="lateral">
+    <nav id="lateral" class="lateral-nav" aria-label="Dossiers de fichiers">{{template "lateral-fichiers" .}}</nav>
+  </aside>
+  <div class="tiroir-voile" data-action="tiroir"></div>
+
+  <section class="liste" id="liste-fichiers" aria-label="Fichiers" data-dossier-fichiers="{{.Opened.ID}}"{{if .Editable}} data-depot-fichiers="{{.Base}}/deposer"{{end}}>
+    <div class="liste-tete"><h1 title="{{.Opened.Name}}">{{.Opened.Name}}</h1>
+      <div class="filtres">
+        <a class="chip{{if egal .NameSort ""}} on{{end}}" href="{{.SortLink ""}}">Nom</a>
+        <a class="chip{{if egal .NameSort "date"}} on{{end}}" href="{{.SortLink "date"}}">Date</a>
+        <a class="chip{{if egal .NameSort "taille"}} on{{end}}" href="{{.SortLink "taille"}}">Taille</a>
+      </div>
+    </div>
+    <ul id="lignes" class="lignes lignes-fichiers" role="list">{{template "lignes-fichiers" .}}</ul>
+    <div class="depot-voile" aria-hidden="true">{{icone "clip"}}<span>Déposez ici pour ajouter à « {{.Opened.Name}} »</span></div>
+  </section>
+
+  <article id="lecture" class="lecture" tabindex="-1" aria-live="polite">{{template "fichier-zone" .}}</article>
+  <input id="choix-fichiers" type="file" multiple hidden>
+  <input id="choix-version" type="file" hidden>
+  <script src="{{p "/static/fichiers.js"}}" defer></script>
+{{template "fin" .}}{{end}}
+
+{{define "lateral-fichiers"}}
+{{if .Editable}}<button class="btn btn-accent nouveau" type="button" data-action="fichiers-choisir" data-touche="c">{{icone "up"}}<span>Déposer des fichiers</span><kbd>C</kbd></button>
+{{else}}<a class="btn btn-accent nouveau" href="{{p "/fichiers/d/16"}}">{{icone "up"}}<span>Déposer des fichiers</span></a>{{end}}
+{{if .Editing}}<div class="creer-documents" role="group" aria-label="Créer un document">
+  <button class="btn btn-leger" type="button" data-action="fichiers-document" data-genre="document" data-id="{{.UploadTarget}}" aria-label="Créer un document texte" title="Créer un document texte">+ Texte</button>
+  <button class="btn btn-leger" type="button" data-action="fichiers-document" data-genre="spreadsheet" data-id="{{.UploadTarget}}" aria-label="Créer un tableur" title="Créer un tableur">+ Tableur</button>
+  <button class="btn btn-leger" type="button" data-action="fichiers-document" data-genre="presentation" data-id="{{.UploadTarget}}" aria-label="Créer une présentation" title="Créer une présentation">+ Diapos</button>
+</div>{{end}}
+<div class="titre-section titre-dossiers"><button class="titre-repli" type="button" data-action="replier" data-section="fichiers" aria-expanded="true" aria-controls="section-fichiers">{{icone "chevron"}}<span>Dossiers</span></button><button class="ibtn" type="button" data-action="fichiers-dossier" data-id="{{.UploadTarget}}" aria-label="Créer un dossier" title="Créer un dossier">{{icone "plusdossier"}}</button></div>
+<div class="section-repli" id="section-fichiers">{{range .Tree}}{{if and (not .Share) (not .Trash) (sauf .ID "3")}}{{template "nav-fichiers" (navfichiers . $.Opened.ID)}}{{end}}{{end}}</div>
+<div class="titre-section titre-dossiers"><button class="titre-repli" type="button" data-action="replier" data-section="partages" aria-expanded="true" aria-controls="section-partages">{{icone "chevron"}}<span>Partagés avec moi</span></button><a class="ibtn" href="{{p "/reglages/partages"}}" aria-label="Partages reçus" title="Partages reçus">{{icone "plusdossier"}}</a></div>
+<div class="section-repli" id="section-partages">{{range .Tree}}{{if .Share}}{{template "nav-fichiers" (navfichiers . $.Opened.ID)}}{{end}}{{end}}</div>
+<div class="titre-section"></div>
+{{$trashed := intrash .Tree}}{{range .Tree}}{{if egal .ID "3"}}<div class="corbeille-tete">{{template "nav-fichiers" (navfichiers . $.Opened.ID)}}{{if $trashed}}{{template "repli-corbeille"}}{{end}}<button class="ibtn nav-vider" type="button" data-action="corbeille-vider" data-texte="Les fichiers et les dossiers de la corbeille seront supprimés définitivement. Cela ne s’annule pas. Le reste de la corbeille ne change pas." data-adresse="{{p "/fichiers/corbeille/vider"}}" aria-label="Vider la corbeille des fichiers" title="Vider la corbeille des fichiers">{{icone "trash"}}</button></div>{{end}}{{end}}
+{{if $trashed}}<div class="section-repli" id="section-corbeille">{{range $trashed}}{{template "nav-fichiers" (navfichiers . $.Opened.ID)}}{{end}}</div>{{end}}
+{{end}}
+
+{{define "nav-fichiers"}}<div class="nav-ligne">
+<a class="nav prof-{{.Depth}}{{if .Current}} on{{end}}" href="{{lien "/fichiers/d/" .ID}}" title="{{.Name}}{{if .Owner}} — {{.Owner}}{{end}}" data-dossier="{{.Icon}}" data-depot-fichier="{{.ID}}"{{if .Current}} aria-current="page"{{end}}>{{icone .Icon}}<span class="nom">{{.Name}}</span></a>{{if .AActions}}<button class="ibtn nav-plus" type="button" data-palette="dossier" data-id="{{.ID}}" aria-label="Actions sur {{.Name}}" title="Actions sur ce dossier">{{icone "plus"}}</button>{{end}}
+</div>{{end}}
+
+{{define "lignes-fichiers"}}
+{{$v := .}}{{range .Files}}
+<li><a class="ligne{{if and $v.Card (egal $v.Card.ID .ID)}} sel{{end}}" draggable="true" data-fichier="{{.ID}}" href="{{$v.Link .ID}}{{$v.Continued}}" hx-get="{{$v.Link .ID}}{{$v.Continued}}" hx-target="#lecture" hx-swap="innerHTML" hx-push-url="true"{{if and $v.Card (egal $v.Card.ID .ID)}} aria-current="true"{{end}} data-ligne>
+  <span class="ext ext-{{.Ext}}" aria-hidden="true">{{.Ext}}</span>
+  <span class="ligne-texte">
+    <span class="ligne-haut"><span class="de">{{.Name}}</span><span class="date">{{quand .Modified}}</span></span>
+    <span class="ligne-bas"><span class="extrait">{{octets .Size}}{{if .Editor}} · {{.Editor}}{{end}}</span>{{if .Lock}}<span class="i-pj" title="Réservé par {{.Lock}}">{{icone "cadenas"}}<span class="masque">Réservé</span></span>{{end}}</span>
+  </span>
+</a></li>
+{{else}}
+<li class="vide">{{if egal .Opened.ID "3"}}Aucun fichier dans la corbeille.{{else if .Editable}}Ce dossier est vide : déposez-y des fichiers.{{else}}Ce dossier est vide.{{end}}</li>
+{{end}}
+{{if .Plus}}<li class="plus"><a href="{{.Base}}?debut={{.Plus}}{{if .NameSort}}&tri={{.NameSort}}{{end}}" hx-get="{{.Base}}/plus?debut={{.Plus}}{{if .NameSort}}&tri={{.NameSort}}{{end}}" hx-trigger="intersect once" hx-target="closest li" hx-swap="outerHTML">Afficher la suite</a></li>{{end}}
+{{end}}
+
+{{define "fichier-zone"}}{{$v := .}}{{with .Card}}{{$lien := $v.Link .ID}}
+<div class="actions fichier-actions">
+  <a class="ibtn retour" href="{{$v.Base}}{{$v.Continued}}" aria-label="Retour à la liste" title="Retour à la liste">{{icone "back"}}</a>
+  {{if $v.CanEdit}}<a class="btn btn-accent" href="{{$lien}}/editer" target="_blank" rel="noopener">{{icone "pen"}}Modifier</a>{{end}}
+  {{if not $v.InTrash}}<a class="btn" href="{{p "/nouveau"}}?fichier={{urlquery .ID}}" hx-get="{{p "/nouveau"}}?fichier={{urlquery .ID}}" hx-target="#redaction-zone" aria-label="Envoyer par mail" title="Envoyer par mail">{{icone "sent"}}<span class="lib">Envoyer</span></a>{{end}}
+  <a class="btn" href="{{$lien}}/contenu?telecharger=1" download aria-label="Télécharger" title="Télécharger">{{icone "down"}}<span class="lib">Télécharger</span></a>
+  {{if $v.Editable}}<button class="btn" type="button" data-action="fichier-version" data-url="{{$lien}}/version?ver={{.Version}}"{{if $v.LockThirdParty}} disabled{{end}} aria-label="Nouvelle version" title="Nouvelle version">{{icone "up"}}<span class="lib">Nouvelle version</span></button>{{end}}
+  <span class="espace"></span>
+  {{if $v.Editable}}<button class="ibtn" type="button" data-action="fichier-renommer" data-url="{{$lien}}/renommer" data-nom="{{.Name}}" aria-label="Renommer" title="Renommer">{{icone "pen"}}</button>{{end}}
+  {{if $v.CanRemove}}<button class="ibtn" type="button" data-action="fichier-deplacer" data-url="{{$lien}}/action" data-dossier-fichier="{{$v.Opened.ID}}" aria-label="Déplacer" title="Déplacer">{{icone "folder"}}</button>{{end}}
+  {{if and $v.Editable (not $v.LockThirdParty)}}<button class="ibtn{{if .Lock}} actif{{end}}" type="button" hx-post="{{$lien}}/action" hx-vals='{"op":"{{if .Lock}}unlock{{else}}lock{{end}}"}' hx-target="#lecture" aria-label="{{if .Lock}}Libérer{{else}}Réserver{{end}}" title="{{if .Lock}}Libérer le fichier{{else}}Réserver le fichier{{end}}">{{icone "cadenas"}}</button>{{end}}
+  {{if $v.CanRemove}}<button class="ibtn" type="button" hx-post="{{$lien}}/action" hx-vals='{"op":"trash"}' hx-target="#lecture" data-touche="#" aria-label="Mettre à la corbeille" title="Mettre à la corbeille">{{icone "trash"}}</button>{{end}}
+  {{if $v.InTrash}}<button class="btn" type="button" hx-post="{{$lien}}/action" hx-vals='{"op":"restore"}' hx-target="#lecture">Restaurer</button>
+  <button class="btn btn-danger" type="button" data-action="fichier-detruire" data-url="{{$lien}}/action" data-nom="{{.Name}}">Supprimer définitivement</button>{{end}}
+</div>
+<div class="fiche fiche-fichier" data-id="{{.ID}}" data-version="{{.Version}}">
+  <div class="fiche-fichier-tete"><span class="ext ext-{{.Ext}}" aria-hidden="true">{{.Ext}}</span>
+    <div><h2>{{.Name}}</h2><p class="secondaire">{{octets .Size}} · version {{.Version}} · {{quandLong .Modified}}{{if .Editor}} · {{.Editor}}{{end}}</p></div></div>
+  {{if .Lock}}<p class="reponse-etat">{{icone "cadenas"}}Réservé par {{.Lock}}</p>{{end}}
+  {{if .Description}}<p class="dialogue-texte">{{.Description}}</p>{{end}}
+  {{if .Image}}<img class="apercu-fichier" src="{{$lien}}/contenu" alt="Aperçu de {{.Name}}">
+  {{else if .PDF}}<iframe class="apercu-pdf" src="{{$lien}}/contenu" title="Aperçu de {{.Name}}"></iframe>{{end}}
+  {{if $v.Versions}}<section class="versions"><h3>Versions</h3><ul role="list">
+    {{range $i, $x := $v.Versions}}<li><span class="version-texte"><strong>Version {{$x.Version}}</strong><span class="secondaire">{{octets $x.Size}} · {{quandLong $x.Date}}{{if $x.Author}} · {{$x.Author}}{{end}}</span></span>
+      <a class="btn btn-leger" href="{{$lien}}/contenu?telecharger=1&ver={{$x.Version}}" download>Télécharger</a>
+      {{if and $i $v.Editable (not $v.LockThirdParty)}}<button class="btn btn-leger" type="button" hx-post="{{$lien}}/action" hx-vals='{"op":"version","ver":"{{$x.Version}}"}' hx-target="#lecture">Restaurer</button>{{end}}
+    </li>{{end}}
+  </ul></section>{{end}}
+</div>
+{{else}}<div class="accueil"><p>{{if .Done}}{{.Done}} {{end}}{{if .Editable}}Choisissez un fichier, ou glissez-en depuis votre ordinateur.{{else}}Choisissez un fichier.{{end}}</p></div>{{end}}{{end}}
+
+{{define "editor"}}<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<link rel="stylesheet" href="{{.Prefix}}/static/front.css">
+<script src="{{.Prefix}}/static/editor.js" defer></script>
+</head>
+<body class="page-editor">
+<div class="editor-frame" data-script="{{.ScriptURL}}" data-config="{{printf "%s" .Config}}"><div id="onlyoffice"></div></div>
+<p id="editor-error" class="editor-error" role="alert" hidden>L’éditeur de documents n’a pas pu se charger. Fermez cet onglet, puis réessayez dans un instant.</p>
+</body>
+</html>
+{{end}}
+
+{{define "fichiers-etat"}}<ul id="lignes" class="lignes lignes-fichiers" role="list" hx-swap-oob="innerHTML">{{template "lignes-fichiers" .}}</ul>
+{{end}}
+
+{{define "fichiers-apres"}}{{template "fichier-zone" .}}
+<ul id="lignes" class="lignes lignes-fichiers" role="list" hx-swap-oob="innerHTML">{{template "lignes-fichiers" .}}</ul>
+<nav id="lateral" class="lateral-nav" aria-label="Dossiers de fichiers" hx-swap-oob="true">{{template "lateral-fichiers" .}}</nav>
+{{end}}

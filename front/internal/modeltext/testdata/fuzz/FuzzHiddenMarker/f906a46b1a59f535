@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('z')
+byte('ó')
+byte('\x18')
+byte('K')
+byte('|')
+bool(true)

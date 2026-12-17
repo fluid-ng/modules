@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"overflow:hidden;width:\"><ul stYle=\"mArgin:0;pAdding:0;list-stYle:inside ''\"><li>")
+string("")
+int(1938)

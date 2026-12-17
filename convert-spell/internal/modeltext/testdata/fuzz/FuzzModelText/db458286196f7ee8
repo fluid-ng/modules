@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<BodY BgColor=100000>")
+string("0")
+int(2034)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<B><A ClAss>")
+string("")
+int(1971)

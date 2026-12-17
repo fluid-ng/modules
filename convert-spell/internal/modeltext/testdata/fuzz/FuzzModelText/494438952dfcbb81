@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A2><A><A1><A><A7><A><A><A><B><A><B><B><B><B><A0><A><B><A><B><B><B><B><B><B><B><B><B><B><B><B><B><B><B><B><B><B><B><B><B><B><B>")
+string("0")
+int(1932)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"BACkground:Ҥ(/**/)\">")
+string("\x88\xe9\xea\xd3\xd5\xe2\xf7\x9a\x85\xec\x8d0\xb6\xa2\xf3")
+int(1914)

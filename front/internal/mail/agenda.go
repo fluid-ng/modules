@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package mail
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/fluid-ng/modules/front/internal/i18n"
+)
+
+// Agendas particuliers.
+const PrimaryCalendar = "10"
+
+// Replies to an invitation, in Zimbra's vocabulary.
+const (
+	ResponseWaiting     = "NE"
+	ResponseAccepted    = "AC"
+	ResponseProvisional = "TE"
+	ResponseRefused     = "DE"
+)
+
+// InviteReply is how an answer goes, as Classic's menus offer it: the server's message, a note of
+// one's own (« Modifier la réponse »), or nothing at all to the organizer (« Ne pas notifier
+// l'organisateur »).
+type InviteReply struct {
+	Silent bool   // the organizer is not told; the answer is only written
+	Note   string // the reply's text, instead of the server's; ignored when Silent
+}
+
+// Proposal is another time an invited account proposes to the organizer, as Classic's « Proposer
+// un nouvel horaire ».
+type Proposal struct {
+	Start, End time.Time // End exclusive, as an event's
+	WholeDay   bool
+	Text       string // the message to the organizer: what is proposed, then a note (ProposalText)
+}
+
+// ProposalText is the message of a proposal, as Classic writes it (ZmCalItem._getDefaultBlurb): the
+// time proposed, then, after the separator that ends a summary, the note.
+func ProposalText(l *i18n.Lang, title, when, note string) string {
+	return l.Tf("New time proposed\n\nSubject: %s\nTime: %s", title, when) + "\n\n" + separatorInvitation + "\n\n" + note
+}
+
+// Requested says whether a mail's invitation asks for an answer (REQUEST, or PUBLISH, which
+// Classic answers the same way); a record read from the calendar has no method.
+func (e Event) Requested() bool {
+	return e.Method == "" || e.Method == "REQUEST" || e.Method == "PUBLISH"
+}
+
+// Participant is a person invited to an event.
+type Participant struct {
+	Name     string
+	Email    string
+	Response string
+	Optional bool   // role OPT: a mail to all puts it in copy, as Classic does
+	Resource string // ResourceRoom or ResourceEquipment for one of the server's resources
+}
+
+// Label is what is displayed for a participant.
+func (p Participant) Label() string {
+	if p.Name != "" {
+		return p.Name
+	}
+	return p.Email
+}
+
+// LabelResponse states a reply.
+func LabelResponse(l *i18n.Lang, r string) string {
+	switch r {
+	case ResponseAccepted:
+		return l.T("Accepted")
+	case ResponseProvisional:
+		return l.T("Provisional")
+	case ResponseRefused:
+		return l.T("Declined")
+	}
+	return l.T("No answer")
+}
+
+// Event is an occurrence of an event, or, read alone, its record. ID designates its invitation
+// (the item that is modified); Occurrence distinguishes a date within a series.
+type Event struct {
+	ID         string
+	UID        string // the iCalendar identifier, the same at every guest's
+	Occurrence string // date of the occurrence (ridZ), to act on it alone
+	CalendarID string
+	// Read is the invitation a record was read from, the date's own when it has one: the item whose
+	// folder CalendarID is, in the mailbox its identifier names. Empty, it is ID.
+	Read string
+
+	Title, Location, Description string
+	Start, End                   time.Time // End exclusive: an all-day event ends at midnight
+	WholeDay                     bool
+
+	Organizer      bool // the account organizes it
+	OrganizerName  string
+	OrganizerEmail string
+	OrganizerBy    string // written on behalf of another, in a shared calendar
+	SameCalendar   bool   // the modification does not change its calendar
+	Participants   []Participant
+	Response       string // the account's, if it is invited
+	// Guests: it has attendees besides its organizer, a room or equipment included, as the
+	// server's summary says (otherAtt): known from a list, without reading each event.
+	Guests bool
+
+	Recurring    bool
+	Frequence    string    // « », DAI, WEE, MON or YEA
+	Interval     int       // every N days, weeks... 0 or 1: each
+	Days         []string  // days of a weekly repetition: MO, TU...
+	EndSeries    time.Time // last day of the series, inclusive
+	Repeats      int       // number of occurrences, if the series stops that way
+	Availability string    // F free, B busy, T tentative, O away
+	Private      bool
+	Reminder     int    // minutes before the start, 0 for none, ReminderAtStart at the time it starts
+	Color        string // its calendar's
+	RGB          string // its calendar's free color, if it has one
+	Cancelled    bool
+	Method       string // read from a mail, its iCalendar method: REQUEST, REPLY, COUNTER, CANCEL…
+	Tags         []Tag  // the account's labels, on the whole series
+
+	// Attachments are the record's files, as read. A write adds Files (upload ids) and carries
+	// Reuse: parts of a mail, or, with no Msg, of the record itself. ReuseSet says the form chose
+	// them; without it an edit keeps the record's own, as a drag in the grid must.
+	Attachments []Attachment
+	Files       []string
+	Reuse       []Reuse
+	ReuseSet    bool
+}
+
+// NamesDays gives, in week order, the days of a repetition; the names are keys.
+var NamesDays = []struct{ Code, Name string }{{"MO", i18n.Mark("Monday|repeat day")}, {"TU", i18n.Mark("Tuesday|repeat day")}, {"WE", i18n.Mark("Wednesday|repeat day")}, {"TH", i18n.Mark("Thursday|repeat day")}, {"FR", i18n.Mark("Friday|repeat day")}, {"SA", i18n.Mark("Saturday|repeat day")}, {"SU", i18n.Mark("Sunday|repeat day")}}
+
+// separatorInvitation closes the summary that Zimbra writes at the top of an invitation (subject,
+// organizer, time, guests). The organizer's text comes after.
+const separatorInvitation = "*~*~*~*~*~*~*~*~*~*"
+
+// Notes is what the organizer wrote, without the server's summary, which restates the record.
+func (e Event) Notes() string {
+	if _, after, ok := strings.Cut(e.Description, separatorInvitation); ok {
+		return strings.TrimSpace(after)
+	}
+	return e.Description
+}
+
+// DaysWorking is the working week.
+var DaysWorking = []string{"MO", "TU", "WE", "TH", "FR"}
+
+// SameDays compares two lists of days, whatever their order.
+func SameDays(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+}
+
+// SameRecurrence says whether two events repeat the same way. Used so as not to rewrite a series
+// that was not touched: it may carry rules that the screen does not represent.
+func (e Event) SameRecurrence(o Event) bool {
+	// Days are entered only for a weekly repetition. Elsewhere (the 2nd Tuesday of the
+	// month), they stay in the original rule, which the screen does not rewrite.
+	return e.Frequence == o.Frequence && max(1, e.Interval) == max(1, o.Interval) &&
+		(e.Frequence != "WEE" || SameDays(e.Days, o.Days)) &&
+		e.Repeats == o.Repeats && e.EndSeries.Equal(o.EndSeries)
+}
+
+// Recurrence describes a repetition in full words.
+func (e Event) Recurrence(l *i18n.Lang) string {
+	n := max(1, e.Interval)
+	var t string
+	switch e.Frequence {
+	case "DAI":
+		t = l.T("Every day")
+		if n > 1 {
+			t = l.Tf("Every %d days", n)
+		}
+	case "WEE":
+		t = l.T("Every week")
+		if n > 1 {
+			t = l.Tf("Every %d weeks", n)
+		}
+	case "MON":
+		t = l.T("Every month")
+		if n > 1 {
+			t = l.Tf("Every %d months", n)
+		}
+	case "YEA":
+		t = l.T("Every year")
+		if n > 1 {
+			t = l.Tf("Every %d years", n)
+		}
+	default:
+		return l.T("Repeated")
+	}
+	if e.Frequence == "WEE" && SameDays(e.Days, DaysWorking) {
+		if n == 1 {
+			t = l.T("Monday to Friday")
+		} else {
+			t = l.Tf("%s, Monday to Friday", t)
+		}
+	} else if e.Frequence == "WEE" && len(e.Days) > 0 {
+		var names []string
+		for _, j := range NamesDays {
+			if slices.Contains(e.Days, j.Code) {
+				names = append(names, l.T(j.Name))
+			}
+		}
+		t = l.Tf("%s: %s", t, strings.Join(names, ", "))
+	}
+	if !e.EndSeries.IsZero() {
+		t = l.Tf("%s, until %s", t, e.EndSeries.Format(l.T("2006-01-02|date layout")))
+	}
+	if e.Repeats > 0 {
+		t = l.Tf("%s, %d times", t, e.Repeats)
+	}
+	return t
+}
+
+// Invite says whether the account is invited to this event, without organizing it.
+func (e Event) Invite() bool { return !e.Organizer && e.OrganizerEmail != "" }
+
+// ColorsClassic are Classic's nine colors, in the order of its menu (ZmOrganizer.C_BLUE to
+// C_ORANGE). They are the front's palette names: a CSS class each, a tint readable in light and dark.
+var ColorsClassic = []string{"bleu", "cyan", "vert", "violet", "rouge", "jaune", "rose", "gris", "orange"}
+
+// ColorsCalendar are the colors a new calendar takes, the first one no other has.
+var ColorsCalendar = ColorsClassic
+
+// Slot is a time slot.
+type Slot struct {
+	Start, End time.Time
+	State      string // b busy, t tentative, u away
+}
+
+// Calendar is what, in a Store, manages the calendar. Recurrences, exceptions and time zones remain
+// the server's business: the front displays the occurrences it returns.
+type Calendar interface {
+	// Calendars lists the account's calendars, then those shared with it.
+	Calendars(ctx context.Context) ([]Folder, error)
+	// CreateCalendar adds a displayed calendar, of a color from the palette.
+	CreateCalendar(ctx context.Context, name, color string) error
+	// SubscribeCalendar adds a displayed calendar fed by an iCalendar address, which the server
+	// reads at once and again later; excludeBusy keeps its events out of the account's free/busy.
+	// ErrUnreadable: the server could not read the address.
+	SubscribeCalendar(ctx context.Context, name, color, address string, excludeBusy bool) error
+	// SyncCalendar has the server read a subscribed calendar's address again. ErrUnreadable as above.
+	SyncCalendar(ctx context.Context, id string) error
+	// Events lists the occurrences of these calendars between two dates.
+	Events(ctx context.Context, calendars []Folder, start, end time.Time) ([]Event, error)
+	// BusyDays gives the days on which these calendars have an occurrence between two dates, in the
+	// account's time zone, as « 2006-01-02 »: the small calendar's days in bold (GetMiniCal).
+	BusyDays(ctx context.Context, calendars []Folder, start, end time.Time) (map[string]bool, error)
+	// Event reads a full record.
+	// Event reads a record. occurrence, if given, designates a date of a series: a
+	// date already modified has its own record.
+	Event(ctx context.Context, id, occurrence string) (*Event, error)
+	// CreateEvent adds an event, and invites its participants.
+	CreateEvent(ctx context.Context, e Event) error
+	// EditEvent replaces an event, or its whole series.
+	EditEvent(ctx context.Context, e Event) error
+	// EditOccurrence makes an occurrence an exception to its series.
+	EditOccurrence(ctx context.Context, e Event) error
+	// DeleteEvent cancels an event, or a single occurrence if occurrence is given.
+	DeleteEvent(ctx context.Context, id, occurrence string) error
+	// TagEvent sets the label named tag on an event, its whole series, or removes it.
+	TagEvent(ctx context.Context, id, tag string, set bool) error
+	// RespondInvitation replies to an invitation (ACCEPT, TENTATIVE or DECLINE). With an
+	// occurrence, the reply applies only to that date; otherwise, to the whole series.
+	RespondInvitation(ctx context.Context, id, occurrence, verb string, reply InviteReply) error
+	// ProposeTime proposes another time to the organizer of an invitation: the date given by
+	// occurrence, or the whole series. The event does not change; the organizer accepts or not.
+	ProposeTime(ctx context.Context, id, occurrence string, p Proposal) error
+	// ResendInvitation sends an invitation the account organizes to all its participants again,
+	// unchanged: the series, or, for a date already modified, that date alone.
+	ResendInvitation(ctx context.Context, id, occurrence string) error
+	// ProposalEvent finds the account's event a proposal received is about (a mail whose
+	// invitation is a COUNTER): its identifier and, for a date of a series, that date.
+	ProposalEvent(ctx context.Context, msg string) (id, occurrence string, err error)
+	// TickCalendar says whether a calendar is displayed. The choice is kept by the server.
+	TickCalendar(ctx context.Context, id string, ticked bool) error
+	// ExcludeFreeBusy leaves an own calendar out of the free and busy times, or counts it again.
+	ExcludeFreeBusy(ctx context.Context, id string, excluded bool) error
+	// Availabilities says when these addresses are busy. excludeUID, when not empty, leaves out
+	// the event of that iCalendar identifier: the one being changed does not hold its own place.
+	Availabilities(ctx context.Context, addresses []string, start, end time.Time, excludeUID string) (map[string][]Slot, error)
+	// Timezone is the account's time zone.
+	Timezone(ctx context.Context) *time.Location
+	// TimezoneID is that time zone as the server keeps it (zimbraPrefTimeZoneId), empty when it
+	// has none; WriteTimezone changes it, for Classic too.
+	TimezoneID(ctx context.Context) (string, error)
+	WriteTimezone(ctx context.Context, id string) error
+	// ForwardEvent sends the invitation to others, with a note, as Classic's « Transférer »
+	// (ForwardAppointment): the whole series, or the date occurrence names. The server tells the
+	// organizer, when the organizer has an account on it.
+	ForwardEvent(ctx context.Context, id, occurrence string, to []Address, note string) error
+	// EventAttachment returns one of an event's files, the series' or the date's own.
+	EventAttachment(ctx context.Context, id, occurrence, part string) (*AttachmentBlob, error)
+	// EventOriginal returns the invitation as the server keeps it, raw: the series' or the date's
+	// own, as Classic's « Afficher l'original ».
+	EventOriginal(ctx context.Context, id, occurrence string) (*AttachmentBlob, error)
+	// ExportCalendar returns a calendar in iCalendar format, as Classic exports it.
+	ExportCalendar(ctx context.Context, id string) (*AttachmentBlob, error)
+	// ImportCalendar adds the events of an iCalendar file to a calendar, inviting no one: an
+	// event already there, by its UID, is updated rather than doubled. It says how many the
+	// file holds and how many the server took.
+	ImportCalendar(ctx context.Context, id string, ics []byte) (taken, total int, err error)
+}
+
+// VerbValid says whether a reply to an invitation is recognized.
+func VerbValid(v string) bool { return v == "ACCEPT" || v == "TENTATIVE" || v == "DECLINE" }
+
+// AddressesParticipants splits an input: line breaks, commas or semicolons, except
+// between quotes, where a comma is part of the name.
+func AddressesParticipants(s string) []string {
+	var out []string
+	var b strings.Builder
+	inside := false
+	for _, r := range s {
+		switch {
+		case r == '"':
+			inside = !inside
+		case !inside && (r == ',' || r == ';' || r == '\n'):
+			if t := strings.TrimSpace(b.String()); t != "" {
+				out = append(out, t)
+			}
+			b.Reset()
+			continue
+		}
+		b.WriteRune(r)
+	}
+	if t := strings.TrimSpace(b.String()); t != "" {
+		out = append(out, t)
+	}
+	return out
+}

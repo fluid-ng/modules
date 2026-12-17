@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<tABle CellspACing CellpAdding><td AAA0AAAAA>0<td stYle=\"white-spACe:\">")
+string("0")
+int(1920)

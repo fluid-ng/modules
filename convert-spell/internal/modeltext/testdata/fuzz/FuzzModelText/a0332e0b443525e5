@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>0{quotes:\"\xff\x80\"</stYle>\xa0")
+string("\xef\xee")
+int(2064)

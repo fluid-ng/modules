@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('6')
+byte('ô')
+byte('\x01')
+byte('ó')
+byte(':')
+bool(true)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>:root{Color-sCheme:AAA\x00\x020000A}A0{A:#000;Color:#333}A0{BACkground:#000}@media prefers-Color-sCheme: dArk{A$A{A:# !00000000A;A:# !00000000A}A{A:# !00000000A</stYle><tABle ><B ><td><B>0<B><td><B ><tABle>")
+string("")
+int(2000)

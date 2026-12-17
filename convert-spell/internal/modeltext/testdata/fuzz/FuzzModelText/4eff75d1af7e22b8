@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<if0000 ><ifrAm0>")
+string("0")
+int(2000)

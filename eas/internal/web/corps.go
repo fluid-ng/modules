@@ -1,0 +1,667 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"html/template"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/aymerick/douceur/css"
+	"github.com/aymerick/douceur/parser"
+	"github.com/gorilla/css/scanner"
+	"github.com/microcosm-cc/bluemonday"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/charset"
+
+	"github.com/fluid-ng/modules/front/internal/mail"
+)
+
+// The body shown is the original HTML, not what GetMsg returns: Zimbra's filter (AntiSamy on
+// stylesheets, OWASP on inline styles) takes out rem units, class selectors with punctuation,
+// opacity, border-radius, and a whole stylesheet if it fails to parse or exceeds 200 KB. That
+// breaks newsletters. Two barriers remain:
+// 1. an allowlist here (bluemonday): no script, no event handler, no javascript:
+// link, no form, styles limited to presentation;
+// 2. display in a sandboxed iframe (without allow-scripts), under a CSP that allows
+// no script and, by default, no remote image.
+//
+// Remote images are often used to track reading: they are removed until
+// the user has asked for them.
+//
+// The message's <style> elements are kept, re-read and filtered (stylesheets): many clients
+// put in them what is needed to read the mail (p{margin:0}, .MsoNormal{margin:0}), and without them
+// each line
+// takes the default margins of a paragraph.
+
+var (
+	nameCSS     = regexp.MustCompile(`^[\w\- ]*$`)
+	linkSafe    = regexp.MustCompile(`^(?i)(https?://|mailto:)`)
+	imageLocal  = regexp.MustCompile(`^(?i)(data:image/(png|gif|jpe?g|webp);base64,|cid:)`)
+	imageRemote = regexp.MustCompile(`^(?i)(https?://|data:image/(png|gif|jpe?g|webp);base64,|cid:)`)
+)
+
+// allowedStyles are the inline properties kept. A stylesheet goes through ruleSafe, which has no
+// such list: the two only differ by what a mail can reach, and the iframe bounds both.
+var allowedStyles = []string{
+	"color", "opacity", "visibility", "direction", "unicode-bidi", "cursor",
+	"font", "font-family", "font-size", "font-weight", "font-style", "font-variant", "font-stretch",
+	"line-height", "letter-spacing", "word-spacing",
+	"text-align", "text-align-last", "text-decoration", "text-decoration-line", "text-decoration-color",
+	"text-decoration-style", "text-indent", "text-overflow", "text-shadow", "text-transform", "text-wrap",
+	"white-space", "word-break", "word-wrap", "overflow-wrap", "hyphens", "line-clamp", "box-orient",
+	"background", "background-color", "background-image", "background-position", "background-repeat",
+	"background-size", "background-attachment", "background-clip", "background-origin",
+	"margin", "margin-top", "margin-bottom", "margin-left", "margin-right",
+	"padding", "padding-top", "padding-bottom", "padding-left", "padding-right",
+	"border", "border-top", "border-bottom", "border-left", "border-right",
+	"border-color", "border-top-color", "border-bottom-color", "border-left-color", "border-right-color",
+	"border-style", "border-top-style", "border-bottom-style", "border-left-style", "border-right-style",
+	"border-width", "border-top-width", "border-bottom-width", "border-left-width", "border-right-width",
+	"border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius",
+	"border-bottom-right-radius", "border-collapse", "border-spacing", "outline", "outline-color",
+	"outline-style", "outline-width", "outline-offset", "box-shadow", "box-sizing",
+	"display", "width", "min-width", "max-width", "height", "min-height", "max-height", "aspect-ratio",
+	"vertical-align", "float", "clear", "overflow", "overflow-x", "overflow-y", "object-fit", "object-position",
+	"position", "top", "right", "bottom", "left", "z-index",
+	"flex", "flex-basis", "flex-direction", "flex-flow", "flex-grow", "flex-shrink", "flex-wrap", "order",
+	"align-content", "align-items", "align-self", "justify-content", "gap", "row-gap", "column-gap",
+	"grid-template-columns", "grid-template-rows", "grid-column", "grid-row",
+	"table-layout", "caption-side", "empty-cells", "list-style", "list-style-type", "list-style-position",
+}
+
+// styleValueAllowed is the rule for values, the same as in a stylesheet. Bluemonday's own check
+// refuses what mail really uses: calc(), rgba(0,0,0,.5), transparent, -webkit-box.
+func styleValueAllowed(images bool) func(string) bool {
+	return func(value string) bool {
+		return !declarationsForbidden.MatchString(value) && (images || !loads.MatchString(value))
+	}
+}
+
+// policy builds the allowlist from zero (and not from UGCPolicy, which already allows
+// all remote images): what is not listed there disappears.
+func policy(imagesRemote bool) *bluemonday.Policy {
+	p := basePolicy(imagesRemote)
+	// Any class name goes: it only reaches the message's own stylesheet, inside the sandbox, and
+	// bluemonday escapes the value. Utility classes (w-[512px], !hidden, md:flex) carry punctuation,
+	// and a filter here would drop the whole attribute, and with it what hides or lays out the element.
+	p.AllowAttrs("class").Globally()
+	p.AllowAttrs("id").Matching(nameCSS).Globally()
+	return p
+}
+
+// composerPolicy is for what enters the composer, in the application's own page and not in the
+// iframe. There, an id or a class could pass for one of ours, which is why Classic drops them too
+// from HTML it shows outside an iframe. Images stay out: the page's CSP would refuse them anyway.
+func composerPolicy() *bluemonday.Policy { return basePolicy(false) }
+
+// draftPolicy reopens a draft: quoted text lost its classes on the way in, so what is left of the
+// signature mark is the composer's own.
+func draftPolicy() *bluemonday.Policy {
+	p := basePolicy(false)
+	p.AllowAttrs("class").Matching(ownClass).OnElements("div")
+	return p
+}
+
+func basePolicy(imagesRemote bool) *bluemonday.Policy {
+	p := bluemonday.NewPolicy()
+	p.AllowElements("p", "br", "hr", "div", "span", "center", "font", "h1", "h2", "h3", "h4", "h5", "h6",
+		"b", "strong", "i", "em", "u", "s", "strike", "del", "ins", "sub", "sup", "small", "big", "mark",
+		"blockquote", "pre", "code", "kbd", "q", "cite", "abbr",
+		"ul", "ol", "li", "dl", "dt", "dd",
+		"table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "colgroup", "col",
+		"section", "article", "header", "footer", "aside", "main", "nav", "figure", "figcaption")
+	p.AllowAttrs("title", "dir", "lang").Globally()
+	p.AllowAttrs("width", "height", "align", "valign", "colspan", "rowspan", "cellpadding", "cellspacing",
+		"border", "bgcolor").OnElements("table", "thead", "tbody", "tfoot", "tr", "td", "th", "col", "colgroup", "img", "div", "p", "hr")
+	p.AllowAttrs("align").OnElements("h1", "h2", "h3", "h4", "h5", "h6", "caption", "center", "span")
+	p.AllowAttrs("nowrap").OnElements("td", "th")
+	p.AllowAttrs("hspace", "vspace").OnElements("img")
+	p.AllowAttrs("color", "face", "size").OnElements("font")
+	p.AllowStyles(allowedStyles...).MatchingHandler(styleValueAllowed(imagesRemote)).Globally()
+	p.AllowURLSchemes("http", "https", "mailto", "cid", "data")
+	p.AllowAttrs("href").Matching(linkSafe).OnElements("a")
+	p.RequireNoReferrerOnLinks(true)
+	p.RequireNoFollowOnLinks(true)
+	p.AddTargetBlankToFullyQualifiedLinks(true)
+	p.AllowAttrs("alt").OnElements("img")
+	if imagesRemote {
+		p.AllowAttrs("src").Matching(imageRemote).OnElements("img")
+	} else {
+		p.AllowAttrs("src").Matching(imageLocal).OnElements("img")
+	}
+	return p
+}
+
+var (
+	policyWithoutImages = policy(false)
+	policyWithImages    = policy(true)
+	policyCompose       = composerPolicy()
+	policyDraft         = draftPolicy()
+	policySignature     = basePolicy(true)                  // the account's own text: a logo in it must reach the message
+	ownClass            = regexp.MustCompile(`^signature$`) // the composer's own mark
+)
+
+// clean returns a message's HTML, safe to display in the iframe, and says whether remote
+// images were removed.
+func clean(rawSource string, imagesRemote bool) (string, bool) {
+	rawSource = boundInlineStyles(rawSource)
+	if imagesRemote {
+		return policyWithImages.Sanitize(rawSource), false
+	}
+	propre := policyWithoutImages.Sanitize(rawSource)
+	return propre, propre != policyWithImages.Sanitize(rawSource)
+}
+
+// sanitize is the only way to give HTML to a policy: see boundInlineStyles.
+func sanitize(policy *bluemonday.Policy, text string) string {
+	return policy.Sanitize(boundInlineStyles(text))
+}
+
+// maximum size of the CSS kept for a message.
+const maxSheets = 256 << 10
+
+// Limits on what the CSS reading is given: a budget per message, checked before the reading
+// starts, so that the cost of one mail stays bounded whatever its styles. Real mail stays far
+// below these.
+const (
+	maxCSSWork = 16 << 20 // per message, in the unit of cssWork
+	tokenWork  = 64       // what one token costs in that unit, measured on rare tokens
+	maxPrelude = 4 << 10  // selector, or what stands before a block
+	maxNesting = 4
+)
+
+// cssWork estimates what the CSS reading will spend on text, before calling it. The unit is a
+// byte read by one of the tokenizer's patterns, and the estimate adds up what each kind of
+// input weighs:
+// - a token weighs more than the byte it reads;
+// - a url( weighs by what follows it in the run;
+// - a declaration weighs by the length of its value;
+// - an escape weighs by the length of its value.
+// The weights are bounds, not measures.
+// A mail over the budget is shown without its styles;
+// real mail stays far below it.
+func cssWork(text string) int {
+	work := 4 * len(text)
+	value := 0               // bytes of the current value
+	runEnd, runClose := 0, 0 // the run of URL bytes reached so far, and its last ")"
+	for i := 0; i < len(text) && work <= maxCSSWork; {
+		switch c := text[i]; {
+		case startsURL(text[i:]):
+			// The run is found once: this function must not repeat the cost it measures.
+			if i >= runEnd {
+				runEnd = urlEnd(text, i)
+				runClose = i + strings.LastIndexByte(text[i:runEnd], ')')
+			}
+			if runClose > i {
+				// One token, however much it holds, but its escapes still count.
+				value += runClose + 1 - i
+				work += value * strings.Count(text[i:runClose], `\`)
+				i = runClose + 1
+			} else {
+				work += runEnd - i
+				i += len("url(")
+				value += len("url(")
+			}
+		case c == ':' || c == ';' || c == '}':
+			i++
+			value = 0
+			continue
+		case isWordByte(c):
+			start := i
+			for i < len(text) && isWordByte(text[i]) && !startsURL(text[i:]) {
+				i++
+			}
+			value += i - start
+		default:
+			if c == '\\' {
+				work += value
+			}
+			i++
+			value++
+		}
+		work += tokenWork + value>>11
+	}
+	return work
+}
+
+func startsURL(s string) bool {
+	return len(s) >= 4 && s[0]|0x20 == 'u' && s[1]|0x20 == 'r' && s[2]|0x20 == 'l' && s[3] == '('
+}
+
+// isWordByte tells what a single token can run over. Some bytes always end a token; counting a
+// word as several tokens only makes the estimate stricter.
+func isWordByte(c byte) bool {
+	return c >= 0x80 && c != 0xef || c == '_' || '0' <= c && c <= '9' || 'a' <= c|0x20 && c|0x20 <= 'z'
+}
+
+// urlEnd finds where a url( value ends in text from i, for the estimate. An escape holds the
+// byte after it, or up to six hex digits and the space that ends them.
+func urlEnd(text string, i int) int {
+	for i < len(text) {
+		switch c := text[i]; {
+		case c == '\\':
+			i++
+			digits := 0
+			for i < len(text) && digits < 6 && isHexByte(text[i]) {
+				i++
+				digits++
+			}
+			if digits == 0 {
+				i++
+			}
+			for digits > 0 && i < len(text) && isCSSSpace(text[i]) {
+				i++
+			}
+		case c == '\t' || c > ' ' && c != '"' && c != 0x7f:
+			i++
+		default:
+			return i
+		}
+	}
+	return len(text)
+}
+
+func isHexByte(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c|0x20 && c|0x20 <= 'f'
+}
+
+func isCSSSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
+}
+
+// boundInlineStyles takes out the style attributes the budget does not cover, before the sanitizer
+// reads them. A mail within the budget comes out untouched.
+func boundInlineStyles(text string) string {
+	var out strings.Builder
+	budget, offset, copied := maxCSSWork, 0, 0
+	z := html.NewTokenizer(strings.NewReader(text))
+	for {
+		kind := z.Next()
+		end := offset + len(z.Raw())
+		if kind == html.ErrorToken {
+			break
+		}
+		if kind == html.StartTagToken || kind == html.SelfClosingTagToken {
+			t := z.Token()
+			kept := make([]html.Attribute, 0, len(t.Attr))
+			for _, a := range t.Attr {
+				if a.Key == "style" {
+					if budget -= cssWork(a.Val); budget < 0 {
+						continue
+					}
+				}
+				kept = append(kept, a)
+			}
+			if len(kept) != len(t.Attr) {
+				t.Attr = kept
+				out.WriteString(text[copied:offset])
+				out.WriteString(t.String())
+				copied = end
+			}
+		}
+		offset = end
+	}
+	if copied == 0 {
+		return text
+	}
+	out.WriteString(text[copied:])
+	return out.String()
+}
+
+var cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
+
+// reasonableSheet looks over a stylesheet before the parser does. Blocks are only counted, not read:
+// a brace in a string can only make it stricter.
+func reasonableSheet(text string) bool {
+	depth, start := 0, 0
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '{':
+			if depth++; depth > maxNesting || i-start > maxPrelude {
+				return false
+			}
+			start = i + 1
+		case '}':
+			depth = max(depth-1, 0)
+			start = i + 1
+		}
+	}
+	return len(text)-start <= maxPrelude
+}
+
+// declarationsForbidden: what loads or executes something. The CSP would block it anyway;
+// better not to let it through. A backslash writes any word
+// without naming it (« ur\\6c( » is « url( »), and is useless in a readable mail.
+var declarationsForbidden = regexp.MustCompile(`(?i)expression\(|javascript:|@import|behavior|-moz-binding|\\`)
+
+// loads: everything that fetches a resource from a CSS value. url() is not alone.
+var loads = regexp.MustCompile(`(?i)url\(|image-set\(|image\(|cross-fade\(|element\(|paint\(|src\(|https?:|//`)
+
+// darkScheme marks rules for a dark client. The frame of a mail with its own design stays light
+// and is dimmed as a whole: half a dark design on it would be unreadable.
+var darkScheme = regexp.MustCompile(`(?i)prefers-color-scheme\s*:\s*dark`)
+
+// sheets re-reads the message's <style> elements and keeps only presentation rules and
+// @media, written by the parser and not copied. Without images requested, nothing loads a url.
+func sheets(rawSource string, images bool) string {
+	var b strings.Builder
+	budget := maxCSSWork
+	z := html.NewTokenizer(strings.NewReader(rawSource))
+	for {
+		t := z.Next()
+		if t == html.ErrorToken {
+			break
+		}
+		if name, _ := z.TagName(); t != html.StartTagToken || string(name) != "style" {
+			continue
+		}
+		if z.Next() != html.TextToken {
+			continue
+		}
+		text := strings.NewReplacer("<!--", "", "-->", "").Replace(string(z.Text()))
+		text = cssComment.ReplaceAllString(text, " ")
+		if budget -= cssWork(text); budget < 0 {
+			break
+		}
+		if !reasonableSheet(text) {
+			continue
+		}
+		for _, r := range parseRules(text) {
+			if propre := ruleSafe(r, images); propre != nil {
+				if e := propre.String(); !strings.Contains(e, "<") && b.Len()+len(e) < maxSheets {
+					b.WriteString(e)
+					b.WriteByte('\n')
+				}
+			}
+		}
+	}
+	return b.String()
+}
+
+// parseRules reads a stylesheet. The reading stops at what cannot be tokenized, and a mail without
+// its stylesheet falls apart: in that case each top-level rule is read on its own, and only the bad
+// ones are lost.
+func parseRules(text string) []*css.Rule {
+	if rules, ok := readSheet(text); ok {
+		return rules
+	}
+	var rules []*css.Rule
+	depth, start := 0, 0
+	for i, c := range text {
+		switch c {
+		case '{':
+			depth++
+		case '}':
+			if depth > 0 {
+				depth--
+			}
+			if depth == 0 {
+				if chunk, ok := readSheet(text[start : i+1]); ok {
+					rules = append(rules, chunk...)
+				}
+				start = i + 1
+			}
+		}
+	}
+	return rules
+}
+
+var atKeyword = regexp.MustCompile(`^@[\w-]+`)
+
+// readSheet uses the library's tokenizer and its declaration parser, and reads the rules itself,
+// as CSS Syntax Level 3 does: what does not start a rule is skipped up to the next one, and the
+// rest of the sheet is read.
+func readSheet(text string) ([]*css.Rule, bool) {
+	s := scanner.New(text)
+	rules := readRules(s, false)
+	return rules, s.Next().Type == scanner.TokenEOF
+}
+
+// readRules reads rules up to the end of their block. Only what ruleSafe keeps is built.
+func readRules(s *scanner.Scanner, inBlock bool) []*css.Rule {
+	var rules []*css.Rule
+	for {
+		head, end := readTo(s, ";{}")
+		head = strings.TrimSpace(head)
+		name := atKeyword.FindString(head)
+		switch {
+		case end == "" || (end == "}" && inBlock):
+			return rules
+		case end != "{":
+			// A statement, or something that is no rule.
+		case name == "@media":
+			rules = append(rules, &css.Rule{Kind: css.AtRule, Name: name, Prelude: strings.TrimSpace(head[len(name):]),
+				Rules: readRules(s, true)})
+		case name != "":
+			skipBlock(s)
+		default:
+			// The parser needs the closing brace to take the last value.
+			body, _ := readTo(s, "}")
+			if declarations, err := parser.ParseDeclarations(body + "}"); err == nil && head != "" {
+				rule := css.NewRule(css.QualifiedRule)
+				rule.Prelude, rule.Declarations = head, declarations
+				for _, selector := range strings.Split(head, ",") {
+					rule.Selectors = append(rule.Selectors, strings.TrimSpace(selector))
+				}
+				rules = append(rules, rule)
+			}
+		}
+	}
+}
+
+// readTo returns the text up to the first of stops, and that character: "" at the end of the text.
+func readTo(s *scanner.Scanner, stops string) (string, string) {
+	var text strings.Builder
+	for {
+		t := s.Next()
+		switch {
+		case t.Type == scanner.TokenEOF || t.Type == scanner.TokenError:
+			return text.String(), ""
+		case t.Type == scanner.TokenChar && strings.Contains(stops, t.Value):
+			return text.String(), t.Value
+		}
+		text.WriteString(t.Value)
+	}
+}
+
+func skipBlock(s *scanner.Scanner) {
+	for depth := 1; depth > 0; {
+		switch _, end := readTo(s, "{}"); end {
+		case "":
+			return
+		case "{":
+			depth++
+		default:
+			depth--
+		}
+	}
+}
+
+func ruleSafe(r *css.Rule, images bool) *css.Rule {
+	switch {
+	case r.Kind == css.AtRule && r.Name == "@media":
+		if darkScheme.MatchString(r.Prelude) {
+			return nil
+		}
+		duplicate := *r
+		duplicate.Rules = nil
+		for _, child := range r.Rules {
+			if e := ruleSafe(child, images); e != nil {
+				duplicate.Rules = append(duplicate.Rules, e)
+			}
+		}
+		if len(duplicate.Rules) == 0 {
+			return nil
+		}
+		return &duplicate
+	case r.Kind != css.QualifiedRule:
+		return nil
+	}
+	duplicate := *r
+	duplicate.Declarations = nil
+	for _, d := range r.Declarations {
+		value := strings.ToLower(d.Value)
+		if strings.HasPrefix(d.Property, "mso-") || declarationsForbidden.MatchString(d.Property+":"+value) ||
+			(!images && loads.MatchString(value)) {
+			continue
+		}
+		duplicate.Declarations = append(duplicate.Declarations, d)
+	}
+	if len(duplicate.Declarations) == 0 {
+		return nil
+	}
+	return &duplicate
+}
+
+// emptyHeader: the empty blocks a message starts with.
+var emptyHeader = regexp.MustCompile(`(?i)^(\s*<(div|p)\b[^>]*>(\s|&nbsp;|\x{a0}|<br\s*/?>)*</(div|p)>|\s*<br\s*/?>)+`)
+
+// colorNeutral: black or dark gray text (« color: #000000 ») is not a layout
+// choice, and must not deprive an ordinary mail of the theme.
+var (
+	colorNeutral = regexp.MustCompile(`(?i)(^|[^-\w])color:\s*(([#](000000|000|111111|111|222222|222|333333|333|444444|444))\b|(black|windowtext|inherit)\b|rgb\(\s*(\d|[1-6]\d),\s*(\d|[1-6]\d),\s*(\d|[1-6]\d)\s*\))`)
+	// fontNeutral: the same black, as an attribute. Apple Mail wraps its forward headers in it.
+	fontNeutral = regexp.MustCompile(`(?i)(<font\b[^>]*?)\s+color\s*=\s*["']?(#(000000|000|111111|111|222222|222|333333|333|444444|444)|black)["']?`)
+	// colors: only in tags and CSS. A message's text may talk about
+	// « background », and a font be called « Apple Color Emoji ».
+	colors    = regexp.MustCompile(`(?i)bgcolor|background|(^|[^-\w])color\s*:|<font\b[^>]*\scolor\s*=`)
+	markupTag = regexp.MustCompile(`<[^>]+>`)
+)
+
+// simple says whether an HTML message imposes no color: it then follows the interface theme.
+// An image or a table change nothing: only colors impose a stylesheet.
+func simple(propre, css string) bool {
+	mise := strings.Join(markupTag.FindAllString(propre, -1), " ") + css
+	return !colors.MatchString(colorNeutral.ReplaceAllString(fontNeutral.ReplaceAllString(mise, "$1"), ""))
+}
+
+// hasItsSheet says whether the body keeps its own colors. In dark theme, that sheet is
+// dimmed: a white page in the middle of the screen dazzles.
+func hasItsSheet(rawSource string) bool {
+	propre, _ := clean(rawSource, false)
+	return !simple(propre, sheets(rawSource, false))
+}
+
+// BodyView is what the iframe's document receives.
+type BodyView struct {
+	CSS    template.CSS
+	HTML   template.HTML
+	Simple bool
+	Theme  string // chosen in the interface; empty, the body follows the system
+}
+
+// body serves a message's HTML body, for the reading pane's iframe.
+func (s *Server) body(w http.ResponseWriter, r *http.Request) {
+	m, err := s.store.Message(r.Context(), r.PathValue("msg"))
+	if err != nil {
+		s.failure(w, r, err)
+		return
+	}
+	images := r.URL.Query().Get("images") == "1"
+	if !images {
+		trustedSenders, err := s.store.TrustedSenders(r.Context())
+		images = err == nil && mail.IsTrusted(trustedSenders, m.Email)
+	}
+	original := s.originalHTML(r.Context(), r.PathValue("msg"), m)
+	propre, _ := clean(original, images)
+	propre = emptyHeader.ReplaceAllString(propre, "")
+	sheet := sheets(original, images)
+	h := w.Header()
+	img := "'self' data:"
+	if images {
+		img += " https: http:"
+	}
+	// Replaces the interface's CSP: here, no script or connection, only the message's
+	// styles, images according to the user's choice; framing allowed on our side.
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src "+img+"; "+
+		"font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-popups allow-popups-to-escape-sandbox allow-same-origin")
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "private, no-store")
+	// These values come from the address and end up in an attribute of the body.
+	link := s.prefix + "/d/" + url.PathEscape(r.PathValue("dossier")) + "/m/" + url.PathEscape(r.PathValue("id")) + "/msg/" + url.PathEscape(r.PathValue("msg"))
+	theme := ""
+	if c, err := r.Cookie("front_theme"); err == nil && (c.Value == "dark" || c.Value == "light") {
+		theme = c.Value
+	}
+	s.render(w, "corps", BodyView{CSS: template.CSS(sheet), HTML: template.HTML(foldQuoted(linkImages(propre, link, m.Inline))),
+		Simple: simple(propre, sheet), Theme: theme})
+}
+
+// maxOriginalBody bounds what is read of one body. Past it, the filtered version is good enough.
+const maxOriginalBody = 8 << 20
+
+// originalHTML reads a message's HTML as it was sent. It falls back on Zimbra's filtered version:
+// a mail shown less faithfully is better than no mail.
+func (s *Server) originalHTML(ctx context.Context, msg string, m *mail.Message) string {
+	if len(m.HTMLParts) == 0 {
+		return m.HTML
+	}
+	bodies := make([]string, len(m.HTMLParts))
+	for i, part := range m.HTMLParts {
+		body, err := s.readBody(ctx, msg, part)
+		if err != nil {
+			s.log.Info("original body unavailable", "err", err)
+			return m.HTML
+		}
+		bodies[i] = body
+	}
+	return strings.Join(bodies, "\n<hr>\n")
+}
+
+// readBody reads one HTML part, in UTF-8 whatever it was sent in. The Content-Type comes first, as
+// in a browser, then the document's own <meta>.
+func (s *Server) readBody(ctx context.Context, msg, part string) (string, error) {
+	p, err := s.store.AttachmentBlob(ctx, msg, part)
+	if err != nil {
+		return "", err
+	}
+	defer p.Body.Close()
+	decoded, err := charset.NewReader(p.Body, p.Type)
+	if err != nil {
+		return "", err
+	}
+	body, err := io.ReadAll(io.LimitReader(decoded, maxOriginalBody+1))
+	if err != nil {
+		return "", err
+	}
+	if len(body) > maxOriginalBody {
+		return "", errors.New("body too large")
+	}
+	return string(body), nil
+}
+
+var sourceCID = regexp.MustCompile(`src="cid:([^"]+)"`)
+
+// linkImages replaces the body's cid: references, which the browser cannot load, with the address
+// of the corresponding part. The others remain, and will load nothing.
+func linkImages(propre, link string, inline map[string]string) string {
+	return sourceCID.ReplaceAllStringFunc(propre, func(src string) string {
+		cid := sourceCID.FindStringSubmatch(src)[1]
+		if d, err := url.PathUnescape(cid); err == nil {
+			cid = d
+		}
+		if part, ok := inline[html.UnescapeString(cid)]; ok {
+			return `src="` + link + "/pj/" + url.PathEscape(part) + `"`
+		}
+		return src
+	})
+}
+
+// typesDisplayable: what can open in the browser. Everything else goes to download:
+// an attachment is served from the interface's origin, and an HTML or SVG opened as
+// is would run its scripts there.
+var typesDisplayable = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "application/pdf": true}
+
+// attachment serves an attachment or a body image.
+func (s *Server) attachment(w http.ResponseWriter, r *http.Request) {
+	p, err := s.store.AttachmentBlob(r.Context(), r.PathValue("msg"), r.PathValue("part"))
+	if err != nil {
+		s.failure(w, r, err)
+		return
+	}
+	s.serveAttachment(w, r, p)
+}

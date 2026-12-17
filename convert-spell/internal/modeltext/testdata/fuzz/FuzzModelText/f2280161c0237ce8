@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0000000AA AAAA AAAAA AAAAAAA A")
+string("00\x96\xa90\xec\xef \xc20 00\xb5\xe8000\xbd")
+int(2062)

@@ -1,0 +1,9 @@
+go test fuzz v1
+string("\"\uf7dfﴌ\uf7df\uf7dfﴌ\uf7dfﴌ\uef9a")
+string("0")
+string("0")
+string("0")
+int64(1762041600123)
+int64(-5)
+byte('\a')
+string("0")

@@ -1,0 +1,8 @@
+/front
+/front-bin
+/gateway-testmodule
+/gateway-vmtest
+*.test
+
+# Outil local : contient de vraies adresses
+internal/tools/send_test_mails.applescript

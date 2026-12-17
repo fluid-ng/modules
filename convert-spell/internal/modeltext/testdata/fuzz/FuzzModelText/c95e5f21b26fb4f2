@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.X{Color:;BACkground:CAnvAs;Color:0</stYle><A ClAss=\"X\">")
+string("0")
+int(2091)

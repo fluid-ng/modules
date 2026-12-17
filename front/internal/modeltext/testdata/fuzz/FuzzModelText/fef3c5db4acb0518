@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<tABle ><td></td>0</tABle>")
+string("")
+int(2014)

@@ -1,0 +1,6 @@
+go test fuzz v1
+[]byte("202\xa4\xa4\xa4\xa4\xa4\xa48\":\"2.0\",\"id\":1,\"meth/listod\":\"tools/lis")
+string("tools/cal")
+string("202\xa4\xa4\xa4\xa4\xa4\xa4")
+string("mail_f+\xb5ders")
+string("Bearer zcsng_mcp_0123456789abcdef0123456789abcdef_c3ludGhldGljLXNlY3JldC1vZi10aGUtdGVzdHM")

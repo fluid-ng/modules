@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@media(Color-sCheme{0{A:")
+string("0")
+int(1906)

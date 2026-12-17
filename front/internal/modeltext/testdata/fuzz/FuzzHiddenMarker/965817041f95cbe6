@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('v')
+byte('B')
+byte('\x04')
+byte('V')
+byte('.')
+bool(true)

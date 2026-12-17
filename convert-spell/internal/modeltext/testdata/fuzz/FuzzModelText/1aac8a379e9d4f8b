@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\U000f3820\U000c0069\U000c0075\U000f8e38")
+string("0")
+int(2021)

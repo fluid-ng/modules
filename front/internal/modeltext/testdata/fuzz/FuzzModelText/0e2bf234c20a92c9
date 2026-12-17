@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0<A stYle=left:1>")
+string("\x81ɬ\xef\xbf")
+int(1909)

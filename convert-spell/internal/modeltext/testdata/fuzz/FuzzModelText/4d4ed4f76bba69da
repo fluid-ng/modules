@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<link rel=0000000000000000000><A stYle=\"font-fAmilY:LAto,00000000000\">")
+string("0")
+int(1907)

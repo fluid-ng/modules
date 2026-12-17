@@ -1,0 +1,9 @@
+go test fuzz v1
+string("\"\U00067e15\U00067e15\U0007b42a\U000644df\U00071c5f\U00067e15\U0006a42a\U000644df\U00071c5f\U0007b42a\U000644df\U00071c5f\U00067e15\U00067e15\U0007b42a\U000644df")
+string("0")
+string("0")
+string("")
+int64(1762041600050)
+int64(141)
+byte('D')
+string("0")

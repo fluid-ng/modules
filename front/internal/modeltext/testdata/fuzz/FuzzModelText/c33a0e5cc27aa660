@@ -1,0 +1,4 @@
+go test fuzz v1
+string("וםשלוםשלום\u202c")
+string("\x8d\xb3")
+int(2000)

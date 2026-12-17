@@ -1,0 +1,2 @@
+go test fuzz v1
+string("#0100(i0 sC0B$  A0$A$ B0Ce)")

@@ -1,0 +1,93 @@
+{{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
+{{/* ---------- Deletion lots (conception § 4.3) ---------- */}}
+
+{{define "lot"}}{{template "debut" .}}{{$v := .Data}}
+<div class="fil"><a href="{{p "/domaines"}}">{{t "Domains"}}</a>{{if not (and $v.Purge $v.Started)}}{{with $v.Domain}} / <a href="{{p "/domaines/"}}{{seg .}}">{{.}}</a>{{end}}{{end}}</div>
+<div class="entete">
+  <h1>{{.Title}}</h1>
+  {{if $v.Running}}<span class="etiquette pending">{{if $v.Stopping}}{{t "stopping"}}{{else}}{{t "under way"}}{{end}}</span>{{else if $v.Started}}<span class="etiquette">{{t "finished"}}</span>{{end}}
+</div>
+<div id="lot"{{if $v.Polling}} hx-get="{{p "/lots/"}}{{seg $v.ID}}" hx-trigger="every 2s" hx-select="#lot" hx-target="#lot" hx-swap="outerHTML"{{end}}>
+{{if not $v.Started}}
+<div class="carte">
+  {{if $v.Purge}}
+  <h2>{{t "What goes"}}</h2>
+  <ul>
+    <li><strong>{{nf $v.Accounts "%d account" "%d accounts"}}</strong>{{n $v.Accounts " and its mailbox: messages, contacts, calendars, tasks and files, with no way back;" " and their mailboxes: messages, contacts, calendars, tasks and files, with no way back;"}}</li>
+    {{with index $v.Count "resource"}}<li>{{nf . "%d resource" "%d resources"}}{{n . " and its mailbox;" " and their mailboxes;"}}</li>{{end}}
+    {{with index $v.Count "group"}}<li>{{nf . "%d distribution list;" "%d distribution lists;"}}</li>{{end}}
+    {{with $v.With}}<li>{{tf "%d aliases, which go with their account or their list;" .}}</li>{{end}}
+    {{with index $v.Count "alias"}}<li>{{nf . "%d alias points to another domain, or to nothing: removed from its target, named below;" "%d aliases point to another domain, or to nothing: removed from their target, named below;"}}</li>{{end}}
+    <li>{{tf "the domain %s and its settings: recreating it will give a new domain." $v.Domain}}</li>
+  </ul>
+  {{range $v.Notes}}<div class="message avert">{{.}}</div>{{end}}
+  <p class="aide">{{t "The order: the aliases that point elsewhere, the lists, the resources, the accounts, then the domain, only if all the rest has gone. A failure does not stop the batch."}}</p>
+  {{else}}
+  <h2>{{nf $v.Accounts "%d account to delete" "%d accounts to delete"}}</h2>
+  {{if $v.Accounts}}<p>{{t "Each account goes with its mailbox: messages, contacts, calendars, tasks and files, with no way back. Its aliases go with it, it leaves its lists, and the rights granted to it are removed."}}</p>{{else}}<p class="vide">{{t "No account of this batch can be deleted from here."}}</p>{{end}}
+  {{end}}
+  {{if $v.Items}}
+  <details{{if not $v.Purge}} open{{end}}>
+    <summary>{{if $v.Purge}}{{t "The entries, one by one"}}{{else}}{{t "The accounts"}}{{end}}</summary>
+    <table>
+      <thead><tr><th>{{t "Entry"}}</th><th class="masquable">{{t "Alias or target"}}</th></tr></thead>
+      <tbody>
+      {{range $v.Items}}<tr>
+        <td>{{if $v.Purge}}<span class="sous">{{genreEntree .Kind}}</span> {{end}}{{.Name}}{{with .Admin}} <span class="etiquette admin">{{qualiteAdmin .}}</span>{{end}}</td>
+        <td class="masquable sous">{{if eq .Kind "alias"}}{{with .Target}}{{tf "points to %s" .}}{{else}}{{t "points to nothing any more"}}{{end}}{{else}}{{range $i, $al := .Aliases}}{{if $i}}, {{end}}{{$al}}{{end}}{{end}}</td>
+      </tr>{{end}}
+      </tbody>
+    </table>
+  </details>
+  {{end}}
+</div>
+{{with $v.Aside}}
+<div class="carte">
+  <h2>{{t "Dismissed: the console does not delete them"}}</h2>
+  <table>
+    <thead><tr><th>{{t "Account"}}</th><th>{{t "Why"}}</th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.Name}}</td><td>{{.Why}}</td></tr>{{end}}</tbody>
+  </table>
+</div>
+{{end}}
+{{if or $v.Purge $v.Accounts}}
+<div class="carte">
+  <h2>{{t "Confirm"}}</h2>
+  <form method="post" action="{{p "/lots/"}}{{seg $v.ID}}/lancer" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{if $v.Purge}}<label>{{tf "Retype the name of the domain, %s" $v.Domain}}<input type="text" name="nom" value="{{$v.Typed}}" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+    {{else}}<label>{{tf "Retype the number of accounts to delete, %d" $v.Accounts}}<input type="text" name="nombre" inputmode="numeric" value="{{$v.Typed}}" autocomplete="off" required></label>{{end}}
+    <p class="aide">{{if $v.Window}}{{tf "The password and the code you gave are still good for %d min for deletions: they will not be asked again." $v.Window}}{{else}}{{t "The console will then ask for your password and a code; they will be good for 15 minutes for the deletions of this session."}}{{end}}</p>
+    <div class="boutons"><button type="submit" class="danger">{{if $v.Purge}}{{t "Delete the domain and what it holds"}}{{else}}{{nf $v.Accounts "Delete %d account" "Delete %d accounts"}}{{end}}</button>
+    <a class="bouton" href="{{p "/domaines"}}{{with $v.Domain}}/{{seg .}}{{end}}">{{t "Cancel"}}</a></div>
+  </form>
+</div>
+{{end}}
+{{else}}
+<div class="carte">
+  <h2>{{if $v.Running}}{{t "Under way"}}{{else}}{{t "Finished"}}{{end}}</h2>
+  <p>{{nf (index $v.State "fait") "%d deleted" "%d deleted|plural"}}{{with index $v.State "refuse"}}, {{nf . "%d refused" "%d refused|plural"}}{{end}}{{with index $v.State "erreur"}}, {{tf "%d in error" .}}{{end}}{{with index $v.State "absent"}}, {{nf . "%d not found" "%d not found|plural"}}{{end}}{{with index $v.State "non-tente"}}, {{nf . "%d not tried" "%d not tried|plural"}}{{end}}{{with index $v.State "attente"}}, {{tf "%d waiting" .}}{{end}}.</p>
+  {{with $v.Why}}<div class="message avert" role="status">{{.}}</div>{{end}}
+  {{if and $v.Running (not $v.Stopping)}}
+  <form method="post" action="{{p "/lots/"}}{{seg $v.ID}}/arreter" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="boutons"><button type="submit">{{t "Stop the batch"}}</button></div>
+    <span class="aide">{{t "The batch stops between two entries; what is deleted stays so. Closing the page does not stop it."}}</span>
+  </form>
+  {{end}}
+  <table>
+    <thead><tr><th>{{t "Entry"}}</th><th>{{t "State"}}</th><th>{{t "Why"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Items}}<tr>
+      <td>{{if $v.Purge}}<span class="sous">{{genreEntree .Kind}}</span> {{end}}{{.Name}}{{if eq .Kind "alias"}}{{with .Target}} <span class="sous">→ {{.}}</span>{{end}}{{end}}</td>
+      <td><span class="etiquette {{.State}}">{{etatLot .State}}</span></td>
+      <td>{{.Why}}{{with .Detail}}<br><span class="sous">{{.}}</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{with $v.Aside}}<p class="aide">{{t "Dismissed at the summary, nothing sent:"}} {{range $i, $a := .}}{{if $i}}, {{end}}{{$a.Name}}{{end}}.</p>{{end}}
+  {{if not $v.Running}}<div class="boutons"><a class="bouton" href="{{p "/domaines"}}{{if not $v.Purge}}{{with $v.Domain}}/{{seg .}}{{end}}{{end}}">{{if and (not $v.Purge) $v.Domain}}{{t "Back to the domain"}}{{else}}{{t "Back to the domains"}}{{end}}</a></div>{{end}}
+</div>
+{{end}}
+</div>
+{{template "fin" .}}{{end}}

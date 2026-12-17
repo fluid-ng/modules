@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A0><A1><B><B><B><B><B><B><B><B><B><B><B></C><B><B><B><B></C><B><B><B><B><B><B><B><B><B><B><B><B><B></C><B><B><B><B><B></C><B>")
+string("0")
+int(2000)

@@ -1,0 +1,7 @@
+go test fuzz v1
+byte(')')
+byte('\x18')
+byte('\x06')
+byte('t')
+byte('~')
+bool(true)

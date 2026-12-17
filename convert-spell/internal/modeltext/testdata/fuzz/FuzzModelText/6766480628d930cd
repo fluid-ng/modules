@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>!{0:</stYle><div stYle=\"overflow:0;white-spACe:nowrAp\">>>:::0")
+string("0")
+int(1925)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>0{left:0 0</stYle><A stYle=teXt-indent:0!0\xf0A><!><s 00 stYle='font-fAmilY:SYmBol'><spAn stYle='font:0.pC \"Times New RomAn\"'>&nbsp</s 00><!> <B>")
+string("\xa90")
+int(1979)

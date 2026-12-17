@@ -1,0 +1,2 @@
+go test fuzz v1
+string("\xb4ʹ 00(ߤ\xa4\xa4\xa4)")

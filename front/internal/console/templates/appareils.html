@@ -1,0 +1,67 @@
+{{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
+{{/* ---------- ActiveSync devices of an account, and a domain's opt-in to their remote wipe ---------- */}}
+
+{{define "appareils"}}{{template "debut" .}}{{$v := .Data}}{{$a := $v.Account}}
+<div class="fil"><a href="{{p "/domaines"}}">{{t "Domains"}}</a> / <a href="{{p "/domaines/"}}{{seg $v.Domain}}">{{$v.Domain}}</a> / <a href="{{p "/comptes/"}}{{seg $a.Name}}">{{$a.Name}}</a></div>
+<div class="entete">
+  <h1>{{t "ActiveSync devices"}}</h1>
+  <div class="actions"><a class="bouton" href="{{p "/comptes/"}}{{seg $a.Name}}">{{t "Account sheet"}}</a></div>
+</div>
+<div class="pile">
+{{if $v.ActiveSync.Closed}}<div class="message avert" id="activesync-ferme">{{if $v.ActiveSync.ByClass}}{{t "ActiveSync is closed for this account, by its class of service: fluid-ng-eas refuses its devices, which do not synchronize. It is opened on the"}}{{else}}{{t "ActiveSync is closed for this account: fluid-ng-eas refuses its devices, which do not synchronize. It is opened on the"}}{{end}} <a href="{{p "/comptes/"}}{{seg $a.Name}}#activesync">{{t "account sheet"}}</a>.</div>{{end}}
+<div class="carte">
+  <h2>{{t "Devices"}}{{if $v.Read}} <span class="sous">· {{len $v.Devices}}</span>{{end}}</h2>
+  {{with $v.ListError}}<p class="message erreur">{{.Message}}</p>{{else}}{{if $v.Devices}}
+  <table class="droits empile">
+    <thead><tr><th>{{t "Device"}}</th><th>{{t "Synchronization"}}</th><th>{{t "Wipe"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Devices}}<tr>
+      <td>{{or .Type (t "unknown type")}}<br><code class="sous">{{.ID}}</code></td>
+      <td>{{tf "last on %s" (heure .Last)}}<br><span class="sous">{{tf "first on %s" (heure .First)}}</span></td>
+      <td>{{if .Wipe}}<span class="etiquette pending">{{t "wipe requested"}}</span>{{else if $v.WipeAllowed}}
+        <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/appareils/effacer">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <input type="hidden" name="appareil" value="{{.ID}}">
+          <input type="hidden" name="type" value="complet">
+          <div class="boutons"><button type="submit" class="discret">{{t "Wipe: back to factory state"}}</button>
+          <button type="button" class="discret" disabled title="{{t "needs a protocol upgrade (planned)"}}">{{t "Account only"}}</button></div>
+        </form>
+      {{else}}—{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{t "No device has synchronized with this account over ActiveSync."}}</p>{{end}}
+  {{if and $v.Devices (not $v.WipeAllowed)}}<p class="aide">{{tf "Remote wipe is not allowed for the accounts of %s: it is allowed on the" $v.Domain}} <a href="{{p "/domaines/"}}{{seg $v.Domain}}/appareils">{{t "ActiveSync devices"}}</a> {{t "page of the domain."}}</p>{{end}}
+  {{end}}
+  <p class="aide">{{t "The register of fluid-ng-eas, the ActiveSync module: the phones and the software that synchronize with this account."}} <strong>{{t "Wipe|verb"}}</strong> {{t "puts the device back to factory state, with no way back: everything it holds is erased, not only the mail. The wipe happens at the device's next synchronization, which acknowledges it and then disappears from the list. Your password and a code are asked each time."}}</p>
+  <p class="aide"><strong>{{t "Account only"}}</strong> {{t "(only the mail data leaves the device) needs a protocol upgrade of ActiveSync (16.1), planned: it cannot be asked yet."}}</p>
+</div>
+</div>
+{{template "fin" .}}{{end}}
+
+{{define "domaine-appareils"}}{{template "debut" .}}{{$v := .Data}}{{$d := $v.Domain}}
+<div class="fil"><a href="{{p "/domaines"}}">{{t "Domains"}}</a> / <a href="{{p "/domaines/"}}{{seg $d.Name}}">{{$d.Name}}</a></div>
+<div class="entete">
+  <h1>{{t "ActiveSync devices"}}</h1>
+  {{if $v.Read}}{{if $v.Allowed}}<span class="etiquette actif">{{t "remote wipe allowed"}}</span>{{else}}<span class="etiquette">{{t "remote wipe not allowed"}}</span>{{end}}{{end}}
+  <div class="actions"><a class="bouton" href="{{p "/domaines/"}}{{seg $d.Name}}">{{t "Domain sheet"}}</a></div>
+</div>
+<div class="carte">
+  <h2>{{t "Remote wipe"}}</h2>
+  {{if $v.ReadError}}<p class="message erreur">{{$v.ReadError.Message}}</p>{{else if not $v.CanChange}}
+  <p>{{if $v.Allowed}}{{tf "An administrator who can open ActiveSync for an account of %s can put its phones back to factory state." $d.Name}}{{else}}{{tf "No one can wipe the devices of the accounts of %s remotely, whatever their rights." $d.Name}}{{end}}</p>
+  {{else}}
+  <form method="post" action="{{p "/domaines/"}}{{seg $d.Name}}/appareils" class="champs">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{if $v.Allowed}}<input type="hidden" name="effacement" value="refuse">
+    <span class="aide">{{tf "An administrator who can open ActiveSync for an account of %s can put its phones back to factory state." $d.Name}} {{fraicheur $v.Fresh}}</span>
+    <div class="boutons"><button type="submit">{{t "Stop allowing it"}}</button></div>
+    {{else}}<input type="hidden" name="effacement" value="permis">
+    <span class="aide">{{tf "No one can wipe the devices of the accounts of %s remotely, whatever their rights." $d.Name}} {{fraicheur $v.Fresh}}</span>
+    <div class="boutons"><button type="submit" class="principal-btn">{{t "Allow remote wipe"}}</button></div>
+    {{end}}
+  </form>
+  {{end}}
+  <p class="aide">{{t "The setting is kept by fluid-ng-eas, the ActiveSync module, which checks it at each wipe request. Reading it needs the getDomain right on the domain; changing it, modifyDomain. Wiping a device needs, on the account, the right to set zimbraFeatureMobileSyncEnabled, which the “Domain admin” role holds."}}</p>
+</div>
+{{template "fin" .}}{{end}}

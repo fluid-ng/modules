@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('\a')
+byte('\u0096')
+byte('\n')
+byte('R')
+byte('-')
+bool(true)

@@ -1,0 +1,9 @@
+go test fuzz v1
+string("OR")
+string("OR")
+string("OR")
+string("OR")
+int64(1762041600123)
+int64(41)
+byte('\a')
+string("OR")

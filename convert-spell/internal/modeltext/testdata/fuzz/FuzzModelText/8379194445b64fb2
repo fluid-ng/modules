@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<html><!0")
+string("0")
+int(1909)

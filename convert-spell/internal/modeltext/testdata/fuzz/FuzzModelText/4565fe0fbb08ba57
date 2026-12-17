@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0000000000 00\x880\xd6З00\xa700")
+string("0")
+int(20)

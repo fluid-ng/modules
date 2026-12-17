@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A stYle=\"trAnsform:trAnslAteY(0pC)\">")
+string("0")
+int(2009)

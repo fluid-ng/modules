@@ -1,0 +1,31 @@
+{{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
+{{define "impression"}}<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{tf "%s — printing" .Subject}}</title>
+<link rel="stylesheet" href="{{p "/static/imprimer.css"}}">
+<script src="{{p "/static/imprimer.js"}}" defer></script>
+</head>
+<body{{if .Auto}} data-auto="1"{{end}}>
+<header class="imp-barre"><span class="imp-compte">{{.Account}}</span><button id="imprimer" type="button">{{t "Print"}}</button></header>
+<h1>{{.Subject}}</h1>
+{{range .Messages}}<article class="imp-msg">
+  <table class="imp-entetes">
+    <tr><th scope="row">{{t "From"}}</th><td>{{.From}}{{if and .Email (ne .Email .From)}} &lt;{{.Email}}&gt;{{end}}</td></tr>
+    {{if .ListTo}}<tr><th scope="row">{{t "To"}}</th><td>{{range $i, $a := .ListTo}}{{if $i}}, {{end}}{{$a.Label}}{{if and $a.Name $a.Email}} &lt;{{$a.Email}}&gt;{{end}}{{end}}</td></tr>
+    {{else if .To}}<tr><th scope="row">{{t "To"}}</th><td>{{.To}}</td></tr>{{end}}
+    {{if .ListCc}}<tr><th scope="row">{{t "Cc"}}</th><td>{{range $i, $a := .ListCc}}{{if $i}}, {{end}}{{$a.Label}}{{if and $a.Name $a.Email}} &lt;{{$a.Email}}&gt;{{end}}{{end}}</td></tr>
+    {{else if .Cc}}<tr><th scope="row">{{t "Cc"}}</th><td>{{.Cc}}</td></tr>{{end}}
+    <tr><th scope="row">{{t "Date"}}</th><td>{{quandLong .Date}}</td></tr>
+    {{if .Subject}}<tr><th scope="row">{{t "Subject"}}</th><td>{{.Subject}}</td></tr>{{end}}
+  </table>
+  {{if .HTML}}<iframe class="imp-corps" src="{{.Link}}/corps" sandbox="allow-same-origin" title="{{tf "Body of the message from %s" .From}}" data-corps-imp></iframe>
+  {{else}}<div class="imp-texte">{{if .Blocks}}{{range .Blocks}}{{$k := .Kind}}{{range .Paragraphs}}<p{{if eq $k "citation"}} class="imp-cite"{{end}}>{{.}}</p>{{end}}{{end}}{{else}}{{range .Paragraphs}}<p>{{.}}</p>{{end}}{{range .Quoted}}<p class="imp-cite">{{.}}</p>{{end}}{{end}}</div>{{end}}
+  {{if .HTMLCut}}<p class="imp-coupe" data-coupe>{{t "This message is too long to be printed in full: its end is missing."}}</p>{{end}}
+  {{if .HTMLUnread}}<p class="imp-coupe" data-illisible>{{t "The content of this message could not be read."}}</p>{{end}}
+  {{if .Attachments}}<p class="imp-pj">{{t "Attachments:"}} {{range $i, $a := .Attachments}}{{if $i}}, {{end}}{{$a.Name}} ({{$a.Size}}){{end}}</p>{{end}}
+</article>{{end}}
+</body>
+</html>{{end}}

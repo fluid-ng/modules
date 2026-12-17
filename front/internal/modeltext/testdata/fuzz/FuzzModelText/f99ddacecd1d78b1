@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle></stYle><!><!")
+string("")
+int(2077)

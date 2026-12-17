@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A ! 1 0 00 7 8 9 A B 2 \" C X>")
+string("0")
+int(2000)

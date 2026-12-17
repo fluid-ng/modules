@@ -1,0 +1,21 @@
+# zcs-ng-admin-acme-relance : le socket de la relance (recharger, redemarrer), tenu par systemd. Seul
+# l'agent, sous zcs-ng-acme, s'y connecte : le socket est à root:zcs-ng-acme en 0660, dans le même
+# répertoire à root que celui des gestes. Une connexion à la fois, et chacune démarre une instance de
+# zcs-ng-admin-acme-relance@.service. Ni activé ni démarré par le paquet : voir zcs-ng-admin-config
+# (docs/admin/certificats.md, § 3.3).
+[Unit]
+Description=zcs-ng-admin-acme : socket de la relance sous zimbra
+ConditionPathExists=/etc/zcs-ng-admin/zcs-ng-admin.conf
+
+[Socket]
+ListenStream=/run/zcs-ng-admin-acme-gestes/relance.sock
+Accept=yes
+MaxConnections=1
+SocketUser=root
+SocketGroup=zcs-ng-acme
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A stYle=ContAin:\xbe\xbe\xbe\xbe\xbe\xbe\xbe\xbe>")
+string("0")
+int(1829)

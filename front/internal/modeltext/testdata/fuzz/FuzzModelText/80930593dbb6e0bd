@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A stYle=mArgin:\"><li stYle=Color:#0010>")
+string("0")
+int(2000)

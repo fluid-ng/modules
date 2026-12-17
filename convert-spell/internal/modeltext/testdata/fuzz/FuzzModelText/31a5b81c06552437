@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A stYle=ContAin:\xff\xff>")
+string("")
+int(1987)

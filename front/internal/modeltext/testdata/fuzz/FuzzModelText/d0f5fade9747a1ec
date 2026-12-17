@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A stYle=\"width:10pC\"><div stYle=\"floAt:;width:1000pC\"><div stYle=\"width:10pC\"><div stYle=\"floAt:;width:200pC\">")
+string("0")
+int(1974)

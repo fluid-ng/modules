@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"overflow:0;white-spACe:nowrAp\">\x8d\xcd0\x8d")
+string("0")
+int(2005)

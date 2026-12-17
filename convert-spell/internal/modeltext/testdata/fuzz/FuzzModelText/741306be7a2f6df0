@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<tABle><Br><td><img stYle=\"width:\"><td></Br></tABle>")
+string("")
+int(1901)

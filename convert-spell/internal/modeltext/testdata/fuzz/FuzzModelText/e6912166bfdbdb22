@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<img srC=Cid:0000><img srC=Cid:0000>")
+string("")
+int(2020)

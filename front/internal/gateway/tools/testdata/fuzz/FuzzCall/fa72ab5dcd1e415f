@@ -1,0 +1,2 @@
+go test fuzz v1
+string("{\"unread\":\"\\u\xf2\xa3\x8e\xf1")

@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('&')
+byte('\n')
+byte('\x1e')
+byte('r')
+byte('2')
+bool(true)

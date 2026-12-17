@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('ð')
+byte('\u0096')
+byte('\x05')
+byte('ú')
+byte('=')
+bool(true)

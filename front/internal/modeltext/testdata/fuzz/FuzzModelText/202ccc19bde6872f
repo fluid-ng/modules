@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.C{font-siZe-Adjust:0 0</stYle><A ClAss=\"C\">")
+string("")
+int(1942)

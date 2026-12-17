@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.C:Before{Content:\"\";position:;top:;left:;width:;height:0</stYle><div ClAss=\"C\">")
+string("")
+int(2000)

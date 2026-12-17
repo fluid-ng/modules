@@ -1,0 +1,9 @@
+go test fuzz v1
+string("0")
+string("0")
+string("00\x8d00\xa60\xc300Љ0\xfa\xe3  \x92")
+string("\x81")
+int64(1762041600164)
+int64(-99)
+byte('\a')
+string("0")

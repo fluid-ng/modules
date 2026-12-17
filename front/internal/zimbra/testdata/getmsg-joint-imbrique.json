@@ -1,0 +1,74 @@
+{
+ "Body": {
+  "GetMsgResponse": {
+   "m": [
+    {
+     "id": "310",
+     "part": "2",
+     "fr": "Voici le message transféré.",
+     "e": [
+      {
+       "a": "alice@example.org",
+       "d": "Alice",
+       "p": "Alice Exemple",
+       "t": "f"
+      },
+      {
+       "a": "bob@example.org",
+       "d": "Bob",
+       "p": "Bob Exemple",
+       "t": "t"
+      }
+     ],
+     "su": "Joint niveau un",
+     "mid": "<joint-niveau-un@example.org>",
+     "s": 811,
+     "sd": 1795424400000,
+     "mp": [
+      {
+       "part": "2.TEXT",
+       "ct": "multipart/mixed",
+       "mp": [
+        {
+         "part": "2.1",
+         "ct": "text/plain",
+         "s": 10,
+         "body": true,
+         "content": "Niveau un."
+        },
+        {
+         "part": "2.2",
+         "ct": "message/rfc822",
+         "s": 613,
+         "cd": "attachment",
+         "filename": "niveau2.eml",
+         "mp": [
+          {
+           "part": "2.2.TEXT",
+           "ct": "multipart/mixed",
+           "mp": [
+            {
+             "part": "2.2.1",
+             "ct": "text/plain",
+             "s": 12
+            },
+            {
+             "part": "2.2.2",
+             "ct": "text/csv",
+             "s": 13,
+             "cd": "attachment",
+             "filename": "niveau2.csv"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "_jsns": "urn:zimbraMail"
+  }
+ }
+}

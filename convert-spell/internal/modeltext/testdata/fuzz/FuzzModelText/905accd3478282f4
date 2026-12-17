@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<mArquee ><mArquee ></mArquee>")
+string("0")
+int(2000)

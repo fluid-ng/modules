@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A 000 0000 s 001 0B e=\"\"0 1 2 7 8 9 00 A B C X Y 01 02 07 Z 08 09 ! 0A \" # $>")
+string("0")
+int(2000)

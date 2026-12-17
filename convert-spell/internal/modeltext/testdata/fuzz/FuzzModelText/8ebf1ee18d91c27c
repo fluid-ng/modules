@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"overflow:0;white-spACe:nowrAp\">\xbd\xbd\xbd\xbd\xbd\xbd\xbd\xbd\xbd\xbd\xb7")
+string("0")
+int(2037)

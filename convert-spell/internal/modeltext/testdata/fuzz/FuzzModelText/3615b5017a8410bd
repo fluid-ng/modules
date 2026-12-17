@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>0{b{font:urCCBe\"CBe\"CC\"C\"CC\"C\"CBEEBeurBeCCCBeeBeBeCBeC<(C")
+string("0")
+int(1935)

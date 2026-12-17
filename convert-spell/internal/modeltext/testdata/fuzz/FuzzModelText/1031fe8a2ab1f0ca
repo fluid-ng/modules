@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<dd><img stYle=\"width:\">")
+string("0")
+int(1984)

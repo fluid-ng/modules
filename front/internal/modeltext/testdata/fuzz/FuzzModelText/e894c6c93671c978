@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.s{-weBkit-teXt-stroke:1</stYle><div ClAss=\"s\">")
+string("")
+int(2000)

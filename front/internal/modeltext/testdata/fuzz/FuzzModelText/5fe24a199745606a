@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>\\0AAA\\0AAA\\0AAA\\0AAA\\0AAA\\0AAA\\0AA\\0AAA\\0AAA\\0AAA\\0AAA\\0AAA\\0AAAA\\0AAA\\0AAAA\\0AAA")
+string("")
+int(1931)

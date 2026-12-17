@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0<tABle stYle=\"tABle-lAYout:\"><td nowrAp stYle=\"overflow:0\">000000<tr><A></tr>")
+string("")
+int(2000)

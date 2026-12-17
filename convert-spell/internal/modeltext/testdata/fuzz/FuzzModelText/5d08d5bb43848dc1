@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<style>0000{display:00\x000  /*00000*/</style><b>A000000000000000000 \xa0<B>")
+string("0000\x8d0")
+int(2000)

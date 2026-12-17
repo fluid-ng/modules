@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"terms\":{\"ACCount\":\"\xff\",\"Address\":\"0@aaaA\xff\xff0\x80\"}} ")

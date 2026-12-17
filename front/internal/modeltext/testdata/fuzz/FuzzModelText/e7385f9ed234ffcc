@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A 0 1 2 \x04 7 \xf0 8=0 9 A \x0e B !=1 C>")
+string("0")
+int(2070)

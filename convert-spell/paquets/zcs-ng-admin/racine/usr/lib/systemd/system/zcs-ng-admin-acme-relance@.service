@@ -1,0 +1,35 @@
+# zcs-ng-admin-acme-relance@ : une instance par connexion sur relance.sock. Elle fait recharger (le
+# proxy, puis le MTA par `sudo -n /opt/zimbra/common/sbin/postfix reload`, V12) ou redemarrer (LDAP,
+# puis mailboxd, en lisant l'état de chaque démon après son étape) sous zimbra, répond sur la
+# connexion, puis sort.
+#
+# Les démons relancés doivent survivre à l'instance : KillMode=process. Ils vivent ensuite dans le
+# groupe de contrôle de l'instance, qui reste chargée et inactive, et l'arrêt de Zimbra les arrête à
+# l'arrêt de la machine (V13). Aucune option qui crée un espace de noms : un démon relancé en
+# hériterait (V6). Aucune qui pose NoNewPrivileges : sudo casserait. Son garde-fou est son interface :
+# deux gestes sans aucune entrée, et un socket ouvert au seul agent (docs/admin/certificats.md, § 3.3).
+[Unit]
+Description=zcs-ng-admin-acme : une relance sous zimbra
+ConditionPathExists=/opt/zimbra/bin/zmcontrol
+# Une instance finie, même en échec, est déchargée dès que ses démons l'ont quittée : les instances
+# ne s'empilent pas.
+CollectMode=inactive-or-failed
+
+[Service]
+Type=simple
+User=zimbra
+Group=zimbra
+ExecStart=/usr/lib/zcs-ng-admin/zcs-ng-admin-acme-gestes -jeu relance
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# Les chemins Perl du shell de connexion de zimbra. Sans eux, amavisd ne repartait pas sous zmmtactl
+# (V6). La relance ne lance plus zmmtactl, mais garde l'environnement éprouvé.
+Environment=PERLLIB=/opt/zimbra/common/lib/perl5/x86_64-linux-gnu-thread-multi:/opt/zimbra/common/lib/perl5
+Environment=PERL5LIB=/opt/zimbra/common/lib/perl5/x86_64-linux-gnu-thread-multi:/opt/zimbra/common/lib/perl5
+UMask=0027
+KillMode=process
+# Arrêtée, la relance arrête l'outil en cours, puis lit encore l'état des démons, 30 s au plus.
+TimeoutStopSec=45s
+# Le geste le plus long : 600 s, puis 30 s pour lire l'état. Au-delà, c'est une faute du binaire.
+RuntimeMaxSec=700s

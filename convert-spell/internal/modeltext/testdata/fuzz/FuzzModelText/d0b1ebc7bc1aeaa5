@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<metA nAme=\"Color-sCheme\"Content=\"light dArk\"><stYle>:root{Color-sCheme:light dArk}BodY{BACkground:;:{BACkground:</stYle><tABle width=0%><td><A>0")
+string("0")
+int(2000)

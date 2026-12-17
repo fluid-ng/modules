@@ -1,0 +1,1471 @@
+# The families of text of Google Fonts that the extractor reads (fonts.go): of the categories
+# Serif, Sans Serif, Monospace and Handwriting, without the families classified Symbols, the
+# color fonts (a palette may be made transparent), those with an axis of scanlines or bleed,
+# and those whose weight goes under 100 (hairlines). A family by line, a tab, its category.
+# Snapshot of https://fonts.google.com/metadata/fonts taken 2026-11-14T00:16:12Z: 1961 families, 1465 kept.
+# Made by googlefonts.py; to update it: docs/maintenance.md of zcs-ng, each update reviewed.
+ABeeZee	sans-serif
+Abel	sans-serif
+Abhaya Libre	serif
+Abyssinica SIL	serif
+Aclonica	sans-serif
+Acme	sans-serif
+Actor	sans-serif
+Adamina	serif
+Advent Pro	sans-serif
+Afacad	sans-serif
+Afacad Flux	sans-serif
+Agdasima	sans-serif
+Agrave Pro	handwriting
+Aguafina Script	handwriting
+Akatab	sans-serif
+Akshar	sans-serif
+Akt	sans-serif
+Alan Sans	sans-serif
+Alata	sans-serif
+Alatsi	sans-serif
+Albert Sans	sans-serif
+Aldrich	sans-serif
+Alef	sans-serif
+Alegreya	serif
+Alegreya Sans	sans-serif
+Alegreya Sans SC	sans-serif
+Alegreya SC	serif
+Aleo	serif
+Alex Brush	handwriting
+Alexandria	sans-serif
+Alice	serif
+Alike	serif
+Alike Angular	serif
+Alkalami	serif
+Allerta	sans-serif
+Allerta Stencil	sans-serif
+Allison	handwriting
+Allura	handwriting
+Almarai	sans-serif
+Almendra	serif
+Almendra SC	serif
+Alumni Sans	sans-serif
+Alumni Sans Collegiate One	sans-serif
+Alumni Sans Pinstripe	sans-serif
+Alumni Sans SC	sans-serif
+Alyamama	serif
+Amaranth	sans-serif
+Amarna	sans-serif
+Amatic SC	handwriting
+Amethysta	serif
+Amiko	sans-serif
+Amiri	serif
+Amiri Quran	serif
+Amita	handwriting
+Anaheim	sans-serif
+Ancizar Sans	sans-serif
+Ancizar Serif	serif
+Andada Pro	serif
+Andika	sans-serif
+Anek Bangla	sans-serif
+Anek Devanagari	sans-serif
+Anek Gujarati	sans-serif
+Anek Gurmukhi	sans-serif
+Anek Kannada	sans-serif
+Anek Latin	sans-serif
+Anek Malayalam	sans-serif
+Anek Odia	sans-serif
+Anek Tamil	sans-serif
+Anek Telugu	sans-serif
+Annapurna SIL	serif
+Annie Use Your Telescope	handwriting
+Anonymous Pro	monospace
+Anta	sans-serif
+Antic	sans-serif
+Antic Didone	serif
+Antic Slab	serif
+Anton	sans-serif
+Anton SC	sans-serif
+Antonio	sans-serif
+Anuphan	sans-serif
+Aoboshi One	serif
+AR One Sans	sans-serif
+Arapey	serif
+Arbutus	serif
+Arbutus Slab	serif
+Architects Daughter	handwriting
+Archivo	sans-serif
+Archivo Black	sans-serif
+Archivo Narrow	sans-serif
+Are You Serious	handwriting
+Aref Ruqaa	serif
+Arimo	sans-serif
+Arizonia	handwriting
+Armata	sans-serif
+Arsenal	sans-serif
+Arsenal SC	sans-serif
+Artifika	serif
+Arvo	serif
+Arya	sans-serif
+Asap	sans-serif
+Asap Condensed	sans-serif
+Asap Sharp	sans-serif
+Asar	serif
+Asimovian	sans-serif
+Assistant	sans-serif
+Asta Sans	sans-serif
+Asul	serif
+Athiti	sans-serif
+Atkinson Hyperlegible	sans-serif
+Atkinson Hyperlegible Mono	sans-serif
+Atkinson Hyperlegible Next	sans-serif
+Average	serif
+Average Sans	sans-serif
+Azeret Mono	monospace
+B612	sans-serif
+B612 Mono	monospace
+Babylonica	handwriting
+Bacasime Antique	serif
+Bad Script	handwriting
+Bai Jamjuree	sans-serif
+Ballet	handwriting
+Balthazar	serif
+Barlow	sans-serif
+Barlow Condensed	sans-serif
+Barlow Semi Condensed	sans-serif
+Basic	sans-serif
+Baskervville	serif
+Baskervville SC	serif
+Bayon	sans-serif
+BBH Bartle	sans-serif
+BBH Bogle	sans-serif
+BBH Hegarty	sans-serif
+Be Vietnam Pro	sans-serif
+Beau Rivage	handwriting
+Bebas Neue	sans-serif
+Beiruti	sans-serif
+Belanosima	sans-serif
+Belgrano	serif
+Bellefair	serif
+Belleza	sans-serif
+BenchNine	sans-serif
+Benne	serif
+Bentham	serif
+Berkshire Swash	handwriting
+Besley	serif
+Betania Patmos	handwriting
+Betania Patmos GDL	handwriting
+Betania Patmos In	handwriting
+Betania Patmos In GDL	handwriting
+Beth Ellen	handwriting
+Bevan	serif
+BhuTuka Expanded One	serif
+Bilbo	handwriting
+Bilbo Swash Caps	handwriting
+BioRhyme	serif
+BioRhyme Expanded	serif
+Birthstone	handwriting
+Birthstone Bounce	handwriting
+Biryani	sans-serif
+Bitter	serif
+BIZ UDGothic	sans-serif
+BIZ UDMincho	serif
+BIZ UDPGothic	sans-serif
+BIZ UDPMincho	serif
+BJCree	serif
+Black Han Sans	sans-serif
+Blinker	sans-serif
+Bodoni Moda	serif
+Bodoni Moda SC	serif
+Bona Nova	serif
+Bona Nova SC	serif
+Bonbon	handwriting
+Bonheur Royale	handwriting
+Borel	handwriting
+Bpmf Huninn	sans-serif
+Bpmf Iansui	handwriting
+Bpmf Zihi Kai Std	sans-serif
+Braah One	sans-serif
+Brawler	serif
+Bree Serif	serif
+Bricolage Grotesque	sans-serif
+Brygada 1918	serif
+Bubbler One	sans-serif
+Buenard	serif
+Butterfly Kids	handwriting
+Bytesized	sans-serif
+Cabin	sans-serif
+Cabin Condensed	sans-serif
+Cactus Classical Serif	serif
+Cagliostro	sans-serif
+Cairo	sans-serif
+Cal Sans	sans-serif
+Caladea	serif
+Calligraffitti	handwriting
+Cambay	sans-serif
+Cambo	serif
+Candal	sans-serif
+Cantarell	sans-serif
+Cantata One	serif
+Cantora One	sans-serif
+Capriola	sans-serif
+Caramel	handwriting
+Carattere	handwriting
+Cardo	serif
+Carlito	sans-serif
+Carme	sans-serif
+Carrois Gothic	sans-serif
+Carrois Gothic SC	sans-serif
+Cascadia Code	sans-serif
+Cascadia Mono	sans-serif
+Castoro	serif
+Catamaran	sans-serif
+Caudex	serif
+Cause	handwriting
+Caveat	handwriting
+Caveat Brush	handwriting
+Cedarville Cursive	handwriting
+Chakra Petch	sans-serif
+Changa	sans-serif
+Charis SIL	serif
+Charm	handwriting
+Charmonman	handwriting
+Chathura	sans-serif
+Chau Philomene One	sans-serif
+Cherish	handwriting
+Chilanka	handwriting
+Chiron GoRound TC	sans-serif
+Chiron Hei HK	sans-serif
+Chiron Sung HK	serif
+Chivo	sans-serif
+Chivo Mono	monospace
+Chocolate Classical Sans	sans-serif
+Cinzel	serif
+Clarity City	sans-serif
+Clicker Script	handwriting
+Comforter	handwriting
+Comforter Brush	handwriting
+Comic Neue	handwriting
+Coming Soon	handwriting
+Comme	sans-serif
+Commissioner	sans-serif
+Condiment	handwriting
+Convergence	sans-serif
+Cookie	handwriting
+Copse	serif
+Corinthia	handwriting
+Cormorant	serif
+Cormorant Garamond	serif
+Cormorant Infant	serif
+Cormorant SC	serif
+Cormorant Unicase	serif
+Cormorant Upright	serif
+Cossette Texte	sans-serif
+Cossette Titre	sans-serif
+Courgette	handwriting
+Courier Prime	monospace
+Cousine	monospace
+Coustard	serif
+Covered By Your Grace	handwriting
+Crafty Girls	handwriting
+Crete Round	serif
+Crimson Pro	serif
+Crimson Text	serif
+Cuprum	sans-serif
+Cutive	serif
+Cutive Mono	monospace
+Dai Banna SIL	serif
+Damion	handwriting
+Dancing Script	handwriting
+Danfo	serif
+Darker Grotesque	sans-serif
+Datatype	monospace
+David Libre	serif
+Dawning of a New Day	handwriting
+Days One	sans-serif
+Dekko	handwriting
+Delicious Handrawn	handwriting
+Delius	handwriting
+Delius Swash Caps	handwriting
+Delius Unicase	handwriting
+Della Respira	serif
+Denk One	sans-serif
+Devonshire	handwriting
+Dhurjati	sans-serif
+Didact Gothic	sans-serif
+Diphylleia	serif
+DM Mono	monospace
+DM Sans	sans-serif
+DM Serif Display	serif
+DM Serif Text	serif
+Do Hyeon	sans-serif
+Domine	serif
+Donegal One	serif
+Dongle	sans-serif
+Doppio One	sans-serif
+Dorsa	sans-serif
+Dosis	sans-serif
+DotGothic16	sans-serif
+Doto	sans-serif
+Dr Sugiyama	handwriting
+Duru Sans	sans-serif
+Eagle Lake	handwriting
+East Sea Dokdo	handwriting
+EB Garamond	serif
+Economica	sans-serif
+Eczar	serif
+Edu AU VIC WA NT Arrows	handwriting
+Edu AU VIC WA NT Dots	handwriting
+Edu AU VIC WA NT Guides	handwriting
+Edu AU VIC WA NT Hand	handwriting
+Edu AU VIC WA NT Pre	handwriting
+Edu NSW ACT Cursive	handwriting
+Edu NSW ACT Foundation	handwriting
+Edu NSW ACT Hand Pre	handwriting
+Edu QLD Beginner	handwriting
+Edu QLD Hand	handwriting
+Edu SA Beginner	handwriting
+Edu SA Hand	handwriting
+Edu TAS Beginner	handwriting
+Edu VIC WA NT Beginner	handwriting
+Edu VIC WA NT Hand	handwriting
+Edu VIC WA NT Hand Pre	handwriting
+El Messiri	sans-serif
+Electrolize	sans-serif
+Elms Sans	sans-serif
+Encode Sans	sans-serif
+Encode Sans Condensed	sans-serif
+Encode Sans Expanded	sans-serif
+Encode Sans SC	sans-serif
+Encode Sans Semi Condensed	sans-serif
+Encode Sans Semi Expanded	sans-serif
+Engagement	handwriting
+Englebert	sans-serif
+Enriqueta	serif
+Ephesis	handwriting
+Epilogue	sans-serif
+Epunda Sans	sans-serif
+Epunda Slab	serif
+Esteban	serif
+Estedad	sans-serif
+Estonia	handwriting
+Euphoria Script	handwriting
+Exo	sans-serif
+Exo 2	sans-serif
+Explora	handwriting
+Faculty Glyphic	sans-serif
+Fahkwang	sans-serif
+Familjen Grotesk	sans-serif
+Fanwood Text	serif
+Farro	sans-serif
+Fauna One	serif
+Faustina	serif
+Federo	sans-serif
+Felipa	handwriting
+Fenix	serif
+Festive	handwriting
+Figtree	sans-serif
+Finlandica Headline	sans-serif
+Finlandica Text	sans-serif
+Fira Code	monospace
+Fira Mono	monospace
+Fira Sans	sans-serif
+Fira Sans Condensed	sans-serif
+Fira Sans Extra Condensed	sans-serif
+Firjar	sans-serif
+Fjalla One	sans-serif
+Fjord One	serif
+Fleur De Leah	handwriting
+Fondamento	handwriting
+Fragment Mono	monospace
+Francois One	sans-serif
+Frank Ruhl Libre	serif
+Fraunces	serif
+Fredoka	sans-serif
+Fresca	sans-serif
+Fuggles	handwriting
+Funnel Sans	sans-serif
+Fustat	sans-serif
+Fuzzy Bubbles	handwriting
+Gabriela	serif
+Gaegu	handwriting
+Gafata	sans-serif
+Galdeano	sans-serif
+Gamja Flower	handwriting
+Gantari	sans-serif
+Gasoek One	sans-serif
+Gayathri	sans-serif
+Geist	sans-serif
+Geist Mono	monospace
+Gelasio	serif
+Gemunu Libre	sans-serif
+Genos	sans-serif
+Gentium Book Plus	serif
+Gentium Plus	serif
+Geo	sans-serif
+Geologica	sans-serif
+Geom	sans-serif
+Geomini	sans-serif
+Georama	sans-serif
+GFS Didot	serif
+GFS Neohellenic	sans-serif
+Gidole	sans-serif
+Gidugu	sans-serif
+Gilda Display	serif
+Give You Glory	handwriting
+Glegoo	serif
+Gloock	serif
+Gloria Hallelujah	handwriting
+Glory	sans-serif
+Gochi Hand	handwriting
+Golos Text	sans-serif
+Google Sans	sans-serif
+Google Sans Code	monospace
+Gothic A1	sans-serif
+Gotu	sans-serif
+Goudy Bookletter 1911	serif
+Gowun Batang	serif
+Gowun Dodum	sans-serif
+Graduate	serif
+Grand Hotel	handwriting
+Grandiflora One	serif
+Grape Nuts	handwriting
+Great Vibes	handwriting
+Grechen Fuemen	handwriting
+Grenze	serif
+Grey Qo	handwriting
+Gruppo	sans-serif
+Gudea	sans-serif
+Gulzar	serif
+Gupter	serif
+Gurajada	sans-serif
+Gveret Levin	handwriting
+Gwendolyn	handwriting
+Habibi	serif
+Hachi Maru Pop	handwriting
+Hahmlet	serif
+Halant	serif
+Hammersmith One	sans-serif
+Handlee	handwriting
+Hanken Grotesk	sans-serif
+Hanuman	serif
+Harmattan	sans-serif
+Headland One	serif
+Hedvig Letters Sans	sans-serif
+Hedvig Letters Serif	serif
+Heebo	sans-serif
+Herr Von Muellerhoff	handwriting
+Hi Melody	handwriting
+Hibur Mono	monospace
+Hina Mincho	serif
+Hind	sans-serif
+Hind Guntur	sans-serif
+Hind Madurai	sans-serif
+Hind Mysuru	sans-serif
+Hind Siliguri	sans-serif
+Hind Vadodara	sans-serif
+Holtwood One SC	serif
+Homemade Apple	handwriting
+Homenaje	sans-serif
+Host Grotesk	sans-serif
+Hubballi	sans-serif
+Hubot Sans	sans-serif
+Huninn	sans-serif
+Hurricane	handwriting
+Iansui	handwriting
+Ibarra Real Nova	serif
+IBM Plex Mono	monospace
+IBM Plex Sans	sans-serif
+IBM Plex Sans Arabic	sans-serif
+IBM Plex Sans Condensed	sans-serif
+IBM Plex Sans Devanagari	sans-serif
+IBM Plex Sans Hebrew	sans-serif
+IBM Plex Sans JP	sans-serif
+IBM Plex Sans KR	sans-serif
+IBM Plex Sans Thai	sans-serif
+IBM Plex Sans Thai Looped	sans-serif
+IBM Plex Serif	serif
+Idiqlat	serif
+IM Fell Double Pica	serif
+IM Fell Double Pica SC	serif
+IM Fell DW Pica	serif
+IM Fell DW Pica SC	serif
+IM Fell English	serif
+IM Fell English SC	serif
+IM Fell French Canon	serif
+IM Fell French Canon SC	serif
+IM Fell Great Primer	serif
+IM Fell Great Primer SC	serif
+Imbue	serif
+Imperial Script	handwriting
+Imprima	sans-serif
+Inclusive Sans	sans-serif
+Inconsolata	monospace
+Inder	sans-serif
+Indie Flower	handwriting
+Ingrid Darling	handwriting
+Inika	serif
+Inknut Antiqua	serif
+Inria Sans	sans-serif
+Inria Serif	serif
+Inspiration	handwriting
+Instrument Sans	sans-serif
+Instrument Serif	serif
+Intel One Mono	monospace
+Inter	sans-serif
+Inter Tight	sans-serif
+Iosevka Charon	monospace
+Iosevka Charon Mono	monospace
+Island Moments	handwriting
+Isometra	serif
+Istok Web	sans-serif
+Italiana	sans-serif
+Italianno	handwriting
+Itim	handwriting
+Jacques Francois	serif
+Jaldi	sans-serif
+Jaro	sans-serif
+JetBrains Mono	monospace
+Jim Nightshade	handwriting
+Joan	serif
+Jockey One	sans-serif
+Jomolhari	serif
+Josefin Sans	sans-serif
+Josefin Slab	serif
+Jost	sans-serif
+Jua	sans-serif
+Judson	serif
+Julee	handwriting
+Julius Sans One	sans-serif
+Junge	serif
+Jura	sans-serif
+Just Another Hand	handwriting
+Just Me Again Down Here	handwriting
+K2D	sans-serif
+Kadwa	serif
+Kaisei Decol	serif
+Kaisei HarunoUmi	serif
+Kaisei Opti	serif
+Kaisei Tokumin	serif
+Kalam	handwriting
+Kalnia	serif
+Kameron	serif
+Kanchenjunga	sans-serif
+Kanit	sans-serif
+Kantumruy Pro	sans-serif
+Kapakana	handwriting
+Karla	sans-serif
+Karla Tamil Inclined	sans-serif
+Karla Tamil Upright	sans-serif
+Karma	serif
+Kaushan Script	handwriting
+Kavivanar	handwriting
+Kay Pho Du	serif
+Kdam Thmor Pro	sans-serif
+Kedebideri	sans-serif
+Khand	sans-serif
+Khmer	sans-serif
+Khula	sans-serif
+Kings	handwriting
+Kite One	sans-serif
+Kiwi Maru	serif
+Klee One	handwriting
+Kodchasan	sans-serif
+Kode Mono	monospace
+Koh Santepheap	serif
+KoHo	sans-serif
+Kolker Brush	handwriting
+Kosugi	sans-serif
+Kosugi Maru	sans-serif
+Kotta One	serif
+Kreon	serif
+Kripa	sans-serif
+Kristi	handwriting
+Krona One	sans-serif
+Krub	sans-serif
+Kufam	sans-serif
+Kulim Park	sans-serif
+Kumbh Sans	sans-serif
+Kurale	serif
+La Belle Aurore	handwriting
+Labrada	serif
+Laila	serif
+Lakki Reddy	handwriting
+Lalezar	sans-serif
+Lateef	serif
+Lato	sans-serif
+Lavishly Yours	handwriting
+League Gothic	sans-serif
+League Script	handwriting
+League Spartan	sans-serif
+Leckerli One	handwriting
+Ledger	serif
+Lekton	monospace
+Lexend	sans-serif
+Lexend Deca	sans-serif
+Lexend Exa	sans-serif
+Lexend Giga	sans-serif
+Lexend Mega	sans-serif
+Lexend Peta	sans-serif
+Lexend Tera	sans-serif
+Lexend Zetta	sans-serif
+Libertinus Mono	monospace
+Libertinus Sans	sans-serif
+Libertinus Serif	serif
+Libre Baskerville	serif
+Libre Bodoni	serif
+Libre Caslon Condensed	serif
+Libre Caslon Display	serif
+Libre Caslon Text	serif
+Libre Franklin	sans-serif
+Licorice	handwriting
+Lilex	monospace
+Linden Hill	serif
+LINE Seed JP	sans-serif
+Lisu Bosa	serif
+Liter	sans-serif
+Literata	serif
+Liu Jian Mao Cao	handwriting
+Livvic	sans-serif
+Long Cang	handwriting
+Lora	serif
+Love Light	handwriting
+Loved by the King	handwriting
+Lovers Quarrel	handwriting
+Lugrasimo	handwriting
+Lumanosimo	handwriting
+Lunasima	sans-serif
+Lusitana	serif
+Lustria	serif
+Luxurious Script	handwriting
+LXGW Marker Gothic	sans-serif
+LXGW WenKai Mono TC	monospace
+LXGW WenKai TC	handwriting
+M PLUS 1	sans-serif
+M PLUS 1 Code	monospace
+M PLUS 1p	sans-serif
+M PLUS 2	sans-serif
+M PLUS Code Latin	sans-serif
+M PLUS Rounded 1c	sans-serif
+M PLUS U	sans-serif
+Ma Shan Zheng	handwriting
+Mada	sans-serif
+Madimi One	sans-serif
+Magra	sans-serif
+Maiden Orange	serif
+Maitree	serif
+Major Mono Display	monospace
+Mako	sans-serif
+Mali	handwriting
+Mallanna	sans-serif
+Maname	serif
+Mandali	sans-serif
+Manjari	sans-serif
+Manrope	sans-serif
+Mansalva	handwriting
+Manuale	serif
+Marcellus	serif
+Marcellus SC	serif
+Marck Script	handwriting
+Markazi Text	serif
+Marko One	serif
+Marmelad	sans-serif
+Martel	serif
+Martel Sans	sans-serif
+Martian Mono	monospace
+Marvel	sans-serif
+Matangi	sans-serif
+Mate	serif
+Mate SC	serif
+Matemasie	sans-serif
+Maven Pro	sans-serif
+Mea Culpa	handwriting
+Meddon	handwriting
+Meera Inimai	sans-serif
+Meie Script	handwriting
+Menbere	sans-serif
+Meow Script	handwriting
+Merienda	handwriting
+Merriweather	serif
+Merriweather Sans	sans-serif
+Metrophobic	sans-serif
+Michroma	sans-serif
+Mina	sans-serif
+Mingzat	sans-serif
+Miranda Sans	sans-serif
+Miriam Libre	sans-serif
+Mirza	serif
+Miss Fajardose	handwriting
+Mitr	sans-serif
+Mochiy Pop One	sans-serif
+Mochiy Pop P One	sans-serif
+Moderustic	sans-serif
+Mohave	sans-serif
+Molengo	sans-serif
+Molle	handwriting
+Momo Signature	sans-serif
+Momo Trust Display	sans-serif
+Momo Trust Sans	sans-serif
+Mona Sans	sans-serif
+Monda	sans-serif
+Monofett	monospace
+Monomaniac One	sans-serif
+Monsieur La Doulaise	handwriting
+Montaga	serif
+Montagu Slab	serif
+MonteCarlo	handwriting
+Montenegrin Gothic One	serif
+Montez	handwriting
+Montserrat	sans-serif
+Montserrat Alternates	sans-serif
+Montserrat Underline	sans-serif
+Mooli	sans-serif
+Moon Dance	handwriting
+Moulpali	sans-serif
+Mouse Memoirs	sans-serif
+Mozilla Headline	sans-serif
+Mozilla Text	sans-serif
+Mr Bedfort	handwriting
+Mr Dafoe	handwriting
+Mr De Haviland	handwriting
+Mrs Saint Delafield	handwriting
+Mrs Sheppards	handwriting
+Ms Madi	handwriting
+Mukta	sans-serif
+Mukta Mahee	sans-serif
+Mukta Malar	sans-serif
+Mukta Vaani	sans-serif
+Mulish	sans-serif
+Murecho	sans-serif
+My Soul	handwriting
+Mynerve	handwriting
+Namdhinggo	serif
+Nanum Brush Script	handwriting
+Nanum Gothic	sans-serif
+Nanum Gothic Coding	handwriting
+Nanum Myeongjo	serif
+Nanum Pen Script	handwriting
+Narnoor	sans-serif
+Nata Sans	sans-serif
+National Park	sans-serif
+Neonderthaw	handwriting
+Nerko One	handwriting
+Neucha	handwriting
+Neuton	serif
+New Amsterdam	sans-serif
+New Tegomin	serif
+News Cycle	sans-serif
+Newsreader	serif
+Niconne	handwriting
+Niramit	sans-serif
+Nobile	sans-serif
+Nokora	sans-serif
+Norican	handwriting
+Notable	sans-serif
+Nothing You Could Do	handwriting
+Noticia Text	serif
+Noto Emoji	sans-serif
+Noto Kufi Arabic	sans-serif
+Noto Naskh Arabic	serif
+Noto Nastaliq Urdu	serif
+Noto Rashi Hebrew	serif
+Noto Sans	sans-serif
+Noto Sans Adlam	sans-serif
+Noto Sans Adlam Unjoined	sans-serif
+Noto Sans Anatolian Hieroglyphs	sans-serif
+Noto Sans Arabic	sans-serif
+Noto Sans Armenian	sans-serif
+Noto Sans Avestan	sans-serif
+Noto Sans Balinese	sans-serif
+Noto Sans Bamum	sans-serif
+Noto Sans Bassa Vah	sans-serif
+Noto Sans Batak	sans-serif
+Noto Sans Bengali	sans-serif
+Noto Sans Bhaiksuki	sans-serif
+Noto Sans Brahmi	sans-serif
+Noto Sans Buginese	sans-serif
+Noto Sans Buhid	sans-serif
+Noto Sans Canadian Aboriginal	sans-serif
+Noto Sans Carian	sans-serif
+Noto Sans Caucasian Albanian	sans-serif
+Noto Sans Chakma	sans-serif
+Noto Sans Cham	sans-serif
+Noto Sans Cherokee	sans-serif
+Noto Sans Chorasmian	sans-serif
+Noto Sans Coptic	sans-serif
+Noto Sans Cuneiform	sans-serif
+Noto Sans Cypriot	sans-serif
+Noto Sans Cypro Minoan	sans-serif
+Noto Sans Deseret	sans-serif
+Noto Sans Devanagari	sans-serif
+Noto Sans Display	sans-serif
+Noto Sans Duployan	sans-serif
+Noto Sans Egyptian Hieroglyphs	sans-serif
+Noto Sans Elbasan	sans-serif
+Noto Sans Elymaic	sans-serif
+Noto Sans Ethiopic	sans-serif
+Noto Sans Georgian	sans-serif
+Noto Sans Glagolitic	sans-serif
+Noto Sans Gothic	sans-serif
+Noto Sans Grantha	sans-serif
+Noto Sans Gujarati	sans-serif
+Noto Sans Gunjala Gondi	sans-serif
+Noto Sans Gurmukhi	sans-serif
+Noto Sans Hanifi Rohingya	sans-serif
+Noto Sans Hanunoo	sans-serif
+Noto Sans Hatran	sans-serif
+Noto Sans Hebrew	sans-serif
+Noto Sans HK	sans-serif
+Noto Sans Imperial Aramaic	sans-serif
+Noto Sans Indic Siyaq Numbers	sans-serif
+Noto Sans Inscriptional Pahlavi	sans-serif
+Noto Sans Inscriptional Parthian	sans-serif
+Noto Sans Javanese	sans-serif
+Noto Sans JP	sans-serif
+Noto Sans Kaithi	sans-serif
+Noto Sans Kannada	sans-serif
+Noto Sans Kawi	sans-serif
+Noto Sans Kayah Li	sans-serif
+Noto Sans Kharoshthi	sans-serif
+Noto Sans Khmer	sans-serif
+Noto Sans Khojki	sans-serif
+Noto Sans Khudawadi	sans-serif
+Noto Sans KR	sans-serif
+Noto Sans Lao	sans-serif
+Noto Sans Lao Looped	sans-serif
+Noto Sans Lepcha	sans-serif
+Noto Sans Limbu	sans-serif
+Noto Sans Linear A	sans-serif
+Noto Sans Linear B	sans-serif
+Noto Sans Lisu	sans-serif
+Noto Sans Lycian	sans-serif
+Noto Sans Lydian	sans-serif
+Noto Sans Mahajani	sans-serif
+Noto Sans Malayalam	sans-serif
+Noto Sans Mandaic	sans-serif
+Noto Sans Manichaean	sans-serif
+Noto Sans Marchen	sans-serif
+Noto Sans Masaram Gondi	sans-serif
+Noto Sans Math	sans-serif
+Noto Sans Mayan Numerals	sans-serif
+Noto Sans Medefaidrin	sans-serif
+Noto Sans Meetei Mayek	sans-serif
+Noto Sans Mende Kikakui	sans-serif
+Noto Sans Meroitic	sans-serif
+Noto Sans Miao	sans-serif
+Noto Sans Modi	sans-serif
+Noto Sans Mongolian	sans-serif
+Noto Sans Mono	sans-serif
+Noto Sans Mro	sans-serif
+Noto Sans Multani	sans-serif
+Noto Sans Myanmar	sans-serif
+Noto Sans Nabataean	sans-serif
+Noto Sans Nag Mundari	sans-serif
+Noto Sans Nandinagari	sans-serif
+Noto Sans New Tai Lue	sans-serif
+Noto Sans Newa	sans-serif
+Noto Sans NKo	sans-serif
+Noto Sans NKo Unjoined	sans-serif
+Noto Sans Nushu	sans-serif
+Noto Sans Ogham	sans-serif
+Noto Sans Ol Chiki	sans-serif
+Noto Sans Old Hungarian	sans-serif
+Noto Sans Old Italic	sans-serif
+Noto Sans Old North Arabian	sans-serif
+Noto Sans Old Permic	sans-serif
+Noto Sans Old Persian	sans-serif
+Noto Sans Old Sogdian	sans-serif
+Noto Sans Old South Arabian	sans-serif
+Noto Sans Old Turkic	sans-serif
+Noto Sans Oriya	sans-serif
+Noto Sans Osage	sans-serif
+Noto Sans Osmanya	sans-serif
+Noto Sans Pahawh Hmong	sans-serif
+Noto Sans Palmyrene	sans-serif
+Noto Sans Pau Cin Hau	sans-serif
+Noto Sans PhagsPa	sans-serif
+Noto Sans Phoenician	sans-serif
+Noto Sans Psalter Pahlavi	sans-serif
+Noto Sans Rejang	sans-serif
+Noto Sans Runic	sans-serif
+Noto Sans Samaritan	sans-serif
+Noto Sans Saurashtra	sans-serif
+Noto Sans SC	sans-serif
+Noto Sans Sharada	sans-serif
+Noto Sans Shavian	sans-serif
+Noto Sans Siddham	sans-serif
+Noto Sans SignWriting	sans-serif
+Noto Sans Sinhala	sans-serif
+Noto Sans Sogdian	sans-serif
+Noto Sans Sora Sompeng	sans-serif
+Noto Sans Soyombo	sans-serif
+Noto Sans Sundanese	sans-serif
+Noto Sans Sunuwar	sans-serif
+Noto Sans Syloti Nagri	sans-serif
+Noto Sans Syriac	sans-serif
+Noto Sans Syriac Eastern	sans-serif
+Noto Sans Syriac Western	sans-serif
+Noto Sans Tagalog	sans-serif
+Noto Sans Tagbanwa	sans-serif
+Noto Sans Tai Le	sans-serif
+Noto Sans Tai Tham	sans-serif
+Noto Sans Tai Viet	sans-serif
+Noto Sans Takri	sans-serif
+Noto Sans Tamil	sans-serif
+Noto Sans Tamil Supplement	sans-serif
+Noto Sans Tangsa	sans-serif
+Noto Sans TC	sans-serif
+Noto Sans Telugu	sans-serif
+Noto Sans Thaana	sans-serif
+Noto Sans Thai	sans-serif
+Noto Sans Thai Looped	sans-serif
+Noto Sans Tifinagh	sans-serif
+Noto Sans Tirhuta	sans-serif
+Noto Sans Ugaritic	sans-serif
+Noto Sans Vai	sans-serif
+Noto Sans Vithkuqi	sans-serif
+Noto Sans Wancho	sans-serif
+Noto Sans Warang Citi	sans-serif
+Noto Sans Yi	sans-serif
+Noto Sans Zanabazar Square	sans-serif
+Noto Serif	serif
+Noto Serif Ahom	serif
+Noto Serif Armenian	serif
+Noto Serif Balinese	serif
+Noto Serif Bengali	serif
+Noto Serif Devanagari	serif
+Noto Serif Display	serif
+Noto Serif Dives Akuru	serif
+Noto Serif Dogra	serif
+Noto Serif Ethiopic	serif
+Noto Serif Georgian	serif
+Noto Serif Grantha	serif
+Noto Serif Gujarati	serif
+Noto Serif Gurmukhi	serif
+Noto Serif Hebrew	serif
+Noto Serif Hentaigana	serif
+Noto Serif HK	serif
+Noto Serif JP	serif
+Noto Serif Kannada	serif
+Noto Serif Khitan Small Script	serif
+Noto Serif Khmer	serif
+Noto Serif Khojki	serif
+Noto Serif KR	serif
+Noto Serif Lao	serif
+Noto Serif Makasar	serif
+Noto Serif Malayalam	serif
+Noto Serif Myanmar	serif
+Noto Serif NP Hmong	serif
+Noto Serif Old Uyghur	serif
+Noto Serif Oriya	serif
+Noto Serif Ottoman Siyaq	serif
+Noto Serif SC	serif
+Noto Serif Sinhala	serif
+Noto Serif Tamil	serif
+Noto Serif Tangut	serif
+Noto Serif TC	serif
+Noto Serif Telugu	serif
+Noto Serif Thai	serif
+Noto Serif Tibetan	serif
+Noto Serif Todhri	serif
+Noto Serif Toto	serif
+Noto Serif Vithkuqi	serif
+Noto Serif Yezidi	serif
+Noto Traditional Nushu	sans-serif
+Nova Mono	monospace
+NTR	sans-serif
+Numans	sans-serif
+Nunito	sans-serif
+Nunito Sans	sans-serif
+Nuosu SIL	sans-serif
+Odor Mean Chey	serif
+Ojuju	sans-serif
+Old Standard TT	serif
+Ole	handwriting
+Onest	sans-serif
+Oooh Baby	handwriting
+Open Sans	sans-serif
+Oranienbaum	serif
+Orbit	sans-serif
+Orbitron	sans-serif
+Orienta	sans-serif
+Oswald	sans-serif
+Outfit	sans-serif
+Over the Rainbow	handwriting
+Overpass	sans-serif
+Overpass Mono	monospace
+Ovo	serif
+Oxygen	sans-serif
+Oxygen Mono	monospace
+Pacifico	handwriting
+Padauk	sans-serif
+Padyakke Expanded One	serif
+Palanquin	sans-serif
+Palanquin Dark	sans-serif
+Pangolin	handwriting
+Parastoo	serif
+Parisienne	handwriting
+Parkinsans	sans-serif
+Passions Conflict	handwriting
+Pathway Extreme	sans-serif
+Pathway Gothic One	sans-serif
+Patrick Hand	handwriting
+Patrick Hand SC	handwriting
+Pattaya	sans-serif
+Pavanam	sans-serif
+Paytone One	sans-serif
+Peddana	serif
+Peralta	serif
+Permanent Marker	handwriting
+Petemoss	handwriting
+Petit Formal Script	handwriting
+Petrona	serif
+Phetsarath	sans-serif
+Philosopher	sans-serif
+Piazzolla	serif
+Pinyon Script	handwriting
+Platypi	serif
+Play	sans-serif
+Playfair	serif
+Playfair Display	serif
+Playfair Display SC	serif
+Playpen Sans	handwriting
+Playpen Sans Arabic	handwriting
+Playpen Sans Deva	handwriting
+Playpen Sans Hebrew	handwriting
+Playpen Sans Thai	handwriting
+Playwrite AR	handwriting
+Playwrite AR Guides	handwriting
+Playwrite AT	handwriting
+Playwrite AT Guides	handwriting
+Playwrite AU NSW	handwriting
+Playwrite AU NSW Guides	handwriting
+Playwrite AU QLD	handwriting
+Playwrite AU QLD Guides	handwriting
+Playwrite AU SA	handwriting
+Playwrite AU SA Guides	handwriting
+Playwrite AU TAS	handwriting
+Playwrite AU TAS Guides	handwriting
+Playwrite AU VIC	handwriting
+Playwrite AU VIC Guides	handwriting
+Playwrite BE VLG	handwriting
+Playwrite BE VLG Guides	handwriting
+Playwrite BE WAL	handwriting
+Playwrite BE WAL Guides	handwriting
+Playwrite BR	handwriting
+Playwrite BR Guides	handwriting
+Playwrite CA	handwriting
+Playwrite CA Guides	handwriting
+Playwrite CL	handwriting
+Playwrite CL Guides	handwriting
+Playwrite CO	handwriting
+Playwrite CO Guides	handwriting
+Playwrite CU	handwriting
+Playwrite CU Guides	handwriting
+Playwrite CZ	handwriting
+Playwrite CZ Guides	handwriting
+Playwrite DE Grund	handwriting
+Playwrite DE Grund Guides	handwriting
+Playwrite DE LA	handwriting
+Playwrite DE LA Guides	handwriting
+Playwrite DE SAS	handwriting
+Playwrite DE SAS Guides	handwriting
+Playwrite DE VA	handwriting
+Playwrite DE VA Guides	handwriting
+Playwrite DK Loopet	handwriting
+Playwrite DK Loopet Guides	handwriting
+Playwrite DK Uloopet	handwriting
+Playwrite DK Uloopet Guides	handwriting
+Playwrite ES	handwriting
+Playwrite ES Deco	handwriting
+Playwrite ES Deco Guides	handwriting
+Playwrite ES Guides	handwriting
+Playwrite FR Moderne	handwriting
+Playwrite FR Moderne Guides	handwriting
+Playwrite FR Trad	handwriting
+Playwrite FR Trad Guides	handwriting
+Playwrite GB J	handwriting
+Playwrite GB J Guides	handwriting
+Playwrite GB S	handwriting
+Playwrite GB S Guides	handwriting
+Playwrite HR	handwriting
+Playwrite HR Guides	handwriting
+Playwrite HR Lijeva	handwriting
+Playwrite HR Lijeva Guides	handwriting
+Playwrite HU	handwriting
+Playwrite HU Guides	handwriting
+Playwrite ID	handwriting
+Playwrite ID Guides	handwriting
+Playwrite IE	handwriting
+Playwrite IE Guides	handwriting
+Playwrite IN	handwriting
+Playwrite IN Guides	handwriting
+Playwrite IS	handwriting
+Playwrite IS Guides	handwriting
+Playwrite IT Moderna	handwriting
+Playwrite IT Moderna Guides	handwriting
+Playwrite IT Trad	handwriting
+Playwrite IT Trad Guides	handwriting
+Playwrite MX	handwriting
+Playwrite MX Guides	handwriting
+Playwrite NG Modern	handwriting
+Playwrite NG Modern Guides	handwriting
+Playwrite NL	handwriting
+Playwrite NL Guides	handwriting
+Playwrite NO	handwriting
+Playwrite NO Guides	handwriting
+Playwrite NZ	handwriting
+Playwrite NZ Basic	handwriting
+Playwrite NZ Basic Guides	handwriting
+Playwrite NZ Guides	handwriting
+Playwrite PE	handwriting
+Playwrite PE Guides	handwriting
+Playwrite PL	handwriting
+Playwrite PL Guides	handwriting
+Playwrite PT	handwriting
+Playwrite PT Guides	handwriting
+Playwrite RO	handwriting
+Playwrite RO Guides	handwriting
+Playwrite SK	handwriting
+Playwrite SK Guides	handwriting
+Playwrite TZ	handwriting
+Playwrite TZ Guides	handwriting
+Playwrite US Modern	handwriting
+Playwrite US Modern Guides	handwriting
+Playwrite US Trad	handwriting
+Playwrite US Trad Guides	handwriting
+Playwrite VN	handwriting
+Playwrite VN Guides	handwriting
+Playwrite ZA	handwriting
+Playwrite ZA Guides	handwriting
+Pliant	sans-serif
+Plus Jakarta Sans	sans-serif
+Podkova	serif
+Poltawski Nowy	serif
+Poly	serif
+Pontano Sans	sans-serif
+Poppins	sans-serif
+Port Lligat Sans	sans-serif
+Port Lligat Slab	serif
+Pragati Narrow	sans-serif
+Praise	handwriting
+Prata	serif
+Preahvihear	sans-serif
+Pridi	serif
+Princess Sofia	handwriting
+Prociono	serif
+Prompt	sans-serif
+Proza Libre	sans-serif
+PT Mono	monospace
+PT Sans	sans-serif
+PT Sans Caption	sans-serif
+PT Sans Narrow	sans-serif
+PT Serif	serif
+PT Serif Caption	serif
+Public Sans	sans-serif
+Puppies Play	handwriting
+Puritan	sans-serif
+Qahiri	sans-serif
+Quando	serif
+Quantico	sans-serif
+Quattrocento	serif
+Quattrocento Sans	sans-serif
+Questrial	sans-serif
+Quicksand	sans-serif
+Quintessential	handwriting
+Qwigley	handwriting
+Qwitcher Grypen	handwriting
+Radio Canada	sans-serif
+Radio Canada Big	sans-serif
+Radley	serif
+Rajdhani	sans-serif
+Raleway	sans-serif
+Ramabhadra	sans-serif
+Ramaraja	serif
+Rambla	sans-serif
+Ramsina	serif
+Rancho	handwriting
+Rasa	serif
+Rationale	sans-serif
+Readex Pro	sans-serif
+Recursive	sans-serif
+Red Hat Display	sans-serif
+Red Hat Mono	monospace
+Red Hat Text	sans-serif
+Redaction	serif
+Redaction 10	serif
+Redaction 20	serif
+Reddit Mono	monospace
+Reddit Sans	sans-serif
+Reddit Sans Condensed	sans-serif
+Redressed	handwriting
+Reem Kufi	sans-serif
+Reenie Beanie	handwriting
+REM	sans-serif
+Rethink Sans	sans-serif
+Rhodium Libre	serif
+Roboto	sans-serif
+Roboto Condensed	sans-serif
+Roboto Flex	sans-serif
+Roboto Mono	monospace
+Roboto Serif	serif
+Roboto Slab	serif
+Rochester	handwriting
+Rock Salt	handwriting
+RocknRoll One	sans-serif
+Rokkitt	serif
+Romanesco	handwriting
+Ropa Sans	sans-serif
+Rosario	sans-serif
+Rosarivo	serif
+Rouge Script	handwriting
+Rozha One	serif
+Rubik	sans-serif
+Rubik Mono One	sans-serif
+Ruda	sans-serif
+Rufina	serif
+Ruge Boogie	handwriting
+Ruluko	sans-serif
+Rum Raisin	sans-serif
+Russo One	sans-serif
+Ruthie	handwriting
+Ruwudu	serif
+Sacramento	handwriting
+Sahitya	serif
+Saira	sans-serif
+Saira Condensed	sans-serif
+Saira Extra Condensed	sans-serif
+Saira Semi Condensed	sans-serif
+Sanchez	serif
+Sankofa Display	sans-serif
+Sansation	sans-serif
+Sansita	sans-serif
+Sarabun	sans-serif
+Sarala	sans-serif
+Sarpanch	sans-serif
+Sassy Frass	handwriting
+Satisfy	handwriting
+Savate	sans-serif
+Sawarabi Gothic	sans-serif
+Sawarabi Mincho	serif
+Scada	sans-serif
+Scheherazade New	serif
+Schibsted Grotesk	sans-serif
+Schoolbell	handwriting
+Science Gothic	sans-serif
+Scope One	serif
+Scoutie Sans	sans-serif
+Secular One	sans-serif
+Sedan	serif
+Sedan SC	serif
+Sedgwick Ave	handwriting
+Sedgwick Ave Display	handwriting
+Sen	sans-serif
+Send Flowers	handwriting
+Seymour One	sans-serif
+Shadows Into Light	handwriting
+Shadows Into Light Two	handwriting
+Shalimar	handwriting
+Shanti	sans-serif
+Share	sans-serif
+Share Tech	sans-serif
+Share Tech Mono	monospace
+Shippori Antique	sans-serif
+Shippori Antique B1	sans-serif
+Shippori Mincho	serif
+Shippori Mincho B1	serif
+Short Stack	handwriting
+Siemreap	sans-serif
+Signika	sans-serif
+Signika Negative	sans-serif
+Sintony	sans-serif
+Sirivennela	sans-serif
+Six Caps	sans-serif
+Slabo 13px	serif
+Slabo 27px	serif
+Slackside One	handwriting
+Smooch	handwriting
+Smooch Sans	sans-serif
+SN Pro	sans-serif
+Snippet	sans-serif
+Sofia	handwriting
+Solitreo	handwriting
+Solway	serif
+Sometype Mono	monospace
+Song Myung	serif
+Sono	sans-serif
+Sora	sans-serif
+Sorts Mill Goudy	serif
+Sour Gummy	sans-serif
+Source Code Pro	monospace
+Source Sans 3	sans-serif
+Source Serif 4	serif
+Space Grotesk	sans-serif
+Space Mono	monospace
+Special Gothic	sans-serif
+Special Gothic Condensed One	sans-serif
+Special Gothic Expanded One	sans-serif
+Spectral	serif
+Spectral SC	serif
+Spinnaker	sans-serif
+Splash	handwriting
+Spline Sans	sans-serif
+Spline Sans Mono	monospace
+Square Peg	handwriting
+Sree Krushnadevaraya	serif
+Sriracha	handwriting
+Stack Sans Headline	sans-serif
+Stack Sans Notch	sans-serif
+Stack Sans Text	sans-serif
+Stalemate	handwriting
+Stick	sans-serif
+Stick No Bills	sans-serif
+Stint Ultra Condensed	serif
+Stint Ultra Expanded	serif
+STIX Two Math	serif
+STIX Two Text	serif
+Stoke	serif
+Story Script	sans-serif
+Strait	sans-serif
+Strichpunkt Sans	sans-serif
+Style Script	handwriting
+Stylish	sans-serif
+Sue Ellen Francisco	handwriting
+Suez One	serif
+Sulphur Point	sans-serif
+Sumana	serif
+Sunflower	sans-serif
+Sunshiney	handwriting
+Sura	serif
+Suranna	serif
+Suravaram	serif
+SUSE	sans-serif
+SUSE Mono	sans-serif
+Suwannaphum	serif
+Swanky and Moo Moo	handwriting
+Syncopate	sans-serif
+Syne	sans-serif
+Syne Mono	monospace
+Tac One	sans-serif
+Tai Heritage Pro	serif
+Tajawal	sans-serif
+Tangerine	handwriting
+Tapestry	handwriting
+TASA Explorer	sans-serif
+TASA Orbiter	sans-serif
+Tauri	sans-serif
+Taviraj	serif
+Teachers	sans-serif
+Teko	sans-serif
+Telex	sans-serif
+Tenali Ramakrishna	sans-serif
+Tenor Sans	sans-serif
+Text Me One	sans-serif
+Texturina	serif
+Thasadith	sans-serif
+The Girl Next Door	handwriting
+The Nautigal	handwriting
+Tienne	serif
+TikTok Sans	sans-serif
+Timmana	sans-serif
+Tinos	serif
+Tiro Bangla	serif
+Tiro Devanagari Hindi	serif
+Tiro Devanagari Marathi	serif
+Tiro Devanagari Sanskrit	serif
+Tiro Gurmukhi	serif
+Tiro Kannada	serif
+Tiro Tamil	serif
+Tiro Telugu	serif
+Tirra	sans-serif
+Titillium Web	sans-serif
+Tomorrow	sans-serif
+Trirong	serif
+Trispace	sans-serif
+Trocchi	serif
+Truculenta	sans-serif
+Trykker	serif
+Tsukimi Rounded	sans-serif
+Tuffy	sans-serif
+Twinkle Star	handwriting
+Ubuntu	sans-serif
+Ubuntu Condensed	sans-serif
+Ubuntu Mono	monospace
+Ubuntu Sans	sans-serif
+Ubuntu Sans Mono	monospace
+Uchen	serif
+Ultra	serif
+Unbounded	sans-serif
+Unna	serif
+UoqMunThenKhung	serif
+Updock	handwriting
+Urbanist	sans-serif
+Valley Sans	sans-serif
+Varela	sans-serif
+Varela Round	sans-serif
+Varta	sans-serif
+Vast Shadow	serif
+Vazirmatn	sans-serif
+Vend Sans	sans-serif
+Vesper Libre	serif
+Vibur	handwriting
+Victor Mono	monospace
+Vidaloka	serif
+Viga	sans-serif
+Voces	sans-serif
+Volkhov	serif
+Vollkorn	serif
+Vollkorn SC	serif
+Voltaire	sans-serif
+VT323	monospace
+Vujahday Script	handwriting
+Waiting for the Sunrise	handwriting
+Walter Turncoat	handwriting
+Water Brush	handwriting
+Waterfall	handwriting
+WDXL Lubrifont JP N	sans-serif
+WDXL Lubrifont SC	sans-serif
+WDXL Lubrifont TC	sans-serif
+Wellfleet	serif
+Wendy One	sans-serif
+Whisper	handwriting
+WindSong	handwriting
+Winky Rough	sans-serif
+Winky Sans	sans-serif
+Wire One	sans-serif
+Wittgenstein	serif
+Wix Madefor Display	sans-serif
+Wix Madefor Text	sans-serif
+Work Sans	sans-serif
+Xanh Mono	monospace
+Xmind	sans-serif
+Yaldevi	sans-serif
+Yanone Kaffeesatz	sans-serif
+Yantramanav	sans-serif
+Yellowtail	handwriting
+Yesteryear	handwriting
+Yomogi	handwriting
+Young Serif	serif
+Yrsa	serif
+Yuji Boku	serif
+Yuji Hentaigana Akari	handwriting
+Yuji Hentaigana Akebono	handwriting
+Yuji Mai	serif
+Yuji Syuku	serif
+Yusei Magic	sans-serif
+Yuyu	handwriting
+Yuyu Short	handwriting
+Zain	sans-serif
+Zalando Sans	sans-serif
+Zalando Sans Expanded	sans-serif
+Zalando Sans SemiExpanded	sans-serif
+ZCOOL KuaiLe	sans-serif
+ZCOOL QingKe HuangYou	sans-serif
+ZCOOL XiaoWei	sans-serif
+Zen Antique	serif
+Zen Antique Soft	serif
+Zen Kaku Gothic Antique	sans-serif
+Zen Kaku Gothic New	sans-serif
+Zen Kurenaido	sans-serif
+Zen Maru Gothic	sans-serif
+Zen Old Mincho	serif
+Zeyada	handwriting
+Zhi Mang Xing	handwriting
+Zilla Slab	serif
+Zilla Slab Highlight	serif

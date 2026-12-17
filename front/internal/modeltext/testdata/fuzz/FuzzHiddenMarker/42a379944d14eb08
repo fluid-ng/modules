@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('\x18')
+byte('Ø')
+byte('\x03')
+byte('7')
+byte(';')
+bool(false)

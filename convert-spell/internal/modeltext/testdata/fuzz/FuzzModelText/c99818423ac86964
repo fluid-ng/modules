@@ -1,0 +1,4 @@
+go test fuzz v1
+string("")
+string("\xc5\xec\x8c\xd20")
+int(2009)

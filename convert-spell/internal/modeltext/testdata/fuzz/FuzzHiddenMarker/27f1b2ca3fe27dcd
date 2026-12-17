@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('t')
+byte('\x19')
+byte('®')
+byte('V')
+byte('\x06')
+bool(true)

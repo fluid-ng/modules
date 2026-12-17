@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.v{word-spACing:}.w{word-spACing:</stYle><C ClAss=\"w v\">")
+string("0")
+int(2094)

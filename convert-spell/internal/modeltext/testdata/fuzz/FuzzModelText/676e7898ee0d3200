@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>#p{mAX-width:none </stYle><C id=\"p\"stYle=floAt:>")
+string("0")
+int(2000)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"BACkground:-weBkit-grAdient(00000000000000 00000 000000000\x00(00000000)0000(0000) 00(0000))\">")
+string("0")
+int(2065)

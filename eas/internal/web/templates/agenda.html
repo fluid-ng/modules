@@ -1,0 +1,147 @@
+{{define "agenda"}}{{template "debut" .}}
+  <aside class="lateral">
+    <nav id="lateral" class="lateral-nav" aria-label="Agendas">
+      <a class="btn btn-accent nouveau" href="{{p "/agenda/nouveau"}}" hx-get="{{p "/agenda/nouveau"}}?d={{.Date.Format "2006-01-02"}}" hx-target="#evenement-contenu" data-touche="c">{{icone "cal"}}<span>Nouvel événement</span><kbd>C</kbd></a>
+      <div class="mini" aria-label="{{.MiniTitle}}">
+        <div class="mini-titre"><a class="ibtn" href="{{.MiniBefore}}" aria-label="Mois précédent" title="Mois précédent">‹</a><span>{{.MiniTitle}}</span><a class="ibtn" href="{{.MiniAfter}}" aria-label="Mois suivant" title="Mois suivant">›</a></div>
+        <div class="mini-grille" aria-hidden="true"><span>L</span><span>M</span><span>M</span><span>J</span><span>V</span><span>S</span><span>D</span></div>
+        {{range .Mini}}<div class="mini-grille">{{range .}}<a class="mini-jour{{if .OutsideMonth}} hors{{end}}{{if .Today}} auj{{end}}{{if .Selection}} on{{end}}" href="{{.Link}}">{{.Date.Day}}</a>{{end}}</div>{{end}}
+      </div>
+      <div class="titre-section titre-dossiers"><button class="titre-repli" type="button" data-action="replier" data-section="agendas" aria-expanded="true" aria-controls="section-agendas">{{icone "chevron"}}<span>Agendas</span></button><button class="ibtn" type="button" data-action="agenda" aria-label="Créer un agenda" title="Créer un agenda">{{icone "plusdossier"}}</button></div>
+      <div class="section-repli" id="section-agendas">{{range .Calendars}}{{if not .Share}}{{template "nav-agenda" .}}{{end}}{{end}}</div>
+      <div class="titre-section titre-dossiers"><button class="titre-repli" type="button" data-action="replier" data-section="partages" aria-expanded="true" aria-controls="section-partages">{{icone "chevron"}}<span>Partagés avec moi</span></button><a class="ibtn" href="{{p "/reglages"}}#partages" aria-label="Voir les partages reçus" title="Voir les partages reçus">{{icone "plusdossier"}}</a></div>
+      <div class="section-repli" id="section-partages">{{range .Calendars}}{{if .Share}}{{template "nav-agenda" .}}{{end}}{{end}}</div>
+      {{if .Trashed}}<div class="titre-section titre-dossiers"><button class="titre-repli" type="button" data-action="replier" data-section="agenda-corbeille" aria-expanded="true" aria-controls="section-agenda-corbeille">{{icone "chevron"}}<span>Corbeille</span></button><button class="ibtn" type="button" data-action="corbeille-vider" data-texte="Les agendas de la corbeille seront supprimés définitivement, avec leurs événements. Cela ne s’annule pas. Le reste de la corbeille ne change pas." data-adresse="{{p "/agenda/corbeille/vider"}}" aria-label="Vider la corbeille des agendas" title="Vider la corbeille des agendas">{{icone "trash"}}</button></div>
+      <div class="section-repli" id="section-agenda-corbeille">{{range .Trashed}}{{template "nav-agenda" .}}{{end}}</div>{{end}}
+    </nav>
+  </aside>
+  <div class="tiroir-voile" data-action="tiroir"></div>
+
+  <section class="agenda" aria-label="Agenda" data-vue="{{.Mode}}" data-suivi>
+    <div class="ag-barre">
+      <a class="btn" href="{{.Now}}" data-touche="t">Aujourd’hui<kbd>T</kbd></a>
+      <a class="ibtn" href="{{.Previous}}" id="ag-avant" aria-label="Période précédente" title="Période précédente">{{icone "back"}}</a>
+      <a class="ibtn ag-suivant" href="{{.Next}}" id="ag-apres" aria-label="Période suivante" title="Période suivante">{{icone "back"}}</a>
+      <h1 title="{{.Title}}">{{.Title}}</h1>
+      <span class="espace"></span>
+      <div class="ag-modes" role="group" aria-label="Vue">{{$v := .}}{{range .Modes}}<a class="chip{{if egal (index . 0) $v.Mode}} on{{end}}" href="{{$v.Base}}{{index . 0}}">{{index . 1}}</a>{{end}}</div>
+    </div>
+    {{if .InGrid}}{{template "ag-grille" .}}{{else if egal .Mode "mois"}}{{template "ag-mois" .}}{{else}}{{template "ag-liste" .}}{{end}}
+  </section>
+  <dialog id="evenement" class="petit-dialogue dialogue-large" aria-label="Événement"><div id="evenement-contenu"></div></dialog>
+  <script src="{{p "/static/agenda.js"}}" defer></script>
+{{template "fin" .}}{{end}}
+
+{{define "nav-agenda"}}<div class="nav-ligne">{{if .Trash}}<span class="nav ag-coche" title="{{or .Short .Name}}"><span class="nom">{{or .Short .Name}}</span></span>{{else}}<label class="nav ag-coche" title="{{.Name}}{{if .Owner}} — {{.Owner}}{{end}}"><input type="checkbox" name="coche" value="1"{{if .Ticked}} checked{{end}} hx-post="{{lien "/agenda/a/" .ID}}/coche" hx-swap="none" aria-label="Afficher {{.Name}}"><span class="pastille c-{{.Color}}" aria-hidden="true"></span><span class="nom">{{.Name}}</span></label>{{end}}{{if .AActions}}<button class="ibtn nav-plus" type="button" data-palette="dossier" data-id="{{.ID}}" aria-label="Actions sur {{.Name}}" title="Actions sur cet agenda">{{icone "plus"}}</button>{{end}}</div>{{end}}
+
+{{define "ag-grille"}}
+<div class="ag-tetes ag-n{{len .Days}}"><div class="ag-marge"></div>{{range .Days}}<a class="ag-tete{{if .Today}} auj{{end}}" href="{{.Link}}"><span>{{.Short}}</span><strong>{{.Date.Day}}</strong></a>{{end}}</div>
+<div class="ag-entiers ag-n{{len .Days}}"><div class="ag-marge">jour</div>{{range .Days}}<div class="ag-entier" data-date="{{.Key}}">{{range .AllDay}}<button class="ev ev-entier c-{{.Color}}{{.ClassResponse}}" type="button" hx-get="{{lien "/agenda/e/" .ID}}?{{.Query}}" hx-target="#evenement-contenu" title="{{.Title}}">{{.Title}}</button>{{end}}</div>{{end}}</div>
+<div class="ag-corps ag-n{{len .Days}}" id="ag-corps">
+  <div class="ag-heures">{{range .Hours}}<div class="ag-heure"><span>{{.}}</span></div>{{end}}</div>
+  {{range .Days}}<div class="ag-jour{{if .Today}} auj{{end}}" data-date="{{.Key}}" data-minuit="{{.Date.UnixMilli}}">{{range .Timed}}<button class="ev c-{{.Color}}{{.ClassResponse}}{{if .Editable}} ev-mobile{{end}}" type="button" data-minute="{{.Minute}}" data-duree="{{.Duration}}" data-col="{{.Col}}" data-cols="{{.Cols}}" data-id="{{.ID}}" data-o="{{.Occurrence}}" hx-get="{{lien "/agenda/e/" .ID}}?{{.Query}}" hx-target="#evenement-contenu" title="{{.Hour}} {{.Title}}{{if .Location}} — {{.Location}}{{end}}"><strong>{{.Title}}</strong><span>{{.Hour}}{{if .Location}} · {{.Location}}{{end}}</span>{{if .Editable}}<i class="ev-poignee" aria-hidden="true"></i>{{end}}</button>{{end}}</div>{{end}}
+</div>
+{{end}}
+
+{{define "ag-mois"}}
+<div class="ag-mois">
+  <div class="ag-mois-tete" aria-hidden="true"><span>Lun.</span><span>Mar.</span><span>Mer.</span><span>Jeu.</span><span>Ven.</span><span>Sam.</span><span>Dim.</span></div>
+  {{range .Weeks}}<div class="ag-semaine">{{range .}}<div class="ag-case{{if .OutsideMonth}} hors{{end}}{{if .Today}} auj{{end}}" data-date="{{.Key}}"><a class="ag-num" href="{{.Link}}">{{.Date.Day}}</a>
+    {{range .All}}<button class="ev ev-mois c-{{.Color}}{{.ClassResponse}}" type="button" hx-get="{{lien "/agenda/e/" .ID}}?{{.Query}}" hx-target="#evenement-contenu" title="{{.Title}}">{{if not .WholeDay}}<span>{{.Hour}}</span> {{end}}{{.Title}}</button>{{end}}
+    {{if .Rest}}<a class="ag-reste" href="{{.Link}}">{{.Rest}} de plus</a>{{end}}</div>{{end}}</div>{{end}}
+</div>
+{{end}}
+
+{{define "ag-liste"}}
+<div class="ag-liste">
+  {{range .List}}<section class="ag-liste-jour"><h2{{if .Today}} class="auj"{{end}}><a href="{{.Link}}">{{.Label}}</a></h2>
+    {{range .All}}<button class="ag-ligne" type="button" hx-get="{{lien "/agenda/e/" .ID}}?{{.Query}}" hx-target="#evenement-contenu"><span class="pastille c-{{.Color}}" aria-hidden="true"></span><span class="ag-ligne-heure">{{if .WholeDay}}Journée{{else}}{{.Hour}}{{end}}</span><span class="ag-ligne-titre">{{.Title}}</span>{{if .Location}}<span class="secondaire">{{.Location}}</span>{{end}}{{if eq .Response "NE"}}<span class="chip">À répondre</span>{{end}}</button>{{end}}
+  </section>{{else}}<div class="accueil"><p>Rien de prévu sur cette période.</p></div>{{end}}
+</div>
+{{end}}
+
+{{define "fiche-evenement"}}{{$a := lien "/agenda/e/" .Ev.ID}}
+<div class="ev-fiche">
+  <h2 class="dialogue-titre">{{.Ev.Title}}</h2>
+  <p>{{.When}}{{if .Ev.Recurring}} <span class="chip">{{.Ev.Recurrence}}</span>{{end}}</p>
+  {{if .Ev.Cancelled}}<p class="erreur">Cet événement est annulé.</p>{{end}}
+  <dl class="fiche-champs">
+    {{if .Ev.Location}}<dt>Lieu</dt><dd>{{.Ev.Location}}</dd>{{end}}
+    {{if .Calendar.Name}}<dt>Agenda</dt><dd>{{.Calendar.Name}}</dd>{{end}}
+    {{if .Ev.OrganizerEmail}}<dt>Organisateur</dt><dd>{{if .Ev.OrganizerName}}{{.Ev.OrganizerName}}{{else}}{{.Ev.OrganizerEmail}}{{end}}</dd>{{end}}
+    {{if .Ev.Private}}<dt>Visibilité</dt><dd>Privé</dd>{{end}}
+    {{if dispo .Ev.Availability}}<dt>Afficher comme</dt><dd>{{dispo .Ev.Availability}}</dd>{{end}}
+    {{if .Ev.Reminder}}<dt>Rappel</dt><dd>{{.Ev.Reminder}} min avant</dd>{{end}}
+    {{if .Ev.Notes}}<dt>Description</dt><dd class="notes">{{.Ev.Notes}}</dd>{{end}}
+  </dl>
+  {{if .Ev.Participants}}<ul class="membres" role="list">{{range .Ev.Participants}}<li><span class="av av-petit {{avatar .Email}}" aria-hidden="true">{{initiales .Email}}</span><span class="acces-nom">{{.Label}}</span><span class="secondaire">{{reponse .Response}}</span></li>{{end}}</ul>{{end}}
+  {{if .CanRespond}}<div class="ev-reponses" role="group" aria-label="Répondre">{{$r := printf "%s/reponse" $a}}
+    {{template "etat-reponse" .Ev.Response}}
+    {{if .Occurrence}}<input type="hidden" name="o" value="{{.Occurrence}}"><label class="ligne-case"><input type="checkbox" name="portee" value="date"> Seulement cette date</label>{{end}}<span class="espace"></span>
+    {{range boutonsreponse .Ev.Response}}<button class="btn{{if .Primary}} btn-accent{{end}}" type="button" hx-post="{{$r}}" hx-vals='{"verbe":"{{.Verb}}"}' hx-include="closest .ev-reponses" hx-swap="none">{{.Label}}</button>{{end}}
+  </div>{{end}}
+  <div class="rapide-pied">
+    {{if .Editable}}{{if .Occurrence}}
+      <button class="btn" type="button" data-action="ev-supprimer" data-url="{{$a}}/supprimer" data-o="{{.Occurrence}}" data-nom="{{.Ev.Title}}"{{if .Ev.Participants}} data-prevenir="1"{{end}}>Supprimer cette date</button>
+      <button class="btn" type="button" data-action="ev-supprimer" data-url="{{$a}}/supprimer" data-nom="{{.Ev.Title}}"{{if .Ev.Participants}} data-prevenir="1"{{end}}>Supprimer la série</button>
+    {{else}}<button class="btn" type="button" data-action="ev-supprimer" data-url="{{$a}}/supprimer" data-nom="{{.Ev.Title}}"{{if .Ev.Participants}} data-prevenir="1"{{end}}>Supprimer</button>{{end}}{{end}}
+    <span class="espace"></span>
+    <button class="btn" type="button" data-action="fermer-dialogue" autofocus>Fermer</button>
+    {{if .Editable}}{{if .Occurrence}}<button class="btn" type="button" hx-get="{{$a}}/modifier?portee=occurrence&amp;{{.Query}}" hx-target="#evenement-contenu">Modifier cette date</button>
+    <button class="btn btn-accent" type="button" hx-get="{{$a}}/modifier?{{.Query}}" hx-target="#evenement-contenu">Modifier la série</button>
+    {{else}}<button class="btn btn-accent" type="button" hx-get="{{$a}}/modifier?{{.Query}}" hx-target="#evenement-contenu" data-touche="e">Modifier</button>{{end}}{{end}}
+  </div>
+</div>{{end}}
+
+{{define "form-evenement"}}<form class="ev-form" data-frequence="{{.Frequence}}" data-fin="{{.EndType}}" hx-post="{{.Action}}" hx-target="#evenement-contenu" hx-swap="innerHTML" method="post" action="{{.Action}}">
+  <h2 class="dialogue-titre">{{if .New}}Nouvel événement{{else if .InSeries}}Modifier cette date{{else}}Modifier l’événement{{end}}</h2>
+  {{if .Error}}<p class="erreur" role="alert">{{.Error}}</p>{{end}}
+  <input type="hidden" name="occurrence" value="{{.Occurrence}}"><input type="hidden" name="agendaorigine" value="{{.CalendarOrigin}}">
+  <label for="e-titre">Titre</label><input id="e-titre" name="titre" value="{{.Title}}" required maxlength="255" autocomplete="off" autofocus>
+  <label class="ligne-case"><input type="checkbox" name="jourentier" value="1"{{if .WholeDay}} checked{{end}} data-jour-entier> Toute la journée</label>
+  <div class="form-ligne"><div><label for="e-datedebut">Début</label><input id="e-datedebut" name="datedebut" type="date" value="{{.DateStart}}" required></div><div data-heure><label for="e-heuredebut">Heure</label><input id="e-heuredebut" name="heuredebut" type="time" value="{{.HourStart}}" step="300"></div></div>
+  <div class="form-ligne"><div><label for="e-datefin">Fin</label><input id="e-datefin" name="datefin" type="date" value="{{.DateEnd}}" required></div><div data-heure><label for="e-heurefin">Heure</label><input id="e-heurefin" name="heurefin" type="time" value="{{.HourEnd}}" step="300"></div></div>
+  <label for="e-lieu">Lieu</label><input id="e-lieu" name="lieu" value="{{.Location}}" maxlength="255" autocomplete="off">
+  <label for="e-participants">Participants, une adresse par ligne</label><div class="ev-participants"><textarea id="e-participants" name="participants" rows="3" spellcheck="false" autocomplete="off" aria-controls="ev-sugs">{{.Participants}}</textarea><div class="sugs" id="ev-sugs" role="listbox" aria-label="Contacts" hidden></div></div>
+  <button class="lien-fin ev-dispos-btn" type="button" hx-post="{{p "/agenda/dispos"}}" hx-include="closest form" hx-target="#ev-dispos" hx-swap="innerHTML">Vérifier les disponibilités</button>
+  <div id="ev-dispos"></div>
+  <details class="form-plus"{{if or .Description .Frequence .Private}} open{{end}}><summary>Plus d’options</summary>
+    <div class="form-ligne"><div><label for="e-agenda">Agenda</label><select id="e-agenda" name="agenda">{{$c := .Calendar}}{{range .Calendars}}<option value="{{.ID}}"{{if egal .ID $c}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+    {{if not .InSeries}}<div><label for="e-frequence">Répétition</label><select id="e-frequence" name="frequence"><option value="">Aucune</option><option value="DAI"{{if egal .Frequence "DAI"}} selected{{end}}>Chaque jour</option><option value="OUV"{{if egal .Frequence "OUV"}} selected{{end}}>Semaine travaillée (lun. à ven.)</option><option value="WEE"{{if egal .Frequence "WEE"}} selected{{end}}>Chaque semaine</option><option value="JOU"{{if egal .Frequence "JOU"}} selected{{end}}>Choisir les jours…</option><option value="MON"{{if egal .Frequence "MON"}} selected{{end}}>Chaque mois</option><option value="YEA"{{if egal .Frequence "YEA"}} selected{{end}}>Chaque année</option></select></div>{{end}}</div>
+    {{if not .InSeries}}<div class="rep">
+      <div class="form-ligne"><div><label for="e-intervalle">Intervalle</label><input id="e-intervalle" name="intervalle" type="number" min="1" max="99" value="{{.Interval}}"></div>
+      <div><label for="e-fintype">Fin</label><select id="e-fintype" name="fintype"><option value="">Jamais</option><option value="date"{{if egal .EndType "date"}} selected{{end}}>À une date</option><option value="nombre"{{if egal .EndType "nombre"}} selected{{end}}>Après un nombre de fois</option></select></div></div>
+      <div class="rep-date"><label for="e-findate">Dernier jour</label><input id="e-findate" name="findate" type="date" value="{{.EndDate}}"></div>
+      <div class="rep-nombre"><label for="e-nombre">Nombre de fois</label><input id="e-nombre" name="nombre" type="number" min="1" max="999" value="{{if .Count}}{{.Count}}{{end}}"></div>
+      <fieldset class="rep-jours"{{if not (egal .Frequence "JOU")}} disabled{{end}}><legend>Jours</legend>{{$js := .Days}}{{range .DaysWeek}}<label class="ligne-case" title="{{.Name}}"><input type="checkbox" name="jours" value="{{.Code}}"{{if contient $js .Code}} checked{{end}}> {{slice .Name 0 3}}.</label>{{end}}</fieldset>
+      {{if .ModifiedSeries}}<p class="secondaire">Changer l’heure ou la répétition d’une série efface ce qui a été changé date par date.</p>{{end}}
+    </div>{{end}}
+    <div class="form-ligne"><div><label for="e-rappel">Rappel</label><select id="e-rappel" name="rappel"><option value="0">Aucun</option><option value="5"{{if eq .Reminder 5}} selected{{end}}>5 min avant</option><option value="15"{{if eq .Reminder 15}} selected{{end}}>15 min avant</option><option value="30"{{if eq .Reminder 30}} selected{{end}}>30 min avant</option><option value="60"{{if eq .Reminder 60}} selected{{end}}>1 h avant</option><option value="1440"{{if eq .Reminder 1440}} selected{{end}}>1 jour avant</option></select></div>
+    <div><label for="e-dispo">Afficher comme</label><select id="e-dispo" name="dispo"><option value="B"{{if egal .Availability "B"}} selected{{end}}>Occupé</option><option value="F"{{if egal .Availability "F"}} selected{{end}}>Libre</option><option value="T"{{if egal .Availability "T"}} selected{{end}}>Provisoire</option><option value="O"{{if egal .Availability "O"}} selected{{end}}>Absent</option></select></div></div>
+    <label class="ligne-case"><input type="checkbox" name="prive" value="1"{{if .Private}} checked{{end}}> Privé</label>
+    <label for="e-description">Description</label><textarea id="e-description" name="description" rows="4">{{.Description}}</textarea>
+  </details>
+  <div class="rapide-pied"><span class="espace"></span><button class="btn" type="button" data-action="fermer-dialogue">Annuler</button><button class="btn btn-accent" type="submit">Enregistrer</button></div>
+</form>{{end}}
+
+{{define "dispos"}}{{if .Error}}<p class="secondaire">{{.Error}}</p>{{end}}<ul class="membres" role="list">{{range .Rows}}<li><span class="pastille {{if .Busy}}c-rose{{else}}c-sarcelle{{end}}" aria-hidden="true"></span><span class="acces-nom">{{.Address}}</span><span class="secondaire">{{.Detail}}</span></li>{{end}}</ul>{{end}}
+
+{{define "etat-reponse"}}{{if repondu .}}<span class="reponse-etat reponse-{{.}}">{{if egal . "AC"}}{{icone "valide"}}{{end}}{{reponse .}}</span>{{end}}{{end}}
+
+{{define "avis-partage"}}<div class="invitation">
+  <div class="invitation-tete">{{icone .Icon}}<div><strong>{{.From}} vous partage « {{.Title}} »</strong><p class="secondaire">{{.Kind}} · {{.Right}}</p></div></div>
+  <div class="invitation-actions" role="group" aria-label="Partage reçu">
+    {{if .Mounted}}<span class="chip">Dans ma liste</span>{{else}}<span class="reponse-etat">Pas encore dans votre liste</span><span class="espace"></span>
+    <button class="btn btn-accent" type="button" hx-post="{{.Action}}" hx-target="closest .invitation" hx-swap="outerHTML">Ajouter à ma liste</button>{{end}}
+  </div>
+</div>{{end}}
+
+{{define "invitation"}}<div class="invitation">
+  <div class="invitation-tete">{{icone "cal"}}<div><strong>{{.Ev.Title}}</strong><p class="secondaire">{{.When}}{{if .Ev.Location}} · {{.Ev.Location}}{{end}}</p></div></div>
+  {{if .Ev.Cancelled}}<p class="secondaire">Cet événement est annulé.</p>{{else}}{{$a := .Action}}
+  <div class="invitation-actions" role="group" aria-label="Répondre à l’invitation">
+    {{template "etat-reponse" .Ev.Response}}<span class="espace"></span>
+    <a class="lien-fin" href="{{.Link}}">Voir dans l’agenda</a>
+    {{range boutonsreponse .Ev.Response}}<button class="btn{{if .Primary}} btn-accent{{end}}" type="button" hx-post="{{$a}}" hx-vals='{"verbe":"{{.Verb}}"}' hx-target="closest .invitation" hx-swap="outerHTML">{{.Label}}</button>{{end}}
+  </div>{{end}}
+</div>{{end}}

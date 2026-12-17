@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<html stYle=\"Color-sCheme:AAAA\">")
+string("")
+int(2000)

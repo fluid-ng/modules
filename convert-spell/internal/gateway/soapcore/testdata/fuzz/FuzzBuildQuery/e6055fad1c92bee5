@@ -1,0 +1,9 @@
+go test fuzz v1
+string("\uf7dfﴌ \uf7da\ue811")
+string("0")
+string("0")
+string("0")
+int64(1762041600123)
+int64(61)
+byte('\a')
+string("0")

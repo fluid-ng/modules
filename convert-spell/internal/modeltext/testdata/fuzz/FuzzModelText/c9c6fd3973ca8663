@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>BodY{displAY:vAr(")
+string("")
+int(2000)

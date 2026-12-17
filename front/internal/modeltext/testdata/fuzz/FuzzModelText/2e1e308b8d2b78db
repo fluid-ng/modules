@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<B 000><B 0><B>")
+string("0")
+int(2006)

@@ -1,0 +1,45 @@
+{{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
+{{/* ---------- Supervision: the services of the servers ---------- */}}
+
+{{define "services"}}{{template "debut" .}}{{$v := .Data}}
+<div class="entete">
+  <h1>{{$.L.T "Services"}}</h1>
+  {{if $v.Servers}}{{if $v.Down}}<span class="etiquette closed">{{$.L.Nf $v.Down "%d stopped" "%d stopped|plural"}}</span>{{else if not $v.Silent}}<span class="etiquette actif">{{$.L.T "all running"}}</span>{{end}}{{end}}
+  {{if $v.Silent}}<span class="etiquette locked">{{$.L.Tf "reading interrupted for %d min" $v.Silent}}</span>{{end}}
+  {{if $v.Apart}}<span class="etiquette locked">{{$.L.Nf (len $v.Apart) "%d host apart" "%d hosts apart"}}</span>{{end}}
+  <div class="actions"><a class="bouton" href="{{p "/services"}}">{{$.L.T "Refresh"}}</a></div>
+</div>
+<p class="sous">{{$.L.T "The monitoring server reads the state of the services every two minutes (zmstatuslog)"}}{{if not $v.At.IsZero}}{{$.L.Tf "; last reading on %s" (heure $v.At)}}{{end}}. {{$.L.T "The console reads this reading, it makes no other."}}</p>
+<div class="pile">
+{{range $v.Servers}}
+<div class="carte">
+  <h2>{{.Name}} <span class="sous">· {{$.L.Tf "%d services" (len .Services)}}{{if .Down}}, {{$.L.Nf .Down "%d stopped" "%d stopped|plural"}}{{end}}</span>{{if .Silent}} <span class="etiquette locked">{{$.L.Tf "reading interrupted for %d min" .Silent}}</span>{{end}}</h2>
+  <table class="droits">
+    <thead><tr><th>{{$.L.T "Service"}}</th><th>{{$.L.T "Status"}}</th><th class="masquable">{{$.L.T "Reading"}}</th></tr></thead>
+    <tbody>
+    {{range .Services}}<tr>
+      <td>{{with .Label}}{{.}}<br>{{end}}<code class="sous">{{.Service}}</code></td>
+      <td>{{if .Up}}<span class="etiquette actif">{{$.L.T "running"}}</span>{{else}}<span class="etiquette closed">{{$.L.T "stopped"}}</span>{{end}}{{if .Stale}} <span class="etiquette locked">{{$.L.T "old reading"}}</span>{{end}}</td>
+      <td class="masquable sous">{{heure .At}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}{{if not $.Problem}}{{if not $v.Apart}}<div class="carte"><p class="vide">{{$.L.T "No service visible with your rights: getServiceStatus on the servers is needed."}}</p></div>{{end}}{{end}}{{end}}
+{{range $v.Apart}}
+<div class="carte">
+  <h2>{{.Name}} <span class="etiquette locked">{{$.L.T "host missing from the directory"}}</span>{{if .Silent}} <span class="etiquette locked">{{$.L.Tf "reading interrupted for %d min" .Silent}}</span>{{end}}</h2>
+  <p class="sous">{{$.L.T "No server of the directory has this name. These lines are counted in nothing."}} {{$.L.Tf "Last reading on %s." (heure .At)}}</p>
+  <table class="droits">
+    <thead><tr><th>{{$.L.T "Line read"}}</th><th>{{$.L.T "State read"}}</th></tr></thead>
+    <tbody>
+    {{range .Services}}<tr>
+      <td>{{with .Label}}{{.}}<br>{{end}}<code class="sous">{{.Service}}</code></td>
+      <td class="sous">{{if .Up}}{{$.L.T "running"}}{{else}}{{$.L.T "stopped"}}{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
+</div>
+{{template "fin" .}}{{end}}

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A><div>0<!00000000>0<!00>0000<A>")
+string("0")
+int(2181)

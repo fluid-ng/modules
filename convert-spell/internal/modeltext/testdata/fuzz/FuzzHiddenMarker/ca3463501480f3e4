@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('\x06')
+byte('*')
+byte('$')
+byte('B')
+byte('\x06')
+bool(true)

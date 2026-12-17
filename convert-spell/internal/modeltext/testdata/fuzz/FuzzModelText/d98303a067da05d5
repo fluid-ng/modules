@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<i00000><i00000>")
+string("0")
+int(1948)

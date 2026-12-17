@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@0{.C{white-spACe:</stYle><A ClAss=\"C\">")
+string("0")
+int(2085)

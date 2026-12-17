@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<C ClAsS>")
+string("0")
+int(1979)

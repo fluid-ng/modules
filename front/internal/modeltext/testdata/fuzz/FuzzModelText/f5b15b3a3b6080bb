@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<tita0><titla><tita1>")
+string("0")
+int(2000)

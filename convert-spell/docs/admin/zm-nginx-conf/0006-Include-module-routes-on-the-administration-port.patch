@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <dev@fluid-ng.com>
+Date: Sun, 8 Nov 2026 02:50:30 +0100
+Subject: [PATCH] Include module routes on the administration port
+
+zcs-ng modules that serve administrators (the zcs-ng administration
+console) add their locations to the administration server blocks,
+port 9071 by default, without editing the Zimbra templates:
+
+  server blocks, administration port:  /etc/zcs-ng/nginx.d/*.admin.conf
+
+The include sits before the first location of the default and
+per-domain (vhn) blocks, as for *.https.conf. It is a separate suffix
+so that a route meant for administrators never reaches port 443, and
+a webmail route never reaches the administration port. An empty
+directory leaves the configuration unchanged, and zmproxyctl reload is
+enough after adding or removing a file.
+---
+ conf/nginx/nginx.conf.web.admin.default.template | 6 ++++++
+ conf/nginx/nginx.conf.web.admin.template         | 6 ++++++
+ 2 files changed, 12 insertions(+)
+
+diff --git a/conf/nginx/nginx.conf.web.admin.default.template b/conf/nginx/nginx.conf.web.admin.default.template
+index b35f8e3..1c2c3a8 100644
+--- a/conf/nginx/nginx.conf.web.admin.default.template
++++ b/conf/nginx/nginx.conf.web.admin.default.template
+@@ -19,6 +19,12 @@ server
+     proxy_ssl_ciphers             ${web.ssl.ciphers};
+     ${web.ssl.dhparam.enabled}ssl_dhparam             ${web.ssl.dhparam.file};
+ 
++    # zcs-ng: routes added by modules to the administration port, such as
++    # the zcs-ng administration console; an empty directory changes nothing.
++    # Kept apart from *.https.conf: a route meant for administrators never
++    # reaches port 443, and a webmail route never reaches this port.
++    include                 /etc/zcs-ng/nginx.d/*.admin.conf;
++
+     location /
+     {
+         # Proxy to Zimbra adminclient Upstream
+diff --git a/conf/nginx/nginx.conf.web.admin.template b/conf/nginx/nginx.conf.web.admin.template
+index 2af15ae..75d0485 100644
+--- a/conf/nginx/nginx.conf.web.admin.template
++++ b/conf/nginx/nginx.conf.web.admin.template
+@@ -22,6 +22,12 @@ server
+     ${web.ssl.dhparam.enabled}ssl_dhparam             ${web.ssl.dhparam.file};
+ 
+ 
++    # zcs-ng: routes added by modules to the administration port, such as
++    # the zcs-ng administration console; an empty directory changes nothing.
++    # Kept apart from *.https.conf: a route meant for administrators never
++    # reaches port 443, and a webmail route never reaches this port.
++    include                 /etc/zcs-ng/nginx.d/*.admin.conf;
++
+     location /
+     {
+         # Proxy to Zimbra adminclient Upstream
+-- 
+2.54.0 (Apple Git-157)
+

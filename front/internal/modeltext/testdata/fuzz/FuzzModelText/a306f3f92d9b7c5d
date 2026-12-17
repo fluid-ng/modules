@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"BACkground:url(&quot dAtA:imA)000000B       C  C    eC    E CCeC C    eC    C  C   E C C E&quot eCe(     ;color:#000\">")
+string("0")
+int(2000)

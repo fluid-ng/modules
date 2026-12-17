@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>#p{All:unset</stYle><div id=\"p\"><stYle>#p{All:unset")
+string("")
+int(2036)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A>00000000000 <A href=é00000000000000>\" 0")
+string("0")
+int(2030)

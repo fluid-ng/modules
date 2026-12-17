@@ -1,0 +1,134 @@
+[
+ {
+  "name": "misleading: another site",
+  "text": "www.example.org",
+  "href": "https://www.example.net/",
+  "verdict": "misleading"
+ },
+ {
+  "name": "misleading: text names a deceiving name's site",
+  "text": "www.example.org",
+  "href": "https://ex\u0430mple.org/",
+  "verdict": "misleading"
+ },
+ {
+  "name": "mail to another site",
+  "text": "support@example.org",
+  "href": "mailto:help@example.net",
+  "verdict": "mail_other"
+ },
+ {
+  "name": "mail to another address of the same site",
+  "text": "support@example.org",
+  "href": "mailto:other@example.org",
+  "verdict": "mail_other"
+ },
+ {
+  "name": "mail to an address that is not plain",
+  "text": "support@example.org",
+  "href": "mailto:a%20b@example.org",
+  "verdict": "mail_other"
+ },
+ {
+  "name": "deceptive: no address in the text",
+  "text": "Click here",
+  "href": "https://ex\u0430mple.example.org/login",
+  "verdict": "deceptive"
+ },
+ {
+  "name": "deceptive: the same name in text and link",
+  "text": "ex\u0430mple.example.org",
+  "href": "https://ex\u0430mple.example.org/",
+  "verdict": "deceptive"
+ },
+ {
+  "name": "deceptive: punycode that does not decode",
+  "text": "Click here",
+  "href": "https://xn--a-.example.org/",
+  "verdict": "deceptive"
+ },
+ {
+  "name": "deceptive: one writing, every letter passes for Latin",
+  "text": "Click here",
+  "href": "https://\u0430\u0440\u0440\u04cf\u0435.example.org/",
+  "verdict": "deceptive"
+ },
+ {
+  "name": "deceptive: Latin and Greek in one word",
+  "text": "Click here",
+  "href": "https://ex\u03bfmple.example.org/",
+  "verdict": "deceptive"
+ },
+ {
+  "name": "honest: same site",
+  "text": "www.example.org",
+  "href": "https://www.example.org/",
+  "verdict": ""
+ },
+ {
+  "name": "honest: no address in the text",
+  "text": "Click here",
+  "href": "https://www.example.org/",
+  "verdict": ""
+ },
+ {
+  "name": "honest: Cyrillic name",
+  "text": "Click here",
+  "href": "https://\u043f\u0440\u0438\u043c\u0435\u0440.example.org/",
+  "verdict": ""
+ },
+ {
+  "name": "honest: Greek name",
+  "text": "Click here",
+  "href": "https://\u03c0\u03b1\u03c1\u03ac\u03b4\u03b5\u03b9\u03b3\u03bc\u03b1.example.org/",
+  "verdict": ""
+ },
+ {
+  "name": "honest: Japanese with Latin",
+  "text": "Click here",
+  "href": "https://\u30d6\u30ed\u30b0abc.example.jp/",
+  "verdict": ""
+ },
+ {
+  "name": "honest: Korean with Latin",
+  "text": "Click here",
+  "href": "https://\ud55c\uad6dabc.example.kr/",
+  "verdict": ""
+ },
+ {
+  "name": "honest: Latin with accents",
+  "text": "Click here",
+  "href": "https://ex\u00e4mple.example.fr/",
+  "verdict": ""
+ },
+ {
+  "name": "honest: mailing service click counter",
+  "text": "www.example.org",
+  "href": "https://example.us1.list-manage.com/track/click?u=4f2a&id=91c",
+  "verdict": ""
+ },
+ {
+  "name": "honest: mail, the address shown",
+  "text": "support@example.org",
+  "href": "mailto:support@example.org",
+  "verdict": ""
+ },
+ {
+  "name": "honest: mail, no address in the text",
+  "text": "Write to us",
+  "href": "mailto:help@example.net",
+  "verdict": ""
+ },
+ {
+  "name": "honest: mail, empty address",
+  "text": "Write to us",
+  "href": "mailto:",
+  "verdict": ""
+ },
+ {
+  "name": "honest: not an address",
+  "text": "Read the letter online",
+  "href": "https://www.example.net/",
+  "verdict": ""
+ }
+]

@@ -1,0 +1,2 @@
+go test fuzz v1
+string("RGB(\xdf 0 0)")

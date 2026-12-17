@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>#p{All:vAr()0</stYle><A stYle=Color:><B id=\"p\"><stYle>#p{All:vAr(")
+string("")
+int(2000)

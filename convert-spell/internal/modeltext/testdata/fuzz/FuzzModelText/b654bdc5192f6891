@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@mediA [ }\xfc!{Color:</stYle>!")
+string("")
+int(2043)

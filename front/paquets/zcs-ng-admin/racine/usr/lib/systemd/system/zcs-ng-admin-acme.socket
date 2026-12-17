@@ -1,0 +1,20 @@
+# zcs-ng-admin-acme : le socket de la console, tenu par systemd (console.sock). La console y demande
+# l'état de l'agent et ses actions, avec le jeton de l'administrateur, que l'agent juge par
+# CheckRight. Il est à zcs-ng-acme:zcs-ng-admin en 0660 : seuls l'agent et la console l'atteignent.
+# Le socket principal de l'agent : -ecoute systemd le prend en premier. Ni activé ni démarré par le
+# paquet : voir zcs-ng-admin-config (docs/admin/certificats.md, § 3.2).
+[Unit]
+Description=zcs-ng-admin-acme : socket de la console
+ConditionPathExists=/etc/zcs-ng-admin/zcs-ng-admin.conf
+
+[Socket]
+ListenStream=/run/zcs-ng-admin-acme/console.sock
+Service=zcs-ng-admin-acme.service
+SocketUser=zcs-ng-acme
+SocketGroup=zcs-ng-admin
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

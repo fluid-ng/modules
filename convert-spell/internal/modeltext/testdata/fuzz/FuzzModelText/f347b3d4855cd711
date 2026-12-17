@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<P>url(<li>")
+string("0")
+int(1967)

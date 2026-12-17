@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp0&nbsp&nbsp&nbsp0")
+string("0")
+int(1988)

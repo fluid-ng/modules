@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>:0{Color-sCheme:light dArk}:0{BACkground:#000}@mediA(prefers-Color-sCheme:dArk){.email-body{BACkground:10</stYle><tABle ClAss= email-body 0><td><A>")
+string("0")
+int(2000)

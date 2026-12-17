@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>:root{Color-sCheme00{0:,0{0:")
+string("0")
+int(2000)

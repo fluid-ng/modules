@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@0{.C{-weBkit-teXt-fill-Color:#000</stYle><A stYle=Color:><B ClAss=\"C\">")
+string("0")
+int(2084)

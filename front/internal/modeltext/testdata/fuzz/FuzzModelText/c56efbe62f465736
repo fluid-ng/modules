@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<templAte><A><B><B></templAte>")
+string("0")
+int(1992)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"overflow:0;overflow-wrAp:\">\xcd\xcd\xcd\xcd\xcd\xcd")
+string("0")
+int(2010)

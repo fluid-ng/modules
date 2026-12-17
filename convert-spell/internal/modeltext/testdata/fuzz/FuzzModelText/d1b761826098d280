@@ -1,0 +1,4 @@
+go test fuzz v1
+string("\u202eA\u202eA")
+string("")
+int(2000)

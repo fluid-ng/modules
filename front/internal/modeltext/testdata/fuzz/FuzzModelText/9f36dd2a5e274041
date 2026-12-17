@@ -1,0 +1,4 @@
+go test fuzz v1
+string("</h1>0</h1></h1>")
+string("0")
+int(2060)

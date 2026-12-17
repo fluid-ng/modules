@@ -1,0 +1,6 @@
+go test fuzz v1
+[]byte("{\"id\":7,\"jsonrpc\":\"2.0\",\"method\":\"initialize\",\"params\":{\"capabilities\":{\"roots\":{\"listChanged\":true}},\"clientInfo\":{\"name\":\"ol20client\",\"version\":\"1\"},\"protocolVersion\":\"2025-11-2\"}}")
+string("tools/call")
+string("2026-07-28")
+string("mail_folde%s")
+string("Bearer zcsng_mcp_0123456789abcdef0123456789abcdef_c3ludGhldGljLXNlY3JldC1vZi10aGUtdGVzdHM")

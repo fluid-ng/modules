@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle 1 2 7 10 01 0 8 00>")
+string("0")
+int(1917)

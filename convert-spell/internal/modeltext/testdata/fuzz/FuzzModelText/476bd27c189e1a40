@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>#p{white-spACe:0</stYle><A id=\"p\">\t\t")
+string("")
+int(1771)

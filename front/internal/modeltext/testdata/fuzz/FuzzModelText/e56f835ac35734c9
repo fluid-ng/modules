@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.r{trAnsform:rotAte(0)</stYle><div ClAss=\"r\">")
+string("0")
+int(1968)

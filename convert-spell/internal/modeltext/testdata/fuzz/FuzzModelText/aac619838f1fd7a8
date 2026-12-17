@@ -1,0 +1,4 @@
+go test fuzz v1
+string("&#X80X&#X80")
+string("0")
+int(1984)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<html><heAd></heAd><BodY></A\xff></html>")
+string("")
+int(2000)

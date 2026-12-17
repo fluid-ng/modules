@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@media!00000000Color-sCheme  00000{0 0{Color:00000 0000 00000!")
+string("0")
+int(2000)

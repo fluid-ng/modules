@@ -1,0 +1,55 @@
+{{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
+{{/* ---------- Sessions and lock of an account ---------- */}}
+
+{{define "sessions"}}{{template "debut" .}}{{$v := .Data}}{{$a := $v.Account}}{{$l := $v.Lock}}
+<div class="fil"><a href="{{p "/domaines"}}">{{t "Domains"}}</a> / <a href="{{p "/domaines/"}}{{seg $v.Domain}}">{{$v.Domain}}</a> / <a href="{{p "/comptes/"}}{{seg $a.Name}}">{{$a.Name}}</a></div>
+<div class="entete">
+  <h1>{{t "Sessions and lock"}}</h1>
+  <span class="etiquette {{$l.Status}}">{{etatCompte $l.Status}}</span>
+  <div class="actions"><a class="bouton" href="{{p "/comptes/"}}{{seg $a.Name}}">{{t "Account sheet"}}</a></div>
+</div>
+<div class="pile">
+<div class="pile">
+<div class="carte">
+  <h2>{{t "Lock"}}</h2>
+  <dl class="infos">
+    <dt>{{t "State"}}</dt><dd>{{etatCompte $l.Status}}</dd>
+    {{if not $l.LockedAt.IsZero}}<dt>{{t "Locked on"}}</dt><dd>{{heure $l.LockedAt}}</dd>{{end}}
+    <dt>{{t "Recent failures"}}</dt><dd>{{$l.Failures}}{{if not $l.LastFailure.IsZero}}{{tf ", the last one on %s" (heure $l.LastFailure)}}{{end}}</dd>
+    <dt>{{t "Locking"}}</dt><dd>{{if not $l.Policy}}{{t "by its class of service, which you cannot read"}}{{else if $l.Enabled}}{{tf "after %s failures, for %s" (or $l.MaxFailures "?") (or $l.Duration "?")}}{{else}}{{t "disabled"}}{{end}}</dd>
+    <dt>{{t "Last sign-in"}}</dt><dd>{{or (date ($a.Attrs.Get "zimbraLastLogonTimestamp")) "—"}}</dd>
+  </dl>
+  {{if $l.Locked}}
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/deverrouiller" class="champs" id="debloquer">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <span class="aide">{{t "The account becomes active again, and the server forgets its failures. If the failures come from a phone or an application left on the old password, it will lock again: that is what needs fixing."}}</span>
+    <div class="boutons"><button type="submit" class="principal-btn">{{t "Unlock"}}</button></div>
+  </form>
+  {{else if and $l.Status (ne $l.Status "active")}}<p class="aide">{{t "This state is changed on the account sheet."}}</p>{{end}}
+  <p class="aide">{{t "Zimbra writes the last sign-in only once per period (zimbraLastLogonTimestampFrequency): it can be several days old."}}</p>
+</div>
+
+<div class="carte">
+  <h2>{{t "Close its sessions"}}</h2>
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/sessions/fermer" class="champs" id="fermer">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <span class="aide">{{t "Its token sessions (webmail, front, applications) stop at their next request: the console changes zimbraAuthTokenValidityValue, as a password change does. What authenticates by password (IMAP, POP) is not cut."}}{{if $v.Self}} {{t "This is your own account: your console session will stop too."}}{{end}}</span>
+    <div class="boutons"><button type="submit">{{t "Close its sessions"}}</button></div>
+  </form>
+</div>
+</div>
+
+<div class="carte">
+  <h2>{{t "Open sessions"}}{{if not $v.SessionsError}} <span class="sous">· {{len $v.Sessions}}</span>{{end}}</h2>
+  {{with $v.SessionsError}}<p class="vide">{{.Message}}</p>{{else}}{{if $v.Sessions}}
+  <table class="droits">
+    <thead><tr><th>{{t "Type|session"}}</th><th>{{t "Opened on"}}</th><th>{{t "Last access"}}</th></tr></thead>
+    <tbody>
+    {{range $v.Sessions}}<tr><td>{{t .Label}}</td><td>{{heure .Created}}</td><td>{{heure .Accessed}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}<p class="vide">{{t "No open session."}}</p>{{end}}
+  <p class="aide">{{t "The sessions of the mailboxd the console talks to (GetSessions). In a multiserver, those of another mailbox server are not there; nor are those of imapd, the IMAP service apart from mailboxd when it is installed. A closed session can stay listed until it expires, without opening anything any more."}}</p>{{end}}
+</div>
+</div>
+{{template "fin" .}}{{end}}

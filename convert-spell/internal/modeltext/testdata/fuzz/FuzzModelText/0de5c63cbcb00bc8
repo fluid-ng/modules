@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div dir=\"rtl\"stYle=\"white-spACe:nowrAp\">0000000000000000000000")
+string("0")
+int(1972)

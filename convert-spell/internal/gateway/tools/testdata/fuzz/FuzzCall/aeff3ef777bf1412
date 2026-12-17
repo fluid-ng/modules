@@ -1,0 +1,2 @@
+go test fuzz v1
+string("\"敠敠敘洠栘洠敠敠敘栠洕\"")

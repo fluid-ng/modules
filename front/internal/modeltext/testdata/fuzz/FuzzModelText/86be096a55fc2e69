@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0")
+string("0\xf6\xa0\x9a\x85\x93\x86\u05f6\xb3Ќ\xf2\xa2\xd5\xdb0\x87")
+int(2000)

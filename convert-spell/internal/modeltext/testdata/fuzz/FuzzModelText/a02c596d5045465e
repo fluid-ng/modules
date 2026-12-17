@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>#p{All:inherit</stYle><stYle>#p{All:inherit</stYle><C id=\"p\">")
+string("0")
+int(2058)

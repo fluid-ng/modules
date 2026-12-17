@@ -1,0 +1,4 @@
+go test fuzz v1
+string("տՌҭԌÙԅΜмбƦȒԖխӞÑ0φ")
+string("0")
+int(1808)

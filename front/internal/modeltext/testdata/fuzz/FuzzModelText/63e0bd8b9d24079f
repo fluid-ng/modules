@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>0{0:0{;BACkground:</stYle><A stYle=\"pAdding-top:0\">")
+string("0")
+int(2074)

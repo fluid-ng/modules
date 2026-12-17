@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<A00 stYle=:0><div stYle=\"displAY:;top:\"><div stYle=\"displAY:;top:\"><div stYle=\"displAY:;top:\"><div stYle=\"displAY:;top:\"><A stYle=\"displAY:;width:;height:;BACkground:;vertiCAl-Align:\">")
+string("0")
+int(2023)

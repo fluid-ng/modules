@@ -1,0 +1,2 @@
+go test fuzz v1
+string("\\a\\aaaaaa\\aaa\\aaaa\\aaaaaa\\aaaaaa\\aaaaaa\\aaaaaa\\aaaa\\aaaaaa\\aaaaaa\\aaa\\aaaa\\aaa")

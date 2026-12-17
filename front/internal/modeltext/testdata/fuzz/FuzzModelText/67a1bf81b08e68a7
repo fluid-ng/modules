@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div dir=\"rtl\"><tABle stYle=\"width:\"><td>")
+string("0")
+int(2057)

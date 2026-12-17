@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<C stYle=opACitY:><div stYle=\"opACitY:\">")
+string("0")
+int(1962)

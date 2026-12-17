@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('\u0084')
+byte(')')
+byte('\x00')
+byte('M')
+byte('7')
+bool(true)

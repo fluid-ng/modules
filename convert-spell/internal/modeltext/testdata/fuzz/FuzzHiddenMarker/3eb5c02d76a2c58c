@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('®')
+byte('\r')
+byte('\x05')
+byte('á')
+byte('\'')
+bool(false)

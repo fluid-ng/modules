@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0<A stYle= teXt-deCorAtion:01>&#X00&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90&#X90 0")
+string("0")
+int(1934)

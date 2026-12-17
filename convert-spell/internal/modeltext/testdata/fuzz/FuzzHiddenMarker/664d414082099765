@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('!')
+byte('ç')
+byte('I')
+byte('c')
+byte('!')
+bool(true)

@@ -1,0 +1,4 @@
+go test fuzz v1
+string(" ")
+string("0\n\n\x01\n\n\x10\n\n\x01\n\n\x10\n\n0")
+int(1988)

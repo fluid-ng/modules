@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<tABle><td BgColor=0 stYle=BACkground:\">")
+string("")
+int(1984)

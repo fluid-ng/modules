@@ -1,0 +1,841 @@
+{{define "debut"}}<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"historyCacheSize":0,"refreshOnHistoryMiss":true}'>
+<title>{{.ListName}} — zcs-ng</title>
+<link rel="stylesheet" href="{{p "/static/front.css"}}">
+<script src="{{p "/static/htmx.min.js"}}" defer></script>
+<script src="{{p "/static/front.js"}}" defer></script>
+<script src="{{p "/static/redaction.js"}}" defer></script>
+</head>
+<body data-prefixe="{{p ""}}" data-csrf="{{.CSRF}}" hx-headers='{"X-CSRF-Token": "{{.CSRF}}"}'>
+<div class="app">
+
+<header class="barre">
+  <button class="ibtn tiroir-btn" type="button" data-action="tiroir" aria-label="Dossiers" title="Dossiers" aria-expanded="false">{{icone "menu"}}</button>
+  <span class="titre-mobile">{{if egal .ListID "2"}}Réception{{else}}{{.ListName}}{{end}}</span>
+  <a class="marque" href="{{p "/"}}"><span class="logo" aria-hidden="true">z</span><span>zcs-ng</span></a>
+  <nav class="modules" aria-label="Modules">
+    <a class="module{{if not .Module}} on{{end}}" href="{{p "/"}}"{{if not .Module}} aria-current="page"{{end}}>Courrier</a>
+    <a class="module{{if egal .Module "agenda"}} on{{end}}" href="{{p "/agenda"}}"{{if egal .Module "agenda"}} aria-current="page"{{end}}>Agenda</a>
+    <a class="module{{if egal .Module "contacts"}} on{{end}}" href="{{p "/contacts"}}"{{if egal .Module "contacts"}} aria-current="page"{{end}}>Contacts</a>
+    <a class="module{{if egal .Module "fichiers"}} on{{end}}" href="{{p "/fichiers"}}"{{if egal .Module "fichiers"}} aria-current="page"{{end}}>Fichiers</a>
+    <a class="module{{if egal .Module "taches"}} on{{end}}" href="{{p "/taches"}}"{{if egal .Module "taches"}} aria-current="page"{{end}}>Tâches</a>
+  </nav>
+  <form class="recherche" role="search" action="{{p "/recherche"}}">
+    {{icone "search"}}
+    <label for="q" class="masque">Rechercher ou lancer une commande</label>
+    <input id="q" name="q" type="search" value="{{.Query}}" placeholder="Rechercher, ou lancer une commande…" autocomplete="off" data-ouvre-palette>
+    <span class="touches" aria-hidden="true"><kbd>⌘</kbd><kbd>K</kbd></span>
+  </form>
+  <div class="outils">
+    <button class="ibtn" type="button" data-action="theme" aria-label="Basculer le thème clair ou sombre" title="Basculer le thème clair ou sombre">{{icone "moon"}}</button>
+    <a class="ibtn" href="{{p "/reglages"}}" aria-label="Réglages" title="Réglages">{{icone "gear"}}</a>
+    <span class="av av-moi" role="img" aria-label="Compte : {{.Account}}" title="{{.Account}}">{{.Initials}}</span>
+    {{if .Session}}<form method="post" action="{{p "/deconnexion"}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button class="ibtn" type="submit" aria-label="Se déconnecter" title="Se déconnecter">{{icone "logout"}}</button></form>{{end}}
+  </div>
+</header>
+
+<div class="corps">
+{{end}}
+
+{{define "page"}}{{template "debut" .}}
+  <aside class="lateral">
+    <nav id="lateral" class="lateral-nav" aria-label="Dossiers">{{template "lateral" .}}</nav>
+    {{if .Info.Used}}<div class="quota">
+      {{if .Info.Quota}}<progress value="{{.Info.Used}}" max="{{.Info.Quota}}" aria-hidden="true"></progress>{{end}}
+      {{go .Info.Used}} utilisés{{if .Info.Quota}} sur {{go .Info.Quota}}{{end}}
+    </div>{{end}}
+    <div class="lateral-pied">
+      <button class="ibtn" type="button" data-action="theme" aria-label="Basculer le thème clair ou sombre" title="Basculer le thème clair ou sombre">{{icone "moon"}}</button>
+      {{if .Session}}<form method="post" action="{{p "/deconnexion"}}"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="ibtn" type="submit" aria-label="Se déconnecter" title="Se déconnecter">{{icone "logout"}}</button></form>{{end}}
+    </div>
+  </aside>
+  <div class="tiroir-voile" data-action="tiroir"></div>
+
+  <section class="liste" aria-label="Conversations" data-dossier="{{.ListID}}" data-requete="{{.Query}}" data-empreinte="{{.Fingerprint}}">
+    <div class="liste-tete">
+      <h1 title="{{.ListName}}">{{.ListName}}</h1>
+      {{if sauf .ListID "recherche"}}<div id="filtres" class="filtres">{{template "filtres" .}}</div>{{end}}
+    </div>
+    <div id="lot" class="lot" hidden>
+      <button class="ibtn" type="button" data-action="lot-vider" aria-label="Annuler la sélection" title="Annuler la sélection">{{icone "close"}}</button>
+      <span id="lot-nb" class="lot-nb" aria-live="polite"></span><span class="espace"></span>
+      <button class="ibtn" type="button" data-lot="archive" aria-label="Archiver la sélection" title="Archiver la sélection">{{icone "archive"}}</button>
+      <button class="ibtn" type="button" data-lot="flag" aria-label="Suivre la sélection" title="Suivre la sélection">{{icone "flag"}}</button>
+      <button class="ibtn" type="button" data-lot="read" aria-label="Marquer la sélection comme lue" title="Marquer la sélection comme lue">{{icone "lu"}}</button>
+      <button class="ibtn" type="button" data-lot="!read" aria-label="Marquer la sélection comme non lue" title="Marquer la sélection comme non lue">{{icone "nonlu"}}</button>
+      <button class="ibtn" type="button" data-palette="etiqueter" aria-label="Étiqueter la sélection" title="Étiqueter la sélection">{{icone "tagicon"}}</button>
+      <button class="ibtn" type="button" data-palette="deplacer" aria-label="Déplacer la sélection" title="Déplacer la sélection">{{icone "folder"}}</button>
+      {{if corbeille .ListID}}<button class="ibtn" type="button" data-action="conversation-detruire" aria-label="Supprimer définitivement la sélection" title="Supprimer définitivement la sélection">{{icone "trash"}}</button>{{else}}<button class="ibtn" type="button" data-lot="trash" aria-label="Supprimer la sélection" title="Supprimer la sélection">{{icone "trash"}}</button>{{end}}
+    </div>
+    <ul id="lignes" class="lignes" role="list">{{template "lignes" .}}</ul>
+    <span id="empreinte" data-empreinte="{{.Fingerprint}}" hidden></span>
+  </section>
+
+  <article id="lecture" class="lecture" tabindex="-1" aria-live="polite" writingsuggestions="false">
+    {{template "lecture" .}}
+  </article>
+{{template "fin" .}}{{end}}
+
+{{define "fin"}}</div>
+
+<dialog id="palette" class="palette" aria-label="Palette de commandes">
+  <form class="palette-champ" method="get" action="{{p "/recherche"}}">
+    {{icone "search"}}
+    <label for="palette-q" class="masque">Chercher un message, une action ou un dossier</label>
+    <input id="palette-q" name="q" type="text" autocomplete="off" spellcheck="false"
+           placeholder="Chercher un message, une action, un dossier…"
+           role="combobox" aria-controls="palette-resultats" aria-expanded="true" aria-autocomplete="list"
+           hx-get="{{p "/palette"}}" hx-trigger="input changed delay:120ms, ouvrir" hx-sync="this:replace" hx-target="#palette-resultats" hx-swap="innerHTML" hx-include="closest form">
+    <input type="hidden" name="mode" id="palette-mode">
+    <input type="hidden" name="module" value="{{.Module}}">
+    <input type="hidden" name="dossier" id="palette-dossier">
+    <input type="hidden" name="conv" id="palette-conv">
+    <input type="hidden" name="fil" id="palette-fil">
+    <input type="hidden" name="adresse" id="palette-adresse">
+    <input type="hidden" name="nonlu" id="palette-nonlu">
+    <input type="hidden" name="tag" id="palette-tag">
+    <input type="hidden" name="liste" id="palette-liste">
+    <kbd>esc</kbd>
+  </form>
+  <div id="palette-resultats" class="palette-resultats" role="listbox" aria-label="Résultats"></div>
+  <div class="palette-pied" aria-hidden="true">
+    <span><kbd>↑</kbd><kbd>↓</kbd> naviguer</span><span class="pied-recherche"><kbd>↵</kbd> ouvrir</span><span class="pied-choix"><kbd>↵</kbd> valider</span><span class="pied-recherche"><kbd>⇥</kbd> affiner</span><span class="espace"></span>
+    <span class="pied-recherche">Opérateurs : de: à: a:pj avant: après: étiquette:</span>
+  </div>
+</dialog>
+{{if egal .Module "agenda"}}<a class="fab" href="{{p "/agenda/nouveau"}}" hx-get="{{p "/agenda/nouveau"}}" hx-target="#evenement-contenu" aria-label="Nouvel événement">{{icone "pen"}}</a>
+{{else if egal .Module "contacts"}}{{if .Editable}}<a class="fab" href="{{lien "/contacts/c/" .AddressBook.ID}}/nouveau" hx-get="{{lien "/contacts/c/" .AddressBook.ID}}/nouveau" hx-target="#lecture" aria-label="Nouveau contact">{{icone "pen"}}</a>{{end}}
+{{else if egal .Module "taches"}}{{if .Editable}}<a class="fab" href="{{lien "/taches/l/" .List.ID}}/nouvelle" hx-get="{{lien "/taches/l/" .List.ID}}/nouvelle" hx-target="#lecture" aria-label="Nouvelle tâche">{{icone "pen"}}</a>{{end}}
+{{else if egal .Module "fichiers"}}{{if .Editable}}<button class="fab" type="button" data-action="fichiers-choisir" aria-label="Déposer des fichiers">{{icone "up"}}</button>{{end}}
+{{else}}<a class="fab" href="{{nouveaudepuis .ListID}}" hx-get="{{nouveaudepuis .ListID}}" hx-target="#redaction-zone" aria-label="Nouveau message">{{icone "pen"}}</a>{{end}}
+<nav class="onglets" aria-label="Navigation principale">
+  <a class="onglet{{if not .Module}} on{{end}}" href="{{p "/"}}"{{if not .Module}} aria-current="page"{{end}}>{{icone "inbox"}}Courrier</a>
+  <a class="onglet{{if egal .Module "agenda"}} on{{end}}" href="{{p "/agenda"}}"{{if egal .Module "agenda"}} aria-current="page"{{end}}>{{icone "cal"}}Agenda</a>
+  <a class="onglet{{if egal .Module "contacts"}} on{{end}}" href="{{p "/contacts"}}"{{if egal .Module "contacts"}} aria-current="page"{{end}}>{{icone "user"}}Contacts</a>
+  <a class="onglet{{if egal .Module "fichiers"}} on{{end}}" href="{{p "/fichiers"}}"{{if egal .Module "fichiers"}} aria-current="page"{{end}}>{{icone "fichiers"}}Fichiers</a>
+  <a class="onglet{{if egal .Module "taches"}} on{{end}}" href="{{p "/taches"}}"{{if egal .Module "taches"}} aria-current="page"{{end}}>{{icone "tache"}}Tâches</a>
+  <a class="onglet" href="{{p "/reglages"}}">{{icone "gear"}}Réglages</a>
+</nav>
+<div id="redaction-zone">{{with .Compose}}{{template "redaction" .}}{{end}}</div>
+<dialog id="nouveau-dossier" class="petit-dialogue" aria-label="Dossier">
+  <form method="post" action="{{p "/dossiers"}}" data-dialogue><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="parent"><input type="hidden" name="op"><input type="hidden" name="o">
+    <p class="dialogue-texte" hidden></p>
+    <label for="nom-dossier">Nom du dossier</label><input id="nom-dossier" name="nom" required maxlength="128" autocomplete="off">
+    <p class="erreur" role="alert" hidden></p>
+    <div class="rapide-pied"><span class="espace"></span><button class="btn" type="button" data-action="fermer-dialogue">Annuler</button><button class="btn btn-accent" type="submit">Créer</button></div>
+  </form>
+</dialog>
+<dialog id="confirmer-suppr" class="petit-dialogue" aria-labelledby="suppr-titre">
+  <form method="dialog">
+    <h2 class="dialogue-titre" id="suppr-titre">Mettre à la corbeille ?</h2>
+    <p class="dialogue-texte" id="suppr-objet"></p>
+    <label class="case-dialogue"><input type="checkbox" id="suppr-toujours"> Ne plus demander sur ce navigateur</label>
+    <div class="rapide-pied"><span class="espace"></span><button class="btn" type="button" data-action="fermer-dialogue">Annuler</button><button class="btn btn-danger" type="submit" value="oui">Supprimer</button></div>
+  </form>
+</dialog>
+<dialog id="confirmer-destruction" class="petit-dialogue" aria-labelledby="destruction-titre">
+  <form method="dialog">
+    <h2 class="dialogue-titre" id="destruction-titre">Supprimer définitivement ?</h2>
+    <p class="dialogue-texte" id="destruction-objet"></p>
+    <p class="dialogue-texte">Les messages de la corbeille seront supprimés. Cela ne s’annule pas.</p>
+    <div class="rapide-pied"><span class="espace"></span><button class="btn" type="button" data-action="fermer-dialogue">Annuler</button><button class="btn btn-danger" type="submit" value="oui">Supprimer définitivement</button></div>
+  </form>
+</dialog>
+<dialog id="partage" class="petit-dialogue dialogue-large" aria-label="Partager un dossier"><div id="partage-contenu"></div></dialog>
+<dialog id="apercu" class="apercu" aria-label="Aperçu de la pièce jointe"><form method="dialog"><button class="ibtn" aria-label="Fermer l’aperçu" title="Fermer l’aperçu">{{icone "close"}}</button></form><img alt=""></dialog>
+<div id="annonce" class="annonce" role="status" aria-live="polite" hidden></div>
+</div>
+</body>
+</html>{{end}}
+
+{{define "filtres"}}{{$d := printf "%s" (lien "/d/" .Folder.ID)}}
+<a class="chip chip-mobile{{if not .Filter}} on{{end}}" href="{{$d}}">Tout</a>
+<a class="chip{{if egal (printf "%s" .Filter) "nonlu"}} on{{end}}" href="{{$d}}{{if not (egal (printf "%s" .Filter) "nonlu")}}?f=nonlu{{end}}"{{if egal (printf "%s" .Filter) "nonlu"}} aria-current="true"{{end}}>Non lus{{if .Folder.Unread}} · {{.Folder.Unread}}{{end}}</a>
+<a class="chip chip-bureau{{if egal (printf "%s" .Filter) "pj"}} on{{end}}" href="{{$d}}{{if not (egal (printf "%s" .Filter) "pj")}}?f=pj{{end}}"{{if egal (printf "%s" .Filter) "pj"}} aria-current="true"{{end}}>Pièces jointes</a>
+<a class="chip chip-mobile" href="{{p "/d/flag"}}">Suivis</a>
+{{end}}
+
+{{define "lateral"}}{{$trashed := intrash .Folders}}
+<a class="btn btn-accent nouveau" href="{{nouveaudepuis .ListID}}" hx-get="{{nouveaudepuis .ListID}}" hx-target="#redaction-zone" data-touche="c">{{icone "pen"}}<span>Nouveau message</span><kbd>C</kbd></a>
+{{range .Folders}}{{if and (not .IsTag) (not .Share) (sauf .Icon "folder")}}{{template "nav-dossier" (navroot . $.ListID $trashed)}}{{end}}{{end}}
+{{if $trashed}}<div class="section-repli" id="section-corbeille">{{range $trashed}}{{template "nav-dossier" (nav . $.ListID)}}{{end}}</div>{{end}}
+<div class="titre-section titre-dossiers"><button class="titre-repli" type="button" data-action="replier" data-section="dossiers" aria-expanded="true" aria-controls="section-dossiers">{{icone "chevron"}}<span>Dossiers</span></button><button class="ibtn" type="button" data-action="dossier" aria-label="Créer un dossier" title="Créer un dossier">{{icone "plusdossier"}}</button></div>
+<div class="section-repli" id="section-dossiers">{{range .Folders}}{{if and (not .IsTag) (not .Share) (not .Trash) (egal .Icon "folder")}}{{template "nav-dossier" (nav . $.ListID)}}{{end}}{{end}}</div>
+<div class="titre-section titre-dossiers"><button class="titre-repli" type="button" data-action="replier" data-section="partages" aria-expanded="true" aria-controls="section-partages">{{icone "chevron"}}<span>Partagés avec moi</span></button><a class="ibtn" href="{{p "/reglages"}}#partages" aria-label="Voir les partages reçus" title="Voir les partages reçus">{{icone "plusdossier"}}</a></div>
+<div class="section-repli" id="section-partages">{{range .Folders}}{{if .Share}}{{template "nav-dossier" (nav . $.ListID)}}{{end}}{{end}}</div>
+<div class="titre-section titre-dossiers"><button class="titre-repli" type="button" data-action="replier" data-section="etiquettes" aria-expanded="true" aria-controls="section-etiquettes">{{icone "chevron"}}<span>Étiquettes</span></button><button class="ibtn" type="button" data-action="etiquette" aria-label="Créer une étiquette" title="Créer une étiquette">{{icone "plusdossier"}}</button></div>
+<div class="section-repli" id="section-etiquettes">{{range .Folders}}{{if .IsTag}}<div class="nav-ligne">
+<a class="nav{{if egal .ID $.ListID}} on{{end}}" href="{{lien "/d/" .ID}}" title="{{.Name}}" data-depot-tag="{{.Name}}"><span class="pastille c-{{.Color}}" aria-hidden="true"></span><span class="nom">{{.Name}}</span></a><button class="ibtn nav-plus" type="button" data-palette="dossier" data-id="{{.ID}}" aria-label="Actions sur {{.Name}}" title="Actions sur cette étiquette">{{icone "plus"}}</button>
+</div>{{end}}{{end}}</div>
+{{end}}
+
+{{define "repli-corbeille"}}<button class="ibtn nav-repli" type="button" data-action="replier" data-section="corbeille" aria-expanded="true" aria-controls="section-corbeille" aria-label="Dossiers de la corbeille" title="Replier ou déplier">{{icone "chevron"}}</button>{{end}}
+
+{{define "nav-dossier"}}<div class="nav-ligne">
+<a class="nav prof-{{.Depth}}{{if .Current}} on{{end}}" href="{{lien "/d/" .ID}}" title="{{.Name}}{{if .Owner}} — {{.Owner}}{{end}}" data-dossier="{{.Icon}}" data-depot="{{.ID}}"{{if .Current}} aria-current="page"{{end}}>
+  {{icone .Icon}}<span class="nom">{{.Name}}</span>{{if .Unread}}<span class="compte">{{.Unread}}<span class="masque"> non lus</span></span>{{end}}
+</a>{{if .Folds}}{{template "repli-corbeille"}}{{end}}{{if .AActions}}<button class="ibtn nav-plus" type="button" data-palette="dossier" data-id="{{.ID}}" aria-label="Actions sur {{.Name}}" title="Actions sur ce dossier">{{icone "plus"}}</button>{{end}}
+</div>{{end}}
+
+{{define "lignes"}}
+{{range .List}}
+{{$d := $.Folder.ID}}{{if egal $.ListID "recherche"}}{{$d = .FolderID}}{{end}}
+<li>
+  {{if sauf $.ListID "recherche"}}<input class="coche" type="checkbox" value="{{.ID}}" aria-label="Sélectionner : {{.Subject}}" data-coche>{{end}}
+  <a class="ligne{{if egal .ID $.Selection}} sel{{end}}{{if .Unread}} nonlu{{end}}" draggable="true" data-conv="{{.ID}}" data-dossier-conv="{{$d}}" data-tags="{{nomstags .Tags}}"
+     href="{{lien "/d/" $d}}/m/{{.ID}}{{if $.Filter}}?f={{$.Filter}}{{else if $.Query}}?r={{urlquery $.Query}}{{end}}"
+     hx-get="{{lien "/d/" $d}}/m/{{.ID}}{{if $.Filter}}?f={{$.Filter}}{{else if $.Query}}?r={{urlquery $.Query}}{{end}}" hx-target="#lecture" hx-swap="innerHTML" hx-push-url="true"
+     {{if egal .ID $.Selection}}aria-current="true" {{end}}data-ligne>
+    <span class="av {{avatar (or .Email .From)}}" aria-hidden="true">{{.Initials}}</span>
+    <span class="ligne-texte">
+      <span class="ligne-haut"><span class="de">{{.From}}</span>{{if pluriel .Count}}<span class="nb">{{.Count}}</span>{{end}}<span class="date">{{quand .Date}}</span></span>
+      <span class="objet">{{.Subject}}</span>
+      <span class="ligne-bas"><span class="extrait">{{.Snippet}}</span>
+        {{if $.Query}}{{with $.NameFolder .FolderID}}<span class="ligne-dossier">{{.}}</span>{{end}}{{end}}
+        {{range .Tags}}<span class="pastille c-{{.Color}}" title="{{.Name}}"><span class="masque">{{.Name}}</span></span>{{end}}
+        {{if .HasAtt}}<span class="i-pj" title="Pièce jointe">{{icone "clip"}}<span class="masque">Pièce jointe</span></span>{{end}}
+        {{if .Flagged}}<span class="i-suivi" title="Suivi">{{icone "flag"}}<span class="masque">Suivi</span></span>{{end}}
+        {{if .Unread}}<span class="point" aria-hidden="true"></span><span class="masque">Non lu</span>{{end}}
+      </span>
+    </span>
+  </a>
+  {{if and (sauf $.ListID "recherche") (not $.Folder.Share) (sauf $.Folder.Icon "draft")}}<button class="ibtn ligne-lu ligne-archiver" type="button" data-lu="{{.ID}}" data-op="archive" aria-label="Archiver" title="Archiver">{{icone "archive"}}</button>{{end}}
+  {{if sauf $.ListID "recherche"}}<button class="ibtn ligne-lu" type="button" data-lu="{{.ID}}" data-op="{{if .Unread}}read{{else}}!read{{end}}" aria-label="{{if .Unread}}Marquer comme lu{{else}}Marquer comme non lu{{end}}" title="{{if .Unread}}Marquer comme lu{{else}}Marquer comme non lu{{end}}">{{if .Unread}}{{icone "lu"}}{{else}}{{icone "nonlu"}}{{end}}</button>{{end}}
+</li>
+{{else}}
+<li class="vide">Rien ici pour l’instant.</li>
+{{end}}
+{{if .Plus}}<li class="plus"><a href="{{lien "/d/" .Folder.ID}}?debut={{.Plus}}{{if .Filter}}&f={{.Filter}}{{end}}" hx-get="{{lien "/d/" .Folder.ID}}/plus?debut={{.Plus}}{{if .Filter}}&f={{.Filter}}{{end}}" hx-trigger="intersect once" hx-target="closest li" hx-swap="outerHTML">Afficher la suite</a></li>{{end}}
+{{end}}
+
+{{define "lecture"}}{{with .Current}}
+{{$base := printf "%s/m/%s" (lien "/d/" $.Folder.ID) .ID}}
+{{$action := printf "%s/action" $base}}{{if $.Filter}}{{$action = printf "%s?f=%s" $action $.Filter}}{{end}}
+<div class="actions">
+  <a class="ibtn retour" href="{{if $.Query}}{{p "/recherche"}}?q={{urlquery $.Query}}{{else}}{{lien "/d/" $.Folder.ID}}{{end}}" aria-label="Retour à la liste" title="Retour à la liste">{{icone "back"}}</a>
+  {{$cible := .Last}}{{$r := printf "%s/nouveau?m=%s" (p "") $cible.ID}}
+  {{if not $cible.Draft}}
+  <a class="btn" href="{{$r}}&type=r" hx-get="{{$r}}&type=r" hx-target="#redaction-zone" data-touche="r">{{icone "reply"}}Répondre<kbd>R</kbd></a>
+  <a class="btn" href="{{$r}}&type=a" hx-get="{{$r}}&type=a" hx-target="#redaction-zone" data-touche="a">Répondre à tous<kbd>A</kbd></a>
+  <a class="btn" href="{{$r}}&type=f" hx-get="{{$r}}&type=f" hx-target="#redaction-zone" data-touche="f">{{icone "forward"}}Transférer<kbd>F</kbd></a>
+  {{end}}
+  <span class="espace"></span>
+  {{if not $.Folder.Share}}<button class="ibtn" type="button" hx-post="{{$action}}" hx-vals='{"op":"archive"}' hx-target="#lecture" data-touche="e" aria-label="Archiver (E)" title="Archiver (E)">{{icone "archive"}}</button>{{end}}
+  {{template "suivi" (suivi $action .Flagged)}}
+  {{template "bouton-lu" (boutonlu $action .Unread)}}
+  <button class="ibtn" type="button" data-palette="etiqueter" data-touche="l" aria-label="Étiqueter (L)" title="Étiqueter (L)">{{icone "tagicon"}}</button>
+  <button class="ibtn" type="button" data-palette="deplacer" data-touche="v" aria-label="Déplacer (V)" title="Déplacer (V)">{{icone "folder"}}</button>
+  {{if corbeille $.Folder.ID}}<button class="ibtn" type="button" data-action="conversation-detruire" data-ouverte="1" data-touche="#" aria-label="Supprimer définitivement (Suppr)" title="Supprimer définitivement (Suppr)">{{icone "trash"}}</button>{{else}}<button class="ibtn" type="button" hx-post="{{$action}}" hx-vals='{"op":"trash"}' hx-target="#lecture" data-touche="#" aria-label="Supprimer (Suppr)" title="Supprimer (Suppr)">{{icone "trash"}}</button>{{end}}
+  <button class="ibtn" type="button" data-palette="plus" aria-label="Plus d’actions" title="Plus d’actions">{{icone "plus"}}</button>
+  <a href="{{tacheDepuis $.Folder.ID .ID}}" data-touche="t" hidden></a>
+</div>
+<div class="fil" data-dossier="{{$.Folder.ID}}" data-conv="{{.ID}}">
+  <h2>{{.Subject}}</h2>
+  <div class="fil-info">
+    {{template "etiquette" (etiquette $action .Tags)}}
+    {{if .Replies}}<button class="btn btn-leger tout-deplier" type="button" data-action="deplier" data-touche=";">Tout déplier<kbd>;</kbd></button>{{end}}
+  </div>
+  <div class="msgs">{{range .Messages}}{{template "message" (msg $base .)}}{{end}}</div>
+  {{if not $cible.Draft}}<form class="rapide" data-envoi="rapide" method="post" action="{{p "/redaction/rapide"}}">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="m" value="{{$cible.ID}}"><input type="hidden" name="type" value="r">
+    <label for="rapide-texte">Réponse rapide à {{noms ($cible.Recipients $.Account)}}</label>
+    <textarea id="rapide-texte" name="texte" rows="2" placeholder="Écrire une réponse…" writingsuggestions="true"></textarea>
+    <div class="rapide-pied"><span class="discret"><kbd>⌘</kbd> <kbd>↵</kbd> pour envoyer</span><span class="espace"></span><button class="btn btn-accent" type="submit">Envoyer</button></div>
+  </form>{{end}}
+</div>
+{{else}}
+<div class="accueil"><p>Choisissez une conversation, ou appuyez sur <kbd>J</kbd> pour ouvrir la première.</p></div>
+{{end}}{{end}}
+
+{{define "message"}}
+<details class="msg{{if .Unread}} msg-nouveau{{end}}"{{if .Charge}} open{{else}} hx-get="{{.Link}}" hx-trigger="toggle once" hx-target="find .msg-contenu"{{end}}>
+  <summary class="msg-tete">
+    <span class="av {{avatar (or .Email .From)}}" aria-hidden="true">{{.Initials}}</span>
+    <span class="msg-qui"><strong>{{.From}}</strong> <span class="discret msg-email">{{.Email}}</span>{{if .Draft}} <span class="chip">Brouillon</span>{{end}}{{if .Unread}}<span class="masque"> Non lu</span>{{end}}</span>
+    <span class="msg-extrait">{{.Snippet}}</span>
+    <time class="discret" datetime="{{.Date.Format "2006-01-02T15:04"}}" title="{{.Date.Format "02/01/2006 15:04"}}">{{quandLong .Date}}</time>
+  </summary>
+  <div class="msg-contenu">{{if .Charge}}{{template "contenu" .}}{{else}}<a class="lien" href="{{.Link}}">Afficher ce message</a>{{end}}</div>
+</details>
+{{end}}
+
+{{define "erreur"}}<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.}} — zcs-ng</title>
+<link rel="stylesheet" href="{{p "/static/front.css"}}">
+<script src="{{p "/static/front.js"}}" defer></script>
+</head>
+<body class="page-connexion">
+<main class="connexion">
+  <div class="marque marque-grande"><span class="logo" aria-hidden="true">z</span><span>zcs-ng</span></div>
+  <div class="carte"><h1>{{.}}</h1><p class="secondaire">Il a peut-être été supprimé ou déplacé depuis.</p><a class="btn btn-accent" href="{{p "/"}}">Retour à la boîte de réception</a></div>
+</main>
+</body>
+</html>{{end}}
+
+{{define "rcp"}}<span class="rcp"><span class="av av-xs {{avatar .Email}}" aria-hidden="true">{{.Initials}}</span><span class="rcp-nom" title="{{.Email}}">{{.Label}}</span><input type="hidden" name="{{.Field}}" value="{{.Value}}"><button class="ibtn" type="button" data-action="retirer" aria-label="Retirer {{.Label}}" title="Retirer {{.Label}}">{{icone "close"}}</button></span>{{end}}
+
+{{define "suggestions"}}{{range .}}<button class="sug" type="button" role="option" aria-selected="false" data-email="{{.Email}}" data-nom="{{.Name}}">
+  <span class="av av-petit {{avatar .Email}}" aria-hidden="true">{{.Initials}}</span><span class="it-texte"><strong>{{.Label}}</strong><span class="discret">{{if .Group}}Liste · {{end}}{{.Email}}</span></span>
+</button>{{end}}{{end}}
+
+{{define "redaction"}}
+<div class="voile" data-action="fermer-redaction"></div>
+<form id="redaction" class="redaction" method="post" action="{{p "/redaction/envoyer"}}" aria-label="{{.Title}}" data-envoi="redaction">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="id" value="{{.ID}}">
+  <input type="hidden" name="jeton" value="{{.Token}}">
+  <input type="hidden" name="origine" value="{{.Origin}}">
+  <input type="hidden" name="rt" value="{{.ReplyType}}">
+  <input type="hidden" name="irt" value="{{.InReplyTo}}">
+  <input type="hidden" name="corps" id="r-corps">
+  <div class="r-tete">
+    <h1>{{.Title}}</h1>
+    <span class="discret" id="r-etat" aria-live="polite"></span>
+    <button class="ibtn" type="button" data-action="reduire" aria-label="Réduire" title="Réduire">{{icone "min"}}</button>
+    <button class="ibtn" type="button" data-action="plein-ecran" aria-label="Plein écran" title="Plein écran">{{icone "expand"}}</button>
+    <button class="ibtn" type="button" data-action="fermer-redaction" aria-label="Fermer" title="Fermer">{{icone "close"}}</button>
+  </div>
+  <div class="r-replie">
+  <div class="fld" data-champ="a">
+    <label for="r-a">À</label>
+    <div class="rcps">{{range .To}}{{template "rcp" (rcp "a" .)}}{{end}}<input id="r-a" name="a-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
+    <button class="lien-fin" type="button" data-action="montrer" data-cible="cc"{{if .Cc}} hidden{{end}}>Cc</button>
+    <button class="lien-fin" type="button" data-action="montrer" data-cible="cci">Cci</button>
+    <div class="sugs" role="listbox" aria-label="Suggestions" hidden></div>
+  </div>
+  {{if .Senders}}<div class="fld"><label for="r-de">De</label><select id="r-de" class="r-de" name="de">{{range .Senders}}<option value="{{.Value}}" data-signature="{{.SignatureID}}"{{if egal .Value $.From}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>{{end}}
+  {{range .Signatures}}<template data-signature="{{.ID}}">{{.HTML}}</template>{{end}}
+  <div class="fld" data-champ="cc"{{if not .Cc}} hidden{{end}}>
+    <label for="r-cc">Cc</label>
+    <div class="rcps">{{range .Cc}}{{template "rcp" (rcp "cc" .)}}{{end}}<input id="r-cc" name="cc-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
+    <div class="sugs" role="listbox" aria-label="Suggestions" hidden></div>
+  </div>
+  <div class="fld" data-champ="cci" hidden>
+    <label for="r-cci">Cci</label>
+    <div class="rcps"><input id="r-cci" name="cci-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
+    <div class="sugs" role="listbox" aria-label="Suggestions" hidden></div>
+  </div>
+  <div class="fld"><label for="r-objet">Objet</label><input id="r-objet" class="r-objet" name="objet" value="{{.Subject}}" autocomplete="off"></div>
+  <div class="r-zone" id="r-zone">
+    <div id="r-texte" class="r-texte" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message">{{.Body}}</div>
+    <noscript><textarea class="r-sans-js" name="texte" rows="12" aria-label="Message"></textarea></noscript>
+    <div class="r-pieces" id="r-pieces">
+      {{range .Attachments}}<div class="pj piece"><span class="ext ext-{{.Ext}}" aria-hidden="true">{{.Ext}}</span><span class="pj-texte"><span class="pj-nom">{{.Name}}</span><span class="discret">{{.Size}}</span></span>{{if .Document}}<input type="hidden" name="document" value="{{.Document}}">{{else}}<input type="hidden" name="reprise" value="{{.Reuse}}">{{end}}<button class="ibtn" type="button" data-action="retirer-piece" aria-label="Retirer {{.Name}}" title="Retirer {{.Name}}">{{icone "close"}}</button></div>{{end}}
+      <label class="depot" for="r-fichiers">{{icone "up"}}Déposez des fichiers ici</label>
+      <input id="r-fichiers" class="masque" type="file" multiple tabindex="-1">
+    </div>
+  </div>
+  <div class="r-pied">
+    <div class="envoi">
+      <button class="envoyer" type="submit">Envoyer<kbd>⌘↵</kbd></button>
+      <button class="programmer" type="button" data-action="programmer" aria-label="Programmer l’envoi" aria-expanded="false">{{icone "chevron"}}</button>
+      <div class="menu-envoi" id="r-menu" hidden>
+        <button type="button" data-quand="demain">Demain à 8 h</button>
+        <button type="button" data-quand="lundi">Lundi à 8 h</button>
+        <label>Choisir une date<input type="datetime-local" id="r-quand"></label>
+        <button type="button" data-quand="choisi">Programmer</button>
+      </div>
+    </div>
+    <span class="r-sep"></span>
+    <button class="ibtn" type="button" data-commande="bold" aria-label="Gras" title="Gras">{{icone "bold"}}</button>
+    <button class="ibtn" type="button" data-commande="italic" aria-label="Italique" title="Italique">{{icone "italic"}}</button>
+    <button class="ibtn" type="button" data-commande="insertUnorderedList" aria-label="Liste" title="Liste">{{icone "list"}}</button>
+    <button class="ibtn" type="button" data-action="lien" aria-label="Lien" title="Lien">{{icone "link"}}</button>
+    <button class="ibtn" type="button" data-action="joindre" aria-label="Joindre un fichier" title="Joindre un fichier">{{icone "clip"}}</button>
+    <button class="ibtn" type="button" data-palette="joindre-fichiers" aria-label="Joindre depuis Fichiers" title="Joindre depuis Fichiers">{{icone "fichiers"}}</button>
+    <span class="espace"></span>
+    <span class="discret r-rappel">Annulation possible pendant 10 s après l’envoi</span>
+    <button class="ibtn" type="button" data-action="abandonner" aria-label="Supprimer le brouillon" title="Supprimer le brouillon">{{icone "trash"}}</button>
+  </div>
+  </div>
+</form>
+{{end}}
+
+{{define "contenu"}}
+{{with .Invitation}}{{template "invitation" (carte . $.Link)}}{{end}}
+{{with .Share}}{{template "avis-partage" (cartepartage . $.Link)}}{{end}}
+{{if .To}}<p class="secondaire msg-dest">À : {{.To}}{{if .Cc}} · Cc : {{.Cc}}{{end}}</p>{{end}}
+{{if .Draft}}<div><a class="btn" href="{{p "/nouveau"}}?type=brouillon&m={{.ID}}" hx-get="{{p "/nouveau"}}?type=brouillon&m={{.ID}}" hx-target="#redaction-zone">{{icone "pen"}}Reprendre ce brouillon</a></div>{{end}}
+{{if .HTML}}
+  {{$corps := printf "%s/corps" .Link}}
+  {{if and (bloquees .HTML) (not .Trusted)}}
+  <div class="bandeau">Les images distantes de ce message sont bloquées : elles peuvent signaler à l’expéditeur que vous l’avez lu.
+    <a class="btn" href="{{$corps}}?images=1" target="corps-{{.ID}}" data-images>Afficher les images</a>
+    {{if .Email}}<form hx-post="{{p "/confiance"}}" hx-swap="none" data-confiance><input type="hidden" name="adresse" value="{{.Email}}"><button class="btn" type="submit">Toujours pour {{.Email}}</button></form>{{end}}</div>
+  {{end}}
+  <iframe name="corps-{{.ID}}" class="corps-html{{if feuille .HTML}} feuille{{end}}" src="{{$corps}}" title="Contenu du message"
+          sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin" referrerpolicy="no-referrer" data-corps></iframe>
+{{else}}
+<div class="texte">{{range .Paragraphs}}<p>{{.}}</p>{{end}}{{if .Quoted}}
+  <details class="cite"><summary>Texte cité</summary><div class="cite-texte">{{range .Quoted}}<p>{{.}}</p>{{end}}</div></details>{{end}}</div>
+{{end}}
+<div class="msg-outils"><a class="lien-fin" href="{{.Link}}/original" target="_blank" rel="noopener">Voir l’original</a><button class="lien-fin" type="button" data-action="imprimer">Imprimer</button></div>
+{{if .Attachments}}<div class="pjs">{{range .Attachments}}{{$pj := printf "%s/pj/%s" $.Link .Part}}
+  <div class="pj"><span class="ext ext-{{.Ext}}" aria-hidden="true">{{.Ext}}</span>
+  {{if .Preview}}<a class="pj-texte" href="{{$pj}}" target="_blank" rel="noopener"{{if .Image}} data-apercu{{end}}><span class="pj-nom">{{.Name}}</span><span class="discret">{{.Size}} · Aperçu</span></a>
+  {{else}}<span class="pj-texte"><span class="pj-nom">{{.Name}}</span><span class="discret">{{.Size}}</span></span>{{end}}
+  <button class="ibtn" type="button" hx-post="{{$pj}}/fichiers" hx-vals="{{valsnom .Name}}" hx-swap="none" aria-label="Enregistrer {{.Name}} dans Fichiers" title="Enregistrer dans Fichiers">{{icone "fichiers"}}</button>
+  <a class="ibtn" href="{{$pj}}?telecharger=1" aria-label="Télécharger {{.Name}}" title="Télécharger {{.Name}}">{{icone "down"}}</a></div>
+{{end}}</div>{{end}}
+{{end}}
+
+{{define "suivi"}}<button id="bouton-suivi" class="ibtn{{if .Flagged}} actif{{end}}" type="button" hx-post="{{.Action}}" hx-vals='{"op":"{{if .Flagged}}!flag{{else}}flag{{end}}"}' hx-target="#lecture" data-touche="s" aria-pressed="{{if .Flagged}}true{{else}}false{{end}}" aria-label="{{if .Flagged}}Ne plus suivre{{else}}Suivre{{end}} (S)"{{if .Outside}} hx-swap-oob="true"{{end}}>{{icone "flag"}}</button>{{end}}
+
+{{define "partage"}}<form hx-post="{{lien "/partage/" .Folder.ID}}" hx-target="#partage-contenu" hx-swap="innerHTML">
+  <h2 class="dialogue-titre">Partager « {{.Folder.Name}} »</h2>
+  {{if .Done}}<p class="confirme" role="status">{{.Done}}</p>{{end}}{{if .Error}}<p class="erreur" role="alert">{{.Error}}</p>{{end}}
+  <ul class="acces" role="list">{{range .Access}}<li><span class="av av-petit {{avatar .Name}}" aria-hidden="true">{{initiales .Name}}</span><span class="acces-nom">{{.Name}}</span>{{if .External}}<span class="chip">Extérieur</span>{{end}}<span class="secondaire">{{droits .Rights}}</span>
+    <button class="ibtn" type="button" hx-post="{{lien "/partage/" $.Folder.ID}}/retirer" hx-vals="{{valsacces .ID}}" hx-target="#partage-contenu" hx-swap="innerHTML" aria-label="Retirer l’accès de {{.Name}}" title="Retirer l’accès de {{.Name}}">{{icone "close"}}</button></li>
+  {{else}}<li class="secondaire">Personne d’autre n’y a accès.</li>{{end}}</ul>
+  {{if .External}}<div class="partage-externe" role="alert">
+    <p><strong>{{.Input}}</strong> n’a pas de compte sur ce serveur. Vérifiez l’adresse : cette personne recevra par mail un lien pour créer son accès, en lecture seule.</p>
+    <input type="hidden" name="adresse" value="{{.Input}}"><input type="hidden" name="droits" value="r"><input type="hidden" name="externe" value="{{.Input}}">
+    <div class="rapide-pied"><span class="espace"></span><button class="btn" type="button" hx-get="{{lien "/partage/" .Folder.ID}}" hx-target="#partage-contenu" hx-swap="innerHTML">Corriger</button><button class="btn btn-accent" type="submit">Partager à l’extérieur</button></div>
+  </div>{{else}}
+  <label for="partage-adresse">Partager avec</label><input id="partage-adresse" name="adresse" type="email" required autocomplete="off" placeholder="adresse@domaine" value="{{.Input}}">
+  <label for="partage-droits">Droits</label><select id="partage-droits" name="droits"><option value="r">Lecture</option><option value="rwidx">Lecture et écriture</option><option value="rwidxa">Gestion</option></select>
+  <div class="rapide-pied"><span class="espace"></span><button class="btn" type="button" data-action="fermer-dialogue">Fermer</button><button class="btn btn-accent" type="submit">Partager</button></div>
+{{end}}
+</form>{{end}}
+
+{{define "bouton-lu"}}<button id="bouton-lu" class="ibtn" type="button" hx-post="{{.Action}}" hx-vals='{"op":"{{if .Unread}}read{{else}}!read{{end}}"}' hx-target="#lecture" data-touche="u" data-nonlu="{{if .Unread}}1{{end}}" aria-label="{{if .Unread}}Marquer comme lu (U){{else}}Marquer comme non lu (U){{end}}" title="{{if .Unread}}Marquer comme lu (U){{else}}Marquer comme non lu (U){{end}}"{{if .Outside}} hx-swap-oob="true"{{end}}>{{if .Unread}}{{icone "lu"}}{{else}}{{icone "nonlu"}}{{end}}</button>{{end}}
+
+{{define "etiquette"}}<span id="fil-etiquette" class="fil-tags" data-tags="{{nomstags .Tags}}"{{if .Outside}} hx-swap-oob="true"{{end}}>{{$a := .Action}}{{range .Tags}}<span class="chip"><span class="pastille c-{{.Color}}" aria-hidden="true"></span>{{.Name}}<button class="chip-retirer" type="button" hx-post="{{$a}}" hx-vals="{{valstag .Name}}" hx-target="#lecture" aria-label="Retirer {{.Name}}" title="Retirer {{.Name}}">{{icone "close"}}</button></span>{{end}}<button class="chip chip-ajout" type="button" data-palette="etiqueter" aria-label="Ajouter une étiquette (L)" title="Ajouter une étiquette (L)">{{icone "tagicon"}}Étiquette</button></span>{{end}}
+
+{{define "liste-a-jour"}}
+{{with .UpdateFlagged}}{{template "suivi" .}}{{end}}
+{{with .UpdateRead}}{{template "bouton-lu" .}}{{end}}
+{{with .UpdateTag}}{{template "etiquette" .}}{{end}}
+<ul id="lignes" class="lignes" role="list" hx-swap-oob="innerHTML">{{template "lignes" .}}</ul>
+<nav id="lateral" class="lateral-nav" aria-label="Dossiers" hx-swap-oob="true">{{template "lateral" .}}</nav>
+{{if sauf .ListID "recherche"}}<div id="filtres" class="filtres" hx-swap-oob="true">{{template "filtres" .}}</div>{{end}}
+<span id="empreinte" data-empreinte="{{.Fingerprint}}" hidden hx-swap-oob="true"></span>
+{{end}}
+
+{{define "reglages-haut"}}<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Réglages — zcs-ng</title>
+<link rel="stylesheet" href="{{p "/static/front.css"}}">
+<script src="{{p "/static/front.js"}}" defer></script>
+<script src="{{p "/static/reglages.js"}}" defer></script>
+</head>
+<body class="page-reglages" data-prefixe="{{p ""}}" data-csrf="{{.CSRF}}">
+<main class="reglages">
+  <header class="reglages-tete"><a class="ibtn" href="{{p "/"}}" aria-label="Retour au courrier" title="Retour au courrier">{{icone "back"}}</a><h1>Réglages</h1></header>
+  <div class="reglages-corps">
+    <nav class="reglages-nav" aria-label="Sections des réglages">{{range .Sections}}<a href="{{lien "/reglages/" .ID}}"{{if .Active}} aria-current="page"{{end}}>{{icone .Icon}}<span>{{.Title}}</span></a>{{end}}</nav>
+    <div class="reglages-articles">
+  {{if .Done}}<p class="confirme" role="status">{{.Done}}</p>{{end}}{{if .Error}}<p class="erreur" role="alert">{{.Error}}</p>{{end}}
+{{end}}
+
+{{define "reglages-bas"}}    </div>
+  </div>
+</main>
+</body>
+</html>{{end}}
+
+{{define "reglages"}}{{template "reglages-haut" .}}
+  {{if eq .Section "general"}}<section class="carte"><h2>Apparence</h2>
+    <fieldset><legend>Thème</legend>
+      <label><input type="radio" name="theme" value="" data-reglage="theme"> Comme le système</label>
+      <label><input type="radio" name="theme" value="light" data-reglage="theme"> Clair</label>
+      <label><input type="radio" name="theme" value="dark" data-reglage="theme"> Sombre</label>
+    </fieldset>
+    <fieldset><legend>Densité de la liste</legend>
+      <label><input type="radio" name="densite" value="" data-reglage="densite"> Confortable</label>
+      <label><input type="radio" name="densite" value="compacte" data-reglage="densite"> Compacte</label>
+    </fieldset>
+  </section>
+
+  <section class="carte" id="courrier"><h2>Courrier</h2>
+    <fieldset><legend>Nouveaux messages</legend>
+      <label><input type="radio" name="rafraichissement" value="" data-reglage="rafraichissement"> Dès leur arrivée</label>
+      <label><input type="radio" name="rafraichissement" value="120" data-reglage="rafraichissement"> Toutes les 2 minutes</label>
+      <label><input type="radio" name="rafraichissement" value="300" data-reglage="rafraichissement"> Toutes les 5 minutes</label>
+      <label><input type="radio" name="rafraichissement" value="900" data-reglage="rafraichissement"> Toutes les 15 minutes</label>
+      <label><input type="radio" name="rafraichissement" value="manuel" data-reglage="rafraichissement"> En revenant sur la page</label>
+    </fieldset>
+    <p class="secondaire">Vaut pour ce navigateur, à partir de la prochaine page ouverte.</p>
+  </section>
+
+  <section class="carte" id="clavier"><h2>Clavier</h2>
+    <fieldset><legend>Touche Suppr dans la liste des mails</legend>
+      <label><input type="radio" name="suppr" value="" data-reglage="suppr"> Demander avant de mettre à la corbeille</label>
+      <label><input type="radio" name="suppr" value="direct" data-reglage="suppr"> Mettre à la corbeille sans demander</label>
+    </fieldset>
+  </section>
+  {{else if eq .Section "personas"}}<section class="carte"><h2>Personas</h2>
+    <p class="secondaire">Un persona réunit une adresse d’envoi, un nom et des signatures. Le premier est proposé par défaut dans la rédaction.</p>
+    {{range .Personas}}<div class="regle"><span class="regle-texte"><strong>{{.Label}}</strong>
+        <span class="secondaire">{{if .FromName}}{{.FromName}} &lt;{{.FromAddress}}&gt;{{else}}{{.FromAddress}}{{end}}</span>
+        <span class="secondaire">Signature : {{if .Signature}}{{.Signature}}{{else}}aucune{{end}}{{if ne .Signature .ReplySignature}} · réponses : {{if .ReplySignature}}{{.ReplySignature}}{{else}}aucune{{end}}{{end}}</span>
+        {{if .AutoReply}}<span class="secondaire">Choisi pour répondre aux messages reçus sur {{join .AutoAddresses ", "}}</span>{{end}}
+        {{if .FolderRule}}<span class="secondaire">Choisi pour les messages de {{if .FolderNames}}{{.FolderNames}}{{else}}dossiers absents de cette liste{{end}}</span>{{end}}
+        {{if not (or .AutoReply .FolderRule)}}<span class="secondaire">Pas de choix automatique</span>{{end}}
+        {{if .Refused}}<span class="regle-alerte">Le serveur n’autorise pas cette adresse : les messages partiraient de l’adresse principale.</span>{{end}}</span>
+      <span class="regle-actions"><a class="btn btn-leger" href="{{p "/reglages/personas/modifier"}}?id={{urlquery .ID}}">Modifier</a>
+        {{if not .Default}}<form method="post" action="{{p "/reglages/personas/supprimer"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="ibtn" type="submit" aria-label="Supprimer {{.Label}}" title="Supprimer" data-confirme="Supprimer ?">{{icone "trash"}}</button></form>{{end}}</span>
+    </div>{{end}}
+    <a class="btn" href="{{p "/reglages/personas/modifier"}}">Nouveau persona</a>
+  </section>
+  {{else if eq .Section "signatures"}}<section class="carte"><h2>Signatures</h2>
+    <p class="secondaire">Chaque persona choisit la sienne, pour les nouveaux messages et pour les réponses.</p>
+    {{range .Signatures}}<div class="regle"><span class="regle-texte"><strong>{{.Name}}</strong><span class="secondaire regle-extrait">{{if .Preview}}{{.Preview}}{{else}}Vide{{end}}</span>
+        <span class="secondaire">{{if .UsedBy}}Utilisée par {{join .UsedBy ", "}}{{else}}Aucun persona ne l’utilise{{end}}</span></span>
+      <span class="regle-actions"><a class="btn btn-leger" href="{{p "/reglages/signatures/modifier"}}?id={{urlquery .ID}}">Modifier</a>
+        <form method="post" action="{{p "/reglages/signatures/supprimer"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="ibtn" type="submit" aria-label="Supprimer {{.Name}}" title="Supprimer" data-confirme="Supprimer ?">{{icone "trash"}}</button></form></span>
+    </div>{{else}}<p class="secondaire">Aucune signature pour l’instant.</p>{{end}}
+    <a class="btn" href="{{p "/reglages/signatures/modifier"}}">Nouvelle signature</a>
+  </section>
+  {{else if eq .Section "filtres"}}<section class="carte" id="regles"><h2>Filtres</h2>
+    <div class="regle-onglets" role="group" aria-label="Messages concernés">
+      <a class="chip{{if not .Direction}} on{{end}}" href="{{p "/reglages/filtres"}}">Messages reçus</a>
+      <a class="chip{{if .Direction}} on{{end}}" href="{{p "/reglages/filtres"}}?sens=envoi">Messages envoyés</a>
+    </div>
+    <p class="secondaire">{{if .Direction}}Ils s’appliquent à ce que vous envoyez{{else}}Ils s’appliquent aux messages reçus{{end}}, de haut en bas.</p>
+    {{range $i, $r := .Rules}}<form class="regle{{if not .Active}} eteinte{{end}}" method="post" action="{{p "/reglages/regles/action"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="nom" value="{{.Name}}"><input type="hidden" name="sens" value="{{$.Direction}}">
+      <span class="regle-texte"><strong>{{.Name}}</strong>{{if .Advanced}}<span class="secondaire">Filtre avancé, intact mais non modifiable ici{{if .Unknown}} : {{join .Unknown ", "}}{{end}}.</span>{{else}}<span class="secondaire">{{.If}} → {{.Then}}</span>{{end}}</span>
+      <span class="regle-actions">
+        <button class="ibtn" type="submit" name="op" value="monter" aria-label="Monter {{.Name}}" title="Monter"{{if eq $i 0}} disabled{{end}}>↑</button>
+        <button class="ibtn" type="submit" name="op" value="descendre" aria-label="Descendre {{.Name}}" title="Descendre"{{if eq (plusun $i) (len $.Rules)}} disabled{{end}}>↓</button>
+        <button class="btn btn-leger" type="submit" name="op" value="{{if .Active}}desactiver{{else}}activer{{end}}">{{if .Active}}Désactiver{{else}}Activer{{end}}</button>
+        <a class="btn btn-leger" href="{{p "/reglages/regles/appliquer"}}?nom={{urlquery .Name}}{{if $.Direction}}&amp;sens=envoi{{end}}">Appliquer</a>
+        {{if not .Advanced}}<a class="btn btn-leger" href="{{p "/reglages/regles/modifier"}}?nom={{urlquery .Name}}{{if $.Direction}}&amp;sens=envoi{{end}}">Modifier</a>{{end}}
+        <button class="ibtn" type="submit" name="op" value="supprimer" aria-label="Supprimer {{.Name}}" title="Supprimer" data-confirme="Supprimer ?">{{icone "trash"}}</button>
+      </span>
+    </form>{{else}}<p class="secondaire">Aucun filtre pour l’instant.</p>{{end}}
+    <a class="btn" href="{{p "/reglages/regles/modifier"}}{{if .Direction}}?sens=envoi{{end}}">Nouveau filtre</a>
+  </section>
+  {{else if eq .Section "absence"}}<form class="carte" id="absence-carte" method="post" action="{{p "/reglages/absence"}}"><h2>Réponse automatique</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="ligne-case"><input type="checkbox" name="active"{{if .Absence.Active}} checked{{end}}> Répondre automatiquement aux messages reçus</label>
+    <div class="dates">
+      <label>Du<input type="date" name="du" value="{{.From}}"></label>
+      <label>Au<input type="date" name="au" value="{{.To}}"></label>
+    </div>
+    <label for="absence">Message</label>
+    <textarea id="absence" name="message" rows="5">{{.Absence.Message}}</textarea>
+    <button class="btn btn-accent" type="submit">Enregistrer</button>
+  </form>
+  {{else if eq .Section "partages"}}<section class="carte" id="partages"><h2>Partages reçus</h2>
+    {{range .Received}}<div class="recu"><span class="recu-texte"><strong>{{.Title}}</strong><span class="secondaire">{{.Kind}} · {{.From}} · {{.Right}}</span></span>
+      {{if .Mounted}}<span class="chip">Dans ma liste</span>{{else}}<form method="post" action="{{p "/reglages/monter"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="zid" value="{{.IDOwner}}"><input type="hidden" name="rid" value="{{.IDFolder}}"><button class="btn" type="submit">Ajouter à ma liste</button></form>{{end}}</div>
+    {{else}}<p class="secondaire">Personne ne partage de dossier avec vous pour l’instant.</p>{{end}}
+  </section>
+  {{else if eq .Section "confiance"}}<section class="carte" id="confiance"><h2>Expéditeurs de confiance</h2>
+    <p class="secondaire">Leurs images s’affichent d’emblée. Le bandeau d’un message permet d’en ajouter.</p>
+    {{range .TrustedSenders}}<form class="regle" method="post" action="{{p "/reglages/confiance"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="adresse" value="{{.}}"><span class="regle-texte">{{.}}</span><button class="ibtn" type="submit" aria-label="Retirer {{.}}" title="Retirer">{{icone "trash"}}</button></form>
+    {{else}}<p class="secondaire">Aucun pour l’instant.</p>{{end}}
+  </section>
+  {{else if eq .Section "securite"}}{{template "securite" .}}
+  {{else if eq .Section "aide"}}{{template "aide" .}}
+  {{end}}
+{{template "reglages-bas"}}{{end}}
+
+{{define "securite"}}<section class="carte" id="double-auth"><h2>Double authentification</h2>
+    {{with .Security.TwoFactor}}{{if .Enabled}}<p class="secondaire">Activée. Chaque connexion demande un code en plus du mot de passe.</p>
+    {{if not .Required}}<details class="repli-securite"><summary>Désactiver</summary><form class="ligne-securite" method="post" action="{{p "/reglages/securite/desactiver"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <label for="mdp-desactiver">Mot de passe</label>
+      <input id="mdp-desactiver" name="motdepasse" type="password" autocomplete="current-password" required>
+      <button class="btn" type="submit" data-confirme="Confirmer la désactivation">Désactiver</button></form></details>
+    {{else}}<p class="secondaire">Votre administrateur la rend obligatoire sur ce compte.</p>{{end}}
+    {{else if .Available}}<p class="secondaire">Un code de votre téléphone protège le compte si votre mot de passe fuit. Il vous faut une application comme Authy, Google Authenticator ou l’app Mots de passe de l’iPhone.</p>
+    <form class="ligne-securite" method="post" action="{{p "/reglages/securite/activer"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <label for="mdp-activer">Mot de passe</label>
+      <input id="mdp-activer" name="motdepasse" type="password" autocomplete="current-password" required>
+      <button class="btn btn-accent" type="submit">Activer</button></form>
+    {{else}}<p class="secondaire">Votre administrateur ne l’a pas ouverte pour ce compte.</p>{{end}}{{end}}
+  </section>
+  {{if .Security.TwoFactor.Enabled}}<section class="carte" id="codes-secours"><h2>Codes de secours</h2>
+    <p class="secondaire">{{if .Security.Codes}}Il reste {{.Security.Codes}} code{{if gt .Security.Codes 1}}s{{end}}. Chacun sert une fois, si vous n’avez plus votre téléphone.{{else}}Il n’en reste aucun : sans votre téléphone, vous ne pourriez plus vous connecter.{{end}}</p>
+    <div class="regle-actions">{{if .Security.Codes}}<a class="btn" href="{{p "/reglages/securite/codes"}}">Afficher</a>{{end}}
+      <form method="post" action="{{p "/reglages/securite/codes"}}"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn" type="submit"{{if .Security.Codes}} data-confirme="Remplacer les anciens"{{end}}>Générer de nouveaux codes</button></form></div>
+  </section>
+  {{if .Security.TwoFactor.TrustedDevices}}<section class="carte" id="appareils"><h2>Appareils de confiance</h2>
+    <p class="secondaire">Ils ne demandent plus de code jusqu’à l’échéance fixée par le serveur.</p>
+    <p class="secondaire">{{if .Security.Devices.ThisOne}}Ce navigateur en fait partie.{{else}}Ce navigateur n’en fait pas partie.{{end}} {{if .Security.Devices.Others}}{{.Security.Devices.Others}} autre{{if gt .Security.Devices.Others 1}}s{{end}}.{{else}}Aucun autre.{{end}}</p>
+    {{if or .Security.Devices.ThisOne .Security.Devices.Others}}<form class="regle-actions" method="post" action="{{p "/reglages/securite/appareils"}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
+      {{if .Security.Devices.ThisOne}}<button class="btn" type="submit" name="appareils" value="celui-ci" data-confirme="Confirmer">Retirer ce navigateur</button>{{end}}
+      {{if .Security.Devices.Others}}<button class="btn" type="submit" name="appareils" value="autres" data-confirme="Confirmer">Retirer les autres</button>{{end}}</form>{{end}}
+  </section>{{end}}
+  {{if .Security.TwoFactor.AppPasswords}}<section class="carte" id="applications"><h2>Mots de passe d’application</h2>
+    <p class="secondaire">Thunderbird, Apple Mail ou un téléphone ne savent pas demander de code. Donnez à chacun son mot de passe, que vous pourrez révoquer seul.</p>
+    {{range .Security.Apps}}<form class="regle" method="post" action="{{p "/reglages/securite/applications/revoquer"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="nom" value="{{.Name}}">
+      <span class="regle-texte"><strong>{{.Name}}</strong><span class="secondaire">Créé le {{.Created}} · {{if .LastUsed}}utilisé le {{.LastUsed}}{{else}}jamais utilisé{{end}}</span></span>
+      <span class="regle-actions"><button class="btn" type="submit" data-confirme="Confirmer">Révoquer</button></span></form>{{end}}
+    <form class="ligne-securite" method="post" action="{{p "/reglages/securite/applications"}}"><input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="app-nom">Nom de l’application</label>
+      <input id="app-nom" name="nom" maxlength="64" required placeholder="Thunderbird">
+      <button class="btn" type="submit">Créer</button></form>
+  </section>{{end}}{{end}}{{end}}
+
+{{define "enrolement"}}<p class="secondaire">Scannez ce code avec votre application, ou saisissez-y la clé.</p>
+    {{.QR}}
+    <p class="secret"><code>{{.Secret}}</code></p>
+    <input type="hidden" name="secret" value="{{.Secret}}">
+    <label for="code">Code affiché par l’application</label>
+    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus>{{end}}
+
+{{define "codes-secours"}}<ol class="codes">{{range .}}<li><code>{{.}}</code></li>{{end}}</ol>{{end}}
+
+{{define "securite-activer"}}{{template "reglages-haut" .}}
+  <a class="reglages-retour" href="{{p "/reglages/securite"}}">{{icone "back"}}Sécurité</a>
+  <form class="carte" method="post" action="{{p "/reglages/securite/confirmer"}}"><h2>Activer la double authentification</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{template "enrolement" .Enrol}}
+    <button class="btn btn-accent" type="submit">Activer</button>
+  </form>
+{{template "reglages-bas"}}{{end}}
+
+{{define "securite-codes"}}{{template "reglages-haut" .}}
+  <a class="reglages-retour" href="{{p "/reglages/securite"}}">{{icone "back"}}Sécurité</a>
+  <section class="carte"><h2>Codes de secours</h2>
+    {{if .Fresh}}<p class="secondaire">Notez-les maintenant, à l’écart de votre téléphone. Chacun sert une fois, à la place du code de l’application.</p>{{end}}
+    {{template "codes-secours" .Codes}}
+  </section>
+{{template "reglages-bas"}}{{end}}
+
+{{define "securite-application"}}{{template "reglages-haut" .}}
+  <a class="reglages-retour" href="{{p "/reglages/securite"}}">{{icone "back"}}Sécurité</a>
+  <section class="carte"><h2>{{.Name}}</h2>
+    <p class="secondaire">Copiez ce mot de passe dans l’application, à la place de votre mot de passe habituel. Il ne s’affichera plus.</p>
+    <p class="secret"><code>{{.Password}}</code></p>
+  </section>
+{{template "reglages-bas"}}{{end}}
+
+{{define "persona-form"}}{{template "reglages-haut" .}}
+  <a class="reglages-retour" href="{{p "/reglages/personas"}}">{{icone "back"}}Personas</a>
+  <form class="carte" method="post" action="{{p "/reglages/personas"}}">
+    <h2>{{.Title}}</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{.Persona.ID}}">
+    {{if not .Persona.Default}}<label for="p-nom">Nom du persona</label>
+    <input id="p-nom" name="nom" value="{{.Persona.Name}}" maxlength="128" required placeholder="Support">{{end}}
+    <label for="p-affichage">Nom affiché aux destinataires</label>
+    <input id="p-affichage" name="affichage" value="{{.Persona.FromName}}" maxlength="256">
+    <label for="p-adresse">Adresse d’envoi</label>
+    {{if .AnyAddress}}<input id="p-adresse" name="adresse" type="email" value="{{.Persona.FromAddress}}" required>
+    {{else}}<select id="p-adresse" name="adresse" required><option value="">Choisir</option>{{range .Addresses}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <p class="secondaire">Une adresse manque ? L’administrateur doit la déclarer comme alias ou l’autoriser (zimbraAllowFromAddress) : sinon le serveur enverrait depuis l’adresse principale, sans prévenir.</p>{{end}}
+    <label for="p-repondrea">Répondre à, si différent</label>
+    <input id="p-repondrea" name="repondrea" type="email" value="{{.Persona.ReplyToAddress}}" placeholder="adresse@exemple.fr">
+    <label for="p-repondreanom">Nom pour les réponses</label>
+    <input id="p-repondreanom" name="repondreanom" value="{{.Persona.ReplyToName}}" maxlength="256">
+    <label for="p-signature">Signature des nouveaux messages</label>
+    <select id="p-signature" name="signature"><option value="">Aucune</option>{{range .Signatures}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <label for="p-signaturereponse">Signature des réponses et transferts</label>
+    <select id="p-signaturereponse" name="signaturereponse"><option value="">Aucune</option>{{range .ReplySignatures}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <p class="secondaire"><a href="{{p "/reglages/signatures"}}">Gérer les signatures</a></p>
+    <label class="ligne-case"><input type="checkbox" name="auto"{{if .Persona.AutoReply}} checked{{end}}> Choisir ce persona automatiquement pour répondre</label>
+    <label for="p-autoadresses">Aux messages reçus sur ces adresses</label>
+    <textarea id="p-autoadresses" name="autoadresses" rows="3" spellcheck="false">{{.AutoText}}</textarea>
+    <p class="secondaire">Une adresse par ligne. Vide : l’adresse d’envoi. Le destinataire principal compte d’abord, puis la copie.</p>
+    <label class="ligne-case"><input type="checkbox" name="regledossier"{{if .Persona.FolderRule}} checked{{end}}> Choisir ce persona selon le dossier</label>
+    <fieldset class="choix-dossiers"><legend>Dossiers</legend>{{range .Folders}}<label class="prof-{{.Depth}}"><input type="checkbox" name="dossier" value="{{.Value}}"{{if .Chosen}} checked{{end}}> {{.Name}}</label>{{end}}</fieldset>
+    <p class="secondaire">Vaut pour ces dossiers et leurs sous-dossiers : réponses, transferts et nouveaux messages écrits depuis là. Les adresses ci-dessus comptent d’abord.</p>
+    <button class="btn btn-accent" type="submit">Enregistrer</button>
+  </form>
+{{template "reglages-bas"}}{{end}}
+
+{{define "signature-form"}}{{template "reglages-haut" .}}
+  <a class="reglages-retour" href="{{p "/reglages/signatures"}}">{{icone "back"}}Signatures</a>
+  <form class="carte" method="post" action="{{p "/reglages/signatures"}}" data-signature-form>
+    <h2>{{if .Signature.ID}}{{.Signature.Name}}{{else}}Nouvelle signature{{end}}</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{.Signature.ID}}">
+    <label for="s-nom">Nom</label>
+    <input id="s-nom" name="nom" value="{{.Signature.Name}}" maxlength="128" required>
+    <label for="s-source">Texte</label>
+    <div class="sig-outils" role="toolbar" aria-label="Mise en forme" hidden>
+      <button class="ibtn" type="button" data-commande="bold" aria-label="Gras" title="Gras">{{icone "bold"}}</button>
+      <button class="ibtn" type="button" data-commande="italic" aria-label="Italique" title="Italique">{{icone "italic"}}</button>
+      <button class="ibtn" type="button" data-commande="lien" aria-label="Lien : sélectionnez une adresse en http(s)" title="Lien : sélectionnez une adresse en http(s)">{{icone "link"}}</button>
+    </div>
+    <div class="sig-texte" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Texte de la signature" hidden>{{.Body}}</div>
+    <textarea id="s-source" name="html" rows="6">{{.Signature.HTML}}</textarea>
+    <button class="btn btn-accent" type="submit">Enregistrer</button>
+  </form>
+{{template "reglages-bas"}}{{end}}
+
+{{define "rule-apply"}}{{template "reglages-haut" .}}
+  <a class="reglages-retour" href="{{p "/reglages/filtres"}}{{if .Direction}}?sens=envoi{{end}}">{{icone "back"}}Filtres</a>
+  <form class="carte" method="post" action="{{p "/reglages/regles/appliquer"}}">
+    <h2>Appliquer « {{.Name}} »</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="nom" value="{{.Name}}"><input type="hidden" name="sens" value="{{.Direction}}">
+    <p class="secondaire">Le filtre passe sur les messages déjà présents dans ce dossier. Un déplacement ou une suppression s’applique aussitôt.</p>
+    <label for="a-dossier">Dossier</label>
+    <select id="a-dossier" name="dossier">{{range .Folders}}<option value="{{.Value}}">{{.Name}}</option>{{end}}</select>
+    <button class="btn btn-accent" type="submit">Appliquer</button>
+  </form>
+{{template "reglages-bas"}}{{end}}
+
+{{define "regle-form"}}{{template "reglages-haut" .}}
+  {{if .Back}}<a class="reglages-retour" href="{{.Back}}">{{icone "back"}}Retour au mail</a>
+  {{else}}<a class="reglages-retour" href="{{p "/reglages/filtres"}}{{if .Direction}}?sens=envoi{{end}}">{{icone "back"}}Filtres</a>{{end}}
+  <form class="carte" method="post" action="{{p "/reglages/regles"}}">
+    <h2>{{if .Old}}Modifier le filtre{{else}}Nouveau filtre{{end}}</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="ancien" value="{{.Old}}"><input type="hidden" name="sens" value="{{.Direction}}">
+    <label for="regle-nom">Nom</label>
+    <input id="regle-nom" name="nom" value="{{.Rule.Name}}" maxlength="128" required>
+    <label class="ligne-case"><input type="checkbox" name="active"{{if .Rule.Active}} checked{{end}}> Filtre actif</label>
+
+    <label for="regle-mode">Conditions</label>
+    <select id="regle-mode" name="mode"><option value="une"{{if not .Rule.All}} selected{{end}}>Au moins une condition</option><option value="toutes"{{if .Rule.All}} selected{{end}}>Toutes les conditions</option></select>
+    <div class="conds" data-table="{{.Table}}">
+      {{range .Rows}}{{$l := .}}<div class="cond" data-champ="{{.Field}}"{{if .WithoutValue}} data-sans-valeur{{end}}>
+        <select class="cond-champ" name="champ" aria-label="Champ">{{range $.Fields}}<option value="{{.Value}}"{{if eq .Value $l.Field}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <select class="cond-sujet" name="sujet" aria-label="Adresse à vérifier">{{range $.Topics}}<option value="{{.Value}}"{{if eq .Value $l.Subject}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <input class="cond-entete" name="entete" value="{{.Header}}" placeholder="Nom de l’en-tête" aria-label="Nom de l’en-tête" maxlength="100">
+        <select class="cond-partie" name="partie" aria-label="Partie de l’adresse">{{range $.Parts}}<option value="{{.Value}}"{{if eq .Value $l.Part}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <select class="cond-cmp" name="comparaison" aria-label="Comparaison">{{range .Comparisons}}<option value="{{.Value}}"{{if eq .Value $l.Comparison}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+        <input class="cond-valeur" name="valeur" type="{{if eq .Field "date"}}date{{else}}text{{end}}" value="{{.Value}}" aria-label="Valeur" maxlength="1000">
+        <select class="cond-casse" name="casse" aria-label="Majuscules"><option value="">Ignorer la casse</option><option value="1"{{if .LetterCase}} selected{{end}}>Casse exacte</option></select>
+        <button class="ibtn" type="button" data-action="retirer-condition" aria-label="Retirer cette condition" title="Retirer">×</button>
+      </div>{{end}}
+    </div>
+    <p class="secondaire">Une taille s’écrit 500K, 5M ou 2G. « Correspond à » accepte * et ?.</p>
+    <button class="btn btn-leger" type="button" data-action="ajouter-condition">Ajouter une condition</button>
+
+    <label for="regle-dossier">Ranger dans</label>
+    <select id="regle-dossier" name="dossier"><option value="">Ne pas déplacer</option>{{range .Folders}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <label for="regle-etiquette">Étiqueter</label>
+    <select id="regle-etiquette" name="etiquette"><option value="">Aucune étiquette</option>{{range .Tags}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Name}}</option>{{end}}</select>
+    <label for="regle-rediriger">Rediriger vers</label>
+    <input id="regle-rediriger" name="rediriger" type="email" value="{{.Rule.Redirect}}" placeholder="adresse@exemple.fr">
+    <fieldset><legend>Et aussi</legend>
+      <label><input type="checkbox" name="suivi"{{if .Rule.Flagged}} checked{{end}}> Marquer comme suivi</label>
+      <label><input type="checkbox" name="lu"{{if .Rule.Read}} checked{{end}}> Marquer comme lu</label>
+      <label><input type="checkbox" name="prioritaire"{{if .Rule.HighPriority}} checked{{end}}> Marquer comme prioritaire</label>
+      <label><input type="checkbox" name="garder"{{if .Rule.Keep}} checked{{end}}> {{if .Direction}}Garder dans Envoyés{{else}}Garder dans la boîte de réception{{end}}</label>
+      <label><input type="checkbox" name="supprimer"{{if .Rule.Delete}} checked{{end}}> Supprimer sans conserver</label>
+      <label><input type="checkbox" name="arreter"{{if .Rule.Stop}} checked{{end}}> Ne pas appliquer les filtres suivants</label>
+    </fieldset>
+    <button class="btn btn-accent" type="submit">Enregistrer</button>
+  </form>
+{{template "reglages-bas"}}{{end}}
+
+{{define "apres-action"}}
+{{template "lecture" .}}
+<ul id="lignes" class="lignes" role="list" hx-swap-oob="innerHTML">{{template "lignes" .}}</ul>
+<nav id="lateral" class="lateral-nav" aria-label="Dossiers" hx-swap-oob="true">{{template "lateral" .}}</nav>
+{{if sauf .ListID "recherche"}}<div id="filtres" class="filtres" hx-swap-oob="true">{{template "filtres" .}}</div>{{end}}
+<span id="empreinte" data-empreinte="{{.Fingerprint}}" hidden hx-swap-oob="true"></span>
+{{end}}
+
+{{define "corps"}}<!doctype html>
+<html lang="fr" writingsuggestions="false"{{if .Simple}} class="simple"{{end}}{{if .Theme}} data-theme="{{.Theme}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<base target="_blank">
+<style>
+html { color-scheme: light; }
+html.simple { color-scheme: light dark; }
+html.simple[data-theme="dark"] { color-scheme: dark; }
+html.simple[data-theme="light"] { color-scheme: light; }
+body { display: flow-root; margin: 0; padding: 12px; background: #FFFFFF; color: #16161B; font: 15px/normal Inter, system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: break-word; }
+html.simple body { padding: 0; background: transparent; color: CanvasText; line-height: 1.6; overflow-wrap: anywhere; }
+html.simple body * { color: inherit !important; }
+html.simple a { color: LinkText !important; }
+img { max-width: 100%; height: auto; }
+table { max-width: 100%; }
+a { color: #3B5BDB; }
+blockquote { margin: 0 0 0 4px; padding-left: 12px; border-left: 3px solid #E4E4EA; color: #555561; }
+details.cite { margin-top: 12px; }
+details.cite > summary { display: inline-block; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, CanvasText 8%, transparent); color: CanvasText; font-size: 12px; line-height: 22px; cursor: pointer; list-style: none; }
+details.cite > summary::-webkit-details-marker { display: none; }
+details.cite[open] > summary { margin-bottom: 10px; }
+</style>
+<style>{{.CSS}}</style>
+</head>
+<body>{{.HTML}}</body>
+</html>{{end}}
+
+{{define "ligne-palette"}}
+{{if .Post}}<button class="it" type="button" role="option" hx-post="{{.Post}}" hx-vals="{{.Vals}}"{{if .WithoutTarget}} hx-swap="none"{{else}} hx-target="#lecture"{{end}}{{if .Announcement}} data-annonce="{{.Announcement}}"{{end}} data-ferme-palette{{if .Refine}} data-affiner="{{.Refine}}"{{end}}>
+{{else if .Action}}<button class="it" type="button" role="option" data-action="{{.Action}}"{{if .FolderID}} data-id="{{.FolderID}}" data-nom="{{.FolderName}}"{{end}}{{if .ConversationID}} data-conv-cible="{{.ConversationID}}"{{end}}{{if .ListOnly}} data-liste="1"{{end}}>
+{{else if .Panel}}<a class="it" role="option" href="{{.Link}}" hx-get="{{.Link}}" hx-target="{{if .Target}}{{.Target}}{{else}}#redaction-zone{{end}}" data-ferme-palette>
+{{else}}<a class="it" role="option" href="{{.Link}}"{{if .Refine}} data-affiner="{{.Refine}}"{{end}}>{{end}}
+  {{if .Initials}}<span class="av av-petit {{avatar .Avatar}}" aria-hidden="true">{{.Initials}}</span>{{else if .Color}}<span class="it-pastille" aria-hidden="true"><span class="pastille c-{{.Color}}"></span></span>{{else}}{{icone .Icon}}{{end}}
+  <span class="it-texte"><span class="it-titre">{{range .Title}}{{if .Mark}}<mark>{{.Text}}</mark>{{else}}{{.Text}}{{end}}{{end}}</span>{{if .Detail}}<span class="it-detail">{{.Detail}}</span>{{end}}</span>
+  {{if .Note}}<span class="discret">{{.Note}}</span>{{end}}{{if .Keys}}<span class="it-touches">{{range .Keys}}<kbd>{{.}}</kbd>{{end}}</span>{{end}}
+{{if or .Post .Action}}</button>{{else}}</a>{{end}}
+{{end}}
+
+{{define "palette"}}
+{{if .TitleSection}}<div class="sec">{{.TitleSection}}</div>{{range .Choice}}{{template "ligne-palette" .}}{{else}}<div class="palette-vide">{{if .Empty}}{{.Empty}}{{else}}Rien à proposer pour « {{.Query}} ».{{end}}</div>{{end}}
+{{else}}
+{{range .Search}}{{template "ligne-palette" .}}{{end}}
+{{if .Messages}}<div class="sec">Messages</div>{{range .Messages}}{{template "ligne-palette" .}}{{end}}{{end}}
+{{if .Files}}<div class="sec">Fichiers</div>{{range .Files}}{{template "ligne-palette" .}}{{end}}{{end}}
+{{if .Contacts}}<div class="sec">Contacts</div>{{range .Contacts}}{{template "ligne-palette" .}}{{end}}{{end}}
+{{if .Actions}}<div class="sec">Actions</div>{{range .Actions}}{{template "ligne-palette" .}}{{end}}{{end}}
+{{if .Folders}}<div class="sec">Aller à</div>{{range .Folders}}{{template "ligne-palette" .}}{{end}}{{end}}
+{{if and (not .Messages) (not .Files) (not .Contacts) (not .Actions) (not .Folders)}}<div class="palette-vide">Aucun résultat pour « {{.Query}} ».</div>{{end}}
+{{end}}
+{{end}}
+
+
+{{define "connexion"}}<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connexion — zcs-ng</title>
+<link rel="stylesheet" href="{{p "/static/front.css"}}">
+<script src="{{p "/static/front.js"}}" defer></script>
+</head>
+<body class="page-connexion">
+<main class="connexion">
+  <div class="marque marque-grande"><span class="logo" aria-hidden="true">z</span><span>zcs-ng</span></div>
+  {{if .Scratch}}<section class="carte">
+    <h1>Codes de secours</h1>
+    <p class="secondaire">La double authentification est active. Notez ces codes maintenant, à l’écart de votre téléphone : chacun sert une fois, et ils ne s’afficheront plus ici sans connexion.</p>
+    {{template "codes-secours" .Scratch}}
+    <a class="btn btn-accent" href="{{.Continued}}">Continuer</a>
+  </section>{{else if .Enrol}}<form class="carte" method="post" action="{{p "/connexion/activation"}}">
+    <h1>Double authentification</h1>
+    <p class="secondaire">Ce compte en a besoin avant de s’ouvrir.</p>
+    {{if .Error}}<p class="erreur" role="alert">{{.Error}}</p>{{end}}
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="suite" value="{{.Continued}}">
+    <input type="hidden" name="compte" value="{{.Account}}">
+    {{template "enrolement" .Enrol}}
+    <button class="btn btn-accent" type="submit">Activer</button>
+    <a class="discret" href="{{p "/connexion"}}">Recommencer</a>
+  </form>{{else if .Code}}<form class="carte" method="post" action="{{p "/connexion/code"}}">
+    <h1>Double authentification</h1>
+    {{if .Error}}<p class="erreur" role="alert">{{.Error}}</p>{{end}}
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="suite" value="{{.Continued}}">
+    <input type="hidden" name="compte" value="{{.Account}}">
+    <label for="code">Code de votre application</label>
+    <input id="code" name="code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" required autofocus>
+    <p class="discret">Un code de secours fonctionne aussi.</p>
+    {{if .CanTrust}}<input type="hidden" name="peut-confier" value="1">
+    <label class="case"><input type="checkbox" name="confiance" value="1"{{if .Trusting}} checked{{end}}> Ne plus demander de code sur ce navigateur</label>{{end}}
+    <button class="btn btn-accent" type="submit">Valider</button>
+    <a class="discret" href="{{p "/connexion"}}">Recommencer</a>
+  </form>{{else}}<form class="carte" method="post" action="{{p "/connexion"}}">
+    <h1>Connexion</h1>
+    {{if .Error}}<p class="erreur" role="alert">{{.Error}}</p>{{end}}
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="suite" value="{{.Continued}}">
+    <label for="compte">Adresse</label>
+    <input id="compte" name="compte" type="email" autocomplete="username" required value="{{.Account}}"{{if not .Account}} autofocus{{end}}>
+    <label for="motdepasse">Mot de passe</label>
+    <input id="motdepasse" name="motdepasse" type="password" autocomplete="current-password" required{{if .Account}} autofocus{{end}}>
+    <button class="btn btn-accent" type="submit">Se connecter</button>
+  </form>{{end}}
+</main>
+</body>
+</html>{{end}}

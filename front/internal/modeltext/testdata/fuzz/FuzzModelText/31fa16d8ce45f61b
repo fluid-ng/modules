@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>:0{Color:#000</stYle><A href>")
+string("")
+int(2066)

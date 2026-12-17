@@ -1,0 +1,22 @@
+zcs-ng-front
+Copyright (C) 2026 Eyona
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. See the LICENSE file for the full text.
+
+Each source file carries an SPDX-License-Identifier header naming its license.
+
+Third-party components, under their own licenses:
+
+- internal/eas/wbxml/ — WBXML codec, derived from hstern/go-activesync.
+  MIT License, Copyright (c) 2026 Henry Stern.
+  Full text: internal/eas/wbxml/LICENSE. Each file keeps its
+  "SPDX-License-Identifier: MIT" header.
+
+- internal/eas/ — the ActiveSync server is original Go, under
+  AGPL-3.0-or-later, but it follows the structure and protocol choices of the
+  ActiveSync/ module of SOGo. Those upstream files are under the 3-Clause BSD
+  License, Copyright (c) 2014, Inverse inc. That notice is kept, as attribution
+  for the design debt, in internal/eas/LICENSE.SOGo.

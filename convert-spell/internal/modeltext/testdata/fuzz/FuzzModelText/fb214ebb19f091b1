@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>0{:#0{BodY,BodY{Color:}*{Color:</stYle><tABle><td><B>")
+string("0")
+int(2000)

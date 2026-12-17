@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0<A>0<A021>00<A>0<A>0<A7>0<A8><A9>0<A0>0\xae")
+string("")
+int(2038)

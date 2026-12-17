@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.C{line-ClAmp:</stYle><C ClAss=\"C\">")
+string("")
+int(1970)

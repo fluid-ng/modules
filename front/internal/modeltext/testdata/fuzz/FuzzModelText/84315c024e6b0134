@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle></stYle><A stYle=teXt-indent:1><B stYle='font-fAmilY:'><B stYle=font:0></B><B>")
+string("0")
+int(1979)

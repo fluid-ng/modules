@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.X{displAY:}:0{displAY:</stYle><C ClAss=\"X\">")
+string("0")
+int(1971)

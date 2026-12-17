@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@media 0{.C{letter-spACing:</stYle><A stYle=letter-spACing:><B ClAss=\"C\">")
+string("0")
+int(2043)

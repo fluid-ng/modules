@@ -1,0 +1,2 @@
+go test fuzz v1
+string("ڈڜ\xda\xfcڈڈڠ\xa0\xa0\xa0\xb3\xa0\x95ڈڗ")

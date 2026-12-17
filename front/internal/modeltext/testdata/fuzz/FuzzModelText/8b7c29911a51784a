@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<tABle><tr><svg><sCript></tr>")
+string("")
+int(2000)

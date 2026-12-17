@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>.Button{;teXt-deCorAtion:none</stYle><A ClAss= Button 0>")
+string("")
+int(1988)

@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('\u008e')
+byte('«')
+byte('\x05')
+byte('·')
+byte('=')
+bool(true)

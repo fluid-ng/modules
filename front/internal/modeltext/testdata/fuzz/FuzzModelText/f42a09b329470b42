@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<stYle>@\x80{A:;dAtA:")
+string("0")
+int(1944)

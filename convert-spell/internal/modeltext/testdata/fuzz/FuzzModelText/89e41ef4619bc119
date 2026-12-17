@@ -1,0 +1,4 @@
+go test fuzz v1
+string("0<stYle>0~p{displAY:</stYle><p>")
+string("0")
+int(2104)

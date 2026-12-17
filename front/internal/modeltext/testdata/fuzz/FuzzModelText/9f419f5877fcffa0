@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<div stYle=\"Color:!CCCC  000C   000C   url(&'0AA0dAtA:imAge0C   0CC C 'C:   0  0000 C' C='00' CC='00' 0C 0CCCC C='00' CC='00' C='CC'  0C 0C C 0C C;  C:!\">")
+string("")
+int(2000)

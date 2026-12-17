@@ -1,0 +1,5 @@
+go test fuzz v1
+byte('ÿ')
+byte('Ò')
+byte('ÿ')
+byte('\n')

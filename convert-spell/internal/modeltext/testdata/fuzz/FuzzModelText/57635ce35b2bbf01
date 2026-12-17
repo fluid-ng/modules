@@ -1,0 +1,4 @@
+go test fuzz v1
+string("<p>0AAAAAA 00 AAAAA AAAA AAAAA AA")
+string("\xf1 \x87\xd4!")
+int(2000)

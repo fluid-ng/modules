@@ -1,0 +1,6 @@
+go test fuzz v1
+[]byte("蠠")
+string("0")
+string("0")
+string("0")
+string("BeArer zcsng_mcp_0123456789abcdef0123456789abcdef_c3ludGhldGljLXNlY3JldC1vZi10aGUtdGVzdHM")

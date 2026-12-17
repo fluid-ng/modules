@@ -1,0 +1,7 @@
+go test fuzz v1
+byte('T')
+byte('T')
+byte('_')
+byte('\u0093')
+byte('^')
+bool(true)

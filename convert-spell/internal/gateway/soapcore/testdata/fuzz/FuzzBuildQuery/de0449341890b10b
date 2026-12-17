@@ -1,0 +1,9 @@
+go test fuzz v1
+string("00")
+string("00")
+string("00")
+string("")
+int64(1762041600123)
+int64(81)
+byte('\a')
+string("0")
