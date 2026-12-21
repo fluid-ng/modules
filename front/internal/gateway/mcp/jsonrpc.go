@@ -339,6 +339,7 @@ func writeEmpty(w http.ResponseWriter, status int) {
 // headers, no body.
 func writeUnauthorized(w http.ResponseWriter) {
 	w.Header().Del(HeaderExpires) // a grant found dead during the call: the same 401 as any other
+	w.Header().Del(HeaderExpiresFormer)
 	w.Header().Set("WWW-Authenticate", `Bearer realm="fluid-ng"`)
 	writeEmpty(w, http.StatusUnauthorized)
 }

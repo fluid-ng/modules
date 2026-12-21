@@ -1,2 +1,0 @@
-go test fuzz v1
-string("a00(#:a000@0$\xcc\xcc\xcc 0 a0")

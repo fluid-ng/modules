@@ -14,6 +14,9 @@ import (
 // sectionClient is the mailbox metadata section where the account's choice of webmail is kept:
 // beside Classic's own (zwc:…), it follows the account on every device, and touches neither
 // zimbraPrefClientType nor the directory.
+// The name keeps what it was before the renaming to Fluid-NG, on purpose: the section is written in the
+// mailbox of every user, and only the webmail reads it. Another name would lose the choice of an account
+// that stayed idle, unless the old one were read for ever.
 const sectionClient = "zwc:zcsng"
 
 // ClientChoice reads the account's choice (GetMailboxMetadata); a section never written is no

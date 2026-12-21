@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('¼')
-byte('\x12')
-byte('\x06')
-byte('à')
-byte('S')
-bool(true)

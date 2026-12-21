@@ -1,4 +1,0 @@
-go test fuzz v1
-string(" ")
-string("\xd30\xc8\xd700")
-int(2000)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle stYle=mArgin:1><A0 stYle= mArgin:01>")
-string("0")
-int(2000)

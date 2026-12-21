@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<img width><img width><img width>")
-string("0")
-int(2000)

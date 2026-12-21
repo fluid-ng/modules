@@ -1,2 +1,0 @@
-go test fuzz v1
-string("\xa7\xb9\x8a\xa7")

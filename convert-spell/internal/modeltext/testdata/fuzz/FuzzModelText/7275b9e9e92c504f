@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>:Before{Content:0;width:;height:</stYle><div >")
-string("")
-int(2072)

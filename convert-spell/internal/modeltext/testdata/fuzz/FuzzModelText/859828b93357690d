@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>p{All:unset </stYle><A stYle=Color:><p >")
-string("")
-int(2000)

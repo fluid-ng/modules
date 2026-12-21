@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0<html><html>")
-string("0")
-int(1999)

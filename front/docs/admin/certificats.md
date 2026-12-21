@@ -16,7 +16,7 @@ Conception de la 0.8, partie de la 0.7.5. « Établi » : lu dans la source, ou 
   minute environ (§ 6.10). Il n'y a aucune tâche planifiée à poser.
 - **Trois pièces :**
   - **la console**, dont le bac à sable ne change pas : elle ne joint que la machine et ne garde aucun état ;
-  - **un agent**, `zcs-ng-admin-acme`. Il parle à Let's Encrypt, répond au défi HTTP-01 et tient l'état. Il ne
+  - **un agent**, `fluid-ng-admin-acme`. Il parle à Let's Encrypt, répond au défi HTTP-01 et tient l'état. Il ne
     détient ni clé de certificat, ni secret de Zimbra ;
   - **les gestes** : deux services sous l'utilisateur zimbra, lancés à chaque demande de l'agent, qui ne savent
     faire qu'une liste fermée de choses. L'un crée une clé et sa demande, déploie, revient en arrière, pose un
@@ -56,11 +56,11 @@ Déjà décidé :
   - la console ne redémarre rien : « le certificat sert après `zmcontrol restart` ».
 - **Aucun auto-signé** : la console ne sait pas en poser.
 - **L'unité de la console** :
-  - `User=zcs-ng-admin` ;
+  - `User=fluid-ng-admin` ;
   - `IPAddressAllow=localhost` ;
-  - `ProtectSystem=strict`, avec pour seule écriture `/var/log/zcs-ng/admin` ;
+  - `ProtectSystem=strict`, avec pour seule écriture `/var/log/fluid-ng/admin` ;
   - aucun `StateDirectory`, et le vérificateur du paquet le refuse.
-- **Les routes des modules** : `/etc/zcs-ng/nginx.d/*.http.conf` est inclus dans les blocs du port 80, celui par
+- **Les routes des modules** : `/etc/fluid-ng/nginx.d/*.http.conf` est inclus dans les blocs du port 80, celui par
   défaut et ceux des domaines, avant les `location` de Zimbra. `zmproxyctl reload` suffit après l'ajout d'un
   fichier.
 - **Mesuré sur un serveur d'essai**, pour un certificat neuf :
@@ -93,11 +93,11 @@ D'où deux pièces nouvelles, chacune avec le moins possible :
 
 ### 3.2 L'agent
 
-- **Binaire et compte** : `zcs-ng-admin-acme` (`cmd/admin-acme`), dans le paquet zcs-ng-admin, à la même version.
-  Il tourne sous l'utilisateur `zcs-ng-acme`.
+- **Binaire et compte** : `fluid-ng-admin-acme` (`cmd/admin-acme`), dans le paquet fluid-ng-admin, à la même version.
+  Il tourne sous l'utilisateur `fluid-ng-acme`.
   - C'est le seul binaire qui lie `golang.org/x/crypto/acme`. La console ne lie rien de plus pour Let's Encrypt :
     ce qu'elle lie est dans [paquet.md](paquet.md#construction), « Construction ».
-- **L'état** : `StateDirectory=zcs-ng-admin-acme`, en `0700`. Il garde :
+- **L'état** : `StateDirectory=fluid-ng-admin-acme`, en `0700`. Il garde :
   - `compte-production.key` et `compte-essai.key` (EC P-256, `0600`) ;
   - `etat.json` (`0600`) : la fenêtre, le redémarrage en attente, les certificats obtenus depuis 7 jours, pour la
     limite (§ 6.4), l'adresse des comptes (§ 6.1) et, depuis la 0.8.4, l'enregistrement du certificat de l'agent
@@ -138,9 +138,9 @@ D'où deux pièces nouvelles, chacune avec le moins possible :
     - Raison : seule une empreinte que l'agent a écrite en déployant prouve que le certificat est le sien. Un émetteur
       Let's Encrypt ne suffit pas : un certificat posé par un autre client ACME passerait pour le sien, et serait
       renouvelé sans que personne l'ait choisi.
-- **Le journal** : `/var/log/zcs-ng/admin-acme/acme.jsonl`.
+- **Le journal** : `/var/log/fluid-ng/admin-acme/acme.jsonl`.
   - C'est le format et la chaîne d'empreintes de `audit.jsonl`, en ajout seul, posés par le même outil
-    (`zcs-ng-admin-journal`, étendu à ce second fichier).
+    (`fluid-ng-admin-journal`, étendu à ce second fichier).
   - La chaîne n'a qu'une mise en œuvre, `internal/auditchain`, que la console et l'agent appellent tous deux. Elle
     n'utilise que la bibliothèque standard. L'écrivain de l'agent contrôle chaque ligne avant de l'écrire : un seul
     objet JSON, sur une ligne, qui porte l'empreinte de la précédente. Une ligne refusée n'est pas écrite, et une
@@ -151,9 +151,9 @@ D'où deux pièces nouvelles, chacune avec le moins possible :
     envoi, l'attente courte et l'encodage. Un journald qui ne lit plus n'arrête pas l'agent. Une copie l'attend 1 s
     au plus, puis 5 ms tant qu'aucune ne passe. L'échec est dit une fois, et le fichier tient chaque ligne.
 - **Deux sockets, tenus par systemd :**
-  - `console.sock`, `zcs-ng-acme:zcs-ng-admin` en `0660` : les demandes de la console, en HTTP sur le socket, comme
-    pour zcs-ng-eas ;
-  - `defi.sock`, `zcs-ng-acme:zimbra` en `0660` : nginx y relaie `/.well-known/acme-challenge/`.
+  - `console.sock`, `fluid-ng-acme:fluid-ng-admin` en `0660` : les demandes de la console, en HTTP sur le socket, comme
+    pour fluid-ng-eas ;
+  - `defi.sock`, `fluid-ng-acme:zimbra` en `0660` : nginx y relaie `/.well-known/acme-challenge/`.
 - **Le réseau.** L'agent ne joint que :
   - la boucle locale : mailboxd sur 7071 pour `CheckRight`, les ports du serveur pour voir ce qu'ils servent, et
     nginx sur 80 et 443 pour la sonde ;
@@ -180,12 +180,12 @@ D'où deux pièces nouvelles, chacune avec le moins possible :
 
 - **Deux sockets et deux services**, parce qu'un geste qui relance un démon de Zimbra ne supporte pas le bac à sable
   des autres (V6, plus bas) :
-  - **les gestes** : `zcs-ng-admin-acme-gestes.socket` et `zcs-ng-admin-acme-gestes@.service`, pour `demande`,
+  - **les gestes** : `fluid-ng-admin-acme-gestes.socket` et `fluid-ng-admin-acme-gestes@.service`, pour `demande`,
     `deployer`, `revenir`, `auto-signe`, `domaines` et `etat`. Aucun ne relance de démon ;
-  - **la relance** : `zcs-ng-admin-acme-relance.socket` et `zcs-ng-admin-acme-relance@.service`, pour `recharger` et
+  - **la relance** : `fluid-ng-admin-acme-relance.socket` et `fluid-ng-admin-acme-relance@.service`, pour `recharger` et
     `redemarrer`.
-- **Les sockets** : `Accept=yes`, `MaxConnections=1`, `root:zcs-ng-acme` en `0660` : seul l'agent s'y connecte. Les
-  chemins sont `/run/zcs-ng-admin-acme-gestes/gestes.sock` et `/run/zcs-ng-admin-acme-gestes/relance.sock`.
+- **Les sockets** : `Accept=yes`, `MaxConnections=1`, `root:fluid-ng-acme` en `0660` : seul l'agent s'y connecte. Les
+  chemins sont `/run/fluid-ng-admin-acme-gestes/gestes.sock` et `/run/fluid-ng-admin-acme-gestes/relance.sock`.
 - **Les services** : `User=zimbra`. Une instance par connexion lit une demande, la fait, répond, puis sort.
   - La connexion est l'entrée et la sortie de l'instance (`StandardInput=socket`), et ses erreurs vont au journal.
   - `CollectMode=inactive-or-failed` : une instance finie, même en échec, est déchargée. Pour la relance, c'est
@@ -195,7 +195,7 @@ D'où deux pièces nouvelles, chacune avec le moins possible :
   - `RuntimeMaxSec` : 660 s pour les gestes (300 s, puis 300 s de retour) et 700 s pour la relance (600 s, puis
     30 s pour lire l'état). Ce n'est qu'un filet : les bornes sont celles du binaire, et les dépasser est une
     faute.
-  - Un seul binaire, `zcs-ng-admin-acme-gestes` (`cmd/admin-acme-gestes`), sur la seule bibliothèque standard.
+  - Un seul binaire, `fluid-ng-admin-acme-gestes` (`cmd/admin-acme-gestes`), sur la seule bibliothèque standard.
     L'unité lui donne son jeu (`-jeu gestes` ou `-jeu relance`), et il refuse tout geste hors de ce jeu.
   - L'agent n'envoie qu'un geste à la fois, les deux sockets confondus.
   - L'agent attend la réponse pendant la borne du geste, plus le retour en arrière pour `deployer`, `revenir` et
@@ -218,7 +218,7 @@ D'où deux pièces nouvelles, chacune avec le moins possible :
   - Pour que cela tienne, l'agent n'envoie rien après la demande, pas même un saut de ligne, et jamais plus de
     64 Kio : les gestes lisent tout ce qu'il envoie. Une connexion fermée après la lecture de la demande, sans
     réponse, ne repart jamais : le geste a pu tourner.
-- **Le magasin** : `StateDirectory=zcs-ng-admin-acme-gestes`, à zimbra, en `0700`, pour l'unité des gestes
+- **Le magasin** : `StateDirectory=fluid-ng-admin-acme-gestes`, à zimbra, en `0700`, pour l'unité des gestes
   seulement. La relance n'y touche pas. Il garde :
   - `attente/` : les clés qui attendent leur certificat, 24 h au plus ;
   - `precedents/` : les deux derniers jeux commerciaux remplacés, avec leur clé, sans compter celui qui est en
@@ -318,13 +318,13 @@ D'où deux pièces nouvelles, chacune avec le moins possible :
 
 ### 3.4 La route du défi
 
-`/etc/zcs-ng/nginx.d/zcs-ng-admin-acme.http.conf` et `/etc/zcs-ng/nginx.d/zcs-ng-admin-acme.https.conf`, le même
+`/etc/fluid-ng/nginx.d/fluid-ng-admin-acme.http.conf` et `/etc/fluid-ng/nginx.d/fluid-ng-admin-acme.https.conf`, le même
 contenu :
 
 ```nginx
 location ^~ /.well-known/acme-challenge/ {
     limit_except GET { deny all; }
-    proxy_pass            http://unix:/run/zcs-ng-admin-acme/defi.sock:;
+    proxy_pass            http://unix:/run/fluid-ng-admin-acme/defi.sock:;
     proxy_set_header      Host $host;
     proxy_set_header      X-Forwarded-For "";
     client_max_body_size  1k;
@@ -350,7 +350,7 @@ location ^~ /.well-known/acme-challenge/ {
       de la route en `https` en nomme la cause.
 
     Jusqu'à la 0.8.6, la console ne lisait pas ce mode : les contrôles tombaient sur la sonde, sans dire pourquoi.
-    `zcs-ng-admin-config status` le dit aussi : `route_acme=sans-port-80` quand les deux fichiers sont posés et que
+    `fluid-ng-admin-config status` le dit aussi : `route_acme=sans-port-80` quand les deux fichiers sont posés et que
     rien n'écoute sur le port 80 (§ 9).
 - **Let's Encrypt et la redirection.** Selon sa documentation, Let's Encrypt suit les redirections vers http ou
   https, sur 80 ou 443, sans vérifier le certificat de la cible. Le certificat servi sur 443 peut donc être
@@ -363,7 +363,7 @@ location ^~ /.well-known/acme-challenge/ {
 
   Sinon, c'est 404. Il sert au plus 64 requêtes par seconde. Les paramètres de l'adresse sont ignorés : le
   `?zminitmode=http` du mode `mixed` ne change rien.
-- **La pose de la route** : `zcs-ng-admin-config install` pose les deux fichiers, `remove` les retire, puis chacun lance
+- **La pose de la route** : `fluid-ng-admin-config install` pose les deux fichiers, `remove` les retire, puis chacun lance
   `zmproxyctl reload`, comme pour la route de la console. `install` vérifie `nginx -t` : un `location` identique
   dans un gabarit de Zimbra le ferait échouer.
 
@@ -372,7 +372,7 @@ location ^~ /.well-known/acme-challenge/ {
 | De | À | Par | Pour |
 |---|---|---|---|
 | le navigateur | la console | le proxy, sur 9071, puis `admin.sock` | les pages |
-| la console | l'agent | `console.sock` (groupe zcs-ng-admin) | l'état et les demandes, avec le jeton de l'administrateur |
+| la console | l'agent | `console.sock` (groupe fluid-ng-admin) | l'état et les demandes, avec le jeton de l'administrateur |
 | l'agent | mailboxd, 127.0.0.1:7071 | HTTPS, ca.pem et le système | `CheckRight` sur le jeton reçu |
 | l'agent | Let's Encrypt | HTTPS 443 | ACME |
 | Let's Encrypt | l'agent | le port 80 du proxy, puis `defi.sock` | le défi HTTP-01 |
@@ -387,7 +387,7 @@ location ^~ /.well-known/acme-challenge/ {
 
 1. **« La console agit avec le jeton de l'administrateur connecté, jamais avec un compte de service. »**
    - **Pour les gestes d'un administrateur, la règle tient.** L'agent soumet son jeton à Zimbra avant d'agir, comme
-     zcs-ng-eas pour les appareils.
+     fluid-ng-eas pour les appareils.
    - **Le renouvellement automatique agit sans personne.** Il refait ce qu'un administrateur a décidé : le mode,
      que la commande propose en automatique, et la règle des noms, avec les noms saisis et décochés. Le journal
      d'audit garde qui l'a décidé, et quand. Un certificat de l'agent obtenu avant la 0.8.4 passe en automatique
@@ -404,7 +404,7 @@ location ^~ /.well-known/acme-challenge/ {
 
 ### 3.7 Ce que la console demande à l'agent
 
-- **En HTTP sur `console.sock`**, comme pour zcs-ng-eas. Chaque demande porte le jeton de l'administrateur dans
+- **En HTTP sur `console.sock`**, comme pour fluid-ng-eas. Chaque demande porte le jeton de l'administrateur dans
   `X-Admin-Token`, et rien d'autre ne désigne l'administrateur (§ 7). Sans jeton, ou avec un jeton que Zimbra refuse,
   l'agent répond 401 sans rien lire ni rien faire. Ce refus suffit à dire que l'agent répond : aucune route n'est
   ouverte sans jeton, pas même la santé (§ 10).
@@ -1403,7 +1403,7 @@ déployer.
   « […] ». Un jeton ou une sortie entière n'ont pas de forme qui les distingue : c'est à l'appelant de ne pas les
   donner.
 - **Dans journald** :
-  - `SYSLOG_IDENTIFIER=zcs-ng-admin-acme` ;
+  - `SYSLOG_IDENTIFIER=fluid-ng-admin-acme` ;
   - `MESSAGE` : « acme », l'action, puis l'étape et le résultat s'ils sont posés ;
   - `PRIORITY` : 4 pour un refus ou une erreur, 6 sinon ;
   - `FLUIDNG_ACME_ID`, `FLUIDNG_ACME_ACTION`, `FLUIDNG_ACME_EMPREINTE` (celle de la ligne) et `FLUIDNG_ACME_PREC` ;
@@ -1412,7 +1412,7 @@ déployer.
   - la ligne entière en dernier, dans `FLUIDNG_ACME_LIGNE`. Trop grande pour un datagramme, elle laisse sa place à
     `FLUIDNG_ACME_LIGNE_OMISE`, et les autres champs restent.
 
-  `journalctl -u zcs-ng-admin-acme FLUIDNG_ACME_ACTION=<action>` trouve ainsi les lignes d'une action. Hors de systemd,
+  `journalctl -u fluid-ng-admin-acme FLUIDNG_ACME_ACTION=<action>` trouve ainsi les lignes d'une action. Hors de systemd,
   chaque ligne va au journal du processus. Les entrées écrites avant le renommage en Fluid-NG portent l'ancien nom
   des champs, `ZCSNG_ACME_*`, et l'ancien identifiant `zcs-ng-admin-acme` ; le journal chaîné, qui fait foi, ne change pas.
 
@@ -1435,27 +1435,27 @@ D'après la documentation de Let's Encrypt, à relire au moment du code. Les deu
 
 ## 9. Le paquet
 
-- **Ce qui s'ajoute au paquet zcs-ng-admin**, à la même version :
-  - les binaires `zcs-ng-admin-acme` et `zcs-ng-admin-acme-gestes` ;
-  - les unités `zcs-ng-admin-acme.service` et `zcs-ng-admin-acme.socket` (`console.sock`),
-    `zcs-ng-admin-acme-defi.socket`, `zcs-ng-admin-acme-gestes.socket`, `zcs-ng-admin-acme-gestes@.service`,
-    `zcs-ng-admin-acme-relance.socket` et `zcs-ng-admin-acme-relance@.service` ;
-  - l'utilisateur `zcs-ng-acme`, créé par `postinst` : système, son propre groupe, sans répertoire ni shell ;
-  - la route du défi (§ 3.4), un modèle (`/usr/lib/zcs-ng-admin/zcs-ng-admin-acme.defi.conf`) posé sous deux noms
-    dans `/etc/zcs-ng/nginx.d` : `zcs-ng-admin-acme.http.conf` (port 80) et `zcs-ng-admin-acme.https.conf`
+- **Ce qui s'ajoute au paquet fluid-ng-admin**, à la même version :
+  - les binaires `fluid-ng-admin-acme` et `fluid-ng-admin-acme-gestes` ;
+  - les unités `fluid-ng-admin-acme.service` et `fluid-ng-admin-acme.socket` (`console.sock`),
+    `fluid-ng-admin-acme-defi.socket`, `fluid-ng-admin-acme-gestes.socket`, `fluid-ng-admin-acme-gestes@.service`,
+    `fluid-ng-admin-acme-relance.socket` et `fluid-ng-admin-acme-relance@.service` ;
+  - l'utilisateur `fluid-ng-acme`, créé par `postinst` : système, son propre groupe, sans répertoire ni shell ;
+  - la route du défi (§ 3.4), un modèle (`/usr/lib/fluid-ng-admin/fluid-ng-admin-acme.defi.conf`) posé sous deux noms
+    dans `/etc/fluid-ng/nginx.d` : `fluid-ng-admin-acme.http.conf` (port 80) et `fluid-ng-admin-acme.https.conf`
     (port 443) ;
-  - le modèle de `/etc/zcs-ng-admin/acme.conf`, sans secret : les annuaires de production et d'essai, et en
+  - le modèle de `/etc/fluid-ng-admin/acme.conf`, sans secret : les annuaires de production et d'essai, et en
     commentaire la clé `racines`, pour les essais. Les réglages de la console, comme la fenêtre, sont dans l'état
     de l'agent ;
-  - le journal de l'agent, `/var/log/zcs-ng/admin-acme/acme.jsonl` : un second bloc de rotation, avec la même
-    rétention et les verbes `-acme` de `zcs-ng-admin-journal`.
-- **`zcs-ng-admin-config`** :
+  - le journal de l'agent, `/var/log/fluid-ng/admin-acme/acme.jsonl` : un second bloc de rotation, avec la même
+    rétention et les verbes `-acme` de `fluid-ng-admin-journal`.
+- **`fluid-ng-admin-config`** :
   - `install` vérifie d'abord, en plus : les points d'inclusion `*.http.conf` et `*.https.conf` des gabarits web, et
-    l'utilisateur `zcs-ng-acme`. Il refuse en 3 avant de rien toucher, console comprise. Le message nomme le point qui
-    manque et dit la sortie : mettre la GA de zcs-ng à jour avec `install.sh` ;
+    l'utilisateur `fluid-ng-acme`. Il refuse en 3 avant de rien toucher, console comprise. Le message nomme le point qui
+    manque et dit la sortie : mettre la GA de Fluid-NG à jour avec `install.sh` ;
   - puis il pose les deux routes du défi, et `acme.conf` s'il manque : une réinstallation ou une mise à jour garde
     celui qui est en place. Il prépare le journal de l'agent, met les quatre sockets et l'agent en service, et
-    vérifie la santé de l'agent sous `zcs-ng-acme`. Si l'agent ne répond pas, il sort en 5 et remet l'état d'avant ;
+    vérifie la santé de l'agent sous `fluid-ng-acme`. Si l'agent ne répond pas, il sort en 5 et remet l'état d'avant ;
   - une relance de l'agent attend la fin d'un déploiement en cours (`TimeoutStopSec=930s`). Une mise à jour peut
     donc durer jusqu'à 15 min de plus, et la sortie le dit ;
   - `status` gagne cinq lignes : `acme` (l'agent répond), `gestes` et `relance` (leurs sockets), `route_acme`
@@ -1469,7 +1469,7 @@ D'après la documentation de Let's Encrypt, à relire au moment du code. Les deu
   - `remove` arrête la console, puis l'agent et ses deux sockets (un déploiement en cours va d'abord au bout), puis
     les gestes et la relance. Il retire les trois routes et recharge nginx une fois. `acme.conf` et les deux
     journaux restent ;
-  - la purge efface `/etc/zcs-ng-admin`, `acme.conf` compris, et les deux états : celui de l'agent (les clés des
+  - la purge efface `/etc/fluid-ng-admin`, `acme.conf` compris, et les deux états : celui de l'agent (les clés des
     comptes) et celui des gestes (les précédents). Puis elle retire les deux utilisateurs. Le journal de l'agent
     reste, et elle le dit.
 - **`verifier.py`** gagne ses règles :
@@ -1493,7 +1493,7 @@ D'après la documentation de Let's Encrypt, à relire au moment du code. Les deu
 
 ## 10. Si on le vole
 
-- **L'agent (`zcs-ng-acme`).** Le voleur obtient :
+- **L'agent (`fluid-ng-acme`).** Le voleur obtient :
   - la clé du compte. Elle permet de commander pour nos noms, mais seulement en passant la validation, donc en tenant
     le port 80 du serveur. Elle permet aussi de révoquer nos certificats, ce qui couperait le service ;
   - les gestes. Il peut poser un auto-signé, recharger le proxy et le MTA, ou redémarrer LDAP et mailboxd, ce qui
@@ -1682,7 +1682,7 @@ Un paquet à la fois, sans réseau. Aucun échange ACME réel : ceux-là vont su
 - la route du défi, le modèle d'`acme.conf` et chaque bloc de rotation, à l'identique ;
 - `postinst`, `prerm` et `postrm`.
 
-`essai-conteneur.sh`, le paquet installé dans un conteneur jetable, avec l'agent réel sous zcs-ng-acme :
+`essai-conteneur.sh`, le paquet installé dans un conteneur jetable, avec l'agent réel sous fluid-ng-acme :
 - les points d'inclusion des ports 80 et 443 : sans eux, `install` refuse en 3 et dit la sortie ;
 - l'utilisateur, les sockets, leurs propriétaires et leurs modes ;
 - qui entre où : la console seule dans `console.sock`, zimbra seul dans `defi.sock`, l'agent seul chez les gestes
@@ -1717,7 +1717,7 @@ n'applique pas les options de l'unité. C'est le travail du § 13.3.
     racine à chaque démarrage : le fichier de racines est refait après lui ;
   - la console et l'agent font aussi confiance à cette racine, pour joindre mailboxd après la fenêtre : un drop-in
     du banc leur donne un fichier qui tient ca.pem et la racine de Pebble (`-zimbra-ca` pour la console).
-- **Le serveur** : un serveur Zimbra de la GA en cours, avec zcs-ng-admin 0.8.0, et les noms sous `example.org`.
+- **Le serveur** : un serveur Zimbra de la GA en cours, avec fluid-ng-admin 0.8.0, et les noms sous `example.org`.
 
 | Cas | Attendu |
 |---|---|
@@ -1737,7 +1737,7 @@ n'applique pas les options de l'unité. C'est le travail du § 13.3.
 | A14 | Avec ARI (§ 6.6) : l'ARI de Pebble, si sa version le sert ; sinon, le repli sur les 2/3 |
 | A15 | La relance de l'agent au milieu d'une commande : l'état se reprend, ni double commande ni clé orpheline au-delà de 24 h |
 | A16 | Les droits : un admin délégué sans `installCertificate` est refusé, et le droit est nommé |
-| A17 | Le mode `https` du proxy : la console dit que HTTP-01 est impossible, et n'offre ni les contrôles ni « Commander de nouveau » ; l'auto-signé reste offert ; `zcs-ng-admin-config status` dit `route_acme=sans-port-80` et sort en 1. Puis le mode `redirect` : les contrôles reviennent, et `status` dit `route_acme=oui` (0.8.7) |
+| A17 | Le mode `https` du proxy : la console dit que HTTP-01 est impossible, et n'offre ni les contrôles ni « Commander de nouveau » ; l'auto-signé reste offert ; `fluid-ng-admin-config status` dit `route_acme=sans-port-80` et sort en 1. Puis le mode `redirect` : les contrôles reviennent, et `status` dit `route_acme=oui` (0.8.7) |
 | A18 | Le parcours commercial de la 0.7, puis « Recharger maintenant » |
 | A19 | `systemd-analyze security` des quatre unités (la console, l'agent, les gestes et la relance) ; le `Dialer`, qui refuse une destination hors de l'annuaire |
 | A20 | Les modes `redirect` et `mixed` du proxy : la validation suit la redirection jusqu'à la route sur 443, avec l'auto-signé servi sur 443 ; la sonde locale aussi. Si la version de Pebble ne suit pas les redirections, ce cas va à l'environnement d'essai de Let's Encrypt (§ 13.4) |

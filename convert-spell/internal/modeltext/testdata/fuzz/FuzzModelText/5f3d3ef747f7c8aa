@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@@@@@@{@@@@@@@@@@@@@")
-string("0")
-int(1949)

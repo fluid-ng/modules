@@ -1,0 +1,18 @@
+#!/bin/sh
+# fluid-ng-office : avant la pose des fichiers. Le module a changé de nom : si l'ancien paquet est là, le migrateur
+# déplace ses chemins sous les noms neufs (un lien de l'ancien vers le neuf) et note ce qu'il a trouvé. Un refus
+# arrête l'installation avant de dépaqueter, l'ancien paquet reste ; il dit quoi faire. Sur une première
+# installation, il ne fait qu'écrire sa mémoire.
+set -e
+
+case "$1" in
+  install|upgrade)
+    /usr/lib/fluid-ng/fluid-ng-migrer avant fluid-ng-office \
+      --unite zcs-ng-office-etat.service \
+      --unite zcs-ng-office-etat.timer \
+      --chemin /etc/zcs-ng-office \
+      --chemin /var/lib/zcs-ng-office
+    ;;
+esac
+
+exit 0

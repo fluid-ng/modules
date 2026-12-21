@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<pre>0\n\r\r\r")
-string("0")
-int(1994)

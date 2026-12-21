@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>0{left:</stYle><A stYle=teXt-indent:1><B ><B stYle=font:0></B><B>")
-string("0")
-int(1997)

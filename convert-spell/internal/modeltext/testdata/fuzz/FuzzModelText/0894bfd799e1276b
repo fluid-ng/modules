@@ -1,4 +1,0 @@
-go test fuzz v1
-string("url(\"&a\"0\"<A stYle=\"font:''\">")
-string("")
-int(1970)

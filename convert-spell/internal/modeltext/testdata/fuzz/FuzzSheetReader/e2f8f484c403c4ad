@@ -1,2 +1,0 @@
-go test fuzz v1
-string("\x14){),0{0:\x00")

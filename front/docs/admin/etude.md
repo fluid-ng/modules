@@ -329,7 +329,7 @@ est d'écrire les nôtres.
 - **Système et services tiers** : reprendre les exporteurs officiels (node, mysqld, nginx, openldap, blackbox), sous
   leur propre licence, construits par notre chaîne et à une version de plus de 8 jours ; aucun fichier de
   l'empaquetage de Carbonio ([supervision.md](supervision.md), § 3).
-- **Propre à Zimbra** : un exporteur à nous, en Go (`zcs-ng-exporter` en attendant le nom), qui lit
+- **Propre à Zimbra** : un exporteur à nous, en Go (`fluid-ng-exporter` en attendant le nom), qui lit
   `GetServerStatsRequest`, ou les CSV de zmstat, et l'état des files Postfix. Avec la première voie, il s'identifie
   comme un administrateur délégué qui n'a que `getServerStats` et le droit de lire les files : les droits de la
   FOSS servent déjà à le limiter. À trancher au lot 2.

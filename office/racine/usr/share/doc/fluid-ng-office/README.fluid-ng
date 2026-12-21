@@ -1,0 +1,49 @@
+fluid-ng-office : l'édition des documents dans le webmail, côté serveur de courrier
+=================================================================================
+
+Ce paquet pose la route /ds/ du proxy de Zimbra vers le Document Server d'OnlyOffice
+(fluid-ng-office-ds), sur cette machine ou sur une machine office, et règle le webmail
+(fluid-ng-front) pour qu'il propose l'édition. Il ne porte aucun service.
+
+Mise en service (l'installeur Fluid-NG le fait) :
+
+  fluid-ng-office-config install --mode local --jwt FICHIER --scellement FICHIER \
+      --dial 127.0.0.1:443 --nom <zimbraPublicServiceHostname>
+  fluid-ng-office-config install --mode distant --url https://<machine office>/ --ca FICHIER \
+      --jwt FICHIER --scellement FICHIER --dial 127.0.0.1:443 --nom <zimbraPublicServiceHostname>
+
+  --jwt          le secret partagé avec le Document Server, à root, 0600
+  --scellement   la clé qui scelle les accès du webmail, que le Document Server n'a jamais
+  --ca           le certificat du relais de la machine office (fluid-ng-office-ds-config status
+                 en donne l'empreinte), épinglé par le nginx de ce serveur ; --ca "" pour les
+                 autorités du système
+
+  Sans option, install rejoue le dernier install (c'est ce que fait une mise à jour).
+  fluid-ng-office-config status   l'état, une ligne par point ; écrit aussi celui de la console
+  fluid-ng-office-config remove   coupe l'édition dans le webmail et retire la route
+
+Ce qui est écrit :
+  /etc/fluid-ng/nginx.d/fluid-ng-office.https.conf   la route /ds/ (https seulement)
+  /etc/fluid-ng-office/jwt, scellement             copies des secrets, root:fluid-ng-front 0640
+  /etc/fluid-ng-office/office-ca.pem               le certificat du relais (mode distant)
+  /etc/fluid-ng-office/reglage                     ce que rejoue un install sans option, sans secret
+  /etc/fluid-ng-front/options.conf                 FRONT_OFFICE* : un bloc marqué, retiré par remove
+  /var/lib/fluid-ng-office/etat.json               l'état pour la console, toutes les 60 s
+
+Le webmail joint le Document Server par https://<nom annoncé>/ds, sur la boucle locale de ce
+serveur (--dial) : il ne va jamais au relais, et seul nginx vérifie le certificat de celui-ci.
+
+En mode distant, install résout le nom de --url (/etc/hosts, puis le DNS) et la route va à cette
+adresse ; le nom reste celui du SNI et du certificat vérifié. Ainsi nginx recharge toujours, et une
+machine office absente ne fait répondre que /ds/, en 502. Un nom sans adresse est refusé. Si le nom
+change d'adresse, status le dit (ALERTE) : rejouer fluid-ng-office-config install.
+
+Condition du mode local : ce serveur doit joindre son propre nom annoncé sur 443, par le
+résolveur. Le Document Server y relit les documents et y rend les éditions, sous /ng/ ; status
+le vérifie et écrit une ALERTE sinon.
+
+L'aperçu des documents de bureau ne passe pas par le Document Server, dont le service de
+conversion est coupé : il passe par fluid-ng-convert. Sans lui, il n'y a pas d'aperçu (l'édition,
+elle, n'en dépend pas).
+
+Documentation : docs/fr/fluid-ng-office.md du dépôt zcs-ng.

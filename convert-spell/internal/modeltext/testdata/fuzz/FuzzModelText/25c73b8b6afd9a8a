@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0000000000000000000000<A stYle=font:1>")
-string("")
-int(2013)

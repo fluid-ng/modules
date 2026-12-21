@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('*')
-byte('\x00')
-byte('\x00')
-byte('\x16')
-byte('\x1d')
-bool(true)

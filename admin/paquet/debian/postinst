@@ -1,0 +1,50 @@
+#!/bin/sh
+# fluid-ng-admin : postinstallation. Une première installation n'active rien : Zimbra peut être arrêté,
+# et l'unité démarrerait au boot sans configuration. C'est « fluid-ng-admin-config install » qui l'active.
+set -e
+
+# Un utilisateur système, sans répertoire ni shell, dans son propre groupe.
+utilisateur() {
+  if ! getent passwd "$1" >/dev/null 2>&1; then
+    groupe=--user-group
+    if getent group "$1" >/dev/null 2>&1; then
+      groupe="--gid $1"
+    fi
+    # shellcheck disable=SC2086
+    useradd --system $groupe --no-create-home --home-dir /nonexistent \
+      --shell /usr/sbin/nologin "$1"
+  fi
+}
+
+case "$1" in
+  configure)
+    utilisateur fluid-ng-admin
+    # L'agent Let's Encrypt, à part de la console : il tient la clé du compte ACME.
+    utilisateur fluid-ng-acme
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+    fi
+    # Le module a changé de nom : le migrateur refait ce que l'ancien nom laissait (extensions, liens
+    # d'activation, unités sous le nom neuf). Rien à faire sur une première installation.
+    /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-admin
+    # $2 vide ne dit pas « première installation » : pour dpkg, le paquet neuf est toujours neuf, même quand le
+    # module tournait sous l'ancien nom. Le migrateur le sait : suite répond 0 s'il l'a déplacé, 1 pour une
+    # première installation, 3 s'il ne peut pas savoir (alors l'installation échoue).
+    # Mise à jour d'un module actif : nouveau binaire et nouvelle route. La route fait foi, pas la
+    # configuration : un module coupé par « remove » ne doit pas revenir tout seul.
+    voie=0
+    [ -n "${2:-}" ] || /usr/lib/fluid-ng/fluid-ng-migrer suite fluid-ng-admin || voie=$?
+    case $voie in
+      0)
+        if { [ -f /etc/fluid-ng/nginx.d/fluid-ng-admin.admin.conf ] || [ -f /etc/zcs-ng/nginx.d/zcs-ng-admin.admin.conf ]; }; then
+          /usr/sbin/fluid-ng-admin-config install \
+            || echo "fluid-ng-admin: update not applied, run again: fluid-ng-admin-config install" >&2
+        fi
+        ;;
+      1) ;; # première installation : rien n'est activé, c'est fluid-ng-admin-config install qui le fait
+      *) exit 1 ;; # suite a refusé (3) ou n'a pas su : sa sortie dit pourquoi
+    esac
+    ;;
+esac
+
+exit 0

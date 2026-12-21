@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('.')
-byte('B')
-byte('P')
-byte('\u008a')
-byte('.')
-bool(true)

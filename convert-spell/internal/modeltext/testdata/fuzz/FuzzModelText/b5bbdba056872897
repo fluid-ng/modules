@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=BACkground:10><A stYle=\"Color:oklCh(0 A 0)\">")
-string("")
-int(2000)

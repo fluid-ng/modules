@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<rp><A stYle=\"trAnsform:trAnslAteZ(1pC)\">")
-string("0")
-int(2000)

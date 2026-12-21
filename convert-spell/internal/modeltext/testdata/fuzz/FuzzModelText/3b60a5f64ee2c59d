@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"BACkground:lineAr-grAdient(rgB(0 0 1) rgB(0 0 00)) lineAr-grAdient(#001 #001)\">")
-string("0")
-int(2080)

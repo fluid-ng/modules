@@ -1,2 +1,0 @@
-go test fuzz v1
-string("!0Ʋ0\xa50\x8d\xbc\xf8!")

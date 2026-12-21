@@ -1,0 +1,12 @@
+#!/bin/sh
+# fluid-ng-eas : avant suppression. Une mise à jour ne coupe rien : postinst relance le service.
+set -e
+
+case "$1" in
+  remove)
+    /usr/sbin/fluid-ng-eas-config remove \
+      || echo "fluid-ng-eas: removal incomplete, see fluid-ng-eas-config status" >&2
+    ;;
+esac
+
+exit 0

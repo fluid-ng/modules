@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"top:0\"><BloCkquote stYle=top:0>")
-string("0")
-int(1980)

@@ -1,0 +1,19 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# fluid-ng-spell : avant la pose des fichiers. Le module a changé de nom : si l'ancien paquet est là, le migrateur
+# déplace son répertoire de configuration sous le nom neuf (un lien de l'ancien vers le neuf), y renomme le réglage
+# qui porte le nom du module, et note ce qu'il a trouvé. Un refus arrête l'installation avant de dépaqueter,
+# l'ancien paquet reste ; il dit quoi faire. Sur une première installation, il ne fait qu'écrire sa mémoire.
+set -e
+
+case "$1" in
+  install|upgrade)
+    /usr/lib/fluid-ng/fluid-ng-migrer avant fluid-ng-spell \
+      --unite zcs-ng-spell.service \
+      --unite zcs-ng-spell.socket \
+      --chemin /etc/zcs-ng-spell \
+      --renommer /etc/zcs-ng-spell/zcs-ng-spell.conf
+    ;;
+esac
+
+exit 0

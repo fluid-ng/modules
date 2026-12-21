@@ -1,0 +1,62 @@
+# fluid-ng-eas : serveur Exchange ActiveSync, derrière le nginx de Zimbra. Il n'écoute pas lui-même :
+# il prend le socket de fluid-ng-eas.socket, et ne croit X-Forwarded-For que de qui l'atteint.
+# Ni activée ni démarrée par le paquet : voir fluid-ng-eas-config.
+[Unit]
+Description=fluid-ng-eas: Exchange ActiveSync for Zimbra
+Requires=fluid-ng-eas.socket
+After=fluid-ng-eas.socket network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/fluid-ng-eas/fluid-ng-eas.conf
+
+[Service]
+Type=simple
+User=fluid-ng-eas
+Group=fluid-ng-eas
+# Two listeners feed this service: nginx's (fluid-ng-eas.socket) and the console's (fluid-ng-eas-admin.socket).
+# Sockets= names nginx's alone: a socket named there is pulled in by the service (Sockets= implies Wants= and
+# After=), and the console's, pulled in without the fluid-ng-admin group, failed (status=216/GROUP) and left the
+# system degraded. Its descriptor still comes: that unit's Service=fluid-ng-eas.service is enough for systemd to
+# hand it to this service (TriggeredBy=), provided it is loaded and listening when the service starts.
+# fluid-ng-eas-config starts it only when the group exists; otherwise the service gets nginx's descriptor alone
+# and turns the console interface off.
+Sockets=fluid-ng-eas.socket
+EnvironmentFile=/etc/fluid-ng-eas/fluid-ng-eas.conf
+ExecStart=/usr/lib/fluid-ng-eas/fluid-ng-eas -listen systemd -proxy unix -state /var/lib/fluid-ng-eas -zimbra ${EAS_ZIMBRA} -zimbra-ca ${EAS_ZIMBRA_CA} -zimbra-auth ${EAS_ZIMBRA_AUTH}
+StateDirectory=fluid-ng-eas
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+# Un compte peut envoyer un message de 64 Mo et en recevoir autant : on borne la mémoire, et le
+# noyau tue ce service plutôt que mailboxd, le plus gros processus, s'il manque de mémoire.
+MemoryHigh=1536M
+MemoryMax=2G
+TasksMax=512
+OOMScoreAdjust=500
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

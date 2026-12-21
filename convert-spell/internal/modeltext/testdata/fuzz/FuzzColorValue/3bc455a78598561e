@@ -1,2 +1,0 @@
-go test fuzz v1
-string("Ϸ\xb7\xb7\xb7 Bз\xb7(")

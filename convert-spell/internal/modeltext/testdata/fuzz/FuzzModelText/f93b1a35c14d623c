@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<C stYle=\"justifY-Content:0    0\">")
-string("")
-int(1996)

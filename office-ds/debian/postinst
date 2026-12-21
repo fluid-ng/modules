@@ -1,0 +1,55 @@
+#!/bin/sh
+# fluid-ng-office-ds : postinstallation. Une première installation n'active rien : c'est
+# « fluid-ng-office-ds-config install » qui écrit le réglage du site et démarre le service.
+set -e
+
+BASE=/usr/lib/fluid-ng-office-ds
+
+creer_utilisateur() {
+  if ! getent passwd "$1" >/dev/null 2>&1; then
+    groupe=--user-group
+    if getent group "$1" >/dev/null 2>&1; then
+      groupe="--gid $1"
+    fi
+    # shellcheck disable=SC2086
+    useradd --system $groupe --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$1"
+  fi
+}
+
+case "$1" in
+  configure)
+    # docservice ouvre des documents venus de l'extérieur ; le relais ne voit que son certificat
+    creer_utilisateur fluid-ng-office-ds
+    creer_utilisateur fluid-ng-office-relais
+
+    # Polices, thèmes, caches js et api.js, en root : l'arbre reste à root, lisible par tous, et rien
+    # de ce que lance root n'y est modifiable par le service.
+    echo "fluid-ng-office-ds : génération des polices (quelques minutes)"
+    "$BASE/bin/documentserver-generate-allfonts.sh" true >/dev/null
+    "$BASE/bin/documentserver-flush-cache.sh"
+
+    # Mise à jour : le cache des conversions de la version d'avant ne vaut plus (comme l'amont, Bug
+    # 60628). Les éditions que le serveur de courrier n'a pas reprises (forgotten) restent.
+    rm -rf /var/lib/fluid-ng-office-ds/cache/files/data
+
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+    fi
+    # Le module a changé de nom : le migrateur refait les liens d'activation sous les noms neufs et relance ce que
+    # l'installeur a trouvé en marche. Rien à faire sur une première installation. Un refus fait échouer le paquet.
+    /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-office-ds
+    if [ -d /run/systemd/system ]; then
+      # Un module actif repart avec la nouvelle version ; un module coupé par « remove » reste coupé.
+      if [ -e /etc/fluid-ng-office-ds/enabled ]; then
+        systemctl start fluid-ng-office-ds.service \
+          || echo "fluid-ng-office-ds : le service n'a pas redémarré (journalctl -u fluid-ng-office-ds)" >&2
+        if [ -e /etc/fluid-ng-office-ds/relais-clients.conf ]; then
+          systemctl start fluid-ng-office-ds-relais.service \
+            || echo "fluid-ng-office-ds : le relais n'a pas redémarré (journalctl -u fluid-ng-office-ds-relais)" >&2
+        fi
+      fi
+    fi
+    ;;
+esac
+
+exit 0

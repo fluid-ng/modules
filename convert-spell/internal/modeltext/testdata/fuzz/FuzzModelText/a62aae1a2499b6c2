@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<BodY BgColor=X>")
-string("0")
-int(2045)

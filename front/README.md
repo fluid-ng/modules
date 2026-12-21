@@ -1,6 +1,6 @@
 # front
 
-**front** est le projet de l'interface web de **zcs-ng** (le nom du produit, celui que voient
+**front** est le projet de l'interface web de **Fluid-NG** (le nom du produit, celui que voient
 les utilisateurs) : une suite libre (courrier, puis agenda, contacts, fichiers et documents)
 au-dessus de Zimbra 10.1 FOSS. Note produit : `zcs-ng/docs/webmail/note-produit.md`.
 
@@ -25,16 +25,16 @@ go run ./cmd/front -zimbra https://mail.exemple.fr    # comptes d'un serveur Zim
 go run ./cmd/front -zimbra https://mail.exemple.fr \
   -office https://docs.exemple.fr -office-front https://mail.exemple.fr/ng \
   -office-secret /chemin/du/secret -office-cle /chemin/de/la/cle # édition par Document Server, sans l'extension de Zimbra
-go run ./cmd/front -zimbra https://mail.exemple.fr -convert /run/zcs-ng-convert/front.sock # aperçu des documents de bureau, avant Document Server
-go run ./cmd/front -zimbra https://mail.exemple.fr -passerelle /run/zcs-ng-gateway/front.sock # Réglages › Sécurité : applications connectées à la boîte
+go run ./cmd/front -zimbra https://mail.exemple.fr -convert /run/fluid-ng-convert/front.sock # aperçu des documents de bureau, avant Document Server
+go run ./cmd/front -zimbra https://mail.exemple.fr -passerelle /run/fluid-ng-gateway/front.sock # Réglages › Sécurité : applications connectées à la boîte
 go run ./cmd/front -zimbra https://mail.exemple.fr \
   -clients web=mail.exemple.fr,imap=mail.exemple.fr,smtp=mail.exemple.fr,eas=mail.exemple.fr # profils des iPhone, iPad et Mac (Réglages › Sécurité)
 go run ./cmd/front -zimbra https://mail.exemple.fr -proxy 10.0.0.1   # derrière un proxy de confiance
 go run ./cmd/front -zimbra https://mail.exemple.fr -images-proxy     # images distantes servies par le front
 go run ./cmd/front -zimbra https://mail.exemple.fr -zimbra-ca ca.pem # autorité de Zimbra, en plus de celles du système
-go run ./cmd/front -core /run/zcs-ng/web.sock                    # le cœur de zcs-ng à la place de Zimbra : connexion, sécurité du compte, lecture du courrier (docs/webmail-coeur.md)
+go run ./cmd/front -core /run/fluid-ng/web.sock                    # le cœur de Fluid-NG à la place de Zimbra : connexion, sécurité du compte, lecture du courrier (docs/webmail-coeur.md)
 # Avec -core : l'adresse de boucle locale du navigateur est donnée au cœur (il en veut une à chaque appel) ; /healthz/zimbra et -sante interrogent le cœur.
-go run ./cmd/front -sante unix:/run/zcs-ng-front/front.sock         # 0 si le front répond et que Zimbra lui répond
+go run ./cmd/front -sante unix:/run/fluid-ng-front/front.sock         # 0 si le front répond et que Zimbra lui répond
 go run ./cmd/front -zimbra https://mail.exemple.fr -https -cle-session /chemin/session.key  # derrière nginx, en HTTPS
 go test ./...
 ```
@@ -100,9 +100,9 @@ mailboxd par l'API SOAP en JSON. HTTPS est obligatoire, sauf vers la machine ell
   borne la taille d'un import, à 2 Go par défaut
   (`-import-max`, en Mo). Un proxy devant le front doit laisser passer cette taille, et le temps
   qu'il faut à Zimbra pour la lire (`client_max_body_size`, `proxy_read_timeout` de nginx).
-- **Correcteur** : `cmd/zcs-ng-spell` remplace Apache, PHP et `aspell.php` de `zimbra-spell`. mailboxd
+- **Correcteur** : `cmd/fluid-ng-spell` remplace Apache, PHP et `aspell.php` de `zimbra-spell`. mailboxd
   le joint par `zimbraSpellCheckURL` sur 127.0.0.1:7780, et Classic ne change pas. Le moteur reste
-  aspell, lancé sans shell. Paquet `zcs-ng-spell` (dépôt zcs-ng) ; conception :
+  aspell, lancé sans shell. Paquet `fluid-ng-spell` (dépôt Fluid-NG) ; conception :
   [docs/correcteur.md](docs/correcteur.md).
 - **Comptes externes** : Réglages › Comptes externes fait relever par Zimbra une boîte POP ou
   IMAP (`CreateDataSource`, `TestDataSource`, `ImportData`). Le front ne propose que SSL/TLS et
@@ -113,7 +113,7 @@ mailboxd par l'API SOAP en JSON. HTTPS est obligatoire, sauf vers la machine ell
   liste ceux à croire, sinon tous les clients comptent pour une seule adresse. `-proxy unix` croit
   qui arrive par un socket local, que ses droits réservent au proxy.
 - **Socket de systemd** : avec `-ecoute systemd`, le front sert le socket que systemd lui passe,
-  TCP ou Unix (`zcs-ng-front.socket`). `/healthz` dit que le front répond, `/healthz/zimbra` que
+  TCP ou Unix (`fluid-ng-front.socket`). `/healthz` dit que le front répond, `/healthz/zimbra` que
   Zimbra lui répond, certificat vérifié ; hors du préfixe, nginx ne les publie pas. Une
   connexion vers Zimbra que le pare-feu de l'unité refuse est dite comme telle, dans la sonde et
   au journal.
@@ -184,14 +184,14 @@ Le détail est dans le [CHANGELOG](CHANGELOG.md).
 
 ## Licence
 
-zcs-ng-front est un logiciel libre, distribué sous la licence publique générale GNU Affero,
+fluid-ng-front est un logiciel libre, distribué sous la licence publique générale GNU Affero,
 version 3 ou (à votre choix) toute version ultérieure : `AGPL-3.0-or-later`. Le texte est dans
 [LICENSE](LICENSE), et chaque fichier de code le rappelle par son en-tête
 `SPDX-License-Identifier`. Qui fait tourner une version modifiée pour des utilisateurs à
 distance doit leur offrir le code source de cette version (article 13 de l'AGPL).
 
 Le front l'offre par un lien « Code source », au pied de la page de connexion et dans Réglages ›
-Aide. Par défaut, le lien mène au dépôt public de zcs-ng-front, au commit du binaire quand celui-ci
+Aide. Par défaut, le lien mène au dépôt public de fluid-ng-front, au commit du binaire quand celui-ci
 le connaît ; sinon, à sa branche par défaut. Le commit vient du relevé de `go build` dans un arbre
 propre, ou de `-ldflags=-X=main.commit=<sha>` pour une construction en `-buildvcs=false`. Un
 binaire construit d'un arbre modifié n'a pas de commit : celui qui le fait tourner publie ses

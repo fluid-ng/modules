@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<ruBY><p><rt><rt>")
-string("0")
-int(2056)

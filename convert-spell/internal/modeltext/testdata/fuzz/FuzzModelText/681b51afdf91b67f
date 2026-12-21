@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>!{displAY:</stYle><tABle>0<td>")
-string("")
-int(2000)

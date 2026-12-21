@@ -1,0 +1,19 @@
+#!/bin/sh
+# fluid-ng-2fa : avant la pose des fichiers. Le module a changé de nom : si l'ancien paquet est là, le migrateur
+# déplace ses chemins sous les noms neufs (un lien de l'ancien vers le neuf), renomme le réglage qui porte le nom du module,
+# et note ce qu'il a trouvé. Un refus
+# arrête l'installation avant de dépaqueter, l'ancien paquet reste ; il dit quoi faire. Sur une première
+# installation, il ne fait qu'écrire sa mémoire.
+set -e
+
+case "$1" in
+  install|upgrade)
+    /usr/lib/fluid-ng/fluid-ng-migrer avant fluid-ng-2fa \
+      --chemin /etc/zcs-ng-2fa \
+      --chemin /var/lib/zcs-ng-2fa \
+      --extension /opt/zimbra/lib/ext/zcs-ng-2fa \
+      --renommer /etc/zcs-ng-2fa/zcs-ng-2fa.conf
+    ;;
+esac
+
+exit 0

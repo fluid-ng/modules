@@ -1,0 +1,54 @@
+#!/bin/sh
+# fluid-ng-admin : avant la pose des fichiers. Le module a changé de nom : si l'ancien paquet est là, le migrateur
+# déplace ses chemins sous les noms neufs (un lien de l'ancien vers le neuf), renomme le réglage qui porte le nom du module,
+# et note ce qu'il a trouvé. Un refus
+# arrête l'installation avant de dépaqueter, l'ancien paquet reste ; il dit quoi faire. Sur une première
+# installation, il ne fait qu'écrire sa mémoire.
+set -e
+
+case "$1" in
+  install|upgrade)
+    # Le journal d'audit est une chaîne : le déplacement ne doit ni la couper ni la changer. Elle est vérifiée avant et
+    # après, par l'outil de l'ancien paquet (celui qui l'a écrite), et les deux sorties doivent être les mêmes : mêmes
+    # lignes, même verdict. Sans l'ancien outil (première installation), rien à vérifier.
+    outil=/usr/lib/zcs-ng-admin/zcs-ng-admin
+    chaine() { # chaine <répertoire> <fichier courant> : les fichiers tournés, du plus ancien au plus récent
+      [ -f "$1/$2" ] || return 0
+      set -- $(ls "$1/$2"-[0-9]* 2>/dev/null | LC_ALL=C sort) "$1/$2"
+      "$outil" audit verifier "$@" 2>&1 || echo "chain broken or unreadable (code $?)"
+    }
+    avant_admin="" avant_acme=""
+    if [ -x "$outil" ]; then
+      avant_admin=$(chaine /var/log/zcs-ng/admin audit.jsonl)
+      avant_acme=$(chaine /var/log/zcs-ng/admin-acme acme.jsonl)
+    fi
+    /usr/lib/fluid-ng/fluid-ng-migrer avant fluid-ng-admin \
+      --unite zcs-ng-admin.service \
+      --unite zcs-ng-admin.socket \
+      --unite zcs-ng-admin-acme.service \
+      --unite zcs-ng-admin-acme.socket \
+      --unite zcs-ng-admin-acme-defi.socket \
+      --unite zcs-ng-admin-acme-gestes.socket \
+      --unite zcs-ng-admin-acme-gestes@.service \
+      --unite zcs-ng-admin-acme-relance.socket \
+      --unite zcs-ng-admin-acme-relance@.service \
+      --chemin /etc/zcs-ng-admin \
+      --chemin /var/lib/zcs-ng-admin-acme \
+      --chemin /var/lib/zcs-ng-admin-acme-gestes \
+      --chemin-ajout-seul /var/log/zcs-ng/admin \
+      --chemin-ajout-seul /var/log/zcs-ng/admin-acme \
+      --renommer /etc/zcs-ng-admin/zcs-ng-admin.conf
+
+    if [ -x "$outil" ]; then
+      apres_admin=$(chaine /var/log/zcs-ng/admin audit.jsonl)
+      apres_acme=$(chaine /var/log/zcs-ng/admin-acme acme.jsonl)
+      if [ "$avant_admin" != "$apres_admin" ] || [ "$avant_acme" != "$apres_acme" ]; then
+        echo "fluid-ng-admin: the audit chain is not the same after the move: going back, nothing is installed" >&2
+        /usr/lib/fluid-ng/fluid-ng-migrer retour fluid-ng-admin || echo "fluid-ng-admin: going back failed: see fluid-ng-migrer etat fluid-ng-admin" >&2
+        exit 1
+      fi
+    fi
+    ;;
+esac
+
+exit 0

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>p{All:vAr()}.C{Color:</stYle><div stYle=\"Color:\"><p ClAss=\"C\">")
-string("")
-int(1929)

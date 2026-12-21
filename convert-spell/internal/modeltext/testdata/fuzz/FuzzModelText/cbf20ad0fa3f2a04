@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@0{.C{direCtion:ltr</stYle><div stYle=\"direCtion:\"><A ClAss= C 0>")
-string("0")
-int(2010)

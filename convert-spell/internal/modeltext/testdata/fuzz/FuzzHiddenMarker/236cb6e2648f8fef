@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('%')
-byte('%')
-byte('ò')
-byte('\f')
-byte('®')
-bool(true)

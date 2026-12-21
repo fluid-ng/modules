@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"width:000(000000 0000)A\xe9A\xf5A\xfa\">è")
-string("0")
-int(2000)

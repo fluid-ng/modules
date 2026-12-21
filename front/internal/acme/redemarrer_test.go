@@ -942,8 +942,8 @@ func TestRestartStopBound(t *testing.T) {
 		t.Fatal("redemarrer sans attente")
 	}
 	worst := gesture + restartFor + time.Duration(len(AfterRestart))*probeTimeout
-	b, err := os.ReadFile(filepath.Join("..", "..", "paquets", "zcs-ng-admin", "racine", "usr", "lib", "systemd", "system",
-		"zcs-ng-admin-acme.service"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "admin", "paquet", "racine", "usr", "lib", "systemd", "system",
+		"fluid-ng-admin-acme.service"))
 	if err != nil {
 		t.Fatal(err)
 	}

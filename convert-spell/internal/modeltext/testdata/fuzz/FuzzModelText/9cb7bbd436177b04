@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"background:linear-gradient(#\x00\x00\x00A)\">")
-string("")
-int(1907)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>0{url(00)url(00):")
-string("")
-int(2035)

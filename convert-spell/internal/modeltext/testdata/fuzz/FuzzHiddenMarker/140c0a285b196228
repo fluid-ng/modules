@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('H')
-byte('\x06')
-byte('\x04')
-byte('\u008b')
-byte('6')
-bool(true)

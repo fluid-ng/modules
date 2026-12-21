@@ -1,9 +1,0 @@
-go test fuzz v1
-string("\U000717c0\U000644f8")
-string("0")
-string("\U00035380\U0006f267")
-string("")
-int64(1762041600123)
-int64(53)
-byte('\x01')
-string("0")

@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('b')
-byte('\x17')
-byte('H')
-byte('ú')
-byte('}')
-bool(true)

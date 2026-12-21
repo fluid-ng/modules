@@ -98,7 +98,7 @@ l'intérieur.
 
 ## En-têtes
 
-**Envoyés à l'expéditeur** : `User-Agent: zcs-ng-front` (sans version ni nom d'hôte) et
+**Envoyés à l'expéditeur** : `User-Agent: fluid-ng-front` (sans version ni nom d'hôte) et
 `Accept: image/avif,image/webp,image/png,image/jpeg,image/gif`. Pas de `Referer`, de cookie ni de
 langue.
 

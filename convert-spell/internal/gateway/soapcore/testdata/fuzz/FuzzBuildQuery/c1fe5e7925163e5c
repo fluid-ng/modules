@@ -1,9 +1,0 @@
-go test fuzz v1
-string("\"  \x8e\xfb\xe6\x8f\xdf \xeb\xfd\x92\x85 \xcfԡ\xa1\xf8")
-string("\xff")
-string("\xff")
-string("\xff")
-int64(1762041600123)
-int64(40)
-byte('\a')
-string("0")

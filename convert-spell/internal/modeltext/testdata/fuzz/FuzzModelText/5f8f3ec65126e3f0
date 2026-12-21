@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>.c{line-ClAmp:0</stYle><C ClAss=\"c\">")
-string("0")
-int(1942)

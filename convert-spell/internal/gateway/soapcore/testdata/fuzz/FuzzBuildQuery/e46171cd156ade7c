@@ -1,9 +1,0 @@
-go test fuzz v1
-string("휸 0⃖ 疰")
-string("0")
-string("㢰")
-string("良 㪦 햦 \uf3d3")
-int64(1762041600200)
-int64(40)
-byte('\x16')
-string("0")

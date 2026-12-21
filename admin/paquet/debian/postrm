@@ -1,0 +1,44 @@
+#!/bin/sh
+# fluid-ng-admin : après suppression. Les journaux, celui de la console et celui de l'agent Let's Encrypt,
+# ne partent jamais avec le paquet, pas même avec purge : ce sont des traces, à garder le temps que
+# l'exploitant a fixé.
+set -e
+
+# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+case "$1" in
+  abort-install|abort-upgrade) exit 0 ;;
+esac
+
+case "$1" in
+  remove|purge)
+    # si prerm n'a pas pu les retirer : plus aucune commande ne le fera ensuite
+    rm -f /etc/fluid-ng/nginx.d/fluid-ng-admin.admin.conf /etc/fluid-ng/nginx.d/fluid-ng-admin-acme.http.conf \
+      /etc/fluid-ng/nginx.d/fluid-ng-admin-acme.https.conf /etc/logrotate.d/fluid-ng-admin
+    ;;
+esac
+
+case "$1" in
+  purge)
+    rm -rf /etc/fluid-ng-admin
+    # L'état de l'agent (clé du compte ACME, commandes) et celui des gestes, avant leurs utilisateurs.
+    rm -rf /var/lib/fluid-ng-admin-acme /var/lib/fluid-ng-admin-acme-gestes
+    if getent passwd fluid-ng-admin >/dev/null 2>&1; then
+      userdel fluid-ng-admin || true
+    fi
+    if getent passwd fluid-ng-acme >/dev/null 2>&1; then
+      userdel fluid-ng-acme || true
+    fi
+    if [ -d /var/log/fluid-ng/admin ]; then
+      echo "fluid-ng-admin: audit log kept in /var/log/fluid-ng/admin, append-only (chattr -a before deleting it)" >&2
+    fi
+    if [ -d /var/log/fluid-ng/admin-acme ]; then
+      echo "fluid-ng-admin: Let's Encrypt agent log kept in /var/log/fluid-ng/admin-acme, append-only (chattr -a before deleting it)" >&2
+    fi
+    ;;
+esac
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi
+
+exit 0

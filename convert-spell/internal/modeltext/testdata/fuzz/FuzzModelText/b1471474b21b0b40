@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<X0\x00 stYle=(>")
-string("0")
-int(1931)

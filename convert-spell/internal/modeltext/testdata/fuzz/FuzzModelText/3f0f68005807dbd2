@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0000\u202e")
-string("0")
-int(1923)

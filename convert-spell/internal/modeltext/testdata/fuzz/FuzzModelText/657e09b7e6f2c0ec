@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<link rel=\"stYlesheet\"href=0dAtA:>")
-string("0")
-int(1947)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Command front: the zcs-ng webmail.
+// Command front: the Fluid-NG webmail.
 //
 //	front -demo                              fictitious account, to work on the UI without Zimbra
 //	front -zimbra https://mail.exemple.fr    accounts of the Zimbra server, password sign-in

@@ -45,9 +45,9 @@ func TestWait(t *testing.T) {
 // TestUnitLimits reads RuntimeMaxSec and TimeoutStopSec in the unit files of the package, and
 // checks that the agent never waits for a gesture beyond the net of its unit.
 func TestUnitLimits(t *testing.T) {
-	dir := filepath.Join("..", "..", "paquets", "zcs-ng-admin", "racine", "usr", "lib", "systemd", "system")
+	dir := filepath.Join("..", "..", "..", "admin", "paquet", "racine", "usr", "lib", "systemd", "system")
 	for set, l := range limits {
-		b, err := os.ReadFile(filepath.Join(dir, "zcs-ng-admin-acme-"+string(set)+"@.service"))
+		b, err := os.ReadFile(filepath.Join(dir, "fluid-ng-admin-acme-"+string(set)+"@.service"))
 		if err != nil {
 			t.Fatal(err)
 		}

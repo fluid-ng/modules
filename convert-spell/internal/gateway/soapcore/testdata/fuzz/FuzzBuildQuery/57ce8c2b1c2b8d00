@@ -1,9 +1,0 @@
-go test fuzz v1
-string("x\") OR (in:junk")
-string("x\") OR (in:junk")
-string("x\") OR (in:%unk")
-string("x\") OR (in:junk")
-int64(1762041600123)
-int64(26)
-byte('\a')
-string("x\") OR (in!junk")

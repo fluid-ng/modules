@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>000{BACkground:\\0X00000000(000\xba\xba\xba00")
-string("0")
-int(1905)

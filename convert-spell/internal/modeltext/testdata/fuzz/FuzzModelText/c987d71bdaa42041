@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"Border:\x91\xfd\xfd\xfd\xfd\xfd\xfd\x91\x91\x91\x91\">")
-string("0")
-int(1891)

@@ -1,0 +1,24 @@
+Package: fluid-ng-admin
+Version: {version}
+Architecture: amd64
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Pre-Depends: fluid-ng-migrer
+Depends: fluid-ng-nginx-d, e2fsprogs, logrotate
+Recommends: fluid-ng-2fa (>= 0.9.5)
+Section: mail
+Priority: optional
+Homepage: {depot}
+Description: Administration console for Zimbra (Fluid-NG)
+ Administration console in Go in front of mailboxd's administration API:
+ domains, accounts, classes of service, Let's Encrypt certificate. Second
+ factor of the administrators when the operator asks for it (fluid-ng-2fa, recommended),
+ rights judged by the server, chained audit log, append-only.
+ Three static binaries built from {depot},
+ commit {commit}:
+ the console, SHA-256 {sha256_binaire};
+ the Let's Encrypt agent, SHA-256 {sha256_acme};
+ its actions under zimbra, SHA-256 {sha256_acme_gestes}.
+ A first install activates nothing: fluid-ng-admin-config install sets the logs
+ and the routes, and starts the console and the agent. An update restarts an
+ active module.

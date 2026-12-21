@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div ><font Color= 101010></div>")
-string("0")
-int(2000)

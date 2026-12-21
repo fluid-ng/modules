@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<metA 0 1=\"Color-sCheme\"2>")
-string("0")
-int(2000)

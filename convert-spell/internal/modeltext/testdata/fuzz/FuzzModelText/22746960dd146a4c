@@ -1,4 +1,0 @@
-go test fuzz v1
-string("000AAAA0A AA0AAAAA AAAAAAA A A <B>AAAAA!0 ")
-string("\xb0\xd0A\xfb\x8c0!")
-int(2000)

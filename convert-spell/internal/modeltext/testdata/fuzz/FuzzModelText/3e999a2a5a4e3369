@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div dir=\"rtl\"><tABle stYle=\"mAX-width:\"><td>0<A stYle=\"displAY:0\">0</td>0")
-string("")
-int(2000)

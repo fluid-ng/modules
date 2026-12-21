@@ -1,0 +1,12 @@
+#!/bin/sh
+# fluid-ng-admin : avant suppression. Une mise à jour ne coupe rien : postinst relance le service.
+set -e
+
+case "$1" in
+  remove)
+    /usr/sbin/fluid-ng-admin-config remove \
+      || echo "fluid-ng-admin: removal incomplete, see fluid-ng-admin-config status" >&2
+    ;;
+esac
+
+exit 0

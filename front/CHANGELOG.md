@@ -2,6 +2,13 @@
 
 Les modules et leurs limites sont décrits dans le [README](README.md).
 
+## Noms de la version : la fin du jeton MCP sous un nom neuf, dossiers et noms du navigateur
+
+- **Passerelle MCP.** Chaque réponse à une requête authentifiée porte la fin de l'accès dans `Fluid-Ng-Token-Expires`, et, avec la même valeur, dans `Zcs-Ng-Token-Expires`, le nom que les clients MCP lisent déjà. L'ancien en-tête sera retiré deux GA après le renommage : les clients qui le lisent passent au nouveau d'ici là. Un 401 ne porte ni l'un ni l'autre, comme avant.
+- **Dossiers.** `cmd/zcs-ng-gateway` et `cmd/zcs-ng-spell` s'appellent `cmd/fluid-ng-gateway` et `cmd/fluid-ng-spell`, comme leurs paquets et leurs binaires. Rien ne change sur un serveur ; le chemin du paquet `main` est celui que `go version -m` montre.
+- **Noms que seuls le navigateur ou le module comparent.** Le canal et l'étiquette des notifications (`fluid-ng-courrier`), le verrou (`fluid-ng-avis`), les repères de la source HTML (`cid:fluid-ng-source-N`), la police sentinelle (`fluid-ng-defaut`), l'hôte virtuel des requêtes vers fluid-ng-eas, le domaine de l'empreinte qui scelle les adresses d'images et l'émetteur du QR d'EAS pour un compte sans domaine portent le nom du module. Un onglet resté ouvert pendant la mise à jour ne partage plus le canal avec les nouveaux, et une image scellée avant la mise à jour se recharge, jusqu'au rechargement de la page.
+- **Gardés, avec leur raison dans le code.** Les étiquettes de dérivation des clés de la passerelle, les sections de métadonnées `zwc:zcsng…` des boîtes, l'identifiant des profils des iPhone et des Mac, et les anciens champs `ZCSNG_AUDIT_…` des journaux passés gardent le nom d'avant le renommage : les changer rendrait illisible ce qui est déjà scellé ou écrit, ou poserait un second compte sur les appareils.
+
 ## Console : les textes sur le second facteur suivent l'option et le compte
 
 La page de connexion disait toujours « La double authentification est exigée. », alors que l'option `-require-second-factor` est éteinte par défaut : un administrateur sans second facteur entre alors avec son mot de passe seul, sauf si le serveur le lui exige, et confirme ses gestes de même ; un compte qui a un second facteur donne toujours son code. La phrase ne s'affiche plus que si l'option est allumée ; sinon la page dit seulement « Console d'administration du service de courrier. ».

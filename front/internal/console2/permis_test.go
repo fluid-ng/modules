@@ -11,10 +11,11 @@ import (
 	"testing"
 )
 
-// The package's build stops on a binary of cmd/ that has no list in PERMIS (paquets/zcs-ng-admin/construire.py): the
+// The package's build stops on a binary of cmd/ that has no list in PERMIS (admin/paquet/construire.py): the
 // fault is seen at the first build of the package, long after the binary was added. Here it is seen with the suite.
+// The recipe is not in this Go module: admin/ sits next to front/ at the root of the repository, hence the ../../../ in the path.
 func TestEveryCommandHasItsListOfWhatItMayLink(t *testing.T) {
-	src, err := os.ReadFile("../../paquets/zcs-ng-admin/construire.py")
+	src, err := os.ReadFile("../../../admin/paquet/construire.py")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +39,7 @@ func TestEveryCommandHasItsListOfWhatItMayLink(t *testing.T) {
 		}
 		n++
 		if !slices.Contains(listed, e.Name()) {
-			t.Errorf("cmd/%s has no list in PERMIS (paquets/zcs-ng-admin/construire.py): the package's build would stop", e.Name())
+			t.Errorf("cmd/%s has no list in PERMIS (admin/paquet/construire.py): the package's build would stop", e.Name())
 		}
 	}
 	if n < 5 || len(listed) < 5 {

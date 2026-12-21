@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@media 0{.C{font-siZe-Adjust:none</stYle><A stYle=font-siZe:><B ClAss=\"C\">")
-string("")
-int(2000)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<p><B ><div >0</div>")
-string("0")
-int(2000)

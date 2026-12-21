@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fluid-NG <dev@fluid-ng.com>
+Date: Fri, 27 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Admin requests: check the administrator's rights
+
+ClearTwoFactorAuthData, DisableTwoFactorAuth and
+GetClearTwoFactorAuthDataStatus (urn:zimbraAdmin) check the rights of
+the administrator who sends them:
+
+- on an account, the right to set the attributes the request changes,
+  as ModifyAccount asks for it (defendAgainstAccountHarvesting with the
+  attribute map, constraints included);
+- on a class of service, modifyCos.
+---
+ .../admin/ClearTwoFactorAuthData.java          | 18 ++++++++++++++++++
+ .../admin/DisableTwoFactorAuth.java            | 22 ++++++++++++++++++++++
+ .../admin/GetClearTwoFactorAuthDataStatus.java | 2 ++
+ 3 files changed, 42 insertions(+)
+
+diff --git a/extension/src/com/btactic/twofactorauth/service/admin/ClearTwoFactorAuthData.java b/extension/src/com/btactic/twofactorauth/service/admin/ClearTwoFactorAuthData.java
+index 386ff1e..d0e6062 100644
+--- a/extension/src/com/btactic/twofactorauth/service/admin/ClearTwoFactorAuthData.java
++++ b/extension/src/com/btactic/twofactorauth/service/admin/ClearTwoFactorAuthData.java
+@@ -20,14 +20,17 @@
+ package com.btactic.twofactorauth.service.admin;
+ 
+ import java.util.Date;
++import java.util.HashMap;
+ import java.util.Map;
+ 
++import com.zimbra.common.account.ProvisioningConstants;
+ import com.zimbra.common.service.ServiceException;
+ import com.zimbra.common.soap.Element;
+ import com.zimbra.cs.account.Account;
+ import com.zimbra.cs.account.AccountServiceException;
+ import com.zimbra.cs.account.Cos;
+ import com.zimbra.cs.account.Provisioning;
++import com.zimbra.cs.account.accesscontrol.Rights.Admin;
+ import com.zimbra.soap.JaxbUtil;
+ import com.zimbra.soap.ZimbraSoapContext;
+ import com.zimbra.soap.admin.message.ClearTwoFactorAuthDataRequest;
+@@ -57,6 +60,9 @@
+         }
+         if (acctSelector != null) {
+             Account account = prov.get(acctSelector);
++            // The right to set what clearAccount changes, as ModifyAccount asks for it.
++            defendAgainstAccountHarvesting(account, acctSelector.getBy().toKeyAccountBy(), acctSelector.getKey(),
++                    zsc, clearedAttrs());
+             if (account == null) {
+                 throw AccountServiceException.NO_SUCH_ACCOUNT(acctSelector.getKey());
+             } else {
+@@ -73,6 +79,7 @@
+             if (cos == null) {
+                 throw AccountServiceException.NO_SUCH_COS(cosSelector.getKey());
+             } else {
++                checkCosRight(zsc, cos, Admin.R_modifyCos);
+                 if (lazy) {
+                     cos.setTwoFactorAuthLastReset(new Date());
+                 } else {
+@@ -84,4 +91,15 @@
+         }
+         return zsc.jaxbToElement(resp);
+     }
++
++    /* What ClearTwoFactorAuthDataTask.clearAccount changes on the account (ZetaTwoFactorAuth.clearData). */
++    private static Map<String, Object> clearedAttrs() {
++        Map<String, Object> attrs = new HashMap<String, Object>();
++        attrs.put(Provisioning.A_zimbraTwoFactorAuthEnabled, ProvisioningConstants.FALSE);
++        attrs.put(Provisioning.A_zimbraTwoFactorAuthSecret, "");
++        attrs.put(Provisioning.A_zimbraTwoFactorAuthScratchCodes, "");
++        attrs.put(Provisioning.A_zimbraAppSpecificPassword, "");
++        attrs.put(Provisioning.A_zimbraTwoFactorAuthTrustedDevices, "");
++        return attrs;
++    }
+ }
+diff --git a/extension/src/com/btactic/twofactorauth/service/admin/DisableTwoFactorAuth.java b/extension/src/com/btactic/twofactorauth/service/admin/DisableTwoFactorAuth.java
+index f61c971..0f553e5 100644
+--- a/extension/src/com/btactic/twofactorauth/service/admin/DisableTwoFactorAuth.java
++++ b/extension/src/com/btactic/twofactorauth/service/admin/DisableTwoFactorAuth.java
+@@ -19,8 +19,10 @@
+  */
+ package com.btactic.twofactorauth.service.admin;
+ 
++import java.util.HashMap;
+ import java.util.Map;
+ 
++import com.zimbra.common.account.ProvisioningConstants;
+ import com.zimbra.common.service.ServiceException;
+ import com.zimbra.common.soap.AccountConstants;
+ import com.zimbra.common.soap.Element;
+@@ -52,6 +54,9 @@
+ 
+         Provisioning prov = Provisioning.getInstance();
+         Account account = prov.get(acctSelector);
++        // The right to set what disabling the method may change, as ModifyAccount asks for it.
++        defendAgainstAccountHarvesting(account, acctSelector.getBy().toKeyAccountBy(), acctSelector.getKey(),
++                zsc, disabledAttrs(req.getMethod()));
+ 
+         if (account == null) {
+             throw AccountServiceException.NO_SUCH_ACCOUNT(acctSelector.getKey());
+@@ -89,4 +94,21 @@
+ 
+     }
+ 
++    /* What ZetaTwoFactorAuth.disableTwoFactorAuthApp or disableTwoFactorAuthEmail may change on the account. */
++    private static Map<String, Object> disabledAttrs(String method) {
++        Map<String, Object> attrs = new HashMap<String, Object>();
++        attrs.put(Provisioning.A_zimbraTwoFactorAuthMethodEnabled, "");
++        attrs.put(Provisioning.A_zimbraTwoFactorAuthEnabled, ProvisioningConstants.FALSE);
++        attrs.put(Provisioning.A_zimbraPrefPrimaryTwoFactorAuthMethod, "");
++        attrs.put(Provisioning.A_zimbraTwoFactorAuthSecret, "");
++        attrs.put(Provisioning.A_zimbraTwoFactorAuthScratchCodes, "");
++        attrs.put(Provisioning.A_zimbraAppSpecificPassword, "");
++        attrs.put(Provisioning.A_zimbraTwoFactorCodeForEmail, "");
++        if (AccountConstants.E_TWO_FACTOR_METHOD_EMAIL.equals(method)) {
++            attrs.put(Provisioning.A_zimbraPrefPasswordRecoveryAddress, "");
++            attrs.put(Provisioning.A_zimbraPrefPasswordRecoveryAddressStatus, "");
++        }
++        return attrs;
++    }
++
+ }
+diff --git a/extension/src/com/btactic/twofactorauth/service/admin/GetClearTwoFactorAuthDataStatus.java b/extension/src/com/btactic/twofactorauth/service/admin/GetClearTwoFactorAuthDataStatus.java
+index a2430fd..d17d385 100644
+--- a/extension/src/com/btactic/twofactorauth/service/admin/GetClearTwoFactorAuthDataStatus.java
++++ b/extension/src/com/btactic/twofactorauth/service/admin/GetClearTwoFactorAuthDataStatus.java
+@@ -26,6 +26,7 @@
+ import com.zimbra.cs.account.AccountServiceException;
+ import com.zimbra.cs.account.Cos;
+ import com.zimbra.cs.account.Provisioning;
++import com.zimbra.cs.account.accesscontrol.Rights.Admin;
+ import com.zimbra.soap.JaxbUtil;
+ import com.zimbra.soap.ZimbraSoapContext;
+ import com.zimbra.soap.admin.message.GetClearTwoFactorAuthDataStatusRequest;
+@@ -52,6 +53,7 @@
+         if (cos == null) {
+             throw AccountServiceException.NO_SUCH_COS(cosSelector.getKey());
+         } else {
++            checkCosRight(zsc, cos, Admin.R_modifyCos);
+             ClearTwoFactorAuthDataTask clearDataTask = ClearTwoFactorAuthDataTask.getInstance();
+             ClearTwoFactorAuthDataTask.TaskStatus status = clearDataTask.getCosTaskStatus(cos.getId());
+             resp.setStatus(status.toString());

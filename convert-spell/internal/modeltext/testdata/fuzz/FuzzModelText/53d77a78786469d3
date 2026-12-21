@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<nos00000><nosCri00>")
-string("0")
-int(1882)

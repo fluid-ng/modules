@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle stYle=teXt-indent:0 00><A0 stYle=teXt-indent:0>")
-string("0")
-int(1910)

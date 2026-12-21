@@ -1,0 +1,1107 @@
+#!/bin/bash -p
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# fluid-ng-front-config install|status|remove : le contrat entre le webmail et l'installeur Fluid-NG.
+# Sans interaction, rejouable. remove sert aussi de coupure d'urgence.
+#
+#   install [--zimbra URL] [--zimbra-ca FICHIER]
+#           vérifie les options, écrit la configuration du service et son pare-feu, pose la route
+#           /ng/, démarre le service et vérifie que Zimbra lui répond. En cas d'échec, l'état
+#           d'avant est remis.
+#   status  dit l'état, une ligne par point
+#   remove  arrête le service, retire la route, et rend à Classic sa page de connexion si elle menait
+#           à /ng/. Options, configuration et clé restent.
+#
+# --zimbra     Zimbra pour le front, par le proxy de cette machine : https://<zimbra_server_hostname>
+#              par défaut. Son certificat y est vérifié sous ce nom.
+# --zimbra-ca  autorité de ce certificat ; par défaut celle de la configuration en place, puis ca.pem
+#              de Zimbra s'il existe. --zimbra-ca "" : seulement les autorités du système.
+#
+# Les options sont dans /etc/fluid-ng-front/options.conf, sans secret, posé au premier install avec
+# des valeurs prudentes : Document Server et le proxy d'images éteints. Le service ne lit que
+# fluid-ng-front.conf, que install écrit après les avoir vérifiées : après une modification, rejouer
+# install.
+#
+# Codes de sortie :
+#   0  fait, ou (status) module actif et sain
+#   1  échec, ou (status) module dans un état partiel, ou à rejouer
+#   2  usage, ou valeur refusée
+#   3  prérequis absent, ou (status) module inactif
+#   4  install : nginx refuse, état d'avant remis
+#      remove : service arrêté et route retirée, mais nginx n'a pas été rechargé
+#   5  install : le service ne répond pas, ou Zimbra ne lui répond pas ; état d'avant remis
+#
+# Ce script tourne en root et tout ce qu'il touche doit rester hors de portée de zimbra :
+#  - rien sous /opt/zimbra. zmfixperms rend /opt/zimbra/conf à zimbra, et -extended fait de même
+#    pour /opt/zimbra/[c-hj-ot-z]* : un script ou une route y seraient à lui ;
+#  - tout passage par zimbra va par en_zimbra, car son profil s'exécute : il peut bloquer, et il ne
+#    doit pas hériter du terminal de root. Les commandes y sont nommées par leur chemin entier : rien
+#    ne dépend de ce que ce profil ajoute au PATH ;
+#  - nginx -t ne tourne que sous zimbra : lancé en root, il redonne ses répertoires temporaires à
+#    nobody, et tout POST de plus de 8 Ko tombe ensuite, pour tout le serveur ;
+#  - nginx atteint le webmail par le socket de fluid-ng-front.socket, tenu par systemd et ouvert au
+#    seul groupe zimbra : nginx y envoie les mots de passe, aucun autre compte ne doit pouvoir prendre
+#    ce point d'écoute ;
+#  - le service ne joint que la boucle locale, et les adresses que install écrit dans le complément
+#    de l'unité (IPAddressAllow) : celles de Zimbra, des serveurs DNS hors de la machine, et de
+#    Document Server s'il est allumé ; tout le web avec le proxy d'images. status dit quand le nom
+#    de Zimbra ne mène plus à ces adresses ;
+#  - la console d'administration lit la santé du webmail par fluid-ng-front-sante.socket, ouvert au
+#    seul groupe fluid-ng-admin, où le service ne sert que /healthz et /healthz/zimbra. install
+#    l'active si ce groupe existe, et l'arrête sinon : systemd ne pourrait pas le créer ;
+#  - l'aperçu des documents de bureau passe par le socket que fluid-ng-convert ouvre au groupe
+#    fluid-ng-front, et par Document Server seulement à défaut. Avec FRONT_CONVERT=auto, le défaut,
+#    install le prend s'il est là et ouvert au service, et rien sinon : le configure de
+#    fluid-ng-convert passe avant celui du webmail, et un configure suivant le reprend. status le dit
+#    (preview=) ;
+#  - les applications connectées (Réglages › Sécurité) passent par le socket que fluid-ng-gateway
+#    ouvre au webmail seul, où le webmail présente la session de l'utilisateur pour qui il agit. Avec
+#    FRONT_PASSERELLE=auto, le défaut, install le prend s'il est tenu par le compte fluid-ng-gateway,
+#    dans un répertoire que root seul écrit, et ouvert au service ; rien sinon. Le install de
+#    fluid-ng-gateway passe avant celui du webmail ; status le dit (gateway=) ;
+#  - les profils des iPhone, iPad et Mac (Réglages › Sécurité) font donner à l'appareil son mot de
+#    passe d'application aux noms de FRONT_CLIENTS. Avec auto, le défaut, install prend
+#    zimbra_server_hostname seulement si le certificat que le proxy de cette machine sert sous ce nom
+#    le couvre et se vérifie par les autorités du système, ce que le binaire vérifie sous le compte
+#    du service ; pas de profil sinon. options.conf garde auto ; status dit la valeur prise (clients=),
+#    et clients_replay=replay quand un install la changerait : certificat public posé depuis,
+#    fluid-ng-eas arrivé ou parti.
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset TMPDIR BASH_ENV ENV CDPATH
+umask 022
+
+MODELE_ROUTE=/usr/lib/fluid-ng-front/fluid-ng-front.https.conf.in
+MODELE_OPTIONS=/usr/lib/fluid-ng-front/options.conf
+ETC_FLUID_NG=/etc/fluid-ng
+FLUID_NG_D=$ETC_FLUID_NG/nginx.d
+ROUTE=$FLUID_NG_D/fluid-ng-front.https.conf
+# La route d'avant le renommage, dans le répertoire d'avant : elle part dans le même geste que la pose de la
+# neuve, jamais deux routes pour un module (nginx -t les refuserait, ou le webmail serait servi deux fois).
+FORMER_ROUTE=/etc/zcs-ng/nginx.d/zcs-ng-front.https.conf
+CONF_DIR=/etc/fluid-ng-front
+CONF=$CONF_DIR/fluid-ng-front.conf
+OPTIONS=$CONF_DIR/options.conf
+CLE=$CONF_DIR/session.key
+COMPLEMENT_DIR=/etc/systemd/system/fluid-ng-front.service.d
+COMPLEMENT=$COMPLEMENT_DIR/fluid-ng-front-config.conf
+UNITE=fluid-ng-front.service
+UNITE_SOCKET=fluid-ng-front.socket
+SOCKET=/run/fluid-ng-front/front.sock
+UNITE_SANTE=fluid-ng-front-sante.socket
+SOCKET_SANTE=/run/fluid-ng-front/sante.sock
+SOCKET_CONVERT=/run/fluid-ng-convert/front.sock
+SOCKET_PASSERELLE=/run/fluid-ng-gateway/front.sock
+# Le proxy de cette machine, où l'auto de FRONT_CLIENTS vérifie le certificat : celui de la route.
+PROXY_CLIENTS=127.0.0.1:443
+COMPTE_PASSERELLE=fluid-ng-gateway
+GROUPE_ADMIN=fluid-ng-admin
+BINAIRE=/usr/lib/fluid-ng-front/fluid-ng-front
+UTILISATEUR=fluid-ng-front
+VERROU=/run/fluid-ng-front-config.lock
+NGINX=/opt/zimbra/common/sbin/nginx
+NGINX_CONF=/opt/zimbra/conf/nginx.conf
+ZMPROXYCTL=/opt/zimbra/bin/zmproxyctl
+ZMLOCALCONFIG=/opt/zimbra/bin/zmlocalconfig
+ZMPROV=/opt/zimbra/bin/zmprov
+# La page de connexion et de déconnexion de Classic, que l'installeur Fluid-NG mène au webmail.
+PAGE_CONNEXION=/ng/
+REGLAGES_CONNEXION="zimbraWebClientLoginURL zimbraWebClientLogoutURL"
+CURL_ZIMBRA=/opt/zimbra/common/bin/curl
+CA_ZIMBRA=/opt/zimbra/conf/ca/ca.pem
+RESOLV=/etc/resolv.conf
+DELAI_ZIMBRA=30
+
+dire() { echo "fluid-ng-front: $*"; }
+erreur() { echo "fluid-ng-front: $*" >&2; }
+
+etre_root() {
+  if [ "$(id -u)" -ne 0 ]; then
+    erreur "must be run as root"
+    exit 2
+  fi
+}
+
+# Le verrou reste ici : un processus laissé par ce profil le tiendrait sinon pour toujours. Pour la
+# même raison, ne pas lire sa sortie par un tube : ce processus la garderait ouverte, délai ou non.
+en_zimbra() {
+  timeout -k 5 "$DELAI_ZIMBRA" su - zimbra -c "$1" </dev/null 9>&-
+}
+
+# en_service <délai> <commande…> : sous l'utilisateur du service, pas en root : ce qui revient vient
+# du service, et un défaut de celui-ci ne doit pas devenir celui de root.
+en_service() {
+  local delai=$1
+  shift
+  timeout -k 2 "$delai" setpriv --reuid="$UTILISATEUR" --regid="$UTILISATEUR" --clear-groups --no-new-privs "$@" </dev/null 9>&-
+}
+
+# borne <fichier> : sa sortie, bornée et sans caractère de contrôle.
+borne() { head -c "${2:-2048}" "$1" | LC_ALL=C tr -cd '\11\12\40-\176\200-\377'; }
+
+# Valeur d'une clé de la configuration en place, sans exécuter le fichier.
+lire_conf() {
+  [ -f "$CONF" ] || return 0
+  sed -n "s/^$1=//p" "$CONF" | head -n 1
+}
+
+# zimbra_server_hostname, tel que zimbra le dit : vide s'il n'est pas lisible, à valider avant usage.
+nom_zimbra() {
+  local sortie
+  [ -x "$ZMLOCALCONFIG" ] || return 0
+  sortie=$(mktemp) || return 1
+  en_zimbra "$ZMLOCALCONFIG -m nokey zimbra_server_hostname" >"$sortie" 2>/dev/null
+  head -c 256 "$sortie" | head -n 1
+  rm -f "$sortie"
+}
+
+# $1 : fichier qui reçoit la sortie de nginx -t, /dev/null par défaut (remove n'écrit nulle part).
+nginx_valide() {
+  en_zimbra "$NGINX -t -q -c $NGINX_CONF" >"${1:-/dev/null}" 2>&1
+}
+
+# Dit pourquoi nginx refuse. La sortie vient du compte zimbra : bornée, sans caractère de contrôle.
+expliquer_refus() {
+  borne "$1" >&2
+  if grep -q 'fluidng_client_addr' "$1"; then
+    erreur "this zimbra-proxy does not define \$fluidng_client_addr: the most recent Fluid-NG archive is needed"
+  fi
+}
+
+proxy_tourne() {
+  [ -x "$ZMPROXYCTL" ] && en_zimbra "$ZMPROXYCTL status" >/dev/null 2>&1
+}
+
+recharger_nginx() {
+  if ! proxy_tourne; then
+    dire "proxy stopped: the configuration takes effect at its next start"
+    return 0
+  fi
+  en_zimbra "$ZMPROXYCTL reload" >/dev/null 2>&1
+}
+
+# code_route : la route telle que le nginx de cette machine la sert, le code HTTP de /ng/connexion
+# sur le port 443 ; 000 si rien ne répond ; « absent » sans curl. Le curl de Zimbra sert à défaut
+# de celui du système.
+code_route() {
+  local outil nom
+  outil=$(command -v curl 2>/dev/null) || outil=$CURL_ZIMBRA
+  [ -x "$outil" ] || { echo absent; return 0; }
+  nom=$(nom_zimbra)
+  nom_valide "$nom" || nom=localhost
+  "$outil" -sk -o /dev/null -w '%{http_code}' --max-time 2 --resolve "$nom:443:127.0.0.1" "https://$nom/ng/connexion" 2>/dev/null || true
+}
+
+# attendre_route <code> : jusqu'à 10 s, que nginx rende ce code pour /ng/connexion, 200 une fois la
+# route posée, 404 une fois retirée : le rechargement de nginx rend la main avant que ses workers
+# suivent. Sort en 2 sans rien pour le vérifier ; CODE_ROUTE garde le dernier code lu.
+attendre_route() {
+  local i
+  for i in $(seq 1 20); do
+    CODE_ROUTE=$(code_route)
+    [ "$CODE_ROUTE" = absent ] && return 2
+    [ "$CODE_ROUTE" = "$1" ] && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+# sain [fichier] : le service répond, et Zimbra lui répond, certificat vérifié. Ce qui ne va pas va
+# dans le fichier, s'il est donné. Ce compte possède le socket, il peut s'y connecter.
+sain() {
+  en_service 20 "$BINAIRE" -health "unix:$SOCKET" >/dev/null 2>"${1:-/dev/null}"
+}
+
+# Le socket démarrerait un service arrêté : on ne l'interroge que si le service tourne.
+service_repond() {
+  systemctl is-active --quiet "$UNITE" && sain "${1:-}"
+}
+
+attendre_sante() {
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if service_repond "$1"; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+console_prevue() { getent group "$GROUPE_ADMIN" >/dev/null; }
+
+# sain_console [fichier] : le service répond aussi sur le socket de la console. Comme sain : ce
+# compte possède le socket.
+sain_console() {
+  en_service 20 "$BINAIRE" -health "unix:$SOCKET_SANTE" >/dev/null 2>"${1:-/dev/null}"
+}
+
+# prendre_socket <socket> : le démarre. Un service lancé sans ce socket empêche systemd de le prendre
+# (« Socket service fluid-ng-front.service already active, refusing ») : un service démarré à la main,
+# ou un webmail déjà en marche quand la console arrive, pour le socket de celle-ci. On l'arrête
+# d'abord : la relance qui suit le reprend avec ses sockets, et le socket principal, s'il est actif,
+# reste à l'écoute d'ici là. Un service qui a déjà ce socket n'est pas touché.
+prendre_socket() {
+  if ! systemctl is-active --quiet "$1" && systemctl is-active --quiet "$UNITE"; then
+    systemctl stop "$UNITE" || return 1
+  fi
+  systemctl start "$1"
+}
+
+# regler_console : le socket de la console, actif avec son groupe, arrêté et désactivé sans lui.
+# Avant la relance du service, qui ne le reçoit qu'à son démarrage.
+regler_console() {
+  if console_prevue; then
+    systemctl enable "$UNITE_SANTE" >/dev/null 2>&1 && prendre_socket "$UNITE_SANTE"
+    return
+  fi
+  systemctl stop "$UNITE_SANTE" >/dev/null 2>&1
+  systemctl disable "$UNITE_SANTE" >/dev/null 2>&1
+  return 0
+}
+
+demarrer_socket() { prendre_socket "$UNITE_SOCKET"; }
+
+adresse_valide() { [[ $1 =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$ ]]; }
+nom_valide() { [[ $1 =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,252})$ ]]; }
+chemin_valide() { [[ $1 =~ ^/[A-Za-z0-9._/-]+$ ]]; }
+# hote_de https://hôte[:port][/chemin] : l'hôte seul.
+hote_de() {
+  local h=${1#https://}
+  h=${h%%/*}
+  echo "${h%%:*}"
+}
+
+# adresses_de <nom> : ses adresses, comme le service les trouvera (/etc/hosts, puis le DNS), triées.
+adresses_de() {
+  getent ahosts "$1" 2>/dev/null | awk '$1 ~ /^[0-9A-Fa-f.:]+$/ { print $1 }' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//'
+}
+
+# adresse_composee <a> : une IPv4 ou une IPv6 entre crochets, et un port de 1 à 65535 ; jamais un
+# nom, ni une zone. Le service la relit au démarrage, et refuse en plus une IPv6 mal formée.
+adresse_composee() {
+  local ip port o
+  if [[ $1 =~ ^\[([0-9A-Fa-f:.]+)\]:([0-9]{1,5})$ ]]; then
+    ip=${BASH_REMATCH[1]} port=${BASH_REMATCH[2]}
+    [[ $ip == *:* ]] || return 1
+  elif [[ $1 =~ ^(([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})):([0-9]{1,5})$ ]]; then
+    port=${BASH_REMATCH[6]}
+    for o in "${BASH_REMATCH[@]:2:4}"; do
+      [[ $o =~ ^(0|[1-9][0-9]*)$ ]] && [ "$o" -le 255 ] || return 1
+    done
+  else
+    return 1
+  fi
+  [[ $port =~ ^[1-9][0-9]*$ ]] && [ "$port" -le 65535 ]
+}
+
+# adresse_ip <a> : l'IP d'une adresse composée, sans crochets ni port.
+adresse_ip() {
+  local a=${1%:*}
+  a=${a#[}
+  echo "${a%]}"
+}
+
+# La boucle locale est déjà permise par l'unité (IPAddressAllow=localhost).
+boucle() { [[ $1 =~ ^127\. || $1 == ::1 ]]; }
+
+hors_boucle() {
+  local a out=()
+  for a in "$@"; do
+    boucle "$a" || out+=("$a")
+  done
+  echo "${out[*]}"
+}
+
+# Les serveurs DNS de la machine hors d'elle : le service doit les joindre pour résoudre un nom.
+serveurs_dns() {
+  [ -r "$RESOLV" ] || return 0
+  # shellcheck disable=SC2046
+  hors_boucle $(awk '$1 == "nameserver" && $2 ~ /^[0-9A-Fa-f.:]+$/ { print $2 }' "$RESOLV" | LC_ALL=C sort -u)
+}
+
+# fichier_de_root <fichier> : à root, sans écriture pour le groupe ni les autres, pas un lien.
+fichier_de_root() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ -n "$(find "$1" -maxdepth 0 -user root ! -perm /022)" ]
+}
+
+# secret_valide <fichier> : à root, au groupe du service, lisible par lui seul avec root.
+secret_valide() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ -n "$(find "$1" -maxdepth 0 -user root -group "$UTILISATEUR" ! -perm /027)" ]
+}
+
+# Les options et leurs valeurs par défaut, prudentes.
+declare -A OPT
+NOMS_OPTIONS=(FRONT_CODE_SOURCE FRONT_CLASSIQUE FRONT_IMPORT_MAX FRONT_IMAGES_PROXY FRONT_COMPTES_EXTERNES_PLAGES
+  FRONT_COMPTES_EXTERNES_PORTS FRONT_OFFICE FRONT_OFFICE_FRONT FRONT_OFFICE_SECRET FRONT_OFFICE_CLE FRONT_OFFICE_DIAL
+  FRONT_CONVERT FRONT_CONVERT_MAX FRONT_PASSERELLE FRONT_CLIENTS)
+options_par_defaut() {
+  OPT=([FRONT_CODE_SOURCE]="" [FRONT_CLASSIQUE]="/?client=advanced" [FRONT_IMPORT_MAX]=2048 [FRONT_IMAGES_PROXY]=false
+    [FRONT_COMPTES_EXTERNES_PLAGES]="" [FRONT_COMPTES_EXTERNES_PORTS]="" [FRONT_OFFICE]="" [FRONT_OFFICE_FRONT]=""
+    [FRONT_OFFICE_SECRET]="" [FRONT_CONVERT]=auto [FRONT_CONVERT_MAX]=6 [FRONT_OFFICE_CLE]=""
+    [FRONT_PASSERELLE]=auto [FRONT_OFFICE_DIAL]="" [FRONT_CLIENTS]=auto)
+}
+
+# lire_options <fichier> : sans l'exécuter. Une ligne CLÉ=valeur, une clé connue, une valeur sans
+# guillemets, espaces, $ ni barre oblique inverse : elle finit dans un fichier d'environnement.
+lire_options() {
+  local n=0 ligne cle valeur motif='^(FRONT_[A-Z_]+)=(.*)$'
+  options_par_defaut
+  while IFS= read -r ligne || [ -n "$ligne" ]; do
+    n=$((n + 1))
+    ligne=${ligne%$'\r'}
+    [[ $ligne =~ ^[[:space:]]*(#|$) ]] && continue
+    if [[ ! $ligne =~ $motif ]]; then
+      erreur "$1, line $n: KEY=value expected"
+      return 1
+    fi
+    cle=${BASH_REMATCH[1]}
+    valeur=${BASH_REMATCH[2]}
+    if [ -z "${OPT[$cle]+connue}" ]; then
+      erreur "$1, line $n: unknown option, $cle"
+      return 1
+    fi
+    case $valeur in
+      *[[:space:]\"\'\\\$\`]*)
+        erreur "$1, line $n: $cle without quotes, spaces, \$ or backslash"
+        return 1
+        ;;
+    esac
+    OPT[$cle]=$valeur
+  done <"$1"
+}
+
+refus() { erreur "$1 refused: $2"; }
+
+# socket_ouvert <chemin> : un socket que le service peut joindre, essayé sous son compte.
+socket_ouvert() { [ -S "$1" ] && en_service 5 test -w "$1"; }
+
+# apercu_auto : FRONT_CONVERT=auto devient le socket de fluid-ng-convert s'il est ouvert au service,
+# rien sinon ; le service ne reçoit jamais « auto ». CONVERT_AUTO garde le choix, pour le dire.
+apercu_auto() {
+  CONVERT_AUTO=non
+  [ "${OPT[FRONT_CONVERT]}" = auto ] || return 0
+  CONVERT_AUTO=oui
+  OPT[FRONT_CONVERT]=""
+  if socket_ouvert "$SOCKET_CONVERT"; then OPT[FRONT_CONVERT]=$SOCKET_CONVERT; fi
+}
+
+# apercu_etat : l'aperçu des documents de bureau, dans APERCU, et ce qui manque, dans APERCU_MANQUE.
+# oui par fluid-ng-convert ; document_server à défaut ; non si l'option l'éteint ; no_convert si le
+# socket manque ou n'est pas ouvert au service ; replay si fluid-ng-convert est arrivé depuis
+# install, en auto : il passerait avant Document Server. Pas de sortie, comme pare_feu.
+apercu_etat() {
+  local s
+  APERCU="" APERCU_MANQUE=""
+  [ -f "$CONF" ] || return 0
+  s=$(lire_conf FRONT_CONVERT)
+  if [ -z "$s" ]; then
+    if [ ! -f "$OPTIONS" ] || ! lire_options "$OPTIONS" 2>/dev/null; then options_par_defaut; fi
+    s=$SOCKET_CONVERT
+    if [ "${OPT[FRONT_CONVERT]}" = auto ] && socket_ouvert "$s"; then APERCU=replay; return 0; fi
+    if [ -n "$(lire_conf FRONT_OFFICE)" ]; then APERCU=document_server; return 0; fi
+    if [ "${OPT[FRONT_CONVERT]}" != auto ]; then APERCU=no; return 0; fi
+  elif socket_ouvert "$s"; then
+    APERCU=yes
+    return 0
+  fi
+  APERCU=no_convert
+  if [ -S "$s" ]; then APERCU_MANQUE="$s is not open to the account $UTILISATEUR"; else APERCU_MANQUE="$s absent"; fi
+}
+
+# passerelle_tenue <chemin> : un socket au compte de fluid-ng-gateway et au groupe du service, dans un
+# répertoire à root que nul autre n'écrit. Le webmail y présente les sessions de ses utilisateurs :
+# en auto, il ne prend que celui-là.
+passerelle_tenue() {
+  [ -n "$(find "$1" -maxdepth 0 -user "$COMPTE_PASSERELLE" -group "$UTILISATEUR" 2>/dev/null)" ] \
+    && [ -n "$(find "${1%/*}" -maxdepth 0 -user root ! -perm /022 2>/dev/null)" ]
+}
+
+# passerelle_auto : FRONT_PASSERELLE=auto devient le socket de fluid-ng-gateway pour le webmail s'il est
+# tenu par elle et ouvert au service, rien sinon ; le service ne reçoit jamais « auto ».
+# PASSERELLE_AUTO garde le choix, pour le dire.
+passerelle_auto() {
+  PASSERELLE_AUTO=non
+  [ "${OPT[FRONT_PASSERELLE]}" = auto ] || return 0
+  PASSERELLE_AUTO=oui
+  OPT[FRONT_PASSERELLE]=""
+  if passerelle_tenue "$SOCKET_PASSERELLE" && socket_ouvert "$SOCKET_PASSERELLE"; then
+    OPT[FRONT_PASSERELLE]=$SOCKET_PASSERELLE
+  fi
+}
+
+# passerelle_etat : les applications connectées, dans PASSERELLE, et ce qui manque, dans
+# PASSERELLE_MANQUE. oui si le socket posé est ouvert au service ; non si l'option l'éteint ;
+# no_gateway s'il manque, n'est pas ouvert au service, ou (auto) n'est pas tenu par
+# fluid-ng-gateway ; replay si fluid-ng-gateway l'a ouvert depuis install, en auto. Pas de sortie.
+passerelle_etat() {
+  local s
+  PASSERELLE="" PASSERELLE_MANQUE=""
+  [ -f "$CONF" ] || return 0
+  s=$(lire_conf FRONT_PASSERELLE)
+  if [ -z "$s" ]; then
+    if [ ! -f "$OPTIONS" ] || ! lire_options "$OPTIONS" 2>/dev/null; then options_par_defaut; fi
+    if [ "${OPT[FRONT_PASSERELLE]}" != auto ]; then PASSERELLE=no; return 0; fi
+    s=$SOCKET_PASSERELLE
+    if passerelle_tenue "$s" && socket_ouvert "$s"; then PASSERELLE=replay; return 0; fi
+  elif socket_ouvert "$s"; then
+    PASSERELLE=yes
+    return 0
+  fi
+  PASSERELLE=no_gateway
+  if [ ! -S "$s" ]; then
+    PASSERELLE_MANQUE="$s absent"
+  elif socket_ouvert "$s"; then
+    PASSERELLE_MANQUE="$s is not held by $COMPTE_PASSERELLE"
+  else
+    PASSERELLE_MANQUE="$s is not open to the account $UTILISATEUR"
+  fi
+}
+
+# clients_valide <valeur> : FRONT_CLIENTS vide, ou web=nom[:port],imap=nom[:port],smtp=nom[:port],
+# et eas=nom[:port] au plus une fois ; des noms de deux labels au moins, pas des adresses, des ports
+# de 1 à 65535. Jamais plus large que le binaire, qui refuserait de démarrer.
+clients_valide() {
+  local v=$1 element elements cle hote port vues=,
+  local motif='^(web|imap|smtp|eas)=([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+)(:([0-9]{1,5}))?$'
+  [ -n "$v" ] || return 0
+  case $v in ,* | *, | *,,*) return 1 ;; esac
+  IFS=, read -r -a elements <<<"$v"
+  for element in "${elements[@]}"; do
+    [[ $element =~ $motif ]] || return 1
+    cle=${BASH_REMATCH[1]} hote=${BASH_REMATCH[2]} port=${BASH_REMATCH[7]}
+    [[ $vues == *",$cle,"* ]] && return 1
+    vues+="$cle,"
+    [[ $hote =~ ^[0-9.]+$ ]] && return 1
+    [ "${#hote}" -le 253 ] || return 1
+    if [ -n "$port" ] && { [ $((10#$port)) -lt 1 ] || [ $((10#$port)) -gt 65535 ]; }; then return 1; fi
+  done
+  [[ $vues == *,web,* && $vues == *,imap,* && $vues == *,smtp,* ]]
+}
+
+# eas_installe : fluid-ng-eas installé, selon dpkg.
+eas_installe() { [ "$(dpkg-query -W -f='${Status}' fluid-ng-eas 2>/dev/null)" = "install ok installed" ]; }
+
+# clients_verifies <valeur> : le binaire la lit comme -clients, puis joint le proxy de cette machine
+# sous chacun de ses noms : le certificat servi doit le couvrir et se vérifier par les autorités du
+# système. Sa raison, bornée, s'il refuse.
+clients_verifies() {
+  local sortie r
+  sortie=$(mktemp) || return 1
+  en_service 15 "$BINAIRE" -clients "$1" -verify-clients "$PROXY_CLIENTS" >"$sortie" 2>&1
+  r=$?
+  borne "$sortie" 512 | head -n 1
+  rm -f "$sortie"
+  return "$r"
+}
+
+# clients_auto : FRONT_CLIENTS=auto devient web, imap et smtp sous zimbra_server_hostname, et eas si
+# fluid-ng-eas est installé, quand clients_verifies les prend ; rien sinon, pas de profil : un profil
+# fait donner à l'appareil son mot de passe d'application à ce nom. Le service ne reçoit jamais
+# « auto », et options.conf le garde. CLIENTS_AUTO garde le choix, CLIENTS_RAISON pourquoi rien, et
+# CLIENTS_CANDIDAT la valeur essayée, que la configuration garde pour status.
+clients_auto() {
+  local nom spec raison
+  CLIENTS_AUTO=non CLIENTS_RAISON="" CLIENTS_CANDIDAT=""
+  [ "${OPT[FRONT_CLIENTS]}" = auto ] || return 0
+  CLIENTS_AUTO=oui
+  OPT[FRONT_CLIENTS]=""
+  nom=$(nom_zimbra) || nom=""
+  if [ -z "$nom" ]; then
+    CLIENTS_RAISON="zimbra_server_hostname empty or unreadable"
+    return 0
+  fi
+  nom=${nom,,}
+  spec="web=$nom,imap=$nom,smtp=$nom"
+  if eas_installe; then spec+=",eas=$nom"; fi
+  if ! clients_valide "$spec"; then
+    CLIENTS_RAISON="zimbra_server_hostname, \"$(printf '%s' "$nom" | LC_ALL=C tr -cd 'A-Za-z0-9._:-' | head -c 64)\", is not a public name: two labels at least, not an address"
+    return 0
+  fi
+  CLIENTS_CANDIDAT=$spec
+  if ! raison=$(clients_verifies "$spec"); then
+    CLIENTS_RAISON="$PROXY_CLIENTS does not serve under $nom a certificate that covers it and that the system authorities verify: $raison"
+    return 0
+  fi
+  OPT[FRONT_CLIENTS]=$spec
+}
+
+# clients_etat : les profils. CLIENTS, la valeur que le service a reçue, ou no_profile si elle est
+# vide ; CLIENTS_REJEU, non pour une valeur posée, oui pour celle d'auto, replay si un install la
+# changerait : le certificat se vérifie maintenant sous le nom qu'install a essayé (un certificat
+# public posé depuis), ou fluid-ng-eas est arrivé ou parti ; CLIENTS_MANQUE, ce qu'il faut en dire.
+# Pas de sortie, comme pare_feu.
+clients_etat() {
+  local v candidat raison
+  CLIENTS="" CLIENTS_REJEU="" CLIENTS_MANQUE=""
+  [ -f "$CONF" ] || return 0
+  v=$(lire_conf FRONT_CLIENTS)
+  CLIENTS=${v:-no_profile}
+  CLIENTS_REJEU=no
+  if [ ! -f "$OPTIONS" ] || ! lire_options "$OPTIONS" 2>/dev/null; then options_par_defaut; fi
+  [ "${OPT[FRONT_CLIENTS]}" = auto ] || return 0
+  CLIENTS_REJEU=yes
+  if [ -n "$v" ]; then
+    if [[ $v != *,eas=* ]] && eas_installe; then
+      CLIENTS_REJEU=replay
+      CLIENTS_MANQUE="fluid-ng-eas has been installed since install: run fluid-ng-front-config install again for ActiveSync in the profiles"
+    elif [[ $v == *,eas=* ]] && ! eas_installe; then
+      CLIENTS_REJEU=replay
+      CLIENTS_MANQUE="fluid-ng-eas is no longer installed, the profiles still lead to ActiveSync: run fluid-ng-front-config install again"
+    fi
+    return 0
+  fi
+  candidat=$(sed -n 's/^# FRONT_CLIENTS=auto, candidat : //p' "$CONF" | head -n 1)
+  if [ -z "$candidat" ] || ! clients_valide "$candidat"; then
+    CLIENTS_MANQUE="no profile (auto): zimbra_server_hostname gave install no public name; set FRONT_CLIENTS in $OPTIONS"
+  elif raison=$(clients_verifies "$candidat"); then
+    CLIENTS_REJEU=replay
+    CLIENTS_MANQUE="the proxy certificate now verifies under this name: run fluid-ng-front-config install again for the profiles"
+  else
+    CLIENTS_MANQUE="no profile (auto): $raison; after a public certificate is set, run fluid-ng-front-config install again"
+  fi
+}
+
+valider_options() {
+  local v office=0 cle
+  local classique='^/[A-Za-z0-9._~/?=&%+-]*$' plages='^[0-9A-Fa-f.:/,]*$' ports='^[0-9,]*$' socket='^/run/[A-Za-z0-9._/-]+$'
+  local https='^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$'
+  v=${OPT[FRONT_CLASSIQUE]}
+  if [ -n "$v" ] && [[ ! $v =~ $classique ]]; then refus FRONT_CLASSIQUE "a path of this origin, like /?client=advanced, or nothing"; return 1; fi
+  if [[ ! ${OPT[FRONT_IMPORT_MAX]} =~ ^[1-9][0-9]{0,5}$ ]]; then refus FRONT_IMPORT_MAX "a number of MB, from 1 to 999999"; return 1; fi
+  if [[ ! ${OPT[FRONT_IMAGES_PROXY]} =~ ^(true|false)$ ]]; then refus FRONT_IMAGES_PROXY "true or false"; return 1; fi
+  if [[ ! ${OPT[FRONT_COMPTES_EXTERNES_PLAGES]} =~ $plages ]]; then refus FRONT_COMPTES_EXTERNES_PLAGES "ranges separated by commas"; return 1; fi
+  if [[ ! ${OPT[FRONT_COMPTES_EXTERNES_PORTS]} =~ $ports ]]; then refus FRONT_COMPTES_EXTERNES_PORTS "ports separated by commas"; return 1; fi
+  v=${OPT[FRONT_CONVERT]}
+  if [ -n "$v" ] && [ "$v" != auto ] && { [[ ! $v =~ $socket ]] || [[ $v == *..* ]]; }; then
+    refus FRONT_CONVERT "auto, the path of a socket under /run, like $SOCKET_CONVERT, or nothing"
+    return 1
+  fi
+  if [[ ! ${OPT[FRONT_CONVERT_MAX]} =~ ^([1-9]|[1-5][0-9]|6[0-4])$ ]]; then refus FRONT_CONVERT_MAX "a number of conversions, from 1 to 64"; return 1; fi
+  v=${OPT[FRONT_PASSERELLE]}
+  if [ -n "$v" ] && [ "$v" != auto ] && { [[ ! $v =~ $socket ]] || [[ $v == *..* ]]; }; then
+    refus FRONT_PASSERELLE "auto, the path of a socket under /run, like $SOCKET_PASSERELLE, or nothing"
+    return 1
+  fi
+  if [ "${OPT[FRONT_CLIENTS]}" != auto ] && ! clients_valide "${OPT[FRONT_CLIENTS]}"; then
+    refus FRONT_CLIENTS "auto, web=name[:port],imap=name[:port],smtp=name[:port], and eas=name[:port] if ActiveSync is served; names, not addresses; or nothing"
+    return 1
+  fi
+  for cle in FRONT_OFFICE FRONT_OFFICE_FRONT FRONT_OFFICE_SECRET FRONT_OFFICE_CLE; do
+    [ -z "${OPT[$cle]}" ] || office=$((office + 1))
+  done
+  case $office in
+    0)
+      if [ -n "${OPT[FRONT_OFFICE_DIAL]}" ]; then refus FRONT_OFFICE_DIAL "only with FRONT_OFFICE and the other three"; return 1; fi
+      return 0
+      ;;
+    4) ;;
+    *) refus "Document Server" "FRONT_OFFICE, FRONT_OFFICE_FRONT, FRONT_OFFICE_SECRET and FRONT_OFFICE_CLE go together"; return 1 ;;
+  esac
+  if [ -n "${OPT[FRONT_OFFICE_DIAL]}" ] && ! adresse_composee "${OPT[FRONT_OFFICE_DIAL]}"; then
+    refus FRONT_OFFICE_DIAL "an IP address and its port, like 127.0.0.1:443 or [::1]:443, never a name"
+    return 1
+  fi
+  for cle in FRONT_OFFICE FRONT_OFFICE_FRONT; do
+    if [[ ! ${OPT[$cle]} =~ $https ]]; then refus "$cle" "an https:// address"; return 1; fi
+  done
+  for cle in FRONT_OFFICE_SECRET FRONT_OFFICE_CLE; do
+    if ! chemin_valide "${OPT[$cle]}" || ! secret_valide "${OPT[$cle]}"; then
+      refus "$cle" "${OPT[$cle]} must be a file owned by root, of the group $UTILISATEUR, mode 0640"
+      return 1
+    fi
+  done
+  if [ "${OPT[FRONT_OFFICE_SECRET]}" = "${OPT[FRONT_OFFICE_CLE]}" ]; then
+    refus FRONT_OFFICE_CLE "a file other than the Document Server secret"
+    return 1
+  fi
+}
+
+# L'adresse « Code source » que le service servira, telle que le binaire la lit : il la refuse s'il
+# la refuserait au démarrage.
+source_servie() {
+  local sortie r
+  sortie=$(mktemp) || return 1
+  en_service 5 "$BINAIRE" -show-source -source-code "$1" >"$sortie" 2>&1
+  r=$?
+  borne "$sortie" 512 | head -n 1
+  rm -f "$sortie"
+  return "$r"
+}
+
+# Remet la route, la configuration, les options, le complément et l'état du service d'avant. Une
+# clé de session créée par cet install s'en va ; une clé d'avant n'est jamais touchée.
+restaurer() {
+  local bon=oui f
+  for f in route:"$ROUTE" conf:"$CONF" options:"$OPTIONS" complement:"$COMPLEMENT"; do
+    if [ -f "$AVANT/${f%%:*}" ]; then
+      cp -p "$AVANT/${f%%:*}" "${f#*:}" || bon=non
+    else
+      rm -f "${f#*:}" || bon=non
+    fi
+  done
+  rm -f "$ROUTE.nouveau" "$CONF.nouveau" "$COMPLEMENT.nouveau"
+  if [ -f "$AVANT/route-ancienne" ]; then cp -p "$AVANT/route-ancienne" "$FORMER_ROUTE" || bon=non; fi
+  if [ "$AVAIT_CLE" = non ]; then rm -f "$CLE"; fi
+  if [ "$AVAIT_COMPLEMENT_DIR" = non ]; then rmdir "$COMPLEMENT_DIR" 2>/dev/null; fi
+  if [ "$AVAIT_CONF_DIR" = non ]; then rmdir "$CONF_DIR" 2>/dev/null; fi
+  systemctl daemon-reload || bon=non
+  # Un service qu'install n'a pas encore touché reste comme il est.
+  if [ "$SERVICE_TOUCHE" = non ]; then
+    :
+  elif [ "$AVAIT_SERVICE" = oui ]; then
+    systemctl enable "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1 || bon=non
+    demarrer_socket || bon=non
+    regler_console || bon=non
+    systemctl restart "$UNITE" || bon=non
+  else
+    systemctl stop "$UNITE_SANTE" "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
+    systemctl disable "$UNITE_SANTE" "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
+  fi
+  if [ "$bon" = non ]; then
+    erreur "restore incomplete: see fluid-ng-front-config status"
+    exit 1
+  fi
+}
+
+# ecrire_complement <adresses permises> : le pare-feu de l'unité, et d'où il vient.
+ecrire_complement() {
+  {
+    echo "# Written by \"fluid-ng-front-config install\": do not edit, run install again."
+    echo "# The service reaches the local loopback (unit) and these addresses: Zimbra ($HOTE), the DNS servers"
+    echo "# outside the machine, Document Server if it is on. The whole web with the image proxy."
+    echo "[Service]"
+    [ -z "$1" ] || echo "IPAddressAllow=$1"
+    [ "${OPT[FRONT_IMAGES_PROXY]}" != true ] || echo "IPAddressDeny="
+  } >"$COMPLEMENT.nouveau"
+}
+
+ecrire_conf() {
+  local cle
+  {
+    echo "# Written by \"fluid-ng-front-config install\" from options.conf, checked: do not edit."
+    echo "# options.conf sha256=$EMPREINTE_OPTIONS"
+    echo "FRONT_ZIMBRA=$ZIMBRA"
+    echo "FRONT_ZIMBRA_CA=$CA"
+    for cle in "${NOMS_OPTIONS[@]}"; do
+      echo "$cle=${OPT[$cle]}"
+    done
+    if [ "$CLIENTS_AUTO" = oui ]; then echo "# FRONT_CLIENTS=auto, candidat : $CLIENTS_CANDIDAT"; fi
+  } >"$CONF.nouveau"
+}
+
+empreinte() { if [ -f "$1" ]; then sha256sum "$1" | awk '{ print $1 }'; else echo absent; fi; }
+
+installer() {
+  etre_root
+  local ca_donnee=non servi adresses office_hote="" office_adresses="" dns permises
+  ZIMBRA="" CA=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --zimbra) [ $# -ge 2 ] || { erreur "--zimbra without a value"; exit 2; }; ZIMBRA=$2; shift 2 ;;
+      --zimbra-ca) [ $# -ge 2 ] || { erreur "--zimbra-ca without a value"; exit 2; }; CA=$2; ca_donnee=oui; shift 2 ;;
+      *) erreur "unknown option: $1"; exit 2 ;;
+    esac
+  done
+
+  # Répertoire partagé, lu par nginx : root seul y écrit, parents compris (leçon ZS-176).
+  if [ ! -d "$FLUID_NG_D" ]; then
+    erreur "$FLUID_NG_D absent: the Fluid-NG zimbra-proxy is needed"
+    exit 3
+  fi
+  if [ -L "$ETC_FLUID_NG" ] || [ -L "$FLUID_NG_D" ] \
+    || [ -n "$(find "$ETC_FLUID_NG" "$FLUID_NG_D" -maxdepth 0 \( ! -user root -o -perm /022 \))" ]; then
+    erreur "$ETC_FLUID_NG and $FLUID_NG_D must belong to root, without write access for the group or others"
+    exit 3
+  fi
+  if [ ! -r "$NGINX_CONF" ]; then
+    erreur "$NGINX_CONF absent: proxy not configured, run zmsetup first"
+    exit 3
+  fi
+  # Le socket est au groupe zimbra, celui de nginx.
+  if ! getent group zimbra >/dev/null || ! getent passwd "$UTILISATEUR" >/dev/null; then
+    erreur "zimbra group or account $UTILISATEUR absent: Zimbra is needed, then the fluid-ng-front package"
+    exit 3
+  fi
+  if [ -e "$OPTIONS" ] && ! fichier_de_root "$OPTIONS"; then
+    erreur "$OPTIONS must belong to root, without write access for the group or others"
+    exit 3
+  fi
+
+  [ -n "$ZIMBRA" ] || ZIMBRA=$(lire_conf FRONT_ZIMBRA)
+  if [ "$ca_donnee" = non ]; then
+    CA=$(lire_conf FRONT_ZIMBRA_CA)
+    if [ -z "$CA" ] && [ -r "$CA_ZIMBRA" ]; then CA=$CA_ZIMBRA; fi
+  fi
+  if [ -z "$ZIMBRA" ]; then
+    HOTE=$(nom_zimbra) || exit 1
+    if [ -n "$HOTE" ] && nom_valide "$HOTE"; then ZIMBRA=https://$HOTE; fi
+  fi
+  if [ -z "$ZIMBRA" ]; then
+    erreur "Zimbra address unknown: --zimbra https://…"
+    exit 2
+  fi
+  # Ces valeurs finissent dans un fichier d'environnement, et l'une vient du compte zimbra.
+  if ! adresse_valide "$ZIMBRA"; then
+    erreur "address refused: https://host[:port] only, passwords go through it"
+    exit 2
+  fi
+  if [ -n "$CA" ]; then
+    if ! chemin_valide "$CA"; then
+      erreur "CA path refused"
+      exit 2
+    fi
+    if [ ! -r "$CA" ]; then
+      erreur "$CA illisible"
+      exit 3
+    fi
+  fi
+  HOTE=$(hote_de "$ZIMBRA")
+
+  if [ -f "$OPTIONS" ]; then lire_options "$OPTIONS" || exit 2; else lire_options "$MODELE_OPTIONS" || exit 2; fi
+  valider_options || exit 2
+  apercu_auto
+  passerelle_auto
+  clients_auto
+  if ! servi=$(source_servie "${OPT[FRONT_CODE_SOURCE]}"); then
+    refus FRONT_CODE_SOURCE "$servi"
+    exit 2
+  fi
+
+  adresses=$(adresses_de "$HOTE")
+  if [ -z "$adresses" ]; then
+    erreur "$HOTE leads to no address (hosts file, then DNS): the service could not reach Zimbra"
+    exit 3
+  fi
+  if [ -n "${OPT[FRONT_OFFICE_DIAL]}" ]; then
+    # Le nom de FRONT_OFFICE n'est pas résolu : le service compose cette adresse.
+    office_adresses=$(adresse_ip "${OPT[FRONT_OFFICE_DIAL]}")
+  elif [ -n "${OPT[FRONT_OFFICE]}" ]; then
+    office_hote=$(hote_de "${OPT[FRONT_OFFICE]}")
+    office_adresses=$(adresses_de "$office_hote")
+    if [ -z "$office_adresses" ]; then
+      erreur "$office_hote (FRONT_OFFICE) leads to no address"
+      exit 3
+    fi
+  fi
+  dns=$(serveurs_dns)
+  # shellcheck disable=SC2086
+  permises=$(hors_boucle $adresses $dns $office_adresses | tr ' ' '\n' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')
+
+  exec 9>"$VERROU"
+  if ! flock -w 60 9; then
+    erreur "another run is in progress"
+    exit 1
+  fi
+
+  AVANT=$(mktemp -d) || exit 1
+  trap 'rm -rf "$AVANT"' EXIT
+  # Rien n'est touché tant que l'état d'avant n'est pas sauvé.
+  if [ -f "$ROUTE" ]; then cp -p "$ROUTE" "$AVANT/route" || exit 1; fi
+  if [ -f "$FORMER_ROUTE" ]; then cp -p "$FORMER_ROUTE" "$AVANT/route-ancienne" || exit 1; fi
+  if [ -f "$CONF" ]; then cp -p "$CONF" "$AVANT/conf" || exit 1; fi
+  if [ -f "$OPTIONS" ]; then cp -p "$OPTIONS" "$AVANT/options" || exit 1; fi
+  if [ -f "$COMPLEMENT" ]; then cp -p "$COMPLEMENT" "$AVANT/complement" || exit 1; fi
+  AVAIT_CONF_DIR=non; [ ! -d "$CONF_DIR" ] || AVAIT_CONF_DIR=oui
+  AVAIT_COMPLEMENT_DIR=non; [ ! -d "$COMPLEMENT_DIR" ] || AVAIT_COMPLEMENT_DIR=oui
+  AVAIT_CLE=non; [ ! -e "$CLE" ] || AVAIT_CLE=oui
+  AVAIT_SERVICE=non
+  if systemctl is-enabled --quiet "$UNITE" || systemctl is-active --quiet "$UNITE"; then
+    AVAIT_SERVICE=oui
+  fi
+  SERVICE_TOUCHE=non
+
+  if ! { install -d -o root -g root -m 0755 "$CONF_DIR" \
+    && { [ -f "$OPTIONS" ] || install -o root -g root -m 0644 "$MODELE_OPTIONS" "$OPTIONS"; } \
+    && { [ "$AVAIT_CLE" = oui ] || { "$BINAIRE" -create-session-key "$CLE" && chown root:"$UTILISATEUR" "$CLE" && chmod 0640 "$CLE"; }; } \
+    && EMPREINTE_OPTIONS=$(empreinte "$OPTIONS") \
+    && ecrire_conf && chmod 0644 "$CONF.nouveau" && mv -f "$CONF.nouveau" "$CONF" \
+    && install -d -o root -g root -m 0755 "$COMPLEMENT_DIR" \
+    && ecrire_complement "$permises" && chmod 0644 "$COMPLEMENT.nouveau" && mv -f "$COMPLEMENT.nouveau" "$COMPLEMENT" \
+    && sed "s/@IMPORT_MAX@/${OPT[FRONT_IMPORT_MAX]}/" "$MODELE_ROUTE" >"$ROUTE.nouveau" \
+    && chmod 0644 "$ROUTE.nouveau" && mv -f "$ROUTE.nouveau" "$ROUTE" \
+    && rm -f "$FORMER_ROUTE"; }; then
+    restaurer
+    erreur "write failed: previous state restored"
+    exit 1
+  fi
+  if [ "$AVAIT_CLE" = oui ] && ! secret_valide "$CLE"; then
+    restaurer
+    erreur "$CLE must belong to root, to the group $UTILISATEUR, mode 0640: previous state restored"
+    exit 3
+  fi
+
+  # Avant restaurer, qui sort en 1 si la restauration échoue : la cause du refus reste dite.
+  if ! nginx_valide "$AVANT/nginx-t"; then
+    expliquer_refus "$AVANT/nginx-t"
+    restaurer
+    erreur "nginx refuses the configuration: previous state restored"
+    exit 4
+  fi
+
+  # Le socket d'abord : il reste en place pendant la relance du service.
+  SERVICE_TOUCHE=oui
+  systemctl daemon-reload
+  # Celui de la console avant la relance : le service ne le reçoit qu'à son démarrage.
+  if ! systemctl enable "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1 || ! demarrer_socket || ! regler_console \
+    || ! systemctl restart "$UNITE" || ! attendre_sante "$AVANT/sante" \
+    || { console_prevue && ! sain_console "$AVANT/sante"; }; then
+    [ ! -s "$AVANT/sante" ] || borne "$AVANT/sante" >&2
+    restaurer
+    erreur "the service does not answer, on its socket or on the console's, or Zimbra does not answer it: previous state restored (journalctl -u fluid-ng-front)"
+    exit 5
+  fi
+
+  if ! recharger_nginx; then
+    restaurer
+    erreur "nginx reload failed: previous state restored"
+    exit 4
+  fi
+  # « actif » seulement quand nginx sert la route : qui enchaîne derrière la trouve.
+  if proxy_tourne; then
+    attendre_route 200
+    case $? in
+      1)
+        erreur "configuration set, but nginx does not serve /ng/ after 10 s (code $CODE_ROUTE): fluid-ng-front-config status"
+        exit 4
+        ;;
+      2) dire "curl absent: the route under /ng/ is not checked" ;;
+    esac
+  fi
+  dire "actif sous /ng/ ; Zimbra $ZIMBRA ($adresses) ; code source : $servi"
+  if [ -n "${OPT[FRONT_CONVERT]}" ]; then
+    dire "office document preview: fluid-ng-convert, ${OPT[FRONT_CONVERT]}"
+    socket_ouvert "${OPT[FRONT_CONVERT]}" || dire "${OPT[FRONT_CONVERT]} is not yet open to the account $UTILISATEUR: preview unavailable until then"
+  elif [ -n "${OPT[FRONT_OFFICE]}" ]; then
+    dire "office document preview: Document Server, failing fluid-ng-convert"
+  elif [ "$CONVERT_AUTO" = oui ]; then
+    dire "no $SOCKET_CONVERT open to the account $UTILISATEUR: no office document preview; run install again after fluid-ng-convert"
+  fi
+  if [ -n "${OPT[FRONT_PASSERELLE]}" ]; then
+    dire "connected applications: fluid-ng-gateway, ${OPT[FRONT_PASSERELLE]}"
+    socket_ouvert "${OPT[FRONT_PASSERELLE]}" || dire "${OPT[FRONT_PASSERELLE]} is not yet open to the account $UTILISATEUR: connected applications unavailable until then"
+  elif [ "$PASSERELLE_AUTO" = oui ]; then
+    dire "no $SOCKET_PASSERELLE held by $COMPTE_PASSERELLE and open to the account $UTILISATEUR: no connected applications; run install again after fluid-ng-gateway-config install"
+  fi
+  if [ -n "${OPT[FRONT_CLIENTS]}" ] && [ "$CLIENTS_AUTO" = oui ]; then
+    dire "mail clients: Apple device profiles, ${OPT[FRONT_CLIENTS]} (auto, zimbra_server_hostname); if that is not the public name, set FRONT_CLIENTS in $OPTIONS"
+  elif [ -n "${OPT[FRONT_CLIENTS]}" ]; then
+    dire "mail clients: Apple device profiles, ${OPT[FRONT_CLIENTS]}"
+  elif [ "$CLIENTS_AUTO" = oui ]; then
+    dire "mail clients: no profile, the password alone; $CLIENTS_RAISON; set FRONT_CLIENTS in $OPTIONS, or run install again once the certificate is served"
+  else
+    dire "mail clients: FRONT_CLIENTS empty, no profile, the password alone"
+  fi
+  if console_prevue; then
+    dire "health for the administration console: $SOCKET_SANTE (group $GROUPE_ADMIN)"
+  else
+    dire "no group $GROUPE_ADMIN: no health socket for the console"
+  fi
+}
+
+# Coupure d'urgence. Couper d'abord : rien de ce qui suit ne doit pouvoir l'empêcher, ni le verrou,
+# ni un profil zimbra qui bloque, ni /tmp plein. Disable à part : s'il échoue, l'arrêt est acquis.
+# Retirer un location ne peut pas invalider nginx : un refus vient d'ailleurs, et la route ne revient
+# pas, sinon une mise à jour rallumerait un module coupé.
+retirer() {
+  etre_root
+  local code=0
+  # Les sockets avec le service : laissé seul, l'un ou l'autre relancerait le service à la première
+  # connexion.
+  timeout -k 5 40 systemctl stop "$UNITE_SANTE" "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
+
+  # Un install en cours peut relancer le service : on l'attend, puis on coupe de nouveau.
+  # Le silence vaut pour l'ouverture seule : « exec 9>… 2>/dev/null » le garderait jusqu'à la fin.
+  { exec 9>"$VERROU"; } 2>/dev/null
+  flock -w 30 9 2>/dev/null || erreur "verrou non obtenu, on continue"
+  timeout -k 5 40 systemctl stop "$UNITE_SANTE" "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
+  systemctl disable "$UNITE_SANTE" "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
+  if systemctl is-active --quiet "$UNITE" || systemctl is-active --quiet "$UNITE_SOCKET" || systemctl is-active --quiet "$UNITE_SANTE"; then
+    erreur "service or socket not stopped"
+    code=1
+  fi
+
+  if [ -e "$ROUTE" ] || [ -L "$ROUTE" ] || [ -e "$FORMER_ROUTE" ] || [ -L "$FORMER_ROUTE" ]; then
+    if ! rm -f "$ROUTE" "$FORMER_ROUTE"; then
+      erreur "route not removed"
+      code=1
+    elif ! nginx_valide; then
+      erreur "route removed, but nginx refuses its configuration: no reload"
+      [ "$code" -ne 0 ] || code=4
+    elif ! recharger_nginx; then
+      erreur "route removed, but the nginx reload failed"
+      code=1
+    elif proxy_tourne; then
+      attendre_route 404
+      case $? in
+        1)
+          erreur "route removed, but nginx still serves /ng/ after 10 s (code $CODE_ROUTE)"
+          code=1
+          ;;
+        2) dire "curl absent: the removal of /ng/ is not checked" ;;
+      esac
+    fi
+  fi
+  if ! rendre_connexion; then
+    [ "$code" -ne 0 ] || code=1
+  fi
+  [ "$code" -ne 0 ] || dire "removed; options, configuration and session key stay in $CONF_DIR"
+  exit "$code"
+}
+
+# Rend à Classic sa page de connexion et de déconnexion. L'installeur Fluid-NG pose ces deux réglages
+# de la configuration globale à /ng/, et seulement sur une valeur vide : leur valeur d'avant est
+# vide. Une fois la route retirée, /ng/ n'est plus servi : chacun qui vaut /ng/ est vidé ; une autre
+# valeur, posée par l'administrateur, reste. flushCache config fait relire la configuration à
+# mailboxd, sans coupure ; la page de connexion de Classic garde la sienne jusqu'à une heure. Le
+# redémarrage de mailboxd la rend tout de suite, mais coupe tout Zimbra une à deux minutes : la
+# coupure d'urgence ne le fait pas, elle le dit. 1 si zmprov ne répond pas, ou refuse de vider.
+rendre_connexion() {
+  local sortie reglage lire="" vider=""
+  [ -x "$ZMPROV" ] || return 0
+  for reglage in $REGLAGES_CONNEXION; do lire="${lire:+$lire && }$ZMPROV -l gcf $reglage"; done
+  if ! sortie=$(mktemp); then
+    erreur "Classic sign-in page not checked: no temporary file"
+    return 1
+  fi
+  if ! en_zimbra "$lire" >"$sortie" 2>/dev/null; then
+    rm -f "$sortie"
+    erreur "Classic sign-in page not checked: zmprov did not answer"
+    return 1
+  fi
+  for reglage in $REGLAGES_CONNEXION; do
+    if head -c 4096 "$sortie" | grep -qxF "$reglage: $PAGE_CONNEXION"; then
+      vider="$vider $reglage ''"
+    fi
+  done
+  rm -f "$sortie"
+  [ -n "$vider" ] || return 0
+  if ! en_zimbra "$ZMPROV -l mcf$vider" >/dev/null 2>&1; then
+    erreur "Classic sign-in page: zmprov refused to render it, it still leads to $PAGE_CONNEXION"
+    return 1
+  fi
+  for reglage in $REGLAGES_CONNEXION; do
+    case "$vider" in *" $reglage "*) dire "Classic sign-in page: $reglage emptied" ;; esac
+  done
+  if en_zimbra "$ZMPROV flushCache config" >/dev/null 2>&1; then
+    dire "ALERT Classic may keep $PAGE_CONNEXION for up to an hour; restarting mailboxd" \
+      "makes it immediate: zmmailboxdctl restart, as the zimbra account"
+  else
+    dire "ALERT flushCache failed: Classic keeps $PAGE_CONNEXION until mailboxd restarts:" \
+      "zmmailboxdctl restart, as the zimbra account"
+  fi
+}
+
+# pare_feu : FEU vaut oui si chaque adresse du nom de Zimbra, hors boucle, est permise au service ;
+# ouvert avec le proxy d'images ; stale sinon, les adresses en défaut dans MANQUE. Pas de sortie :
+# appelé dans un $(…), il perdrait MANQUE avec son sous-shell.
+pare_feu() {
+  local permis refus a
+  MANQUE=""
+  refus=$(systemctl show -p IPAddressDeny --value "$UNITE" 2>/dev/null)
+  if [ -z "$refus" ]; then
+    FEU=open
+    return
+  fi
+  permis=" $(systemctl show -p IPAddressAllow --value "$UNITE" 2>/dev/null | sed 's#/32\b##g; s#/128\b##g') "
+  for a in $RESOLUES; do
+    boucle "$a" && continue
+    case "$permis" in
+      *" $a "*) ;;
+      *) MANQUE="$MANQUE $a" ;;
+    esac
+  done
+  if [ -n "$MANQUE" ]; then FEU=stale; else FEU=yes; fi
+}
+
+etat() {
+  etre_root
+  local route=no socket=no service=no sante=no options=missing servi="" zimbra hote console=no_group
+  local sortie code=0
+  sortie=$(mktemp) || exit 1
+  if [ -f "$ROUTE" ]; then route=yes; fi
+  if systemctl is-active --quiet "$UNITE_SOCKET"; then socket=yes; fi
+  if systemctl is-active --quiet "$UNITE"; then service=yes; fi
+  if [ "$service" = yes ] && sain "$sortie"; then sante=yes; fi
+  # Le socket de la console : no_group sans fluid-ng-admin, oui s'il répond, non sinon.
+  if console_prevue; then
+    console=no
+    if [ "$service" = yes ] && systemctl is-active --quiet "$UNITE_SANTE" && sain_console; then console=yes; fi
+  fi
+  zimbra=$(lire_conf FRONT_ZIMBRA)
+  RESOLUES="" FEU=unknown MANQUE=""
+  if [ -n "$zimbra" ]; then
+    hote=$(hote_de "$zimbra")
+    RESOLUES=$(adresses_de "$hote")
+    if [ -n "$RESOLUES" ]; then pare_feu; fi
+  fi
+  if [ -f "$CONF" ]; then
+    if [ "$(sed -n 's/^# options.conf sha256=//p' "$CONF")" = "$(empreinte "$OPTIONS")" ]; then options=current; else options=changed; fi
+    servi=$(source_servie "$(lire_conf FRONT_CODE_SOURCE)") || servi=""
+  fi
+  apercu_etat
+  passerelle_etat
+  clients_etat
+  echo "route=$route"
+  if [ -e "$FORMER_ROUTE" ] || [ -L "$FORMER_ROUTE" ]; then
+    echo "former_route=yes"
+    erreur "the route from before the renaming is still set: run fluid-ng-front-config install again"
+    code=1
+  fi
+  echo "socket=$socket"
+  echo "service=$service"
+  echo "health=$sante"
+  echo "console_health=$console"
+  echo "zimbra=$zimbra"
+  echo "zimbra_addresses=$RESOLUES"
+  echo "firewall=$FEU"
+  echo "options=$options"
+  echo "source_code=$servi"
+  echo "document_server=$(lire_conf FRONT_OFFICE)"
+  echo "images_proxy=$(lire_conf FRONT_IMAGES_PROXY)"
+  echo "preview=$APERCU"
+  echo "gateway=$PASSERELLE"
+  echo "clients=$CLIENTS"
+  echo "clients_replay=$CLIENTS_REJEU"
+  if [ "$service" = yes ] && [ "$sante" = no ] && [ -s "$sortie" ]; then borne "$sortie" 512 >&2; fi
+  rm -f "$sortie"
+  case "$FEU" in
+    stale) erreur "the name ${hote:-} now leads to${MANQUE}, which the unit's firewall does not allow: run fluid-ng-front-config install again" ;;
+    unknown) [ -z "$zimbra" ] || erreur "${hote:-} leads to no address: the service no longer reaches Zimbra" ;;
+  esac
+  if [ "$options" = changed ]; then
+    erreur "$OPTIONS has changed since install, which has not checked it yet: run fluid-ng-front-config install again"
+  fi
+  # fluid-ng-convert absent n'est pas un défaut du webmail : dit, sans échec.
+  case "$APERCU" in
+    replay) erreur "fluid-ng-convert has been there since install: run fluid-ng-front-config install again for the office document preview" ;;
+    no_convert) [ -z "$APERCU_MANQUE" ] || erreur "$APERCU_MANQUE: no office document preview" ;;
+  esac
+  # fluid-ng-gateway absente non plus.
+  case "$PASSERELLE" in
+    replay) erreur "fluid-ng-gateway has opened its socket to the webmail since install: run fluid-ng-front-config install again for the connected applications" ;;
+    no_gateway) [ -z "$PASSERELLE_MANQUE" ] || erreur "$PASSERELLE_MANQUE: no connected applications" ;;
+  esac
+  # Pas de profil n'est pas un défaut du webmail : dit, sans échec ; replay échoue.
+  [ -z "$CLIENTS_MANQUE" ] || erreur "$CLIENTS_MANQUE"
+  case "$route$socket$service$sante" in
+    yesyesyesyes)
+      [ "$FEU" = yes ] || [ "$FEU" = open ] || code=1
+      [ "$options" = current ] || code=1
+      [ "$APERCU" != replay ] || code=1
+      [ "$PASSERELLE" != replay ] || code=1
+      [ "$CLIENTS_REJEU" != replay ] || code=1
+      if [ "$console" = no ]; then
+        erreur "the console socket ($SOCKET_SANTE) does not answer: run fluid-ng-front-config install again"
+        code=1
+      fi
+      ;;
+    nononono) code=3 ;;
+    *) code=1 ;;
+  esac
+  exit "$code"
+}
+
+case "${1:-}" in
+  install) shift; installer "$@" ;;
+  remove) retirer ;;
+  status) etat ;;
+  *) erreur "usage: fluid-ng-front-config install|status|remove"; exit 2 ;;
+esac

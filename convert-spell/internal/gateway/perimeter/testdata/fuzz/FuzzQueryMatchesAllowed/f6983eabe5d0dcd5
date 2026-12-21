@@ -1,5 +1,0 @@
-go test fuzz v1
-uint64(114)
-byte('\x03')
-byte('\x14')
-byte('p')

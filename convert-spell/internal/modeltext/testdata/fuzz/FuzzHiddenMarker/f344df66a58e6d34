@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('m')
-byte('â')
-byte('Q')
-byte('\x7f')
-byte('9')
-bool(true)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A 1 2 7 8 9 0 00 01 B A C X Y><A A B C 1 2 7 X 8 9 X0 0 Y Z>")
-string("0")
-int(2019)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0 \u202e\xb7\xb7\xb7\xb7")
-string("0")
-int(2120)

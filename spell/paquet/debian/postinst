@@ -1,0 +1,45 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# fluid-ng-spell : postinstallation. Une première installation n'active rien : Zimbra peut être
+# arrêté, et son propre correcteur tient encore le port. C'est « fluid-ng-spell-config install » qui
+# active le module.
+set -e
+
+case "$1" in
+  configure)
+    if ! getent passwd fluid-ng-spell >/dev/null 2>&1; then
+      groupe=--user-group
+      if getent group fluid-ng-spell >/dev/null 2>&1; then
+        groupe="--gid fluid-ng-spell"
+      fi
+      # shellcheck disable=SC2086
+      useradd --system $groupe --no-create-home --home-dir /nonexistent \
+        --shell /usr/sbin/nologin fluid-ng-spell
+    fi
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+    fi
+    # Le module a changé de nom : le migrateur refait ce que l'ancien nom laissait (liens d'activation,
+    # unités sous le nom neuf). Rien à faire sur une première installation.
+    /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-spell
+    # $2 vide ne dit pas « première installation » : pour dpkg, le paquet neuf est toujours neuf, même quand
+    # le module tournait sous l'ancien nom. Le migrateur le sait : suite répond 0 s'il l'a déplacé, 1 pour
+    # une première installation, 3 s'il ne peut pas savoir (alors l'installation échoue).
+    # Mise à jour d'un module actif : nouveau binaire relancé. La configuration fait foi : un module
+    # coupé par « remove » ne doit pas revenir tout seul. Le migrateur l'a déjà renommée sous son nom neuf.
+    voie=0
+    [ -n "${2:-}" ] || /usr/lib/fluid-ng/fluid-ng-migrer suite fluid-ng-spell || voie=$?
+    case $voie in
+      0)
+        if [ -f /etc/fluid-ng-spell/fluid-ng-spell.conf ]; then
+          /usr/sbin/fluid-ng-spell-config install \
+            || echo "fluid-ng-spell: update not applied, run again: fluid-ng-spell-config install" >&2
+        fi
+        ;;
+      1) ;; # première installation : rien n'est activé, c'est fluid-ng-spell-config install qui le fait
+      *) exit 1 ;; # suite a refusé (3) ou n'a pas su : sa sortie dit pourquoi
+    esac
+    ;;
+esac
+
+exit 0

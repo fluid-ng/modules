@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>000\x81\x81\x81\x81\x81\x81{0:,*.t{displAY:</stYle><B ClAss=\"t\">")
-string("")
-int(2000)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>.C:After{Content:0:;top:01;height:</stYle><div ClAss=\"C\">")
-string("")
-int(2000)

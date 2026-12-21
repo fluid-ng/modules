@@ -1,6 +1,6 @@
 # Composants tiers
 
-Le code de zcs-ng-front est sous `AGPL-3.0-or-later` ([LICENSE](LICENSE)). Les composants
+Le code de fluid-ng-front est sous `AGPL-3.0-or-later` ([LICENSE](LICENSE)). Les composants
 ci-dessous gardent leur licence ; toutes permettent leur usage dans un programme sous AGPL-3.0.
 
 | Composant | Version | Licence | Fichier | Provenance et vérification |

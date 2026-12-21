@@ -1,7 +1,0 @@
-go test fuzz v1
-byte(':')
-byte('\u0096')
-byte('\x02')
-byte('·')
-byte(':')
-bool(true)

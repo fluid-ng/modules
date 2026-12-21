@@ -755,7 +755,7 @@ func TestComposerTakesNoIdsOrClasses(t *testing.T) {
 
 // Every line of hostile-mail.txt is a way in that some webmail has known: scripts, mutation XSS,
 // SVG animate and feImage, remote loads through var() or escapes. The file also runs in a real
-// browser, under the real CSP: see docs/webmail/securite-html.md in zcs-ng.
+// browser, under the real CSP: see docs/webmail/securite-html.md in Fluid-NG.
 func TestHostileMailCorpus(t *testing.T) {
 	raw, err := os.ReadFile("testdata/hostile-mail.txt")
 	if err != nil {
@@ -1775,7 +1775,7 @@ func TestAutoReadCalls(t *testing.T) {
 	}
 }
 
-// A source that does not mark messages read yet (the core of zcs-ng, for now) is no reason to refuse a whole page: the
+// A source that does not mark messages read yet (the core of Fluid-NG, for now) is no reason to refuse a whole page: the
 // message opens, unmarked, as it does from the list.
 type notMarking struct{ *demo.Store }
 

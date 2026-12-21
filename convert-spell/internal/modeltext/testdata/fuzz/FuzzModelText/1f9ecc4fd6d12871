@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0<A stYle=top:1>")
-string("\xfd\xcbA")
-int(2000)

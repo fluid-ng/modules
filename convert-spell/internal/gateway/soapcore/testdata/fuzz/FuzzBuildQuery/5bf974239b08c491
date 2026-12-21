@@ -1,9 +1,0 @@
-go test fuzz v1
-string("0")
-string("\xee\x870")
-string("0")
-string("\xe8\x8e0")
-int64(1762041600125)
-int64(-5)
-byte('\u0082')
-string("")

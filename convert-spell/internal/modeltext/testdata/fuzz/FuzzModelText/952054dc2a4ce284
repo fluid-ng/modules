@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>p{All:revert-lAYer </stYle><p >")
-string("")
-int(2000)

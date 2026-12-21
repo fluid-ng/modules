@@ -1,2 +1,0 @@
-go test fuzz v1
-string("\"\\ud800\\udaaa\\ud800\\udaaa00aa0\"")

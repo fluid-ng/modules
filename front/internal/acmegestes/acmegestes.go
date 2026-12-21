@@ -2,7 +2,7 @@
 
 // Package acmegestes holds the gestures of the console's Let's Encrypt agent that must run as
 // zimbra (docs/admin/certificats.md, § 3.3): a key and its request, the deployment of a
-// certificate, the reloads, and nothing else. The command zcs-ng-admin-acme-gestes runs one gesture
+// certificate, the reloads, and nothing else. The command fluid-ng-admin-acme-gestes runs one gesture
 // per connection, on a socket only the agent reaches (systemd, Accept=yes, MaxConnections=1): it
 // reads one request, does it, answers, and exits.
 //

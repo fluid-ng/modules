@@ -1029,7 +1029,7 @@
 
   // « Par défaut » takes a font or a colour off: the command applies a sentinel, which replaces
   // whatever the selection held, and the sentinel then goes, leaving the text without any.
-  var SENTINEL_FONT = 'zcs-ng-defaut';
+  var SENTINEL_FONT = 'fluid-ng-defaut';
   var SENTINEL_COLOR = '#010203';
   var SENTINEL_RGB = 'rgb(1, 2, 3)';
   var sentinels = false;
@@ -1359,7 +1359,7 @@
     reflect(form);
   }
 
-  // The HTML source. Its images are shown by placeholders (cid:zcs-ng-source-N), not by their
+  // The HTML source. Its images are shown by placeholders (cid:fluid-ng-source-N), not by their
   // data: or their address on the front: the text stays readable, and the server's cleaning, on
   // the way back, would drop an address it does not know. The source goes back to the editor
   // cleaned by the server (/redaction/format, vers=source); sent as it is, it is cleaned at sending.
@@ -1389,7 +1389,7 @@
     copy.content.querySelectorAll('img').forEach(function (img) {
       var src = img.getAttribute('src') || '';
       if (/^cid:/i.test(src)) return;
-      var key = 'cid:zcs-ng-source-' + (++n);
+      var key = 'cid:fluid-ng-source-' + (++n);
       sourceImages[key] = { src: src, cid: img.dataset.cid || '', cls: img.getAttribute('class') || '' };
       img.setAttribute('src', key);
       ['data-cid', 'data-depot', 'class'].forEach(function (a) { img.removeAttribute(a); });

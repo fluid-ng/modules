@@ -161,8 +161,8 @@ func TestFakeCoreInNoBinary(t *testing.T) {
 		t.Fatalf("go list: %v", err)
 	}
 	pkgs := strings.Fields(string(out))
-	if !slices.Contains(pkgs, "github.com/fluid-ng/modules/front/cmd/zcs-ng-gateway") {
-		t.Fatalf("go list does not name cmd/zcs-ng-gateway (%d packages)", len(pkgs))
+	if !slices.Contains(pkgs, "github.com/fluid-ng/modules/front/cmd/fluid-ng-gateway") {
+		t.Fatalf("go list does not name cmd/fluid-ng-gateway (%d packages)", len(pkgs))
 	}
 	for _, p := range pkgs {
 		if strings.HasSuffix(p, "/"+fakeCore) {

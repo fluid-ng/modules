@@ -1,2 +1,0 @@
-go test fuzz v1
-string("{\"unread\":\"\\u\xe8\xde0")

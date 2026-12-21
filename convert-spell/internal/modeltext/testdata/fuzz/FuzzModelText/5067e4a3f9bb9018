@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>dAtA:</stYle>0\f")
-string("")
-int(2000)

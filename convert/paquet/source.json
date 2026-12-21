@@ -1,0 +1,39 @@
+{
+  "paquet": "fluid-ng-convert",
+  "version": "0.3.0",
+  "revision": "fluidng1",
+  "date_vide": 1797016629,
+  "depot": "https://github.com/fluid-ng/modules",
+  "commit": "5a7ec672d21fd418f79eccd2409bd1c1c7f8a505",
+  "source_date_epoch": 1797464192,
+  "go": "go1.27.5",
+  "sha256_binaire": "fd8a8fbc49fa70241911cb20ba831acbd72a90044482d51ee33073c3434b9c81",
+  "extension": {
+    "classe": "com.eyona.zcsng.convert.ConvertExtension",
+    "jar": "fluid-ng-convert.jar",
+    "sources": "extension",
+    "sha256_jar": "7e463e9106c4c4f9de6bfdb92c8e7b5f64d3ce40b320d53fffec396c86afda3b",
+    "jdk": {
+      "image": "docker.io/library/eclipse-temurin@sha256:bc033b57e11b773c3043babfd664e7a5ef110805548b921cbfc3e8c67a0725d6",
+      "version": "17.0.20+8",
+      "image_creee": "2026-09-16"
+    },
+    "classpath_origine": {
+      "archive": "zcs-10.1.21_GA_1.UBUNTU22_64.20261104190730.tgz",
+      "sha256": "720d7b2e1ff315b362a5820ac2f11b2bd8c19236b35ea7d7fad1c76c87c1103e",
+      "paquets": ["zimbra-common-core-jar", "zimbra-common-core-libs"]
+    },
+    "classpath": {
+      "zimbrastore.jar": "8aedd41e190f991bbe79d89c57f7c0f44a785a905cae4672c74f8d07ea840591",
+      "zimbracommon.jar": "a512c4a1d15e7dc04bad9b07b3980fe97582bf1cb95cdeec820f5e543584e9dd",
+      "lucene-core-3.5.0.jar": "c3dfc6660772314a65131d6f09f3430cb273a2d0322dc413bc25f74cfb194ea3",
+      "activation-1.1.1.jar": "b935e998c1cccd6fdbcd331d19b3315e73da2d98cf85bbe32b4e7f1866d79d0c"
+    }
+  },
+  "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
+  "outils_amont": {
+    "libreoffice": "paquets Ubuntu (libreoffice-writer/calc/impress/math), tenus à jour par Ubuntu",
+    "pdftotext": "poppler-utils et poppler-data (Ubuntu)"
+  },
+  "amorce": "Empreintes renseignées à la première construction (poste, container Apple/Rosetta, 2026-11-09), contre l'archive classpath_origine 720d7b2e : extension.sha256_jar (jar reproductible), lucene-core-3.5.0.jar et activation-1.1.1.jar. zimbrastore.jar et zimbracommon.jar venaient déjà de zcs-ng-2fa. construire.py refuse de livrer si l'une est vide. En 0.1.3, le binaire Go change (self-test LibreOffice au démarrage et service dégradé si le moteur ne convertit pas, compilés dans cmd/convert) et le jar change aussi car son MANIFEST porte la version (0.1.3) et le commit source : sha256_binaire et sha256_jar sont donc tous deux recalculés. En 0.1.4, le correctif est dans le script d'administration (zcs-ng-convert-config : le contrôle du cache LibreOffice fait cd / et juge sur ce que find n'a pas pu lire, pas sur son code de sortie), PAS dans cmd/convert : le binaire Go est inchangé (sha256_binaire gardé, le commit source reste 0bb7b078), seul le jar change car son MANIFEST porte la nouvelle version (0.1.4-zcsng1) — sha256_jar seul recalculé. En 0.1.4-zcsng2, la source ne change pas (cmd/convert et extension/ identiques, commit 0bb7b078), seule la chaîne Go monte en go1.27.4 (GO-2026-6859 / CVE-2026-97054, net/http MaxBytesReader, atteinte par le serveur de santé de cmd/convert) : sha256_binaire recalculé (bc73e59f, reproduit sur le poste contre go1.27.3 = 3083652d), et sha256_jar recalculé car le MANIFEST du jar porte la nouvelle révision (0.1.4-zcsng2) : 9b536056, compilé dans l'image JDK épinglée contre l'archive 720d7b2e, sources Java inchangées. En 0.1.4-zcsng3, ni la source ni la chaîne ne changent (commit 0bb7b078, go1.27.4, sha256_binaire gardé) : les Depends gagnent libreoffice-math et poppler-data, que la conversion demande (une équation d'un document Writer manque au PDF et au texte sans libreoffice-math ; le texte japonais d'un PDF n'est pas lu sans poppler-data), et que les modules ne recevaient jusque-là que par les Recommends ; sha256_jar recalculé car le MANIFEST du jar porte la nouvelle révision (0.1.4-zcsng3). En 0.2.3-fluidng1, la chaîne Go monte en go1.27.5 (avis de la bibliothèque standard du 2026-12-08) et le commit source passe de 56a008c0 à c76f131c, qui ne change que golang.org/x/net (0.63.0 → 0.64.0) dans go.mod et go.sum ; cmd/convert n'importe pas x/net, donc le binaire ne l'embarque pas : sha256_binaire recalculé pour go1.27.5 (6657db2f, deux constructions sur la forge) et inchangé par le commit c76f131c ; extension/ identique, mais sha256_jar recalculé (499bbad4) car le MANIFEST du jar porte la version et le commit source."
+}

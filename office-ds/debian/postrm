@@ -1,0 +1,28 @@
+#!/bin/sh
+# fluid-ng-office-ds : après suppression. Ce que postinst a généré dans l'arbre (polices, thèmes, api.js)
+# n'appartient pas au paquet : retiré avec lui. La purge efface aussi le réglage, les secrets, le
+# certificat du relais et l'état ; les utilisateurs système restent.
+set -e
+
+# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+case "$1" in
+  abort-install|abort-upgrade) exit 0 ;;
+esac
+
+case "$1" in
+  remove|purge)
+    rm -rf /usr/lib/fluid-ng-office-ds
+    ;;
+esac
+
+case "$1" in
+  purge)
+    rm -rf /etc/fluid-ng-office-ds /var/lib/fluid-ng-office-ds /var/cache/fluid-ng-office-ds /var/lib/fluid-ng-office-relais
+    ;;
+esac
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi
+
+exit 0

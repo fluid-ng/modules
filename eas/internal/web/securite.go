@@ -89,7 +89,7 @@ type Enrolment struct {
 // otpauthURI is the address authenticator applications read from a QR code. The server decides
 // the digits and the period, and its defaults are those the format assumes.
 func otpauthURI(account, secret string) string {
-	issuer := "zcs-ng"
+	issuer := "fluid-ng"
 	if _, domain, ok := strings.Cut(account, "@"); ok && domain != "" {
 		issuer = domain
 	}

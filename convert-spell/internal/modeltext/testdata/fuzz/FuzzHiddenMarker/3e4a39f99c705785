@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('o')
-byte('Æ')
-byte('\t')
-byte('\u008a')
-byte('\x16')
-bool(true)

@@ -26,6 +26,9 @@ const (
 //
 // The transport is internal/journald's, shared with the ACME agent: one connection, remade after
 // each failure, each write bounded by a deadline. The fields are the console's (journalFields).
+//
+// The entries written before the renaming to Fluid-NG carry the old names of the fields (ZCSNG_AUDIT_…): a
+// past journal is not rewritten, and the chain of the file, which is the reference, is the same before and after.
 type Journal struct {
 	c *journald.Conn
 }

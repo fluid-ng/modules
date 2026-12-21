@@ -1,9 +1,0 @@
-go test fuzz v1
-string("ˁ ǒ я ߍ ֩ ت ԅ ˕ ⻭ Ѱ ױ م ˹ ʬ Э ĝ \u05ee ܋ س ݇ Խ ˕ ̕ ̕ ׂ ׂ ϴ \u061c ʼ ԇ Խ ˕ ⻭ \u07b2 ͳ ͙ ѐ")
-string("0")
-string("0")
-string("0")
-int64(1762041600123)
-int64(90)
-byte('\f')
-string("0")

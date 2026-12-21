@@ -1,0 +1,17 @@
+Package: fluid-ng-eas
+Version: {version}
+Architecture: amd64
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Pre-Depends: fluid-ng-migrer
+Depends: fluid-ng-nginx-d
+Section: mail
+Priority: optional
+Homepage: {depot}
+Description: Exchange ActiveSync for Zimbra (Fluid-NG)
+ Exchange ActiveSync 14.1 server in Go, mail and calendar, in front of the
+ Zimbra mailbox. Static binary built from {depot},
+ commit {commit}, SHA-256 {sha256_binaire}.
+ A first install activates nothing: fluid-ng-eas-config install sets the
+ route and starts the service. An update restarts an active module.
+ Access is set by zimbraFeatureMobileSyncEnabled.

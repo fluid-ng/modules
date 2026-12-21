@@ -1,0 +1,29 @@
+# fluid-ng-eas-admin : seconde écoute, pour la seule console d'administration (fluid-ng-admin). La console
+# ne tourne pas sous le groupe zimbra et ne peut pas joindre eas.sock ; ce socket-ci est à SON groupe à
+# elle, fluid-ng-admin. Il nourrit le même service (Service=), qui reçoit donc, quand il écoute,
+# deux descripteurs, nommés « nginx » et « admin ». Le service ne porte les chemins de la console QUE
+# sur ce descripteur-ci, jamais sur celui de nginx : voir internal/eas et cmd/eas (adminRoutes).
+#
+# Optional: Service= below is the only link to the service, which does not name this unit (neither Sockets=
+# nor Wants=, Requires= or After=; paquets/fluid-ng-eas/verifier.py refuses them). Starting the service never
+# pulls it in: without the fluid-ng-admin group (console not installed), it is not started at all, rather than
+# failing on its chown, and the service gets nginx's descriptor alone (console paths: 404). When it is
+# listening, the service gets its descriptor too, named « admin » (TriggeredBy=). Neither enabled nor started
+# by the package: fluid-ng-eas-config enables and starts it only when the group exists. A console installed
+# later needs « fluid-ng-eas-config install », which configure runs for every module.
+[Unit]
+Description=fluid-ng-eas: listener for the administration console
+ConditionPathExists=/etc/fluid-ng-eas/fluid-ng-eas.conf
+
+[Socket]
+ListenStream=/run/fluid-ng-eas/admin.sock
+Service=fluid-ng-eas.service
+FileDescriptorName=admin
+SocketUser=fluid-ng-eas
+SocketGroup=fluid-ng-admin
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

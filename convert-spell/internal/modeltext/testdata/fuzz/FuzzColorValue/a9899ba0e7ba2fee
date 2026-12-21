@@ -1,2 +1,0 @@
-go test fuzz v1
-string("A00000000(0a a000000000000")

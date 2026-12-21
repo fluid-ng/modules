@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>html{font-siZe:1")
-string("0")
-int(2053)

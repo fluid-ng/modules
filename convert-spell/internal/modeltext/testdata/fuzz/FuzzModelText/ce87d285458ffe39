@@ -1,4 +1,0 @@
-go test fuzz v1
-string("A<div stYle=\"overflow:0;white-space:a\x00\x00\x00\x80\">AA")
-string("\xc6\xfd0\xaf\xff")
-int(1983)

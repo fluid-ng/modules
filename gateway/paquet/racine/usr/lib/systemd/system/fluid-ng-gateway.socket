@@ -1,0 +1,22 @@
+# fluid-ng-gateway: the MCP server's endpoint, held by systemd. nginx reaches it through the /mcp route,
+# and passes on the clients' tokens. Reachable by the zimbra user alone, besides the service and
+# root: nginx runs as zimbra, and so does every other Zimbra process, mailboxd included. The trust
+# boundary is zimbra's, which already holds every mailbox (zmprov, zmmailbox). The socket stays
+# systemd's while the service stops, restarts or crashes, and its directory is root's: no other
+# local account can take its place to receive the tokens.
+# Neither enabled nor started by the package: see fluid-ng-gateway-config.
+[Unit]
+Description=fluid-ng-gateway: listening point for nginx
+ConditionPathExists=/etc/fluid-ng-gateway/gateway.json
+
+[Socket]
+ListenStream=/run/fluid-ng-gateway/mcp.sock
+FileDescriptorName=nginx
+SocketUser=fluid-ng-gateway
+SocketGroup=zimbra
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

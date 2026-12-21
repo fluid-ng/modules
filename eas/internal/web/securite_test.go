@@ -92,6 +92,14 @@ func TestOtpauthURI(t *testing.T) {
 	}
 }
 
+// An account without a domain takes the name of the module as issuer, not the one it had before the renaming.
+func TestOtpauthURIWithoutDomain(t *testing.T) {
+	got := otpauthURI("camille", "ABC234")
+	if got != "otpauth://totp/fluid-ng:camille?issuer=fluid-ng&secret=ABC234" {
+		t.Error(got)
+	}
+}
+
 func TestQRCodeIsInline(t *testing.T) {
 	got := string(qrCode(otpauthURI("camille@exemple.fr", "JBSWY3DPEHPK3PXP")))
 	if !strings.HasPrefix(got, `<svg class="qr"`) || !strings.Contains(got, `<path d="M`) || strings.Contains(got, "JBSWY3DPEHPK3PXP") {

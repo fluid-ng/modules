@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"overflow:hidden;width:;white-spACe:0\"><A stYle=\"white-spACe:0\">")
-string("0")
-int(2027)

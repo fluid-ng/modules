@@ -1,9 +1,0 @@
-go test fuzz v1
-string("0")
-string("鴑튁ﾗ鴑튁ﾗ䱐鉇蜮꺼ꌍ䱐鉇蜮광튁ﾗ鴑튁ﾗ䱐鉇蜮꺼ꌍ䱐鉇")
-string("0")
-string("蟭홓蒯髎\uece8")
-int64(1762041600156)
-int64(38)
-byte('$')
-string("0")

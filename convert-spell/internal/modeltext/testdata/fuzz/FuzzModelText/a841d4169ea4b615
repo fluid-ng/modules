@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<B><A><A0><B><B><B><A0><A0><dd>")
-string("0")
-int(2038)

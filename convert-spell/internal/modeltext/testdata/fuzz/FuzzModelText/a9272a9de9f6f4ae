@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0000")
-string("")
-int(1798)

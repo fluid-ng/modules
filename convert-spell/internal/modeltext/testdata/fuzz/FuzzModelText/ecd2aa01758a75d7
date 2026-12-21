@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<input 0 1>")
-string("0")
-int(1922)

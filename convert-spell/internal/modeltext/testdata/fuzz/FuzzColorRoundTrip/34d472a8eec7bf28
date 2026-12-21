@@ -1,5 +1,0 @@
-go test fuzz v1
-byte('\u008f')
-byte('4')
-byte('\x03')
-byte('\x01')

@@ -1,9 +1,0 @@
-go test fuzz v1
-string("0")
-string("\xee\x87\xde")
-string("0")
-string("")
-int64(1762041600125)
-int64(-5)
-byte('\a')
-string("")

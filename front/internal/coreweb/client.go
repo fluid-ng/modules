@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package coreweb is the mail source that reads the core of zcs-ng by the socket it keeps for the webmail:
+// Package coreweb is the mail source that reads the core of Fluid-NG by the socket it keeps for the webmail:
 // the exchange that gives a token, the account's API, and JMAP by that token. It satisfies mail.Store and
 // mail.Auth; what the core does not offer yet answers mail.ErrNotOffered (unoffered.go).
 package coreweb

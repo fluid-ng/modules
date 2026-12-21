@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"floAt:\"><div stYle=\"width:1000pC\">0")
-string("")
-int(2000)

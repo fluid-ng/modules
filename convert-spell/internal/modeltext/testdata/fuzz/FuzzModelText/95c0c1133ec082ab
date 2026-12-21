@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>#p{All:revert</stYle><A id=\"p\">")
-string("0")
-int(2155)

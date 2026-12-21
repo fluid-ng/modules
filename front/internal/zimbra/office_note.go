@@ -12,6 +12,9 @@ import (
 
 // sectionOffice is the metadata section of a file where the front notes an editing session that
 // saved while still open: on the item, it is the same for every account that reaches the file.
+// The name keeps what it was before the renaming to Fluid-NG, on purpose: it is written on the files
+// themselves and only the front reads it; another name would lose the notes already written, unless
+// the old one were read for ever.
 const sectionOffice = "zwc:zcsng-office"
 
 // OfficeNote reads it (GetCustomMetadata). A section never written, or a note that names no

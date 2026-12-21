@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<svg><sCript><tA000>")
-string("0")
-int(2031)

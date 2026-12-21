@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<t0 ><l1><AX1>")
-string("0")
-int(1903)

@@ -1,0 +1,23 @@
+Package: fluid-ng-gateway
+Version: {version}
+Architecture: amd64
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Pre-Depends: fluid-ng-migrer
+Depends: fluid-ng-nginx-d, curl, e2fsprogs, iproute2, logrotate
+Breaks: fluid-ng-2fa (<< 0.9.5.3)
+Section: mail
+Priority: optional
+Homepage: {depot}
+Description: read-only MCP gateway of Fluid-NG
+ MCP server in Go, served under /mcp by Zimbra's nginx: an MCP client searches
+ and reads the mail of one mailbox only, with the token that the authorization
+ of that mailbox gave it. Read-only; each call is judged, capped and written
+ to the audit log, append-only. Unix socket held by systemd, open to the
+ zimbra user alone; a second one, for the webmail alone, for its connected
+ applications page; the service reaches Zimbra on the loopback only. Static
+ binary built from {depot},
+ commit {commit}, SHA-256 {sha256_binaire}.
+ A first install activates nothing: fluid-ng-gateway-config install checks that
+ port 7073 of mailboxd is closed to the network, sets the route and starts the
+ service. An update restarts an active module.

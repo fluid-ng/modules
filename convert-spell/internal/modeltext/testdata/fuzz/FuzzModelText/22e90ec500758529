@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<nosCript><stYle></n")
-string("")
-int(1922)

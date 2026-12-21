@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fluid-NG <dev@fluid-ng.com>
+Date: Sun, 8 Nov 2026 00:00:00 +0000
+Subject: [PATCH] EnableTwoFactorAuth: require the session of the named account
+
+EnableTwoFactorAuth requires a valid session (usage AUTH) of the
+account named in the request, for the email method and for the first
+step of the app method once two-factor authentication is enabled by
+email. The session's account must be the named one. The first setup at
+login, when two-factor authentication is not enabled yet, needs no
+session.
+---
+ .../service/EnableTwoFactorAuth.java          | 24 +++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+
+diff --git a/extension/src/com/btactic/twofactorauth/service/EnableTwoFactorAuth.java b/extension/src/com/btactic/twofactorauth/service/EnableTwoFactorAuth.java
+index 27b3bab..9413521 100644
+--- a/extension/src/com/btactic/twofactorauth/service/EnableTwoFactorAuth.java
++++ b/extension/src/com/btactic/twofactorauth/service/EnableTwoFactorAuth.java
+@@ -92,6 +92,10 @@ public class EnableTwoFactorAuth extends AccountDocumentHandler {
+             throw ServiceException.CANNOT_ENABLE_TWO_FACTOR_AUTH();
+         }
+ 
++        // zcs-ng: the email method requires a valid session of the named account (requireSessionOf,
++        // below), as the first step of the app method does once two-factor authentication is on.
++        requireSessionOf(zsc, account);
++
+         Element passwordEl = request.getOptionalElement(AccountConstants.E_PASSWORD);
+         String password = null;
+         if (passwordEl != null) {
+@@ -204,6 +208,13 @@ public class EnableTwoFactorAuth extends AccountDocumentHandler {
+             throw ServiceException.CANNOT_ENABLE_TWO_FACTOR_AUTH();
+         }
+ 
++        // zcs-ng: once two-factor authentication is on (by email), the first step of the app method
++        // returns the stored secret to the session of the named account only, which has already
++        // passed the second factor.
++        if (account.isTwoFactorAuthEnabled()) {
++            requireSessionOf(zsc, account);
++        }
++
+         EnableTwoFactorAuthResponse response = new EnableTwoFactorAuthResponse();
+         Element passwordEl = request.getOptionalElement(AccountConstants.E_PASSWORD);
+         String password = null;
+@@ -280,6 +291,19 @@ public class EnableTwoFactorAuth extends AccountDocumentHandler {
+ 
+     private void encodeAlreadyEnabled(EnableTwoFactorAuthResponse response) {}
+ 
++    // zcs-ng: requires a full session (usage AUTH, registered, not expired) of the named account:
++    // the handler validates the request's auth token and compares its account with the named one.
++    private static void requireSessionOf(ZimbraSoapContext zsc, Account account) throws ServiceException {
++        AuthToken at = zsc.getAuthToken();
++        if (at == null) {
++            throw ServiceException.AUTH_REQUIRED();
++        }
++        Account sessionAccount = AuthProvider.validateAuthToken(Provisioning.getInstance(), at, false);
++        if (!sessionAccount.getId().equalsIgnoreCase(account.getId())) {
++            throw AuthFailedServiceException.AUTH_FAILED("auth token doesn't match the named account");
++        }
++    }
++
+     @Override
+     public boolean needsAuth(Map<String, Object> context) {
+         return false;

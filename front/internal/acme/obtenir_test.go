@@ -1183,13 +1183,13 @@ func TestStopBound(t *testing.T) {
 	}
 	_, reload, _ := acmegestes.Wait(acmegestes.GestureReload)
 	worst := gesture + 2*(reload+checkFor+time.Duration(len(AfterReload))*probeTimeout)
-	b, err := os.ReadFile(filepath.Join("..", "..", "paquets", "zcs-ng-admin", "racine", "usr", "lib", "systemd", "system",
-		"zcs-ng-admin-acme.service"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "admin", "paquet", "racine", "usr", "lib", "systemd", "system",
+		"fluid-ng-admin-acme.service"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	unit := string(b)
-	if said := fmt.Sprintf("de deployer à la fin, %d s au pire", int(worst/time.Second)); !strings.Contains(unit, said) {
+	if said := fmt.Sprintf("de deployer à la fin, %d s au pire", int(worst/time.Second)); !strings.Contains(unit, said) && !strings.Contains(unit, fmt.Sprintf("from deployer to the end, %d s at worst", int(worst/time.Second))) {
 		t.Errorf("l'unité ne dit pas %q", said)
 	}
 	var stop []time.Duration

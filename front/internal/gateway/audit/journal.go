@@ -21,6 +21,9 @@ const JournalSocket = "/run/systemd/journal/socket"
 // « journalctl FLUIDNG_AUDIT_ACTION=mcp.alert » finds them. The native protocol is a datagram of
 // KEY=value lines (systemd.journal-fields(7)); the standard library is enough for it. Taken from
 // the console's journal.go, with the gateway's fields and the alert priority.
+//
+// The entries written before the renaming to Fluid-NG carry the old names of the fields (ZCSNG_AUDIT_…): a
+// past journal is not rewritten, and the chain of the file, which is the reference, is the same before and after.
 type Journal struct {
 	path   string
 	mu     sync.Mutex    // one send, or the close, at a time: a send may replace conn

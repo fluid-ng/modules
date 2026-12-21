@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div dir=\"rtl\"stYle=\"width:200pX\">0000000000Zaa00000!!000000000 0")
-string("0")
-int(2000)

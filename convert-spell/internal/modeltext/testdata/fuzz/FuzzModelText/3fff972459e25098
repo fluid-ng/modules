@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<ul stYle=\"list-stYle:inside\"><li><A>")
-string("")
-int(1945)

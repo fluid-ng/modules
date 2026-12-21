@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0AAA 00 AAAAAAAAA AAAAA AAAAAAA!")
-string("\x9e")
-int(2000)

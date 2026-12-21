@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<C stYle=white-spACe:\xca\xca\xca\xca>")
-string("0")
-int(2069)

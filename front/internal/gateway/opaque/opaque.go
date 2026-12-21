@@ -74,7 +74,10 @@ type Sealer struct {
 	mac  []byte
 }
 
-// New derives the sealing keys from the installation key.
+// New derives the sealing keys from the installation key. The two labels keep the name the module had
+// before the renaming to Fluid-NG, on purpose: they are what the keys are derived from, so other labels
+// are other keys, and the identifiers sealed before, which the MCP clients hold, would no longer open.
+// A change takes a new version of each label (v2), with v1 read.
 func New(key []byte) (*Sealer, error) {
 	if len(key) != KeySize {
 		return nil, errors.New("opaque: the installation key must be 32 bytes")

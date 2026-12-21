@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0")
-string("\xeb\U000464200")
-int(2000)

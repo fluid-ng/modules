@@ -1,0 +1,24 @@
+Package: fluid-ng-convert
+Version: {version}
+Architecture: amd64
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Pre-Depends: fluid-ng-migrer
+Depends: libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-math, poppler-utils, poppler-data
+Section: mail
+Priority: optional
+Homepage: {depot}
+Description: Attachment conversion for the index and the preview (Fluid-NG)
+ Conversion service without OnlyOffice: it extracts the text of documents
+ (PDF, MS Office, OOXML, ODF) for the search index, and renders them as PDF
+ for the preview. Static binary built from {depot}, commit {commit},
+ SHA-256 {sha256_binaire}; it goes through headless LibreOffice and
+ pdftotext, locked in by systemd (no network, bounded memory, a time limit
+ per document).
+ The package also carries mailboxd's Java indexing extension
+ (fluid-ng-convert.jar, SHA-256 {sha256_jar}), which links these types to the
+ service; on a mailboxd node, fluid-ng-convert-config install links it into
+ lib/ext, registers the MIME handler in LDAP and restarts mailboxd.
+ A first install activates nothing: fluid-ng-convert-config install starts
+ the service and connects the indexing. An update restarts an active
+ module.

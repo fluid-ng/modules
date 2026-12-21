@@ -1,9 +1,0 @@
-go test fuzz v1
-string("0\xde0")
-string("\xea0000000")
-string("")
-string("")
-int64(1762041600123)
-int64(-25)
-byte('\x04')
-string("0")

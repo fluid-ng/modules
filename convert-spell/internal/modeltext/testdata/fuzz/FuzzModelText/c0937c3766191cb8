@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<li stYle=Color:#0f0;list-stYle-tYpe:\">")
-string("")
-int(1947)

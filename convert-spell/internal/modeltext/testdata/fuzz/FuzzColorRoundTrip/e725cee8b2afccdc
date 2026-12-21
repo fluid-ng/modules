@@ -1,5 +1,0 @@
-go test fuzz v1
-byte('Þ')
-byte('ÿ')
-byte('\u009b')
-byte('\x1b')

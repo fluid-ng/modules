@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@font-fACe{font-fAmilY:0;srC:url(dAtA:\\")
-string("0")
-int(1973)

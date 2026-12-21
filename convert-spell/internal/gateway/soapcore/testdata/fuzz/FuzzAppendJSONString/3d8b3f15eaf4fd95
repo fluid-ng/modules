@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("ܫį\r\tР\b\rʐɆтӭЗӋ՟ě")

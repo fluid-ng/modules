@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle><td><ul>url(</li></A></li></A>")
-string("0")
-int(1957)

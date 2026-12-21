@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<link rel=\"\xd3 \x84 \x96 \xa4\"0=dAtA:>")
-string("0")
-int(2125)

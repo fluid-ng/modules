@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle ><td 0000 00 1 000 0><td 0000 000000 0 1 2 7 8 9 A B 00 C X Y 000 & 001 002 02 00000 01 Z ! \" # $ %>")
-string("0")
-int(2005)

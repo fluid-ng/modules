@@ -1,0 +1,25 @@
+# fluid-ng-front : route du webmail, déposée dans /etc/fluid-ng/nginx.d par « fluid-ng-front-config install »
+# depuis /usr/lib/fluid-ng-front/fluid-ng-front.https.conf.in. Rien en clair : pas de .http.conf.
+location = /ng {
+    return 301 /ng/;
+}
+# ^~ : ce préfixe passe devant les location par expression régulière des gabarits de Zimbra.
+location ^~ /ng/ {
+    # Socket de fluid-ng-front.socket : seul le groupe zimbra, celui de nginx, peut s'y connecter.
+    proxy_pass              http://unix:/run/fluid-ng-front/front.sock:;
+    proxy_http_version      1.1;
+    proxy_set_header        Connection "";
+    proxy_set_header        Host $host;
+    # Une seule adresse, calculée par le zimbra-proxy de Fluid-NG : le pair, ou la dernière
+    # adresse du X-Forwarded-For d'un répartiteur déclaré. Ce qu'écrit le client n'y entre pas.
+    proxy_set_header        X-Forwarded-For $fluidng_client_addr;
+    proxy_set_header        X-Forwarded-Proto https;
+    # /ng/evenements est un flux qui attend les changements de la boîte : rien en tampon, et du temps.
+    proxy_buffering         off;
+    proxy_read_timeout      3600s;
+    proxy_send_timeout      3600s;
+    # L'import d'une archive (Réglages › Importer/Exporter), à la taille que le front accepte
+    # (FRONT_IMPORT_MAX), passé en flux plutôt que gardé sur le disque de nginx.
+    client_max_body_size    @IMPORT_MAX@m;
+    proxy_request_buffering off;
+}

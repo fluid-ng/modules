@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>\\X\\X\\X!{trAnsform:0")
-string("0")
-int(1994)

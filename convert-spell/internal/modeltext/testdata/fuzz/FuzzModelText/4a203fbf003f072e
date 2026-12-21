@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<p><font Color>")
-string("aaaaפ")
-int(1925)

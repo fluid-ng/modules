@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>A{BACkground:;displAY:;pAdding:;teXt-deCorAtion:</stYle><A href>")
-string("")
-int(2000)

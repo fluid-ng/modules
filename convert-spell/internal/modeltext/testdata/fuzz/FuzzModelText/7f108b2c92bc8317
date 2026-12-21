@@ -1,4 +1,0 @@
-go test fuzz v1
-string("\u00ad\u00ad\u00ad")
-string("0")
-int(1967)

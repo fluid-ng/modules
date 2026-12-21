@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle ><td></td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td >0</A>")
-string("0")
-int(2024)

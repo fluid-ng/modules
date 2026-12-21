@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<BodY BACkground=0 teXt=\"00\"stYle=Color:;Color:>")
-string("")
-int(1904)

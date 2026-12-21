@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@font-fACe{font-fAmilY:Z;srC:0(dAtA:)}:Before{;font-fAmilY:Z")
-string("")
-int(1924)

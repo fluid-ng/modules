@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@font-fACe{dAtA:")
-string("")
-int(1923)

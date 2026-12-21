@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@media {.C{Color:}.C{Color:</stYle><A ClAss=\"C\"><A ClAss=\"C\">")
-string("0")
-int(1910)

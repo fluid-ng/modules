@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<C stYle=\"outline:0 solid \">")
-string("")
-int(2063)

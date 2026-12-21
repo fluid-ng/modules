@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<style>@media 0000000000000000000\x930{.m{displAY:</stYle>0000000000 <B ClAss=\"m\">00000000 ")
-string("")
-int(2000)

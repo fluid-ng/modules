@@ -90,7 +90,7 @@ func (s *Server) withClient(next http.Handler) http.Handler {
 	})
 }
 
-// KeepLoopback has the browser's loopback address go to the mail server as any other. The core of zcs-ng wants an
+// KeepLoopback has the browser's loopback address go to the mail server as any other. The core of Fluid-NG wants an
 // address on every call, and counts its attempts by it; with Zimbra, the loopback stays out.
 func (s *Server) KeepLoopback(keep bool) { s.keepLoopback = keep }
 

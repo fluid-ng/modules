@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<C stYle=\"Color:rgB(A 0 0)\">")
-string("0")
-int(1964)

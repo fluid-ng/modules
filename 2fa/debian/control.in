@@ -1,0 +1,19 @@
+Package: fluid-ng-2fa
+Version: {version}
+Architecture: all
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Pre-Depends: fluid-ng-migrer
+Depends: zimbra-store (>= 10.1.21~), zimbra-store (<< 10.1.22~), zimbra-common-core-jar (>= {coeur_minimal})
+Section: mail
+Priority: optional
+Homepage: {depot}
+Description: Double authentification pour Zimbra FOSS (extension de Maldua, Fluid-NG)
+ Extension mailboxd de double authentification (TOTP, codes de secours,
+ mots de passe d'application, appareils de confiance, code par courriel),
+ construite depuis {depot},
+ tag {tag}, commit {commit}, avec les correctifs de Fluid-NG.
+ Jar : SHA-256 {sha256_jar}.
+ Une première installation n'active rien : c'est fluid-ng-2fa-config install qui
+ rend l'extension visible de mailboxd et le relance. Une mise à jour relance un
+ module actif. L'accès se règle par zimbraFeatureTwoFactorAuthAvailable.

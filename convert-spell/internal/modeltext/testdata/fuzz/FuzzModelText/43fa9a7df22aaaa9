@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>\x80{,,{0:")
-string("\xa6")
-int(2008)

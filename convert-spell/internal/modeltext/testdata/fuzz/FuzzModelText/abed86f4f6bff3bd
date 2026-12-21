@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A href=http://ò捲ȡ>0")
-string("0")
-int(2062)

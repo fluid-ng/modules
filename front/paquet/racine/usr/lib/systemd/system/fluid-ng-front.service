@@ -1,0 +1,62 @@
+# fluid-ng-front : le webmail, derrière le nginx de Zimbra, sous /ng/. Il n'écoute pas lui-même : il
+# prend le socket de fluid-ng-front.socket, et ne croit X-Forwarded-For que de qui l'atteint par lui.
+# Il ne joint que la boucle locale, ici, et les adresses de Zimbra que fluid-ng-front-config install
+# écrit dans un complément de l'unité (IPAddressAllow) ; une connexion refusée par ce pare-feu est
+# dite au journal. Ses réglages viennent de fluid-ng-front.conf, que install écrit à partir de
+# options.conf, vérifié : aucune valeur non vérifiée n'arrive au service.
+# S'il est actif, il reçoit aussi fluid-ng-front-sante.socket, pour la console d'administration, où il
+# ne sert que sa santé. Ni activée ni démarrée par le paquet : voir fluid-ng-front-config.
+# Les applications connectées passent par le socket que fluid-ng-gateway ouvre au webmail
+# (-gateway), quand install l'a trouvé.
+[Unit]
+Description=fluid-ng-front: webmail for Zimbra
+Requires=fluid-ng-front.socket
+After=fluid-ng-front.socket fluid-ng-front-sante.socket network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/fluid-ng-front/fluid-ng-front.conf
+
+[Service]
+Type=simple
+User=fluid-ng-front
+Group=fluid-ng-front
+EnvironmentFile=/etc/fluid-ng-front/fluid-ng-front.conf
+ExecStart=/usr/lib/fluid-ng-front/fluid-ng-front -listen systemd -proxy unix -https -session-key /etc/fluid-ng-front/session.key -zimbra ${FRONT_ZIMBRA} -zimbra-ca ${FRONT_ZIMBRA_CA} -source-code ${FRONT_CODE_SOURCE} -classic ${FRONT_CLASSIQUE} -import-max ${FRONT_IMPORT_MAX} -images-proxy=${FRONT_IMAGES_PROXY} -external-accounts-ranges ${FRONT_COMPTES_EXTERNES_PLAGES} -external-accounts-ports ${FRONT_COMPTES_EXTERNES_PORTS} -office ${FRONT_OFFICE} -office-front ${FRONT_OFFICE_FRONT} -office-secret ${FRONT_OFFICE_SECRET} -office-key ${FRONT_OFFICE_CLE} -office-dial ${FRONT_OFFICE_DIAL} -convert ${FRONT_CONVERT} -convert-max ${FRONT_CONVERT_MAX} -gateway ${FRONT_PASSERELLE} -clients ${FRONT_CLIENTS}
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+# Une pièce jointe, une archive importée ou un zip passent en flux, mais la lecture d'un message et
+# la rédaction tiennent en mémoire : on borne celle-ci, et le noyau tue ce service plutôt que
+# mailboxd, le plus gros processus, s'il en manque.
+MemoryHigh=1536M
+MemoryMax=2G
+TasksMax=512
+OOMScoreAdjust=500
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

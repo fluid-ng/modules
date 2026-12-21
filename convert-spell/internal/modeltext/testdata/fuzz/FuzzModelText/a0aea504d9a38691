@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0AAAAAA 0 AAAAA AAAA AAAAA AAAAAAA!")
-string("AA\xfeAA\xc9!")
-int(2000)

@@ -1,0 +1,27 @@
+# fluid-ng-gateway: the webmail's endpoint, front.sock, held by systemd. The webmail (fluid-ng-front)
+# lists, revokes, creates and renews its users' grants there, and opens the links of the tools,
+# each time with the session of the user it acts for. Open to the fluid-ng-front group: root and the
+# group's members may connect, and the gateway lets in the webmail's user alone, which the kernel
+# names (SO_PEERCRED), before it reads a byte of the request, with an alert for any other. The
+# socket stays systemd's while the service stops, restarts or crashes, and its directory is root's:
+# no other local account can take its place to receive the users' sessions. The service receives
+# it with its main socket, under the name "front".
+# Neither enabled nor started by the package: fluid-ng-gateway-config install enables it only when
+# the webmail's account and group exist, and stops it otherwise. systemd could not give it to a
+# group that does not exist.
+[Unit]
+Description=fluid-ng-gateway: listening point for the webmail
+ConditionPathExists=/etc/fluid-ng-gateway/gateway.json
+
+[Socket]
+ListenStream=/run/fluid-ng-gateway/front.sock
+FileDescriptorName=front
+Service=fluid-ng-gateway.service
+SocketUser=fluid-ng-gateway
+SocketGroup=fluid-ng-front
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

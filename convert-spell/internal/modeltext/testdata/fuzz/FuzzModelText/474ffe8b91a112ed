@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>#p{All:inherit</stYle><A id=\"p\"><stYle>#p{All:inherit")
-string("0")
-int(2157)

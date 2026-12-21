@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=line-height:0>&#X20&#X20&#X20&#X20&#X20&#X20&#X20&#X20&#X20&#X20&#1A")
-string("")
-int(2000)

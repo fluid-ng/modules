@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>}@media 0{.A{Color-sCheme:dArk</stYle><div ClAss=\"A\"stYle=\"Color:light-dArk(,!AA)\">")
-string("0")
-int(1960)

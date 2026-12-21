@@ -1,9 +1,0 @@
-go test fuzz v1
-string("0")
-string("0")
-string("\xe4")
-string("\xca")
-int64(1762041600123)
-int64(-5)
-byte('\a')
-string("0")

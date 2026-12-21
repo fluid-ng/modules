@@ -1,0 +1,21 @@
+# fluid-ng-front : point d'écoute de santé, pour la console d'administration (groupe fluid-ng-admin).
+# Le service y sert /healthz et /healthz/zimbra, rien d'autre : ni session, ni webmail. Il le reçoit
+# avec son socket principal, sous le nom « sante ». Tenu par systemd comme lui : aucun autre compte
+# local ne peut prendre ce point d'écoute. Ni activé ni démarré par le paquet : fluid-ng-front-config
+# install l'active seulement si le groupe fluid-ng-admin existe.
+[Unit]
+Description=fluid-ng-front: webmail health for the administration console
+ConditionPathExists=/etc/fluid-ng-front/fluid-ng-front.conf
+
+[Socket]
+ListenStream=/run/fluid-ng-front/sante.sock
+FileDescriptorName=sante
+Service=fluid-ng-front.service
+SocketUser=fluid-ng-front
+SocketGroup=fluid-ng-admin
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

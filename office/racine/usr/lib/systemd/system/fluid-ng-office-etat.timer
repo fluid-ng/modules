@@ -1,0 +1,12 @@
+# fluid-ng-office: refreshes /var/lib/fluid-ng-office/etat.json every 60 s, for the console (fluid-ng-admin).
+# Enabled and started by fluid-ng-office-config install, stopped by remove.
+[Unit]
+Description=fluid-ng-office : rafraîchit l'état pour la console
+
+[Timer]
+OnActiveSec=15s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

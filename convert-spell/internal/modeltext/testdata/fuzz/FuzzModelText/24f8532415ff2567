@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>*.t{displAY:</stYle><stYle mediA=\"print\">!{displAY:</stYle><A ClAss=\"t\">")
-string("")
-int(2000)

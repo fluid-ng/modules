@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>:root !{,,Color-sCheme{Color:}Color:")
-string("0")
-int(2000)

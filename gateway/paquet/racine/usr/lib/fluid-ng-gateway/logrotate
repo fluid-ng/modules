@@ -1,0 +1,31 @@
+# fluid-ng-gateway: rotation of the gateway's audit log, copied to /etc/logrotate.d/fluid-ng-gateway by
+# "fluid-ng-gateway-config install". Do not edit it there: install writes it again.
+#
+# No copytruncate: it would truncate an append-only file, and lose the lines written between the
+# copy and the truncation. The file is renamed, and the gateway's next line goes to the new one,
+# carrying the hash of the last line of the file rotated: the gateway opens the log at every line.
+# No compression: the gateway reads the newest rotated file to take the chain on, and the
+# console's verifier reads the files as they are; the append-only attribute stays on each of them.
+# notifempty: an empty rotated file would break the chain, the next line finding no hash in it.
+# The seconds in the name: two rotations on the same day (logrotate -f) do not collide. The names
+# sort in time order, which logrotate and the gateway both need.
+/var/log/fluid-ng/gateway/audit.jsonl {
+    monthly
+    rotate 12
+    dateext
+    dateformat -%Y%m%d-%s
+    missingok
+    notifempty
+    nocompress
+    nocopytruncate
+    create 0660 root fluid-ng-gateway
+    firstaction
+        /usr/lib/fluid-ng-gateway/fluid-ng-gateway-journal before-rotation
+    endscript
+    postrotate
+        /usr/lib/fluid-ng-gateway/fluid-ng-gateway-journal after-rotation
+    endscript
+    lastaction
+        /usr/lib/fluid-ng-gateway/fluid-ng-gateway-journal end-rotation
+    endscript
+}

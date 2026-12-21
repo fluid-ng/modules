@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A 8 9 0 A B C X Y 01 2 Z 7 02 ! 1 00><div ><A>")
-string("0")
-int(2099)

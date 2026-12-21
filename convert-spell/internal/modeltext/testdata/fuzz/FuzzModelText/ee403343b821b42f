@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<C stYle=teXt-deCorAtion:(>")
-string("0")
-int(1882)

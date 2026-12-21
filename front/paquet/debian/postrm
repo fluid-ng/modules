@@ -1,0 +1,30 @@
+#!/bin/sh
+# fluid-ng-front : après suppression. Options, configuration et clé de session ne partent qu'avec purge.
+set -e
+
+# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+case "$1" in
+  abort-install|abort-upgrade) exit 0 ;;
+esac
+
+case "$1" in
+  remove|purge)
+    # si prerm n'a pas pu la retirer : plus aucune commande ne le fera ensuite
+    rm -f /etc/fluid-ng/nginx.d/fluid-ng-front.https.conf
+    ;;
+esac
+
+case "$1" in
+  purge)
+    rm -rf /etc/fluid-ng-front /etc/systemd/system/fluid-ng-front.service.d
+    if getent passwd fluid-ng-front >/dev/null 2>&1; then
+      userdel fluid-ng-front || true
+    fi
+    ;;
+esac
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi
+
+exit 0

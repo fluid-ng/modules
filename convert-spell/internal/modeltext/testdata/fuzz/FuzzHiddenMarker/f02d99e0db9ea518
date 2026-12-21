@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('C')
-byte('è')
-byte('\x04')
-byte('\u0095')
-byte('C')
-bool(true)

@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("[{\x1ejsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}]")

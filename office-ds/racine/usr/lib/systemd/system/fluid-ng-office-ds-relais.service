@@ -1,0 +1,52 @@
+# Fluid-NG — relais TLS du Document Server, sur la machine office seulement (mode distant) : 443 vers
+# 127.0.0.1:8000. C'est le nginx d'Ubuntu, sous un utilisateur à lui, qui ne voit que le certificat du
+# relais : ni le secret JWT, ni les documents. nginx.service reste masqué (l'installeur s'en charge).
+# Posé et démarré par « fluid-ng-office-ds-config install --distant », jamais par le paquet seul.
+[Unit]
+Description=Fluid-NG : relais TLS du Document Server (443 vers 127.0.0.1:8000)
+After=network-online.target fluid-ng-office-ds.service
+Wants=network-online.target
+ConditionPathExists=/etc/fluid-ng-office-ds/relais-clients.conf
+
+[Service]
+Type=simple
+User=fluid-ng-office-relais
+Group=fluid-ng-office-relais
+StateDirectory=fluid-ng-office-relais
+StateDirectoryMode=0750
+ExecStartPre=/usr/sbin/nginx -t -q -c /usr/lib/fluid-ng-office-ds/relais/nginx.conf
+ExecStart=/usr/sbin/nginx -c /usr/lib/fluid-ng-office-ds/relais/nginx.conf -g "daemon off;"
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5s
+
+# 443 sans root
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+# Le même filtre d'appels système que docservice, essayé avec lui : essai-podman/essai-podman.sh, code 0 le
+# 2026-11-10 (docs/fr/fluid-ng-office-ds.md, « Essais »). nginx tourne d'emblée sous son utilisateur : il n'a besoin
+# ni de setuid ni de setrlimit.
+SystemCallFilter=@system-service @pkey
+SystemCallFilter=~@privileged @resources @obsolete
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

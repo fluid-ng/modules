@@ -141,7 +141,7 @@ func TestABadSearchIsSaidNotLogged(t *testing.T) {
 	}
 }
 
-// The core of zcs-ng asks for an address on every call: with it, the loopback goes through.
+// The core of Fluid-NG asks for an address on every call: with it, the loopback goes through.
 func TestLoopbackIsPassedOnForTheCore(t *testing.T) {
 	s := testServer(t, demo.New(time.Now()), "")
 	s.KeepLoopback(true)

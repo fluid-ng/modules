@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<C stYle=fleX-direCtion:00 >")
-string("0")
-int(1994)

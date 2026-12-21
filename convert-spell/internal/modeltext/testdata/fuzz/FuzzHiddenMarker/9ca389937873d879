@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('E')
-byte('\x06')
-byte('\x04')
-byte('¼')
-byte('J')
-bool(true)

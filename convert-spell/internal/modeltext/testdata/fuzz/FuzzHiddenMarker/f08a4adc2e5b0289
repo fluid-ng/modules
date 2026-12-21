@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('r')
-byte('à')
-byte('\x04')
-byte('`')
-byte(' ')
-bool(true)

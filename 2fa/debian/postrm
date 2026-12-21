@@ -1,0 +1,23 @@
+#!/bin/sh
+# fluid-ng-2fa : après suppression. Les extensions écartées (celle de la Network Edition, par
+# exemple) restent dans /var/lib/fluid-ng-2fa/ecartes même à la purge : c'est le retour arrière.
+set -e
+
+# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+case "$1" in
+  abort-install|abort-upgrade) exit 0 ;;
+esac
+
+case "$1" in
+  purge)
+    rm -rf /etc/fluid-ng-2fa
+    rm -f /var/lib/fluid-ng-2fa/chargee /var/lib/fluid-ng-2fa/chargee.nouveau
+    if [ -d /var/lib/fluid-ng-2fa/ecartes ] && [ -n "$(ls -A /var/lib/fluid-ng-2fa/ecartes)" ]; then
+      echo "fluid-ng-2fa : extensions écartées gardées dans /var/lib/fluid-ng-2fa/ecartes" >&2
+    else
+      rm -rf /var/lib/fluid-ng-2fa
+    fi
+    ;;
+esac
+
+exit 0

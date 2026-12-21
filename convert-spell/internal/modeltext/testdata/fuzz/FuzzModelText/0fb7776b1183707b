@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<meta name=\"color-scheme\" content=\"light dark\"><style>:root{color-scheme:light dark}body{background:#fff;color:#333}.email-body{background:#fff}@media (prefers-color-scheme: dark){body,.email-body{background:#333 !important;color:#fff !important}p{color:#fff !important}}</style><table class=\"email-body\" width=\"100%\"><tr><td><p>VISIBLE-513 Votre facture est disponible.</p></td></tr></table>")
-string("ձ\xef\xaa")
-int(2000)

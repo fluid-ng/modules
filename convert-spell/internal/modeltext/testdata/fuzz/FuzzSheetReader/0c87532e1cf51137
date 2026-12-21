@@ -1,2 +1,0 @@
-go test fuzz v1
-string("@aaaaaaaAA\x8d\x8d\x8d\x8d\x8d\x8daa0aaaaa")

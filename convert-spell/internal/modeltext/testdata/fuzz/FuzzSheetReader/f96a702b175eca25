@@ -1,2 +1,0 @@
-go test fuzz v1
-string(",,,{\uf551\uf551{,\x00\x00\x00\x10\x11\x11{,{")

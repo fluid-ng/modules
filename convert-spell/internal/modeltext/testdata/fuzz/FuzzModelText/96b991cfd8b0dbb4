@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<C stYle=position:ABsolute;right:00>")
-string("0")
-int(2000)

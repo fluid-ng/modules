@@ -1,2 +1,0 @@
-go test fuzz v1
-string("#AAX\xe20\xc5A")

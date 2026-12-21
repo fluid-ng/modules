@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# fluid-ng-gateway: after removal. The configuration, the grants and the account go only with purge.
+# The audit log stays, even then: it is append-only, and no audit line is ever removed by a package.
+set -e
+
+# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+case "$1" in
+  abort-install|abort-upgrade) exit 0 ;;
+esac
+
+case "$1" in
+  remove|purge)
+    # In case prerm could not take them away: no command would do it afterwards.
+    rm -f /etc/fluid-ng/nginx.d/fluid-ng-gateway.https.conf /etc/fluid-ng/nginx.d/fluid-ng-gateway.global.conf \
+      /etc/logrotate.d/fluid-ng-gateway
+    # The sockets' directory: systemd makes it, and RemoveOnStop takes away the sockets alone. Only
+    # when empty: a socket prerm could not stop keeps it, and nothing in it is removed here.
+    rmdir /run/fluid-ng-gateway 2>/dev/null || true
+    ;;
+esac
+
+case "$1" in
+  purge)
+    # The grants go with the state directory: no token opens anything any more. The "MCP — <name>"
+    # application passwords they made stay in the accounts, where the gateway has no right.
+    rm -rf /etc/fluid-ng-gateway /var/lib/fluid-ng-gateway
+    if getent passwd fluid-ng-gateway >/dev/null 2>&1; then
+      userdel fluid-ng-gateway || true
+    fi
+    echo "fluid-ng-gateway: authorizations removed; the application passwords \"MCP — …\" stay in the accounts (Connected applications page of the webmail). The audit log stays in /var/log/fluid-ng/gateway, append-only." >&2
+    ;;
+esac
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi
+
+exit 0

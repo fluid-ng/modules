@@ -1,2 +1,0 @@
-go test fuzz v1
-string("RGB(0000000AA")

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>.m{mAsk:</stYle><div ClAss=\"m\">")
-string("")
-int(2000)

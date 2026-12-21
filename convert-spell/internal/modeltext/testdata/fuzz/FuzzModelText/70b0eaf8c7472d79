@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<C stYle=\"BACkground:-weBkit-grAdient(Color-stop(0,))\">")
-string("")
-int(2047)

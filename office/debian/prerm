@@ -1,0 +1,12 @@
+#!/bin/sh
+# fluid-ng-office: before removal. An upgrade switches nothing off: postinst replays the last install.
+set -e
+
+case "$1" in
+  remove)
+    /usr/sbin/fluid-ng-office-config remove \
+      || echo "fluid-ng-office : retrait incomplet, voir fluid-ng-office-config status et fluid-ng-front-config status" >&2
+    ;;
+esac
+
+exit 0

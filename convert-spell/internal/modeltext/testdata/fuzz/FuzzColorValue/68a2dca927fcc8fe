@@ -1,2 +1,0 @@
-go test fuzz v1
-string("url(url(url(0url(url(url(0url(url(")

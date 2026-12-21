@@ -1,0 +1,74 @@
+# fluid-ng-gateway: the MCP server of Fluid-NG, read only, behind Zimbra's nginx on /mcp. It does not
+# listen itself: it takes the socket of fluid-ng-gateway.socket, and believes the client address in
+# X-Forwarded-For because only the zimbra user, nginx's, reaches that socket. It reaches mailboxd on
+# the loopback alone: the proxy on 127.0.0.1:443 for SOAP, the MTA authentication port
+# 127.0.0.1:7073 to log in with a grant's application password. It writes its state directory (the
+# grants, the door, the key of the opaque identifiers) and its audit log, nothing else, and never
+# reads Zimbra's tree.
+# When the webmail is installed, it also receives the socket of fluid-ng-gateway-front.socket, where
+# it lets in the webmail's user alone: the page of the applications connected to a mailbox.
+# When the console is installed, it also receives the socket of fluid-ng-gateway-admin.socket, where the
+# console's gestures are served to a global administrator's token, proved to mailboxd's administration port
+# (127.0.0.1:7071, admin_soap).
+# Neither enabled nor started by the package: see fluid-ng-gateway-config.
+[Unit]
+Description=fluid-ng-gateway: read-only MCP server of Fluid-NG
+Requires=fluid-ng-gateway.socket
+After=fluid-ng-gateway.socket fluid-ng-gateway-front.socket fluid-ng-gateway-admin.socket
+ConditionPathExists=/etc/fluid-ng-gateway/gateway.json
+
+[Service]
+Type=simple
+User=fluid-ng-gateway
+Group=fluid-ng-gateway
+# As root, outside the sandbox (+): puts the audit log back in append-only mode before every start.
+# If it cannot, the gateway does not start: no call is served without its audit line.
+ExecStartPre=+/usr/lib/fluid-ng-gateway/fluid-ng-gateway-journal prepare
+ExecStart=/usr/sbin/fluid-ng-gateway serve
+StateDirectory=fluid-ng-gateway
+StateDirectoryMode=0700
+# The only other write: the audit log, where the directory's rights and the append-only attribute
+# leave the service nothing but appending lines.
+ReadWritePaths=/var/log/fluid-ng/gateway
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+# serve lets the calls under way end (20 s), then ends the Zimbra sessions it holds.
+TimeoutStopSec=40s
+# 16 calls at most toward mailboxd, each reading 50 results and 20,000 characters per body: the
+# memory is bounded, and the kernel kills this service rather than mailboxd if memory runs short.
+MemoryHigh=384M
+MemoryMax=512M
+TasksMax=256
+OOMScoreAdjust=500
+InaccessiblePaths=/opt/zimbra
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# One machine: the proxy and mailboxd on the loopback. The MCP clients come in through the socket,
+# which this filter does not touch.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

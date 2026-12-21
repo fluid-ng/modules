@@ -480,6 +480,9 @@ func (p *plist) boolean(key string, value bool) {
 }
 
 // profileID is the same for the same account and name: installing again replaces.
+// The prefix keeps the name the module had before the renaming to Fluid-NG, on purpose: it is the
+// PayloadIdentifier of the profiles already installed on the phones and computers, and another
+// identifier would install a second account beside the first, which nothing on the server can remove.
 func profileID(account, name, part string) (identifier, uuid string) {
 	sum := sha256.Sum256([]byte(strings.ToLower(account) + "\x00" + name + "\x00" + part))
 	b := sum[:16]

@@ -1,0 +1,46 @@
+fluid-ng-spell : correcteur orthographique pour Zimbra
+======================================================
+
+Ce qu'il remplace
+-----------------
+Zimbra ne gardait Apache (httpd, apr, apr-util) et PHP que pour aspell.php, que mailboxd joint sur
+le port 7780 (zimbraSpellCheckURL) quand Classic demande CheckSpellingRequest. fluid-ng-spell répond
+comme ce script : même formulaire, même réponse « mot:sugg1,sugg2 ». Le moteur reste aspell
+(/opt/zimbra/common/bin/aspell), en 0.60.8.3 au moins (zimbra-aspell), et ses dictionnaires.
+
+Installer, voir, couper
+-----------------------
+  fluid-ng-spell-config install   arrête le correcteur de Zimbra (zmspellctl), démarre fluid-ng-spell
+                                  sur 127.0.0.1:7780, vérifie qu'il corrige, puis pose
+                                  zimbraSpellCheckURL=http://127.0.0.1:7780/aspell.php sur ce serveur
+                                  et retire le service « spell » de zmcontrol
+  fluid-ng-spell-config status    socket, service, santé, adresse, service spell de Zimbra
+  fluid-ng-spell-config remove    coupure d'urgence : arrête fluid-ng-spell, et vide
+                                  zimbraSpellCheckURL s'il le visait. Classic dit alors la
+                                  vérification indisponible.
+
+Une première installation du paquet n'active rien. Une mise à jour relance un module actif ; un
+module coupé par remove ne revient pas tout seul.
+
+Un serveur de boîtes, un fluid-ng-spell : l'adresse est en boucle locale, et zimbraSpellCheckURL se
+pose serveur par serveur.
+
+Sécurité
+--------
+- Écoute sur 127.0.0.1:7780 seulement, socket tenu par systemd : aucun autre compte local ne prend
+  le port pendant un arrêt pour recevoir le texte des courriels.
+- Compte dédié fluid-ng-spell, aucune capacité, aucune écriture, pas de réseau à lui.
+- aspell lancé sans shell, avec un environnement minimal et un HOME inexistant ; seuls les
+  dictionnaires qu'il annonce sont acceptés.
+- Le journal (journalctl -u fluid-ng-spell) ne garde que des nombres, jamais le texte.
+
+Retour arrière
+--------------
+L'adresse d'avant est gardée dans /etc/fluid-ng-spell/url-avant. Si le correcteur de Zimbra est encore
+installé (son httpd et PHP) :
+  fluid-ng-spell-config remove
+  su - zimbra -c "zmprov ms <serveur> zimbraSpellCheckURL <adresse d'avant> +zimbraServiceEnabled spell +zimbraServiceInstalled spell"
+  su - zimbra -c "zmspellctl start"
+où <serveur> est ce que donne « su - zimbra -c zmhostname ».
+
+Conception, écarts voulus avec aspell.php et banc : docs/correcteur.md de zcs-ng-front.

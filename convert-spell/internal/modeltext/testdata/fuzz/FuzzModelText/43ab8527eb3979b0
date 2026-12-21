@@ -1,4 +1,0 @@
-go test fuzz v1
-string("鉼<stYle>Color-sCheme")
-string("")
-int(1855)

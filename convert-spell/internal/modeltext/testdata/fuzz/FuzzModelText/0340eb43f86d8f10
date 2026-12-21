@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>\\AAAA\\AAAA\\AAAA\\AAAA\\AAAA\\AAAA\\AAA\\AAAA\\AAAA\\AAAA\\AAAA\\AAAA\\AAAAAA\\AAAAAA\\AAAAA")
-string("")
-int(1931)

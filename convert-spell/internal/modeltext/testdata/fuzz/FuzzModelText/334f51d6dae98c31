@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A stYle=\"font-fAmilY:\xa5\xa5\xa5\x9b\x9b\x9b\x9b\x9b\x9b\">")
-string("0")
-int(2012)

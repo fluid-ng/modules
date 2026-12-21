@@ -1,0 +1,25 @@
+fluid-ng-office-ds — ONLYOFFICE Document Server pour Fluid-NG
+
+Binaires officiels d'ONLYOFFICE Document Server (Community), repris sans modification. Seuls changent
+leur emplacement (/usr/lib/fluid-ng-office-ds, à root), leur configuration et leur lancement :
+
+- un seul service, fluid-ng-office-ds.service : docservice, en HTTP sur 127.0.0.1:8000, sous l'utilisateur
+  fluid-ng-office-ds. Depuis la 9.4, la Community tourne en mémoire : docservice gère aussi les conversions
+  (un processus x2t par conversion), sans base, sans RabbitMQ ni Redis. L'arrêt est propre : les éditions
+  ouvertes sont rendues au serveur de courrier, ou, s'il ne répond pas, rangées dans le stockage du Document
+  Server (« forgotten », sous /var/lib/fluid-ng-office-ds), d'où une réouverture les reprend ;
+- la mémoire : MemoryMax=3G, qui fixe aussi le nombre de documents éditables à la fois (environ 35, un
+  ordre de grandeur ; voir le commentaire de l'unité) ; faute de mémoire, le noyau tue x2t
+  (bin/fluid-ng-office-ds-x2t) et le service reste debout (OOMPolicy=continue) ;
+- la configuration : celle de l'éditeur, plus fluid-ng-office-ds.json (Document Builder, service de conversion
+  HTTP, IA et WOPI coupés, écoute sur la boucle locale), plus /etc/fluid-ng-office-ds/local.json (les secrets du
+  site), écrit par fluid-ng-office-ds-config ;
+- les adresses : docservice ne va chercher que celles du jeton (le document, le rappel, les modifications).
+  Une image demandée par son adresse dans un éditeur ouvert est refusée avant toute connexion
+  (externalRequest.action.allow à false, « Block external request » au journal) ;
+- sur une machine à part (mode distant), un relais TLS sur 443, fluid-ng-office-ds-relais.service : le nginx
+  d'Ubuntu, sous l'utilisateur fluid-ng-office-relais, ouvert aux seuls serveurs de courrier ;
+- les chemins internes de docservice (/info, /internal) ne sont joignables que sur 127.0.0.1:8000.
+
+Réglage : fluid-ng-office-ds-config install|status|remove (voir son en-tête).
+Licence : AGPL-3.0, avec les termes additionnels de l'éditeur (voir copyright et LICENSE.txt).

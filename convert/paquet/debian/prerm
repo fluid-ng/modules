@@ -1,0 +1,12 @@
+#!/bin/sh
+# fluid-ng-convert : avant suppression. Une mise à jour ne coupe rien : postinst relance le service.
+set -e
+
+case "$1" in
+  remove)
+    /usr/sbin/fluid-ng-convert-config remove \
+      || echo "fluid-ng-convert: removal incomplete, see fluid-ng-convert-config status" >&2
+    ;;
+esac
+
+exit 0

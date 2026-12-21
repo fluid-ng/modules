@@ -1,0 +1,37 @@
+#!/usr/bin/perl -T
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# fluid-ng-office: jeton <secret file> <JSON body>
+# Writes « Authorization: Bearer <JWT HS256> » for the Document Server, the body wrapped in {"payload": …}
+# as its inbox token expects. The secret is read here, from its file: it never goes through a command line
+# or the environment. The caller writes the line to a 0600 file and hands it to curl (-H @file).
+use strict;
+use warnings;
+use Digest::SHA qw(hmac_sha256);
+use MIME::Base64 qw(encode_base64);
+
+$ENV{PATH} = '/usr/bin:/bin';
+
+sub b64url {
+    my $s = encode_base64(shift, '');
+    $s =~ tr{+/}{-_};
+    $s =~ s/=+$//;
+    return $s;
+}
+
+@ARGV == 2 or die "usage : jeton <fichier du secret> <corps JSON>\n";
+my ($secret_file, $body) = @ARGV;
+# the body is ours (a fixed command), checked only to stay one line of printable ASCII
+$body =~ /\A([\x20-\x7e]+)\z/ or die "corps refusé\n";
+$body = $1;
+
+open(my $fh, '<', $secret_file) or die "secret illisible\n";
+my $secret = <$fh>;
+close($fh);
+defined $secret or die "secret vide\n";
+$secret =~ s/\r?\n\z//;
+length($secret) >= 32 or die "secret trop court\n";
+
+my $header = b64url('{"alg":"HS256","typ":"JWT"}');
+my $payload = b64url('{"payload":' . $body . '}');
+my $signature = b64url(hmac_sha256("$header.$payload", $secret));
+print "Authorization: Bearer $header.$payload.$signature\n";

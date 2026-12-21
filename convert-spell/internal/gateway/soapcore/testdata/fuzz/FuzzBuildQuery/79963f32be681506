@@ -1,9 +1,0 @@
-go test fuzz v1
-string("0")
-string("0")
-string("0")
-string("")
-int64(1762041600188)
-int64(81)
-byte('T')
-string("\xf3\x82\xa90")

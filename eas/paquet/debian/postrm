@@ -1,0 +1,30 @@
+#!/bin/sh
+# fluid-ng-eas : après suppression. L'état des appareils ne part qu'avec purge.
+set -e
+
+# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+case "$1" in
+  abort-install|abort-upgrade) exit 0 ;;
+esac
+
+case "$1" in
+  remove|purge)
+    # si prerm n'a pas pu la retirer : plus aucune commande ne le fera ensuite
+    rm -f /etc/fluid-ng/nginx.d/fluid-ng-eas.https.conf
+    ;;
+esac
+
+case "$1" in
+  purge)
+    rm -rf /etc/fluid-ng-eas /var/lib/fluid-ng-eas
+    if getent passwd fluid-ng-eas >/dev/null 2>&1; then
+      userdel fluid-ng-eas || true
+    fi
+    ;;
+esac
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi
+
+exit 0

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>#p{All:inherit </stYle><A id=\"p\"ClAss><stYle>#p{All:inherit </stYle><div stYle=\"Color:\"id=\"p\"ClAss>")
-string(",.Ŵ\x83\x01\xf5NQC}\x95\x95\xaen\x02")
-int(2058)

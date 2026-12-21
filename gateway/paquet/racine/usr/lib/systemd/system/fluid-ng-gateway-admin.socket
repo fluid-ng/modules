@@ -1,0 +1,27 @@
+# fluid-ng-gateway: the console's endpoint, admin.sock, held by systemd. The console (fluid-ng-admin) opens
+# and closes the MCP door of the domains and the accounts, changes their policy, lists and revokes the accesses
+# there, each time with the Zimbra token of the global administrator it acts for: the service proves, before it
+# reads a byte of the request, that the token is a global administrator's administration token, by two calls to
+# mailboxd's administration port (admin_soap, in gateway.json). Open to the fluid-ng-admin group, the console's:
+# root and the group's members may connect, and nothing opens without that proof. The socket stays systemd's
+# while the service stops, restarts or crashes, and its directory is root's. The service receives it with its
+# main socket, under the name "admin".
+# Neither enabled nor started by the package: fluid-ng-gateway-config install enables it only when the console's
+# group exists and mailboxd's administration port is verified, and stops it otherwise. systemd could not give it
+# to a group that does not exist.
+[Unit]
+Description=fluid-ng-gateway: listening point for the console
+ConditionPathExists=/etc/fluid-ng-gateway/gateway.json
+
+[Socket]
+ListenStream=/run/fluid-ng-gateway/admin.sock
+FileDescriptorName=admin
+Service=fluid-ng-gateway.service
+SocketUser=fluid-ng-gateway
+SocketGroup=fluid-ng-admin
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

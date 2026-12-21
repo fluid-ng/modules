@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>.Button{Color:</stYle><p><A ClAss= button 0><p>")
-string("")
-int(1902)

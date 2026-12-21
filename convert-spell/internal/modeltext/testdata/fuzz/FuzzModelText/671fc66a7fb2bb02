@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>spAn{uniCode-Bidi:}#p{uniCode-Bidi:</stYle><div stYle=\"uniCode-Bidi:\"><spAn id=\"p\">")
-string("")
-int(2000)

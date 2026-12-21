@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("𗗗\x97")

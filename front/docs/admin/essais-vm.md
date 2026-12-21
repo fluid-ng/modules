@@ -14,13 +14,13 @@ python3 admin-vm.py --essai-menage                                    # le ména
 python3 admin-vm.py --essai-journal                                   # C10 à C12 seuls, le paquet posé
 python3 admin-vm.py --sans-console                                    # 1 à 41
 python3 admin-vm.py --console https://<VM>:9071/ngadmin --preparer-nginx
-python3 admin-vm.py --console unix:/run/zcs-ng-admin/admin.sock       # sans nginx
+python3 admin-vm.py --console unix:/run/fluid-ng-admin/admin.sock       # sans nginx
 python3 admin-vm.py --console https://<VM>:9071/ngadmin --certificat-commercial   # C47 à C49 seuls, sur un instantané
-python3 admin-vm.py --console https://<VM>:9071/ngadmin --appareils COMPTE   # C54 à C60, C82 et C83, sur la VM de zcs-ng-eas
+python3 admin-vm.py --console https://<VM>:9071/ngadmin --appareils COMPTE   # C54 à C60, C82 et C83, sur la VM de fluid-ng-eas
 python3 admin-vm.py --console https://<VM>:9071/ngadmin --colonne-avant RELEVE   # avant une mise à jour : le relevé de C86
 python3 admin-vm.py --console https://<VM>:9071/ngadmin --colonne RELEVE         # C86 seul, après la mise à jour
 python3 admin-vm.py --console https://<VM>:9071/ngadmin --delegue                 # C87 à C97 seuls
-python3 admin-vm.py --console https://<VM>:9071/ngadmin --activesync              # C98 à C104 seuls, avec zcs-ng-eas
+python3 admin-vm.py --console https://<VM>:9071/ngadmin --activesync              # C98 à C104 seuls, avec fluid-ng-eas
 python3 admin-vm.py --console https://<VM>:9071/ngadmin --listes                  # C105 à C130 seuls
 python3 admin-vm.py --console https://<VM>:9071/ngadmin --gestes-133              # C131 à C138 seuls
 python3 admin-vm.py --console https://<VM>:9071/ngadmin --ca CONFIANCE --renouvellement UNITE   # A12 et A13, contre Pebble
@@ -37,7 +37,7 @@ python3 admin-vm.py --console https://<VM>:9071/ngadmin --ca CONFIANCE --renouve
   sur quelques objets jetables ; `essais/admin-vm_test.py` l'essaie contre un `zmprov` simulé, sans VM.
 - Mots de passe tirés au hasard, passés à `zmprov` par l'entrée standard ou dans des fichiers d'un répertoire 0700
   de zimbra, jamais affichés ; second facteur activé par `EnableTwoFactorAuthRequest`, comme le fait le webmail
-  (zcs-ng-2fa doit être posé), codes calculés par le script (TOTP).
+  (fluid-ng-2fa doit être posé), codes calculés par le script (TOTP).
 - Les boîtes des comptes qui se connectent sont créées d'abord, en parallèle (`zmmailbox gaf`, jusqu'à 600 s).
 - Les C passent par HTTP comme le navigateur : cookies, connexion en deux étapes, le jeton CSRF lu dans les pages de
   la session, et un en-tête `Origin` sur chaque POST, comme un navigateur sans Fetch Metadata. Une action sur un
@@ -47,7 +47,7 @@ python3 admin-vm.py --console https://<VM>:9071/ngadmin --ca CONFIANCE --renouve
   autres, une par confirmation (C38, C39, C42, C43, C46), et attendent au besoin que leur dernier code ait 5 minutes.
   Par le socket, les requêtes passent par un relais lancé en zimbra.
 - `--preparer-nginx` pose l'include `*.admin.conf` tant que 0006 manque, `zimbraReverseProxyAdminEnabled`, et
-  `zcs-ng-admin-config install` si besoin ; gabarits, réglage et installation sont remis en place à la fin.
+  `fluid-ng-admin-config install` si besoin ; gabarits, réglage et installation sont remis en place à la fin.
 - `SAUTÉ` : 28 et 29 (console Classic, de vrais clics), C13 (30 minutes d'inactivité), C8 sans nginx, C9 à C12
   sans le paquet. 41 est une observation : sa ligne dit ce que le serveur a fait.
 - C36 à C46 changent des réglages du serveur de `zmhostname`, de la configuration globale et de la classe
@@ -79,11 +79,11 @@ python3 admin-vm.py --console https://<VM>:9071/ngadmin --ca CONFIANCE --renouve
   le demande, échouerait avec lui). C77 lit
   `/opt/zimbra/conf/zmconfigd.cf` ; C78 compare la page des modules à `dpkg-query`. C79 recrée `essai-c` vide, puis
   le supprime.
-- `--appareils COMPTE` joue C54 à C60, C82 et C83 seuls, sur la VM de zcs-ng-eas, contre un compte qui garde un
+- `--appareils COMPTE` joue C54 à C60, C82 et C83 seuls, sur la VM de fluid-ng-eas, contre un compte qui garde un
   appareil (`eas-vm.py --garder-appareil`). Trois administrateurs dans le domaine de ce compte : `admin-c`, délégué
   qui lit les comptes sans le droit d'ActiveSync ; `admin-d`, « Admin de domaine » (`domainAdminRights`), qui fait
   l'effacement de C57 ; `global-d`, administrateur global, dont `admin-d` ne voit pas les appareils. Leurs droits sur
-  ce domaine sont retirés à la fin, eux supprimés. C83 interroge aussi zcs-ng-eas sur son socket, avec le jeton
+  ce domaine sont retirés à la fin, eux supprimés. C83 interroge aussi fluid-ng-eas sur son socket, avec le jeton
   d'`admin-d`, passé sur l'entrée standard d'un relais lancé en root, jamais sur une ligne de commande.
 - `--colonne-avant RELEVE`, puis `--colonne RELEVE`, encadrent une mise à jour de la console (0.8.2 vers 0.8.3).
   Le premier relève sept pages sur la version d'avant et l'écrit dans `RELEVE`, qui ne doit pas exister ; le second
@@ -100,7 +100,7 @@ python3 admin-vm.py --console https://<VM>:9071/ngadmin --ca CONFIANCE --renouve
   crée et donne à `user-a1`, et sur `user-a1`. Il donne à `admin-c` `getAccountInfo` et `getAccount` sur `essai-a`,
   qui partent avec le domaine, et permet le second facteur à `admin-a` et `admin-c`
   (`zimbraFeatureTwoFactorAuthAvailable`) : la préparation commune ne le leur donne pas, et la console l'exige. Deux
-  sessions d'`admin-g` : la seconde garde un code de plus de 5 minutes pour la classe. Il faut zcs-ng-eas et son
+  sessions d'`admin-g` : la seconde garde un code de plus de 5 minutes pour la classe. Il faut fluid-ng-eas et son
   socket pour la console : sans eux, la carte ne paraît pas, et tout est `SAUTÉ`. Le ménage supprime la classe.
   L'attribut d'`user-a1` est lu par `zmprov ga -e`, sans la classe : `zmprov ga` l'applique, et donnerait la valeur
   de la classe pour un compte qui n'a rien de propre.
@@ -381,7 +381,7 @@ Rien n'est installé ; le zimbra-proxy n'a pas à connaître `*.admin.conf`.
 # en root
 Z=$(mktemp -d); chmod 0755 "$Z"; dpkg-deb -x zcs-ng-admin_0.3.0-zcsng1_amd64.deb "$Z"
 install -d -o zimbra -g zimbra -m 0700 /tmp/console-essai
-su - zimbra -c "$Z/usr/lib/zcs-ng-admin/zcs-ng-admin -zimbra https://127.0.0.1:7071 \
+su - zimbra -c "$Z/usr/lib/fluid-ng-admin/fluid-ng-admin -zimbra https://127.0.0.1:7071 \
   -zimbra-nom \$(zmhostname) -zimbra-ca /opt/zimbra/conf/ca/ca.pem \
   -audit /tmp/console-essai/audit.jsonl -ecoute 127.0.0.1:7098"
 ```
@@ -395,7 +395,7 @@ Si la VM a un certificat commercial sur 7071, `-zimbra-ca /opt/zimbra/conf/ca/ca
 
 Il faut le point d'inclusion `*.admin.conf` dans les deux gabarits d'administration, que porte le patch 0006 de
 `zm-nginx-conf` ([zm-nginx-conf/](zm-nginx-conf/)). Tant que l'archive ne l'a pas, on l'ajoute à la main sur la
-VM : c'est ce que vérifie `zcs-ng-admin-config install`, qui sort en 3 sans lui.
+VM : c'est ce que vérifie `fluid-ng-admin-config install`, qui sort en 3 sans lui.
 
 ```bash
 # en root
@@ -403,7 +403,7 @@ T=/opt/zimbra/conf/nginx/templates
 for f in nginx.conf.web.admin.default.template nginx.conf.web.admin.template; do
   cp -p "$T/$f" "/root/$f.avant-0006"
   # même place que le patch : avant le premier « location / »
-  awk '!fait && /^    location \/$/ { print "    include                 /etc/zcs-ng/nginx.d/*.admin.conf;\n"; fait=1 } { print }' \
+  awk '!fait && /^    location \/$/ { print "    include                 /etc/fluid-ng/nginx.d/*.admin.conf;\n"; fait=1 } { print }' \
     "/root/$f.avant-0006" > "$T/$f"
 done
 grep -n 'admin.conf' "$T"/nginx.conf.web.admin*.template     # une ligne par gabarit
@@ -411,17 +411,17 @@ su - zimbra -c 'zmproxyctl restart'
 grep -n 'admin.conf' /opt/zimbra/conf/nginx/includes/nginx.conf.web.admin.default
 
 dpkg -i zcs-ng-admin_0.3.0-zcsng1_amd64.deb      # n'active rien
-zcs-ng-admin-config status                       # code 3, tout à non
-zcs-ng-admin-config install                      # nom tiré de zimbra_server_hostname, CA de Zimbra, 12 mois
-zcs-ng-admin-config status                       # code 0, cinq fois oui
-systemd-analyze security zcs-ng-admin.service    # exposition : à noter dans le compte rendu
-lsattr /var/log/zcs-ng/admin/audit.jsonl         # ----a---…
+fluid-ng-admin-config status                       # code 3, tout à non
+fluid-ng-admin-config install                      # nom tiré de zimbra_server_hostname, CA de Zimbra, 12 mois
+fluid-ng-admin-config status                       # code 0, cinq fois oui
+systemd-analyze security fluid-ng-admin.service    # exposition : à noter dans le compte rendu
+lsattr /var/log/fluid-ng/admin/audit.jsonl         # ----a---…
 ```
 
 Puis `https://<VM>:9071/ngadmin/`, dans Safari et dans Chrome.
 
-Pour revenir en arrière : `zcs-ng-admin-config remove`, `dpkg --purge zcs-ng-admin`, remettre les deux gabarits de
-`/root/*.avant-0006`, `zmproxyctl restart`. Le journal d'audit reste dans `/var/log/zcs-ng/admin` : `chattr -a`
+Pour revenir en arrière : `fluid-ng-admin-config remove`, `dpkg --purge fluid-ng-admin`, remettre les deux gabarits de
+`/root/*.avant-0006`, `zmproxyctl restart`. Le journal d'audit reste dans `/var/log/fluid-ng/admin` : `chattr -a`
 sur chaque fichier avant de l'effacer.
 
 ### Ce qu'il faut voir
@@ -429,17 +429,17 @@ sur chaque fichier avant de l'effacer.
 | # | Geste | Attendu |
 |---|---|---|
 | C1 | se connecter avec `admin-c` (pas de second facteur) | refus « sans second facteur » ; `mailbox.log` montre un `EndSessionRequest` juste après l'`AuthRequest` |
-| C2 | se connecter avec `zcs-ng-exporter` | refus 403 qui nomme le compte technique ; `EndSessionRequest` au journal. L'exporteur ne lit pas son propre `zimbraIsSystemAccount` (pas `accountInfo`) : la console ne peut pas le distinguer d'un compte sans second facteur, et son message couvre les deux cas |
+| C2 | se connecter avec `fluid-ng-exporter` | refus 403 qui nomme le compte technique ; `EndSessionRequest` au journal. L'exporteur ne lit pas son propre `zimbraIsSystemAccount` (pas `accountInfo`) : la console ne peut pas le distinguer d'un compte sans second facteur, et son message couvre les deux cas |
 | C3 | se connecter avec `admin-b`, puis le code | session ouverte ; seul `essai-a.test` est listé |
 | C4 | créer un compte dans `essai-a.test` | créé ; deux lignes au journal, `intention` puis `resultat` `ok` |
 | C5 | ouvrir `user-b1@essai-b.test` par son adresse | refus du serveur, affiché tel quel |
 | C6 | `zmprov ma admin-b@essai-a.test zimbraDomainAdminMaxMailQuota 104857600`, puis dans la console le quota de `user-a1` à 200 Mo | refus qui cite `zimbraDomainAdminMaxMailQuota`, la saisie reste dans le formulaire ; à 50 Mo, accepté |
-| C7 | `grep -a 'zcs-ng-admin' /opt/zimbra/log/mailbox.log \| tail` | `ua=zcs-ng-admin…;req=<id>` : l'`id` est celui de la ligne d'audit |
+| C7 | `grep -a 'fluid-ng-admin' /opt/zimbra/log/mailbox.log \| tail` | `ua=fluid-ng-admin…;req=<id>` : l'`id` est celui de la ligne d'audit |
 | C8 | (B seulement) même `grep` | `oip=` porte l'adresse du poste, pas 127.0.0.1 |
-| C9 | (B) `journalctl -u zcs-ng-admin FLUIDNG_AUDIT_ACTION=account.create -o verbose` | l'entrée, avec ses champs `FLUIDNG_AUDIT_*` et la ligne entière |
-| C10 | (B) `/usr/lib/zcs-ng-admin/zcs-ng-admin audit verifier /var/log/zcs-ng/admin/audit.jsonl` | « chaîne intacte » |
-| C11 | (B) `logrotate -f /etc/logrotate.d/zcs-ng-admin`, puis C10 sur le fichier tourné et le nouveau | « chaîne intacte » ; le nouveau commence par `journal.join` ; les deux en `+a` |
-| C12 | (B) en root : `: > /var/log/zcs-ng/admin/audit.jsonl` | `Operation not permitted` |
+| C9 | (B) `journalctl -u fluid-ng-admin FLUIDNG_AUDIT_ACTION=account.create -o verbose` | l'entrée, avec ses champs `FLUIDNG_AUDIT_*` et la ligne entière |
+| C10 | (B) `/usr/lib/fluid-ng-admin/fluid-ng-admin audit verifier /var/log/fluid-ng/admin/audit.jsonl` | « chaîne intacte » |
+| C11 | (B) `logrotate -f /etc/logrotate.d/fluid-ng-admin`, puis C10 sur le fichier tourné et le nouveau | « chaîne intacte » ; le nouveau commence par `journal.join` ; les deux en `+a` |
+| C12 | (B) en root : `: > /var/log/fluid-ng/admin/audit.jsonl` | `Operation not permitted` |
 | C13 | inactivité de 30 minutes, puis un clic | retour à la connexion |
 
 Écran des droits, avec un administrateur global qui a son second facteur (Maldua). Le compte `admin` créé par
@@ -458,7 +458,7 @@ Administrateurs et rôles (tranche 2) : avec la version qui les porte, après la
 
 | # | Geste | Attendu |
 |---|---|---|
-| C20 | « Administrateurs » | `admin` en global ; `admin-a`, `admin-b`, `admin-c` et `zcs-ng-exporter` en délégué, l'exporteur en « compte technique » ; le second facteur comme `zmprov ga <compte> zimbraTwoFactorAuthEnabled zimbraFeatureTwoFactorAuthRequired` ; le rôle `admins-a@essai-a.test` de 22 |
+| C20 | « Administrateurs » | `admin` en global ; `admin-a`, `admin-b`, `admin-c` et `fluid-ng-exporter` en délégué, l'exporteur en « compte technique » ; le second facteur comme `zmprov ga <compte> zimbraTwoFactorAuthEnabled zimbraFeatureTwoFactorAuthRequired` ; le rôle `admins-a@essai-a.test` de 22 |
 | C21 | fiche de `admin-c`, puis droits effectifs sur `essai-a.test` | le rôle `admins-a@essai-a.test` ; `domainAdminRights` sur `essai-a.test`, « rôle admins-a@essai-a.test » ; les droits effectifs, les mêmes que `zmprov ger domain essai-a.test admin-c@essai-a.test` |
 | C22 | fiche du rôle `admins-a@essai-a.test` ; puis `zmprov mdl admins-a@essai-a.test zimbraIsAdminGroup FALSE`, la recharger, et le remettre à `TRUE` | membre `admin-c`, droit `domainAdminRights` ; à `FALSE`, le rôle sort de la liste et sa fiche dit « pas un rôle » |
 | C23 | plus de 5 minutes après la connexion, « Nommer » `user-a1@essai-a.test`, second facteur exigé | la console demande mot de passe et code ; un mauvais code : rien ne change (`zmprov ga user-a1@essai-a.test zimbraIsDelegatedAdminAccount` vide) ; le bon : nommé, et `zmprov ga` montre `zimbraIsDelegatedAdminAccount`, `zimbraFeatureTwoFactorAuthRequired` et `zimbraFeatureTwoFactorAuthAvailable` à `TRUE`. Au journal : `confirmation`, puis `administrator.name` avec l'avant et l'après. `mailbox.log` : deux `AuthRequest`, `GetInfoRequest`, `EndSessionRequest`, puis `ModifyAccountRequest` |
@@ -492,22 +492,22 @@ Rôles donnés, retirés et créés : avec la version qui les porte, après la 0
 | C46 | la fiche de la classe `default`, plus de 5 minutes après la connexion : le quota, puis la longueur minimale du mot de passe de 6 à 8 (de sa valeur à une autre) | le quota s'écrit sans confirmation ; pour la longueur, mot de passe et code demandés, le résumé dit « 6 → 8 », un mauvais code n'écrit rien ; `zmprov gc default zimbraPasswordMinLength` donne 8 ; remettre les deux |
 | C47 | sur un instantané de la VM : « Certificat commercial » du serveur, une demande pour `<serveur>` et `webmail-<passage>.<domaine du serveur>` (Zimbra refuse un nom sans suffixe public, comme `.test`), organisation `Essai "A"`, puis `Essai A` ; plus de 5 minutes après la connexion | le guillemet refusé, rien de créé ; puis récapitulatif, mot de passe et code ; `zmcertmgr viewcsr comm` en zimbra montre le sujet et les deux noms ; `zmprov -l gs -e <serveur> zimbraSSLPrivateKey` a changé (lu dans LDAP : par SOAP, mailboxd répond depuis son cache du serveur) ; au journal `certificate.csr` |
 | C48 | « Télécharger la demande », la signer avec `autorite-essai.py`, puis coller le certificat et l'intermédiaire seuls ; puis ajouter une clé privée ; puis le tout avec la racine | la demande téléchargée est celle de `/opt/zimbra/ssl/zimbra/commercial/commercial.csr` ; racine manquante nommée ; clé privée refusée et non réaffichée ; puis récapitulatif (noms, émetteur, empreinte SHA-256 comme `openssl x509 -fingerprint -sha256`) |
-| C49 | « Déployer », plus de 5 minutes après la connexion : mot de passe et code ; puis `zmcertmgr viewdeployedcrt` en zimbra ; `zmcontrol restart` ; `openssl s_client -connect 127.0.0.1:443 -servername <serveur>`, de même sur 9071 | déployé : les quatre services portent le nouveau certificat (émetteur, `notAfter`) ; au journal `certificate.deploy` avec l'empreinte du certificat et de sa chaîne ; les identifiants d'envoi que mailbox.log écrit lui-même (`Received plain: Upload: { … uploadId=… }`) n'apparaissent ni dans le journal d'audit ni dans `journalctl -u zcs-ng-admin` ; après le redémarrage, 443 et 9071 servent le nouveau certificat |
+| C49 | « Déployer », plus de 5 minutes après la connexion : mot de passe et code ; puis `zmcertmgr viewdeployedcrt` en zimbra ; `zmcontrol restart` ; `openssl s_client -connect 127.0.0.1:443 -servername <serveur>`, de même sur 9071 | déployé : les quatre services portent le nouveau certificat (émetteur, `notAfter`) ; au journal `certificate.deploy` avec l'empreinte du certificat et de sa chaîne ; les identifiants d'envoi que mailbox.log écrit lui-même (`Received plain: Upload: { … uploadId=… }`) n'apparaissent ni dans le journal d'audit ni dans `journalctl -u fluid-ng-admin` ; après le redémarrage, 443 et 9071 servent le nouveau certificat |
 | C50 | la fiche de `user-a5` demandée comme une image d'un autre site (`Sec-Fetch-Site: same-site`, `Sec-Fetch-Dest: image`), puis comme un lien suivi d'un clic (`cross-site`, `navigate`, `document`, `Sec-Fetch-User: ?1`) | 403 avec un lien « L'ouvrir », aucune lecture au journal ; puis 200, et une ligne `account.view` |
 | C51 | modifier `user-a5` par un POST sans `Origin` ni Fetch Metadata ; puis avec un cookie `ngadmin_csrf` posé à la main et la même valeur dans le formulaire | 403 les deux fois ; `zmprov ga` inchangé |
 | C52 | « Nom affiché » de `user-a5` avec un saut de ligne | 400, « Saisie refusée », rien d'envoyé à Zimbra |
 | C53 | « Droits » du domaine, puis une page de la file `deferred` filtrée par domaine | au journal `rights.view`, puis `queue.view` avec la file, la page et le filtre |
-| C54 | sur la VM de zcs-ng-eas, un compte avec un appareil laissé par `eas-vm.py --garder-appareil` : sa fiche, puis « Appareils ActiveSync », en administrateur global | le lien sur la fiche ; l'appareil, avec son identifiant ; au journal `account.devices.view` |
+| C54 | sur la VM de fluid-ng-eas, un compte avec un appareil laissé par `eas-vm.py --garder-appareil` : sa fiche, puis « Appareils ActiveSync », en administrateur global | le lien sur la fiche ; l'appareil, avec son identifiant ; au journal `account.devices.view` |
 | C55 | « Appareils ActiveSync » du domaine du compte : permettre l'effacement à distance (si l'option était déjà là : la retirer puis la remettre) | « effacement à distance permis » ; au journal `domain.remote_wipe`, `effacement_permis` avant et après |
 | C56 | un `POST` « compte seul » sur un appareil du compte | 409, « nécessite une montée de protocole », aucune confirmation demandée, aucune intention au journal |
 | C57 | « Effacer : remise à l'état d'usine », par `admin-d`, juste après sa connexion ; un mauvais code, puis le bon | le récapitulatif nomme l'appareil et l'état d'usine, la confirmation est demandée malgré le code frais ; 401, puis 303 ; « effacement demandé » sur la ligne ; au journal l'intention d'`admin-d` avec les 8 premiers caractères de l'identifiant, et le résultat `ok`. Puis `eas-vm.py --apres-effacement <compte> <identifiant>` : l'appareil reçoit `RemoteWipe`, l'accuse, et quitte le registre |
-| C58 | les appareils du même compte, par `admin-c`, administrateur délégué qui a `getAccount` sur le domaine mais pas le droit de poser `zimbraFeatureMobileSyncEnabled` | pas de lien sur la fiche ; 403 de zcs-ng-eas (« le droit set.account.zimbraFeatureMobileSyncEnabled ») ; au journal `account.devices.view`, `refuse`, `eas.droit` |
+| C58 | les appareils du même compte, par `admin-c`, administrateur délégué qui a `getAccount` sur le domaine mais pas le droit de poser `zimbraFeatureMobileSyncEnabled` | pas de lien sur la fiche ; 403 de fluid-ng-eas (« le droit set.account.zimbraFeatureMobileSyncEnabled ») ; au journal `account.devices.view`, `refuse`, `eas.droit` |
 | C59 | l'option du domaine remise comme avant C55 | « non permis » si elle l'était, sinon inchangée |
-| C60 | « Modules zcs-ng » en administrateur global, puis par `admin-c` | EAS « répond » ; l'exporteur et le correcteur « écoute » ou « non joignable d'ici » ; le webmail selon `zcs-ng-front-config status` : avec `sante_console=oui`, « répond » puis « joint Zimbra », seul passage qui prouve que l'unité de la console atteint le socket ; sinon « socket absent » (ou « ne répond pas » avec le groupe), la commande montrée, et la note dit que ce passage n'est pas cette preuve ; un module que `dpkg-query` ne tient pas pour installé, « non installé sur ce serveur » ; 403 pour `admin-c` |
-| C82 | `admin-d`, « Admin de domaine » du domaine du compte : la fiche, « Appareils ActiveSync », puis la page du domaine et un changement de son option | le lien et les mêmes appareils qu'en C54, au journal sa consultation `ok` ; l'option lue, sans formulaire ; le changement refusé par zcs-ng-eas (403, « le droit modifyDomain »), l'option inchangée |
-| C83 | `admin-d` sur les appareils de `global-d`, administrateur global du même domaine : par la console, puis à zcs-ng-eas directement, avec son propre jeton ; le même appel sur le compte de l'appareil | refusé par la console, rien de listé ; 403 de zcs-ng-eas, `{"raison":"droit","droit":"set.account.zimbraFeatureMobileSyncEnabled"}` ; 200 sur le compte de l'appareil |
-| C61 | la fiche du domaine `essai-a`, avec une session neuve d'`admin-g` | une case par compte, désactivée pour `admin-g` et pour `zcs-ng-exporter` (compte technique) ; le formulaire « Supprimer la sélection » |
-| C62 | « Supprimer la sélection » de `lot-1`, `lot-2`, `admin-g`, `zcs-ng-exporter` et d'une adresse qui n'existe pas ; puis 3 comme nombre retapé | le récapitulatif : « 2 comptes à supprimer », les trois autres écartés avec leur raison ; 400, `lot-1` et `lot-2` toujours là |
+| C60 | « Modules Fluid-NG » en administrateur global, puis par `admin-c` | EAS « répond » ; l'exporteur et le correcteur « écoute » ou « non joignable d'ici » ; le webmail selon `fluid-ng-front-config status` : avec `sante_console=oui`, « répond » puis « joint Zimbra », seul passage qui prouve que l'unité de la console atteint le socket ; sinon « socket absent » (ou « ne répond pas » avec le groupe), la commande montrée, et la note dit que ce passage n'est pas cette preuve ; un module que `dpkg-query` ne tient pas pour installé, « non installé sur ce serveur » ; 403 pour `admin-c` |
+| C82 | `admin-d`, « Admin de domaine » du domaine du compte : la fiche, « Appareils ActiveSync », puis la page du domaine et un changement de son option | le lien et les mêmes appareils qu'en C54, au journal sa consultation `ok` ; l'option lue, sans formulaire ; le changement refusé par fluid-ng-eas (403, « le droit modifyDomain »), l'option inchangée |
+| C83 | `admin-d` sur les appareils de `global-d`, administrateur global du même domaine : par la console, puis à fluid-ng-eas directement, avec son propre jeton ; le même appel sur le compte de l'appareil | refusé par la console, rien de listé ; 403 de fluid-ng-eas, `{"raison":"droit","droit":"set.account.zimbraFeatureMobileSyncEnabled"}` ; 200 sur le compte de l'appareil |
+| C61 | la fiche du domaine `essai-a`, avec une session neuve d'`admin-g` | une case par compte, désactivée pour `admin-g` et pour `fluid-ng-exporter` (compte technique) ; le formulaire « Supprimer la sélection » |
+| C62 | « Supprimer la sélection » de `lot-1`, `lot-2`, `admin-g`, `fluid-ng-exporter` et d'une adresse qui n'existe pas ; puis 3 comme nombre retapé | le récapitulatif : « 2 comptes à supprimer », les trois autres écartés avec leur raison ; 400, `lot-1` et `lot-2` toujours là |
 | C63 | le nombre 2 ; un mauvais code, puis le bon | la confirmation est demandée malgré le code de la connexion ; 401, puis 303 ; la page du lot finit sur « Terminé », les deux « supprimé » ; `zmprov ga` : plus de compte ; au journal, quatre lignes `account.delete` (intention et résultat) qui portent l'identifiant du lot, deux `ok` |
 | C64 | aussitôt, un lot de `lot-3` | pas de confirmation (la fenêtre de 15 minutes) ; 303, `lot-3` supprimé |
 | C65 | `admin-b`, délégué d'`essai-a` : un lot de `user-b1@essai-b` ; la fiche d'`essai-a` ; un `POST` de suppression d'`essai-a` | `user-b1` écarté, sans formulaire de confirmation, toujours là ; pas de carte « Supprimer le domaine » ; 409 (son propre compte est dans le domaine) |
@@ -524,7 +524,7 @@ Rôles donnés, retirés et créés : avec la version qui les porte, après la 0
 | C75 | `admin-a`, connecté après C74 : le second facteur de `tfa-2` (enrôlé) ; puis la fiche d'`admin-b` et un `POST` sur son second facteur ; puis `admin-b`, sans les cinq droits, sur `tfa-1` | la carte ; la confirmation demandée, 303 ; `tfa-2` sans second facteur ; au journal le geste d'`admin-a`, `ok` ; pour `admin-b` : « le compte d'un administrateur », 403, son second facteur intact ; `admin-b` : 403, le message cite les droits `set.account.*` |
 | C76 | `listAccount` accordé à `admin-a` sur `essai-b` ; sa fiche d'administrateur ; puis le droit retiré | l'avertissement : « listAccount (domaine essai-b…) », « d'autres administrent ce domaine » ; retiré, la fiche ne le dit plus |
 | C77 | la page du serveur et les réglages globaux ; `/opt/zimbra/conf/zmconfigd.cf` | chaque champ dit appliqué par zmconfigd est nommé dans une section de `zmconfigd.cf` qui a une ligne `RESTART` ; à observer : la ligne `RESTART` de la section `mailbox` |
-| C78 | « Modules zcs-ng » ; `dpkg-query -W 'zcs-ng-*'` | chaque module installé avec la version de dpkg, zcs-ng-2fa « installé » ; un module absent, « non installé sur ce serveur » ; un autre paquet `zcs-ng-*`, sa version et « installé » |
+| C78 | « Modules Fluid-NG » ; `dpkg-query -W 'fluid-ng-*' 'zcs-ng-*'` | chaque module installé avec la version de dpkg, fluid-ng-2fa « installé » ; un module absent, « non installé sur ce serveur » ; un autre paquet `fluid-ng-*` ou `zcs-ng-*`, sa version et « installé » |
 | C79 | `essai-c` recréé vide : sa fiche, en administrateur global ; les classes de service vues par `admin-b` | « Aucun compte. » ; « Aucune classe visible avec vos droits. » |
 | C80 | `admin-b`, session neuve : le menu ; `/services` ; `getServiceStatus` accordé au global ; le menu de la même session, puis d'une nouvelle | ni Serveurs, ni Réglages globaux, ni Certificats, ni Services, ni Files d'attente ; `/services` servi (200) ; même session : pas de Services ; nouvelle session : Services seul ; le droit retiré |
 | C81 | en administrateur global, un `POST` sur son propre second facteur | 403, « Votre propre second facteur se gère dans le webmail. » ; son second facteur intact |
@@ -542,7 +542,7 @@ Rôles donnés, retirés et créés : avec la version qui les porte, après la 0
 | C96 | `essai-<n>` et 1024 Mo de nouveau, depuis sa fiche ; puis « Retirer la qualité d'administrateur délégué » | 303 ; `zimbraIsDelegatedAdminAccount` à `FALSE`, plus de plafond, aucune classe ; au journal, le retrait de la classe (`right.revoke`, `ok`) avant l'intention d'`administrator.remove`, elle-même `ok` |
 | C97 | le catalogue des droits, comme l'écran des droits le demande, sur `essai-a`, `essai-<n>` et au niveau global, sans puis avec une recherche (`domainadmin`, `cosrights`, `server`) | 200 ; des droits, décrits ; `domainAdminRights` décrit sur le domaine, `domainAdminCosRights` sur la classe ; la recherche en garde moins, chacun contenant le mot |
 | C98 | `--activesync` : la classe `essai-<n>`, faite par `zmprov cc` (ActiveSync fermé ou non posé), donnée à `user-a1` ; `admin-c` reçoit `getAccountInfo` et `getAccount` sur `essai-a` ; `admin-a` et `admin-c` reçoivent `zimbraFeatureTwoFactorAuthAvailable`, puis leur second facteur. La fiche d'`user-a1`, en administrateur global ; la fiche de la classe | la carte « ActiveSync » avec son formulaire, « hérité de la classe (fermé) », l'avertissement « … par sa classe de service » ; la case « ActiveSync » de la classe, non cochée |
-| C99 | plus de 5 minutes après le dernier code de la session : « fermé » ; la fiche ; la page des appareils d'`user-a1` | 303 sans confirmation ; `zimbraFeatureMobileSyncEnabled` `FALSE` ; la carte « fermé », l'avertissement sans « par sa classe » ; la page des appareils : « zcs-ng-eas refuse ses appareils » ; au journal `account.activesync`, avant vide, après `FALSE`, `ok` |
+| C99 | plus de 5 minutes après le dernier code de la session : « fermé » ; la fiche ; la page des appareils d'`user-a1` | 303 sans confirmation ; `zimbraFeatureMobileSyncEnabled` `FALSE` ; la carte « fermé », l'avertissement sans « par sa classe » ; la page des appareils : « fluid-ng-eas refuse ses appareils » ; au journal `account.activesync`, avant vide, après `FALSE`, `ok` |
 | C100 | « ouvert » : la confirmation, un mauvais code, puis le bon | la confirmation demandée, qui dit « fermé → ouvert » et l'accès par mot de passe ; 401, l'attribut toujours `FALSE` ; 303, `TRUE` ; la carte « ouvert », sans avertissement ; au journal, `FALSE` puis `TRUE`, `ok` |
 | C101 | une seconde session d'`admin-g`, dont le code a plus de 5 minutes : la case « ActiveSync » de `essai-<n>` cochée | la confirmation demandée, « ActiveSync : non → oui » (ou « non réglé → oui ») ; 303 ; `zmprov gc` : `TRUE` ; au journal `cos.modify`, après `TRUE`, `ok` |
 | C102 | « hérité de la classe » pour `user-a1` | 303 ; l'attribut vide (`zmprov ga -e`) ; la carte « hérité de la classe (ouvert) », sans avertissement ; la page des appareils, sans avertissement ; au journal un `account.activesync` d'`admin-g`, avant `TRUE`, après absent (`null`, relu sur le compte sans sa classe ; une ligne sans l'attribut est « inconnu »), `ok` |
@@ -599,7 +599,7 @@ zmprov gg -t server "$(zmhostname)" | grep -i essai   # de même (C88) : zmprov 
   echo 'ddl admin-domaine@essai-a.test'        # --delegue
   echo 'ddl role-b@essai-b.test'
   echo 'ddl parent-b@essai-b.test'
-  for a in admin-a admin-b admin-c admin-g user-a1 user-a2 user-a3 user-a4 user-a5 user-a6 user-a7 zcs-ng-exporter deleg-1 deleg-u1; do echo "da $a@essai-a.test"; done
+  for a in admin-a admin-b admin-c admin-g user-a1 user-a2 user-a3 user-a4 user-a5 user-a6 user-a7 fluid-ng-exporter deleg-1 deleg-u1; do echo "da $a@essai-a.test"; done
   echo 'da user-b1@essai-b.test'
   echo 'dd essai-a.test'
   echo 'dd essai-b.test'

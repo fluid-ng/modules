@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A stYle=ContAin:00>")
-string("")
-int(2006)

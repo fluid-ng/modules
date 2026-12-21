@@ -1,0 +1,52 @@
+#!/bin/sh
+# fluid-ng-convert : postinstallation. Une première installation n'active rien : c'est
+# « fluid-ng-convert-config install » qui démarre le service et branche l'indexation. Une mise à jour
+# d'un module actif relance le service avec le nouveau binaire.
+set -e
+
+case "$1" in
+  configure)
+    if ! getent passwd fluid-ng-convert >/dev/null 2>&1; then
+      groupe=--user-group
+      if getent group fluid-ng-convert >/dev/null 2>&1; then
+        groupe="--gid fluid-ng-convert"
+      fi
+      # shellcheck disable=SC2086
+      useradd --system $groupe --no-create-home --home-dir /nonexistent \
+        --shell /usr/sbin/nologin fluid-ng-convert
+    fi
+    # /var/lib/fluid-ng-convert : l'état que lit la console (fluid-ng-admin). Groupe fluid-ng-admin s'il existe déjà,
+    # sinon fluid-ng-convert-config install le lui rendra (console posée après). setgid : les fichiers
+    # qu'on y écrit héritent du groupe.
+    grp=fluid-ng-convert
+    if getent group fluid-ng-admin >/dev/null 2>&1; then
+      grp=fluid-ng-admin
+    fi
+    install -d -o fluid-ng-convert -g "$grp" -m 2750 /var/lib/fluid-ng-convert
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+    fi
+    # Le module a changé de nom : le migrateur refait ce que l'ancien nom laissait (extensions, liens
+    # d'activation, unités sous le nom neuf). Rien à faire sur une première installation.
+    /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-convert
+    # $2 vide ne dit pas « première installation » : pour dpkg, le paquet neuf est toujours neuf, même quand le
+    # module tournait sous l'ancien nom. Le migrateur le sait : suite répond 0 s'il l'a déplacé, 1 pour une
+    # première installation, 3 s'il ne peut pas savoir (alors l'installation échoue).
+    # Mise à jour d'un module actif : le marqueur dit qu'il l'était. On relance pour prendre le
+    # nouveau binaire ; un module coupé par « remove » ne doit pas revenir tout seul.
+    voie=0
+    [ -n "${2:-}" ] || /usr/lib/fluid-ng/fluid-ng-migrer suite fluid-ng-convert || voie=$?
+    case $voie in
+      0)
+        if [ -e /etc/fluid-ng-convert/enabled ]; then
+          /usr/sbin/fluid-ng-convert-config install \
+            || echo "fluid-ng-convert: update not applied, run again: fluid-ng-convert-config install" >&2
+        fi
+        ;;
+      1) ;; # première installation : rien n'est activé, c'est fluid-ng-convert-config install qui le fait
+      *) exit 1 ;; # suite a refusé (3) ou n'a pas su : sa sortie dit pourquoi
+    esac
+    ;;
+esac
+
+exit 0

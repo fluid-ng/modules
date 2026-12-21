@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('\x16')
-byte('i')
-byte('k')
-byte('\x12')
-byte('n')
-bool(true)

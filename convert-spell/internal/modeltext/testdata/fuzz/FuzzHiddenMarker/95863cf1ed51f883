@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('$')
-byte('ü')
-byte('!')
-byte('l')
-byte('o')
-bool(false)

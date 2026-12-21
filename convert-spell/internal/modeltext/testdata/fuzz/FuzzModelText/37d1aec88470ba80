@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>{dAtA:}:Before{0:")
-string("0")
-int(2016)

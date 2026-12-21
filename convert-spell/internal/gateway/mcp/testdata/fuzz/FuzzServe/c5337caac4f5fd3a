@@ -1,6 +1,0 @@
-go test fuzz v1
-[]byte("\U000b29ae\U000b29ae\U0007ffd2\U0007ffd2")
-string("0")
-string("0")
-string("0")
-string("BeArer zcsng_mcp_0123456789abcdef0123456789abcdef_c3ludGhldGljLXNlY3JldC1vZi10aGUtdGVzdHM")

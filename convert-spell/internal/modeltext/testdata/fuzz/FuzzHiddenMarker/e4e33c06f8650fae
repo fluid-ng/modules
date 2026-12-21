@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('\x14')
-byte('i')
-byte('X')
-byte('\x00')
-byte('?')
-bool(true)

@@ -1,0 +1,18 @@
+Package: fluid-ng-migrer
+Version: {version}
+Architecture: all
+Multi-Arch: foreign
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Section: admin
+Priority: optional
+Description: passage d'un serveur de zcs-ng à Fluid-NG, et retour
+ Le script /usr/lib/fluid-ng/fluid-ng-migrer, que l'installeur et les
+ paquets fluid-ng-* appellent pendant le renommage : comptes et groupes
+ renommés en gardant leurs numéros, unités arrêtées puis réactivées sous
+ leurs nouveaux noms, réglages et données déplacés d'un bloc, extensions
+ du mailbox refaites vers le jar neuf.
+ .
+ Chaque paquet fluid-ng-* en dépend avant d'être dépaqueté (Pre-Depends) :
+ le script est là quand son preinst l'appelle. Lui-même ne fait rien à
+ son installation : ni script de paquet, ni unité.

@@ -1,7 +1,0 @@
-go test fuzz v1
-byte(';')
-byte('\x14')
-byte('\x11')
-byte('\x17')
-byte('=')
-bool(true)

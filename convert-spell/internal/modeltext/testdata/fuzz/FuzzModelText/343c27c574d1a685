@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>.v{word-spACing:0}.w{word-spACing:0</stYle><A stYle=overflow:hidden;width:><B ClAss=\"w v\">")
-string("")
-int(2000)

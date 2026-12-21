@@ -1,5 +1,0 @@
-go test fuzz v1
-byte('\n')
-byte('4')
-byte('V')
-byte('E')

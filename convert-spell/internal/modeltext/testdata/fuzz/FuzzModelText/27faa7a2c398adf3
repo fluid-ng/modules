@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0 \xd40000000000000000")
-string("")
-int(1991)

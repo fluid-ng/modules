@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@mediA(prefers-Color-sCheme:light)")
-string("")
-int(2022)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<smAll><smAll><smAll><smAll><smAll><smAll><smAll><smAll><smAll>")
-string("0")
-int(2000)

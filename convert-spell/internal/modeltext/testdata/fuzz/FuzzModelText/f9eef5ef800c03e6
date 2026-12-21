@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<nosCript>&\x00")
-string("0")
-int(1859)

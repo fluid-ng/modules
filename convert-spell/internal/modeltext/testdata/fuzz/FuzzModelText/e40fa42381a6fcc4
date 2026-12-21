@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>p{font-siZe-Adjust:</stYle><p >\xfb\xfb\xfb\xfb\xfb\xfb\xfb\xfb\xfb\xfb\xfb")
-string("")
-int(2187)

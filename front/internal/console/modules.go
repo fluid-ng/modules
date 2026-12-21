@@ -2,7 +2,7 @@
 
 package console
 
-// The health of the zcs-ng modules (docs/admin/conception.md, § 4.2): the webmail (fluid-ng-front),
+// The health of the Fluid-NG modules (docs/admin/conception.md, § 4.2): the webmail (fluid-ng-front),
 // EAS, the spell corrector (fluid-ng-spell), the exporter. Each has its own systemd unit and a health
 // point. Unlike the services page, which reads Zimbra's own reading (GetServiceStatus), this page
 // probes the modules live, with only what the console already reaches: the file sockets and the

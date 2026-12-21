@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0<B>0<A0><A1>0<C><X>0<Z>0<A7>0<A8><A9>0<td><td>0<td><td>0<td><td>0<td><td>0<td><td>0<A2>0<Y>")
-string("")
-int(2038)

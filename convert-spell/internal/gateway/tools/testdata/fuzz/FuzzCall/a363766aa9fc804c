@@ -1,2 +1,0 @@
-go test fuzz v1
-string("{\"text\":\"Ȁ\xba\xd9\xd9\xd9\"}")

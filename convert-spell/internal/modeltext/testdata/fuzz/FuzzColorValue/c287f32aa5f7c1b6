@@ -1,2 +1,0 @@
-go test fuzz v1
-string("hwB(0 0!% 0)")

@@ -1,0 +1,17 @@
+# fluid-ng-spell : point d'écoute du correcteur, tenu par systemd. mailboxd le joint par
+# zimbraSpellCheckURL et y envoie le texte des courriels en cours de rédaction. Le port reste à
+# systemd pendant un arrêt, une relance ou après un plantage : aucun autre compte local ne peut le
+# prendre pour recevoir ces textes. Boucle locale seulement, et rien d'autre ne s'y connecte.
+# Ni activé ni démarré par le paquet : voir fluid-ng-spell-config.
+[Unit]
+Description=fluid-ng-spell: listening point for mailboxd
+ConditionPathExists=/etc/fluid-ng-spell/fluid-ng-spell.conf
+
+[Socket]
+ListenStream=127.0.0.1:7780
+FreeBind=no
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=sockets.target

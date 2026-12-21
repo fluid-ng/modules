@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A stYle=BACkground:1><B stYle= BACkground:url(\"00000dAtA:\"000000) 0>")
-string("0")
-int(2042)

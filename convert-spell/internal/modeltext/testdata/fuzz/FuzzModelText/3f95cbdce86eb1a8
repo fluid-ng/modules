@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>.s{-weBkit-teXt-stroke:#000</stYle><C ClAss=\"s\">")
-string("0")
-int(2000)

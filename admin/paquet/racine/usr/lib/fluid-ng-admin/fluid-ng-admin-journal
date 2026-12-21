@@ -1,0 +1,150 @@
+#!/bin/bash -p
+# fluid-ng-admin-journal preparer|avant-rotation|apres-rotation|fin-rotation[-acme]
+#
+# Tient le journal d'audit de la console en ajout seul (chattr +a). En root seulement : l'unité
+# l'appelle avant chaque démarrage (ExecStartPre=+), fluid-ng-admin-config install avant de poser quoi
+# que ce soit, et logrotate autour de chaque rotation.
+#
+# Chaque verbe a sa forme -acme, pour le journal de l'agent Let's Encrypt : mêmes règles, avec
+# /var/log/fluid-ng/admin-acme, acme.jsonl, le groupe fluid-ng-acme et l'unité fluid-ng-admin-acme.service.
+#
+# Ce que voit le service, qui tourne sous fluid-ng-admin sans aucune capacité :
+#   /var/log/fluid-ng/admin               root:fluid-ng-admin 0750  il n'y crée, ne renomme ni n'efface rien
+#   /var/log/fluid-ng/admin/audit.jsonl   root:fluid-ng-admin 0660  +a : il ne peut qu'y ajouter
+#   /var/log/fluid-ng/admin/audit.jsonl-AAAAMMJJ-s  root:fluid-ng-admin 0440  +a : lecture seule, pour
+#                                       reprendre la chaîne après une rotation faite console arrêtée
+# Un fichier en ajout seul ne se tronque, ne se réécrit, ne se renomme ni ne s'efface, même par root,
+# tant que root n'a pas retiré l'attribut : il faut CAP_LINUX_IMMUTABLE pour cela.
+#
+# Ordre de logrotate (3.19, logrotate.c) : firstaction, suppression des fichiers en surnombre,
+# prerotate, renommage et création, postrotate, suppression du plus ancien, lastaction. D'où :
+#   firstaction  avant-rotation   retire +a, pour que logrotate puisse renommer et effacer
+#   postrotate   apres-rotation   remet +a sur le nouveau fichier, puis SIGHUP à la console
+#   lastaction   fin-rotation     remet +a et 0440 sur les fichiers tournés qui restent
+# Entre les deux, quelques millisecondes une fois par mois, le fichier courant n'est pas en ajout
+# seul : la copie de chaque ligne dans journald couvre cet intervalle.
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset TMPDIR BASH_ENV ENV CDPATH
+umask 077
+
+PARENT=/var/log/fluid-ng
+REP=$PARENT/admin
+JOURNAL=$REP/audit.jsonl
+# Le journal d'avant le renommage : tant qu'il existe et que le neuf n'existe pas, rien ne naît à côté (une chaîne
+# neuve couperait la chaîne en deux, et le déplacement refuserait ensuite le répertoire neuf).
+FORMER_JOURNAL=/var/log/zcs-ng/admin/audit.jsonl
+GROUPE=fluid-ng-admin
+UNITE=fluid-ng-admin.service
+
+erreur() { echo "fluid-ng-admin-journal : $*" >&2; }
+
+# Attribut « a » de chattr : le premier champ de lsattr, avant le nom.
+ajout_seul() {
+  local attributs
+  attributs=$(lsattr -d "$1" 2>/dev/null) || return 1
+  [[ ${attributs%% *} == *a* ]]
+}
+
+# fixer <fichier> <mode> : root:$GROUPE, ce mode, puis +a. Un fichier en ajout seul refuse
+# chown et chmod : l'attribut est retiré le temps de corriger, s'il le faut.
+fixer() {
+  local f=$1 mode=$2
+  if [ -L "$f" ] || [ ! -f "$f" ]; then
+    erreur "$f is not a regular file"
+    return 1
+  fi
+  if [ "$(stat -c '%U:%G %a' "$f")" != "root:$GROUPE ${mode#0}" ]; then
+    chattr -a "$f" 2>/dev/null
+    chown "root:$GROUPE" "$f" && chmod "$mode" "$f" || return 1
+  fi
+  ajout_seul "$f" || chattr +a "$f" 2>/dev/null
+  if ! ajout_seul "$f"; then
+    erreur "$f: chattr +a refused. A file system that allows it (ext4, xfs, btrfs) and CAP_LINUX_IMMUTABLE are needed"
+    return 1
+  fi
+}
+
+tournes() {
+  local f
+  for f in "$JOURNAL"-[0-9]*; do
+    [ -f "$f" ] && [ ! -L "$f" ] && echo "$f"
+  done
+}
+
+preparer() {
+  local d f bon=0
+  if [ -e "$FORMER_JOURNAL" ] && [ ! -e "$JOURNAL" ]; then
+    erreur "the audit log from before the renaming ($FORMER_JOURNAL) has not been moved: run the installer, which moves it first"
+    return 3
+  fi
+  for d in "$PARENT" "$REP"; do
+    if [ -L "$d" ] || { [ -e "$d" ] && [ ! -d "$d" ]; }; then
+      erreur "$d is not a directory"
+      return 1
+    fi
+  done
+  install -d -o root -g root -m 0755 "$PARENT" || return 1
+  install -d -o root -g "$GROUPE" -m 0750 "$REP" || return 1
+  if [ ! -e "$JOURNAL" ] && [ ! -L "$JOURNAL" ]; then
+    install -o root -g "$GROUPE" -m 0660 /dev/null "$JOURNAL" || return 1
+  fi
+  fixer "$JOURNAL" 0660 || return 1
+  while IFS= read -r f; do fixer "$f" 0440 || bon=1; done < <(tournes)
+  return "$bon"
+}
+
+avant_rotation() {
+  local f
+  chattr -a "$JOURNAL" 2>/dev/null
+  while IFS= read -r f; do chattr -a "$f"; done < <(tournes)
+  return 0
+}
+
+# Le service (la console, ou l'agent) rouvre son journal sur SIGHUP et y écrit aussitôt une ligne
+# journal.raccord : un fichier non vide dit qu'il ne tient plus l'ancien.
+apres_rotation() {
+  local i
+  fixer "$JOURNAL" 0660 || return 1
+  systemctl is-active --quiet "$UNITE" || return 0
+  if ! systemctl reload "$UNITE"; then
+    erreur "$UNITE did not receive SIGHUP: the service still writes to the rotated file"
+    return 1
+  fi
+  for i in $(seq 1 20); do
+    [ -s "$JOURNAL" ] && return 0
+    sleep 0.5
+  done
+  erreur "$UNITE did not reopen its log; the service still writes to the rotated file"
+  return 1
+}
+
+fin_rotation() {
+  local f bon=0
+  while IFS= read -r f; do fixer "$f" 0440 || bon=1; done < <(tournes)
+  fixer "$JOURNAL" 0660 || bon=1
+  return "$bon"
+}
+
+if [ "$(id -u)" -ne 0 ]; then
+  erreur "must be run as root"
+  exit 2
+fi
+verbe=${1:-}
+case "$verbe" in
+  *-acme)
+    verbe=${verbe%-acme}
+    REP=$PARENT/admin-acme
+    JOURNAL=$REP/acme.jsonl
+    FORMER_JOURNAL=/var/log/zcs-ng/admin-acme/acme.jsonl
+    GROUPE=fluid-ng-acme
+    UNITE=fluid-ng-admin-acme.service
+    ;;
+esac
+case "$verbe" in
+  preparer) preparer ;;
+  avant-rotation) avant_rotation ;;
+  apres-rotation) apres_rotation ;;
+  fin-rotation) fin_rotation ;;
+  *) erreur "usage: fluid-ng-admin-journal preparer|avant-rotation|apres-rotation|fin-rotation[-acme]"; exit 2 ;;
+esac

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<p dir=\"rtl\">\x80שלום עול")
-string("")
-int(2000)

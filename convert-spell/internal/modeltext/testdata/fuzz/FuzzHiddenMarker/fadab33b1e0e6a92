@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('k')
-byte('+')
-byte('&')
-byte('G')
-byte('0')
-bool(false)

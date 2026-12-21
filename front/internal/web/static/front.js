@@ -1464,7 +1464,7 @@
   var titleTag = document.querySelector('title');
   if (titleTag) new MutationObserver(retitle).observe(titleTag, { childList: true, characterData: true, subtree: true });
   var channel = null;
-  try { channel = new BroadcastChannel('zcs-ng-courrier'); } catch (e) { channel = null; }
+  try { channel = new BroadcastChannel('fluid-ng-courrier'); } catch (e) { channel = null; }
   // A tab that opens asks the others for the count it would otherwise wait for.
   if (channel) {
     channel.onmessage = function (e) {
@@ -1475,7 +1475,7 @@
   }
   // A signed-in page only (the sign-in page has no session to listen with).
   if (lockable && document.body.dataset.csrf) {
-    navigator.locks.request('zcs-ng-avis', function () {
+    navigator.locks.request('fluid-ng-avis', function () {
       leader = true;
       listenForChanges();
       return new Promise(function () { /* held as long as the tab lives */ });
@@ -1511,7 +1511,7 @@
       : (a[0].objet || T('(no subject)'));
     try {
       // One notice, replaced as mail keeps coming (tag), silent when the tab chimes itself.
-      var note = new Notification(title, { body: body, tag: 'zcs-ng-courrier', silent: told.quiet });
+      var note = new Notification(title, { body: body, tag: 'fluid-ng-courrier', silent: told.quiet });
       note.onclick = function () {
         window.focus();
         if (location.pathname.indexOf(prefix + '/d/') !== 0) location.href = prefix + '/d/2';

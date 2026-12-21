@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>:0{Content:;position:;top:;left:;width:;height:")
-string("")
-int(2000)

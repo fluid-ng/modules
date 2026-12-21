@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@0{.C{letter-spACing:</stYle><A stYle=letter-spACing:><A ClAss=\"C\">")
-string("0")
-int(2103)

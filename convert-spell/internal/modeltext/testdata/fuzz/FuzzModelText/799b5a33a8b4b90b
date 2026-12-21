@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>0{Color:}:0{Color:#000</stYle><A href=http://><p></A>")
-string("")
-int(2000)

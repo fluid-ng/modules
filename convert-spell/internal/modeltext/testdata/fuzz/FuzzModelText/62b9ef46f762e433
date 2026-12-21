@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0<td>0<B>0<td>0<B>0")
-string("0")
-int(2011)

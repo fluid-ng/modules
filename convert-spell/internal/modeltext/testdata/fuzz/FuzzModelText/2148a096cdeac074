@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>0{font:0\x80\xff\xc1\xc1\x00\x000")
-string("0")
-int(1857)

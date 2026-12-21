@@ -1,0 +1,48 @@
+{
+  "log": {
+    "filePath": "/usr/lib/fluid-ng-office-ds/documentserver/server/Common/config/log4js/production.json"
+  },
+  "storage": {
+    "fs": {
+      "folderPath": "/var/lib/fluid-ng-office-ds/cache/files"
+    }
+  },
+  "aiSettings": {
+    "enable": false,
+    "allowBrowserProxy": false,
+    "allowedCorsOrigins": []
+  },
+  "wopi": {
+    "enable": false
+  },
+  "externalRequest": {
+    "directIfIn": {
+      "allowList": [],
+      "jwtToken": true
+    },
+    "action": {
+      "allow": false
+    }
+  },
+  "services": {
+    "CoAuthoring": {
+      "server": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "docbuilderEnable": false,
+        "convertServiceEnable": false
+      },
+      "autoAssembly": {
+        "enable": false
+      },
+      "requestDefaults": {
+        "rejectUnauthorized": true
+      }
+    }
+  },
+  "FileConverter": {
+    "converter": {
+      "x2tPath": "/usr/lib/fluid-ng-office-ds/bin/fluid-ng-office-ds-x2t"
+    }
+  }
+}

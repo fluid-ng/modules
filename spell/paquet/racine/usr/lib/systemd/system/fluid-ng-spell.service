@@ -1,0 +1,55 @@
+# fluid-ng-spell : correcteur orthographique de Zimbra, à la place d'Apache, de PHP et d'aspell.php.
+# Il n'écoute pas lui-même : il prend le socket de fluid-ng-spell.socket. Il lance aspell, sans shell,
+# dans ce même bac à sable. Il n'écrit rien, ne joint rien, et n'a pas de réseau à lui : le socket
+# vient de systemd, dans l'espace réseau de la machine.
+# Ni activé ni démarré par le paquet : voir fluid-ng-spell-config.
+[Unit]
+Description=fluid-ng-spell: spell checker for Zimbra
+Requires=fluid-ng-spell.socket
+After=fluid-ng-spell.socket
+ConditionPathExists=/etc/fluid-ng-spell/fluid-ng-spell.conf
+
+[Service]
+Type=simple
+User=fluid-ng-spell
+Group=fluid-ng-spell
+ExecStart=/usr/lib/fluid-ng-spell/fluid-ng-spell -listen systemd
+UMask=0077
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=10s
+# Quelques processus aspell par dictionnaire : on borne la mémoire, et le noyau tue ce service plutôt
+# que mailboxd s'il manque de mémoire.
+MemoryHigh=384M
+MemoryMax=512M
+TasksMax=128
+OOMScoreAdjust=500
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

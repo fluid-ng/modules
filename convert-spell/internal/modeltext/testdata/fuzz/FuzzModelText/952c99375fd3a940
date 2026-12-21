@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0000 0000 0")
-string("0\x9c\xa0\xb20\xcb")
-int(2000)

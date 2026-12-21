@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('H')
-byte('\x00')
-byte('J')
-byte('\x00')
-byte('7')
-bool(false)

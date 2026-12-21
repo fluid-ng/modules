@@ -1,7 +1,7 @@
 # Correcteur orthographique : remplacer Apache et PHP par un service Go
 
-État au 2026-11-09. L'étude est faite, et la décision prise (voir « Décisions ») : le service `zcs-ng-spell` remplace
-Apache et PHP. Le paquet est fait (`paquets/fluid-ng-spell/` de zcs-ng). Il passe ses essais en conteneur,
+État au 2026-11-09. L'étude est faite, et la décision prise (voir « Décisions ») : le service `fluid-ng-spell` remplace
+Apache et PHP. Le paquet est fait (`paquets/fluid-ng-spell/` de Fluid-NG). Il passe ses essais en conteneur,
 mais pas encore son essai réel. Les mentions veulent dire :
 - **Établi** : lu dans les sources, ou mesuré au banc décrit plus bas ;
 - **Supposé** : à vérifier.
@@ -10,7 +10,7 @@ mais pas encore son essai réel. Les mentions veulent dire :
 
 - Zimbra ne garde httpd 2.4.62, apr 1.5.2, apr-util 1.6.1 et PHP 8.3.0 que pour un seul script, `aspell.php`.
   mailboxd le joint sur le port 7780 quand Classic demande `CheckSpellingRequest`. Personne d'autre ne l'appelle.
-- Le service `cmd/zcs-ng-spell` rend la même réponse qu'`aspell.php`. Au banc, avec le même aspell et les mêmes
+- Le service `cmd/fluid-ng-spell` rend la même réponse qu'`aspell.php`. Au banc, avec le même aspell et les mêmes
   dictionnaires, la sortie est identique sur les 14 cas, à deux écarts voulus près :
   - au plus 10 suggestions par mot, alors que Classic n'en montre que 5 ;
   - l'apostrophe typographique ’ ne coupe plus les mots. `aspell.php` signalait « aujourd » dans « aujourd’hui ».
@@ -19,7 +19,7 @@ mais pas encore son essai réel. Les mentions veulent dire :
   hunspell-fr est bien meilleur sur le français récent, mais environ 100 fois plus lent dès qu'il cherche des
   suggestions. Le choix est fait : aspell, hunspell plus tard (voir « Décisions »).
 - Le front n'a pas besoin de ce service : le correcteur du navigateur suffit.
-- Pour livrer : un paquet `zcs-ng-spell` sur le contrat de `zcs-ng-eas`, `zimbraSpellCheckURL` pointé sur
+- Pour livrer : un paquet `fluid-ng-spell` sur le contrat de `fluid-ng-eas`, `zimbraSpellCheckURL` pointé sur
   `http://127.0.0.1:7780/aspell.php`, et sept paquets de moins à construire et à suivre.
 
 ## Ce qui existe (établi)
@@ -46,7 +46,7 @@ mais pas encore son essai réel. Les mentions veulent dire :
   depuis `StringMap::add` et `Config::lookup_list`) touche la 0.60.8. Debian l'a corrigée en 0.60.8-4, et la
   0.60.8.1 corrige deux débordements trouvés par OSS-Fuzz. Le chemin passe par la configuration, pas par la
   vérification d'un mot : le prototype ne transmet que des noms de dictionnaire de sa liste. Fait depuis : la
-  recette 0057 de zcs-ng monte aspell en 0.60.8.3, qui a ce correctif depuis la 0.60.8.1.
+  recette 0057 de Fluid-NG monte aspell en 0.60.8.3, qui a ce correctif depuis la 0.60.8.1.
 
 ### Le protocole d'`aspell.php` (zm-aspell, `src/php/aspell.php`)
 
@@ -199,13 +199,13 @@ serait le plus dur. Ce n'est pas pour maintenant.
 
 ## Le prototype
 
-`cmd/zcs-ng-spell`, `internal/spell` et `internal/sdsocket`, sans aucune dépendance nouvelle.
+`cmd/fluid-ng-spell`, `internal/spell` et `internal/sdsocket`, sans aucune dépendance nouvelle.
 
 ```
-zcs-ng-spell                                 aspell de Zimbra s'il existe, sinon /usr/bin/aspell
-zcs-ng-spell -listen systemd                 sur le socket que tient zcs-ng-spell.socket
-zcs-ng-spell -health 127.0.0.1:7780          interroge le service, puis s'arrête
-zcs-ng-spell -engine hunspell -dictionaries fr_FR,en_US
+fluid-ng-spell                                 aspell de Zimbra s'il existe, sinon /usr/bin/aspell
+fluid-ng-spell -listen systemd                 sur le socket que tient fluid-ng-spell.socket
+fluid-ng-spell -health 127.0.0.1:7780          interroge le service, puis s'arrête
+fluid-ng-spell -engine hunspell -dictionaries fr_FR,en_US
 ```
 
 | Option | Défaut | Rôle |
@@ -285,14 +285,14 @@ rien d'installé ne les appelle.
 
 ## Le livrer comme module
 
-### Le paquet `zcs-ng-spell`
+### Le paquet `fluid-ng-spell`
 
-Il suit le contrat de `zcs-ng-eas` (`docs/zcs-ng-eas.md` de zcs-ng) :
-- un binaire statique, `/usr/lib/zcs-ng-spell` et `/usr/sbin/zcs-ng-spell-config install|status|remove` ;
-- une configuration sans secret dans `/etc/zcs-ng-spell/`, et pas d'état ;
-- un utilisateur dédié `zcs-ng-spell`, et rien sous `/opt/zimbra` sinon la lecture de l'aspell de Zimbra ;
+Il suit le contrat de `fluid-ng-eas` (`docs/fluid-ng-eas.md` de Fluid-NG) :
+- un binaire statique, `/usr/lib/fluid-ng-spell` et `/usr/sbin/fluid-ng-spell-config install|status|remove` ;
+- une configuration sans secret dans `/etc/fluid-ng-spell/`, et pas d'état ;
+- un utilisateur dédié `fluid-ng-spell`, et rien sous `/opt/zimbra` sinon la lecture de l'aspell de Zimbra ;
 - deux dépendances : `zimbra-aspell`, le moteur, et `zimbra-spell-components (>= 2.0.24)`, les dictionnaires. Depuis
-  2.0.24, ce méta ne tire plus ni httpd ni PHP : un `apt install zcs-ng-spell` amène tout ce qu'il faut ;
+  2.0.24, ce méta ne tire plus ni httpd ni PHP : un `apt install fluid-ng-spell` amène tout ce qu'il faut ;
 - une unité durcie comme celle d'EAS :
   - `IPAddressAllow=localhost` et `IPAddressDeny=any` ;
   - `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX` ;
@@ -304,13 +304,13 @@ Il suit le contrat de `zcs-ng-eas` (`docs/zcs-ng-eas.md` de zcs-ng) :
 
 ### `install`
 
-Ce que fait `zcs-ng-spell-config install` (fait, `paquets/fluid-ng-spell/` de zcs-ng) :
+Ce que fait `fluid-ng-spell-config install` (fait, `paquets/fluid-ng-spell/` de Fluid-NG) :
 1. Vérifier les prérequis : l'aspell de Zimbra, qui doit donner au moins un dictionnaire sous le compte
-   `zcs-ng-spell`, Zimbra et le compte du service. Sinon, rien n'est changé (code 3).
-2. Garder une fois la valeur de `zimbraSpellCheckURL` du serveur, dans `/etc/zcs-ng-spell/url-avant`, pour le
+   `fluid-ng-spell`, Zimbra et le compte du service. Sinon, rien n'est changé (code 3).
+2. Garder une fois la valeur de `zimbraSpellCheckURL` du serveur, dans `/etc/fluid-ng-spell/url-avant`, pour le
    retour arrière. Ce n'est jamais la nôtre.
 3. Arrêter le correcteur de Zimbra s'il tourne (`zmspellctl stop`) : son httpd tient `*:7780`.
-4. Poser `zcs-ng-spell.conf`, démarrer le socket puis le service, et contrôler sa santé (`zcs-ng-spell -health
+4. Poser `fluid-ng-spell.conf`, démarrer le socket puis le service, et contrôler sa santé (`fluid-ng-spell -health
    127.0.0.1:7780`, sous le compte du service). Sur un échec, l'état d'avant est remis (code 5).
 5. Poser `zimbraSpellCheckURL` sur le serveur : `http://127.0.0.1:7780/aspell.php`.
 6. Retirer le service `spell` de Zimbra : `zmprov ms <serveur> -zimbraServiceEnabled spell
@@ -318,7 +318,7 @@ Ce que fait `zcs-ng-spell-config install` (fait, `paquets/fluid-ng-spell/` de zc
 
 Les appels à `zmprov` se font sous `zimbra`, bornés à 60 s.
 
-`remove` arrête le socket et le service, retire `zcs-ng-spell.conf`, et vide `zimbraSpellCheckURL` si c'est la
+`remove` arrête le socket et le service, retire `fluid-ng-spell.conf`, et vide `zimbraSpellCheckURL` si c'est la
 nôtre. mailboxd répond alors `available="0"`, et Classic dit que la vérification n'est pas disponible. C'est sans
 danger, et c'est la coupure d'urgence. `remove` ne relance pas le correcteur de Zimbra : il affiche l'adresse
 d'avant, et le retour arrière se fait à la main (« Migration », point 4).
@@ -327,7 +327,7 @@ d'avant, et le retour arrière se fait à la main (« Migration », point 4).
 
 ### Les essais du paquet
 
-- `paquets/fluid-ng-spell/ci.sh` de zcs-ng : les essais Go, govulncheck, deux constructions comparées octet par octet,
+- `paquets/fluid-ng-spell/ci.sh` de Fluid-NG : les essais Go, govulncheck, deux constructions comparées octet par octet,
   `verifier.py` (contenu, propriétaires, durcissement des unités), puis l'essai en conteneur.
 - `essai-conteneur.sh`, sur Ubuntu 22.04 et 24.04 (images épinglées) : Zimbra, systemd et aspell y sont des
   doublures. Il vérifie :
@@ -337,7 +337,7 @@ d'avant, et le retour arrière se fait à la main (« Migration », point 4).
   - la mise à jour, la suppression et la purge.
 
   Il est conforme sur les deux.
-- `essais/reel/correcteur-reel.py`, sur une VM Zimbra, en sudoer : Classic corrige par `zcs-ng-spell`. Le
+- `essais/reel/correcteur-reel.py`, sur une VM Zimbra, en sudoer : Classic corrige par `fluid-ng-spell`. Le
   script prend d'abord la réponse d'`aspell.php` comme référence, installe le paquet, puis compare en français
   et en anglais : mêmes mots et mêmes suggestions. Il vérifie aussi :
   - les mots ignorés du compte ;
@@ -351,7 +351,7 @@ d'avant, et le retour arrière se fait à la main (« Migration », point 4).
 
 ### Plusieurs serveurs
 
-`zimbraSpellCheckURL` se lit sur le serveur de boîtes local. Le plus simple est un `zcs-ng-spell` par serveur de
+`zimbraSpellCheckURL` se lit sur le serveur de boîtes local. Le plus simple est un `fluid-ng-spell` par serveur de
 boîtes, en boucle locale : le service est léger. Sinon, il faut écouter sur une interface, avec `-allowed` limité
 aux serveurs de boîtes.
 
@@ -386,11 +386,11 @@ Avec hunspell, ils seraient remplacés par hunspell et ses dictionnaires.
 - `utilfunc.sh` (ligne 2554), `globals.sh` et `zmupgrade.pm` (ligne 202) ;
 - `zmcontrol` et `zmrcd` : le service `spell`.
 
-L'installeur de zcs-ng pose `zcs-ng-spell` et appelle `install` après `zmsetup`, comme pour EAS.
+L'installeur de Fluid-NG pose `fluid-ng-spell` et appelle `install` après `zmsetup`, comme pour EAS.
 
 ### Migration d'un serveur existant
 
-1. Installer `zcs-ng-spell`, puis lancer `zcs-ng-spell-config install`. httpd est arrêté, et l'URL est basculée.
+1. Installer `fluid-ng-spell`, puis lancer `fluid-ng-spell-config install`. httpd est arrêté, et l'URL est basculée.
 2. Faire vérifier par un utilisateur, dans Classic, un texte avec une faute.
 3. Après validation : `apt purge zimbra-spell zimbra-apache zimbra-apache-components zimbra-httpd zimbra-php
    zimbra-apr-util zimbra-apr`. On garde aspell et ses dictionnaires.
@@ -399,9 +399,9 @@ L'installeur de zcs-ng pose `zcs-ng-spell` et appelle `install` après `zmsetup`
 
 ## Décisions (2026-11-08)
 
-1. httpd, apr, apr-util et PHP sont retirés de la distribution, au profit de `zcs-ng-spell`.
+1. httpd, apr, apr-util et PHP sont retirés de la distribution, au profit de `fluid-ng-spell`.
 2. Le moteur est **aspell** : sa sortie est celle d'`aspell.php` au banc, et il est rapide. hunspell reste une option,
    pour plus tard.
-3. Le paquet et la commande s'appellent `zcs-ng-spell` (`cmd/zcs-ng-spell`).
+3. Le paquet et la commande s'appellent `fluid-ng-spell` (`cmd/fluid-ng-spell`).
 4. Le port reste 7780, sur 127.0.0.1 seulement : mailboxd le joint par `zimbraSpellCheckURL`, et rien ne doit
    l'atteindre de l'extérieur.

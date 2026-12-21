@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<link rel=\"stYlesheeT\"href=dAtA:>")
-string("")
-int(2015)

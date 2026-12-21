@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@0{.t{displAY:</stYle><A ClAss=\"t\">")
-string("0")
-int(1938)

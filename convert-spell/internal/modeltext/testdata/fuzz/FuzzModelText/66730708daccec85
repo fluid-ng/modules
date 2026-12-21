@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0<A00 stYle=top:00000><div stYle=\"top:0000;top:0000;top:0000;top:00000\">")
-string("")
-int(1935)

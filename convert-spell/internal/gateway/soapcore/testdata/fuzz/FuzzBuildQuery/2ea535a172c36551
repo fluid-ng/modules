@@ -1,9 +1,0 @@
-go test fuzz v1
-string("\U00067e15 愖 톊 \U0007b42a \U000644df \U00071c5f \U00067e15 裒 愖 톊 \U0007b42a \U000644df \U000644f8")
-string("0")
-string("\uf267")
-string("⇾ 戎")
-int64(1762041600123)
-int64(53)
-byte('\x00')
-string("0")

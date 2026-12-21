@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A><C><A0><A0><C><div><A>")
-string("0")
-int(2005)

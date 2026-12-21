@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("{\"\":\"0&\",\"0\xed\x820\xfc\xc5000\"0")

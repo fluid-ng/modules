@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<s0\x00>")
-string("")
-int(1916)

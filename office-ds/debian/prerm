@@ -1,0 +1,20 @@
+#!/bin/sh
+# fluid-ng-office-ds : avant suppression ou mise à jour. Le service lit l'arbre que dpkg va remplacer :
+# il est arrêté dans tous les cas, proprement (les éditions en cours sont rendues au serveur de courrier,
+# au moins 30 s).
+# postinst le relance si le module est actif.
+set -e
+
+case "$1" in
+  remove|deconfigure|upgrade|failed-upgrade)
+    if [ -d /run/systemd/system ]; then
+      systemctl stop fluid-ng-office-ds-relais.service 2>/dev/null || true
+      systemctl stop fluid-ng-office-ds.service 2>/dev/null || true
+      if [ "$1" = remove ]; then
+        systemctl disable fluid-ng-office-ds-relais.service fluid-ng-office-ds.service >/dev/null 2>&1 || true
+      fi
+    fi
+    ;;
+esac
+
+exit 0

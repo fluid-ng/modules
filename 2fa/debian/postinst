@@ -1,0 +1,34 @@
+#!/bin/sh
+# fluid-ng-2fa : postinstallation. Une première installation n'active rien : Zimbra peut être arrêté,
+# et un mailboxd relancé sans l'avoir décidé couperait tout le monde. C'est
+# « fluid-ng-2fa-config install » qui l'active.
+set -e
+
+case "$1" in
+  configure)
+    # Le module a changé de nom : le migrateur refait ce que l'ancien nom laissait (extensions, liens
+    # d'activation, unités sous le nom neuf). Rien à faire sur une première installation.
+    /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-2fa
+    # $2 vide ne dit pas « première installation » : pour dpkg, le paquet neuf est toujours neuf, même quand le
+    # module tournait sous l'ancien nom. Le migrateur le sait : suite répond 0 s'il l'a déplacé, 1 pour une
+    # première installation, 3 s'il ne peut pas savoir (alors l'installation échoue).
+    # Mise à jour d'un module actif : le nouveau jar, et mailboxd relancé pour qu'il le charge (pas
+    # de relance si c'est le jar même que mailboxd a chargé). Le lien fait foi : un module retiré
+    # par « remove » ne revient pas tout seul.
+    # FLUIDNG_2FA_SANS_REDEMARRAGE=1 (ou ZCSNG_2FA_SANS_REDEMARRAGE=1, l'ancien nom) laisse la relance à l'installeur.
+    voie=0
+    [ -n "${2:-}" ] || /usr/lib/fluid-ng/fluid-ng-migrer suite fluid-ng-2fa || voie=$?
+    case $voie in
+      0)
+        if { [ -L /opt/zimbra/lib/ext/fluid-ng-2fa/zetatwofactorauth.jar ] || [ -L /opt/zimbra/lib/ext/zcs-ng-2fa/zetatwofactorauth.jar ]; }; then
+          /usr/sbin/fluid-ng-2fa-config install \
+            || echo "fluid-ng-2fa : mise à jour non appliquée, à relancer : fluid-ng-2fa-config install" >&2
+        fi
+        ;;
+      1) ;; # première installation : rien n'est activé, c'est fluid-ng-2fa-config install qui le fait
+      *) exit 1 ;; # suite a refusé (3) ou n'a pas su : sa sortie dit pourquoi
+    esac
+    ;;
+esac
+
+exit 0

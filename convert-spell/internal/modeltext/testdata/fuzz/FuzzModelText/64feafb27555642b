@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<n><n0><n><n><n>")
-string("")
-int(2014)

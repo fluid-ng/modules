@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('!')
-byte('v')
-byte('²')
-byte('\u008b')
-byte('{')
-bool(true)

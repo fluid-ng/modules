@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@mediA \x8a")
-string("")
-int(2000)

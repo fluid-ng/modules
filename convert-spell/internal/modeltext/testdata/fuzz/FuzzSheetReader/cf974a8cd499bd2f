@@ -1,2 +1,0 @@
-go test fuzz v1
-string("0{@0{\xb3\xb3{\xbe\xbe\xbe\xbe{@0{")

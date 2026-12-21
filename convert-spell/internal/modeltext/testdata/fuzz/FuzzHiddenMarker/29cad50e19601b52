@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('\\')
-byte('\x13')
-byte('\x00')
-byte('\x00')
-byte('R')
-bool(false)

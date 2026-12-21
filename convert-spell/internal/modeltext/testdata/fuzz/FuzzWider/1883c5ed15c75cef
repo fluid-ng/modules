@@ -1,2 +1,0 @@
-go test fuzz v1
-string("\ue2cb\ue2c1")

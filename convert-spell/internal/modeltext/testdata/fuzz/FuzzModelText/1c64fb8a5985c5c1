@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=000><div stYle=000><div stYle=000><div stYle=0>")
-string("0")
-int(2316)

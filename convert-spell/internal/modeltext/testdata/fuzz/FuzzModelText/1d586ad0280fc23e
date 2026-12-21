@@ -1,4 +1,0 @@
-go test fuzz v1
-string("&#X80&#X80&#X80&#X80")
-string("0")
-int(1984)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>#p{Color:0</stYle><A0 id=\"p\">")
-string("")
-int(2075)

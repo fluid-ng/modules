@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Command admin: the zcs-ng administration console.
+// Command admin: the Fluid-NG administration console.
 //
 //	admin -demo                                  fictitious directory, to work on the console without Zimbra
 //	admin -zimbra https://127.0.0.1:7071 -zimbra-name mail.example.org -zimbra-ca /path/ca.pem -audit /var/log/fluid-ng/admin/audit.jsonl
@@ -320,7 +320,7 @@ func demoACME(dir admin.Directory) *acmeadmin.Demo {
 }
 
 // checkSecondFactor refuses, at the start, a requirement of the second factor that this server cannot meet: the extension
-// that gives it (fluid-ng-2fa, once zcs-ng-2fa) is a recommendation of the package, not a dependency, so a console
+// that gives it (fluid-ng-2fa, once fluid-ng-2fa) is a recommendation of the package, not a dependency, so a console
 // installed without it starts with the requirement off, and says plainly why it will not start with it on. The demo
 // has no server to ask.
 func checkSecondFactor(require, demoMode bool, statusPath string) error {

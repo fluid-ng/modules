@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Fluid-NG <dev@fluid-ng.com>
+Date: Thu, 26 Nov 2026 00:00:00 +0000
+Subject: [PATCH] Call successfulSecondFactorLogin after a correct code
+
+ZetaTwoFactorAuth.authenticate judges a TOTP code, an email code or a
+scratch code. After a correct one, it calls the lockout policy's
+successfulSecondFactorLogin, which empties the account's second-factor
+failure count. ZetaScratchCodes.authenticate does the same after a
+correct scratch code. A wrong code calls failedSecondFactorLogin.
+
+successfulSecondFactorLogin is in the LdapLockoutPolicy of zcs-ng's
+zm-mailbox (patch 0037); the package depends on the
+zimbra-common-core-jar that carries it.
+---
+ .../src/com/btactic/twofactorauth/ZetaScratchCodes.java    | 7 +++++++
+ .../src/com/btactic/twofactorauth/ZetaTwoFactorAuth.java   | 7 +++++++
+ 2 files changed, 14 insertions(+)
+
+diff --git a/extension/src/com/btactic/twofactorauth/ZetaScratchCodes.java b/extension/src/com/btactic/twofactorauth/ZetaScratchCodes.java
+index f7ee4c7..20688d8 100644
+--- a/extension/src/com/btactic/twofactorauth/ZetaScratchCodes.java
++++ b/extension/src/com/btactic/twofactorauth/ZetaScratchCodes.java
+@@ -252,6 +252,7 @@ public class ZetaScratchCodes implements ScratchCodes {
+             ZimbraLog.account.error("invalid scratch code");
+             throw AuthFailedServiceException.TWO_FACTOR_AUTH_FAILED(account.getName(), acctNamePassedIn, "invalid scratch code");
+         }
++        successfulSecondFactorLogin();
+     }
+ 
+     public boolean checkScratchCodes(String scratchCode) throws ServiceException {
+@@ -306,4 +307,10 @@ public class ZetaScratchCodes implements ScratchCodes {
+         lockoutPolicy.failedSecondFactorLogin();
+     }
+ 
++    /** A correct code: the lockout policy empties the account's second-factor failure count. */
++    private void successfulSecondFactorLogin() throws ServiceException {
++        LdapLockoutPolicy lockoutPolicy = new LdapLockoutPolicy(Provisioning.getInstance(), account);
++        lockoutPolicy.successfulSecondFactorLogin();
++    }
++
+ }
+diff --git a/extension/src/com/btactic/twofactorauth/ZetaTwoFactorAuth.java b/extension/src/com/btactic/twofactorauth/ZetaTwoFactorAuth.java
+index 53bd1d8..32407a9 100644
+--- a/extension/src/com/btactic/twofactorauth/ZetaTwoFactorAuth.java
++++ b/extension/src/com/btactic/twofactorauth/ZetaTwoFactorAuth.java
+@@ -408,6 +408,7 @@ public class ZetaTwoFactorAuth extends TwoFactorAuth {
+             ZimbraLog.account.error("invalid two-factor code");
+             throw AuthFailedServiceException.TWO_FACTOR_AUTH_FAILED(account.getName(), acctNamePassedIn, "invalid two-factor code");
+         }
++        successfulSecondFactorLogin();
+     }
+ 
+     @Override
+@@ -608,6 +609,12 @@ public class ZetaTwoFactorAuth extends TwoFactorAuth {
+         lockoutPolicy.failedSecondFactorLogin();
+     }
+ 
++    /** A correct code: the lockout policy empties the account's second-factor failure count. */
++    private void successfulSecondFactorLogin() throws ServiceException {
++        LdapLockoutPolicy lockoutPolicy = new LdapLockoutPolicy(Provisioning.getInstance(), account);
++        lockoutPolicy.successfulSecondFactorLogin();
++    }
++
+     public void storeEmailCode() throws ServiceException {
+         int emailCodeLength = getGlobalConfig().getTwoFactorAuthEmailCodeLength();
+         String emailCode = RandomStringUtils.randomNumeric(emailCodeLength);

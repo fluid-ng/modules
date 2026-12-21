@@ -1,0 +1,27 @@
+{
+  "paquet": "fluid-ng-admin",
+  "version": "0.14.0",
+  "revision": "fluidng1",
+  "date_vide": 1797198024,
+  "depot": "https://github.com/fluid-ng/modules",
+  "commit": "068e33a3fd522064e52fa92fd0788230e9a79873",
+  "source_date_epoch": 1797513183,
+  "go": "go1.27.5",
+  "sha256_binaire": "13cbdb49da13f27c9fa0dd825a4c3c32a3c5ad760b8057a1b62dca0a74773b83",
+  "sha256_acme": "8eec77d77985366d2b6f0dbaddebf9df6892d40082e7c54982075ef294ddd6b3",
+  "sha256_acme_gestes": "cee1311e110618cae4eabcd12b9f5a19628798d75bc501c07c600cdd56d34dfb",
+  "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
+  "veille": {
+    "modules": "vendor/modules.txt de l'arbre : la console lie golang.org/x/text, et golang.org/x/net (html, html/atom, html/charset) par la lecture des corps ; l'agent ACME golang.org/x/crypto (acme) et golang.org/x/net (dns/dnsmessage), ses gestes rien ; voir THIRD_PARTY.md",
+    "api": [
+      "Zimbra SOAP urn:zimbraAdmin (zm-mailbox, AdminService)",
+      "droits délégués : ACLAccessManager, zimbraACE",
+      "zcs-ng-eas, interface de la console (/zcs-ng-eas/appareils, /zcs-ng-eas/domaine, /healthz sans jeton ; eas-zcsng16 e0fdcb03, droit refusé à un administrateur délégué : 403 « droit » avec le droit nommé ; identifiant d'appareil de 1 à 128 caractères [A-Za-z0-9._:-])",
+      "zcs-ng-front, socket de santé du webmail pour l'état des modules (zcs-ng-front-sante.socket, unix:/run/zcs-ng-front/sante.sock : GET /healthz et /healthz/zimbra, option -webmail de la console)",
+      "ACME RFC 8555 (Let's Encrypt, défi http-01), client golang.org/x/crypto/acme"
+    ],
+    "tiers": [
+      "https://github.com/bigskysoftware/htmx (2.0.11, voir THIRD_PARTY.md)"
+    ]
+  }
+}

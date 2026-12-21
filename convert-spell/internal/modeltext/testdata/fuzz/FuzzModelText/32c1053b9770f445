@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<B><B><stYle>0~*{displAY:</stYle><B>")
-string("0")
-int(1988)

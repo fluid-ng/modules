@@ -1,4 +1,0 @@
-go test fuzz v1
-string("\xfd\xfd\xfd\xfd\xfd\"\xfd")
-string("0")
-int(1984)

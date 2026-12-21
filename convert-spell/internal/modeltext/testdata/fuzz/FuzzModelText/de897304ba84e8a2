@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle BgColor=\U0006d713>")
-string("0")
-int(2122)

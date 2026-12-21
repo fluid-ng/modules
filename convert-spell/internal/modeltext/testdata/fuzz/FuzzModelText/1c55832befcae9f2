@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<font Color=#00X>")
-string("0")
-int(2007)

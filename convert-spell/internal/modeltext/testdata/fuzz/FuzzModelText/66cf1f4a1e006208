@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A Y Z \xd8 \x99=0 0 \xfa=1 Q=2 1 2 7 \xac \x82 r X>")
-string("")
-int(2090)

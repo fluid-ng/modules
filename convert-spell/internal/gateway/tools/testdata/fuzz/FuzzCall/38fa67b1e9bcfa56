@@ -1,2 +1,0 @@
-go test fuzz v1
-string("\"敠敠洠敠敠洕\"")

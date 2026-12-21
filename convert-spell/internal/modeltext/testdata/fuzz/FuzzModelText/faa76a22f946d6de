@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle><img stYle=\"width:\"><td></tr></tr>")
-string("")
-int(1843)

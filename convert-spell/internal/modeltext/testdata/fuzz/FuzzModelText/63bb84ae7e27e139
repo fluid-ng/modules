@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<B><A><BodY><BodY >")
-string("")
-int(1988)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@0{.A{Color-sCheme:dArk</stYle><A ClAss=\"A\"stYle=Color:light-dArk(,,>")
-string("")
-int(1890)

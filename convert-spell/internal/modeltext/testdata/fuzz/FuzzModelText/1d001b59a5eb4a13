@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<link rel=\"stYlesheet\"href= dAtA:,%0><stYle>@0{.C{Color:#000</stYle><A ClAss=\"C\">")
-string("0")
-int(1928)

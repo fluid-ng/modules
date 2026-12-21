@@ -16,6 +16,9 @@ import (
 
 // sectionFront is the mailbox metadata section of the front's own settings (mail.FrontPrefs). Its
 // own, apart from sectionClient, which is written whole: a key written here never erases another.
+// The name keeps what it was before the renaming to Fluid-NG, on purpose: it is written in the mailbox
+// of every user, and only the webmail reads it; another name would lose the settings of an account that
+// stayed idle, unless the old one were read for ever.
 const sectionFront = "zwc:zcsng-front"
 
 // The section's keys and their values; the default place is written as such, never empty.

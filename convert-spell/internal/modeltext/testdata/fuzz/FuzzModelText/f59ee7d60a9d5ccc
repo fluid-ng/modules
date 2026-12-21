@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@media 0{.C{direCtion:ltr</stYle><A0 stYle=direCtion:rtl ><A ClAss=\"C\"stYle=\"uniCode-Bidi:override\">    0 ")
-string("")
-int(2000)

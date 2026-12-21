@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0")
-string("ON 00")
-int(1920)

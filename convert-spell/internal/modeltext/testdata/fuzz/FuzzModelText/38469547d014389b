@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<link rel=\x8adAtA:><stYle>@0{*.C,0{Color:#000</stYle><A ClAss=\"C\">")
-string("")
-int(2000)

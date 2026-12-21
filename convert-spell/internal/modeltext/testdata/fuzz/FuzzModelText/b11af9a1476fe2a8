@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<p>AAAAAAA 00 AAAAA AAAA AAAAA AAAAAAA A")
-string("0\x8d  Aa\x97")
-int(2000)

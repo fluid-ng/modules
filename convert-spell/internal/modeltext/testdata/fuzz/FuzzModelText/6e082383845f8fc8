@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<img srC=Cid:\x01><img srC=Cid:\x1e>")
-string("0")
-int(2020)

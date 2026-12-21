@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('~')
-byte(')')
-byte('\x05')
-byte('ø')
-byte('û')
-bool(true)

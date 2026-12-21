@@ -1,0 +1,45 @@
+fluid-ng-eas
+==========
+
+Serveur Exchange ActiveSync 14.1 pour Zimbra, construit depuis fluid-ng-front
+(cmd/eas). Le commit et l'empreinte du binaire figurent dans la description du
+paquet (dpkg -s fluid-ng-eas).
+
+Une première installation n'active rien. L'installeur Fluid-NG, ou l'exploitant, lance :
+
+  fluid-ng-eas-config install [--zimbra URL] [--zimbra-ca FICHIER]
+  fluid-ng-eas-config status
+  fluid-ng-eas-config remove
+
+remove sert aussi de coupure d'urgence : il arrête le service et retire la route,
+et une mise à jour du paquet ne les rétablit pas.
+
+Accès : un compte n'entre que si zimbraFeatureMobileSyncEnabled vaut TRUE, sur le
+compte ou sa classe de service. Sinon, l'appareil reçoit un 403.
+
+Il faut le zimbra-proxy de l'archive Fluid-NG la plus récente, qui fournit fluid-ng-nginx-d : ses gabarits
+incluent /etc/fluid-ng/nginx.d, et il calcule $fluidng_client_addr, l'adresse du
+client que la route transmet. Derrière un répartiteur de charge, le déclarer dans
+TRUSTED_PROXIES de l'installeur, sinon c'est son adresse qui est vue.
+
+Le service appelle Zimbra par ce proxy, depuis le serveur lui-même. fluid-ng-installer
+déclare donc 127.0.0.1, ::1 et l'adresse du serveur comme pairs de confiance. Avec
+une archive installée à la main, sans ce fichier, Zimbra voit l'adresse du serveur
+pour tous les téléphones : l'installeur est la voie prévue.
+
+nginx atteint le service par /run/fluid-ng-eas/eas.sock, un socket que systemd tient
+en permanence (fluid-ng-eas.socket), à fluid-ng-eas:zimbra en 0660 : nginx y envoie les
+mots de passe des téléphones, et aucun autre compte local ne peut prendre sa place.
+
+Un compte et son mot de passe ouvrent une session gardée 15 minutes, en mémoire. Un
+attribut passé à FALSE, un mot de passe changé ou un compte fermé n'agissent qu'à
+son expiration, ou quand Zimbra refuse le jeton. Pour couper tout de suite :
+systemctl restart fluid-ng-eas. Les appareils renvoient leurs identifiants à chaque
+requête et rouvrent leur session seuls.
+
+Rien de ce paquet n'est sous /opt/zimbra : zmfixperms y rend des arbres à zimbra.
+
+Microsoft indique détenir des brevets susceptibles de couvrir les implémentations
+d'Exchange ActiveSync, et ce logiciel n'accorde aucun droit sur eux. Un usage en
+production peut demander une licence auprès de Microsoft ; cette démarche revient à
+l'exploitant.

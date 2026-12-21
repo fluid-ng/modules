@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<B><div ><A ClAss></div>")
-string("")
-int(1971)

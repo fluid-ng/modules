@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<!0nosCript")
-string("0")
-int(2000)

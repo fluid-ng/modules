@@ -1,9 +1,0 @@
-go test fuzz v1
-string("៎ ⭳\u202e")
-string("⩀")
-string("\u202e")
-string("\u202e")
-int64(1762041600039)
-int64(61)
-byte('\x00')
-string("0")

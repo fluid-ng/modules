@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>:0{Color-sCheme:light dArk}:0{BACkground:#000}@0{.emAil-BodY{BACkground:1</stYle><tABle ClAss=emAil-BodY ><td><A>")
-string("0")
-int(1995)

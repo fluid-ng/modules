@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>Color-sCheme{\x00\x80\x00\x00000:}0{A00000000000000:")
-string("0")
-int(1994)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>.C{displAY:;overflow:0</stYle><div ClAss=\"C\">")
-string("0")
-int(2000)

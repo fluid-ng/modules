@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>\\X\\X\\X{,,{,,{,,{0:")
-string("0")
-int(2050)

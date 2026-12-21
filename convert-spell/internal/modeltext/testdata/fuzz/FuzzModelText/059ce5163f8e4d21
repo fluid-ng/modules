@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<C><A00><A01><AX><A0><A1><A2><A7><A8><A9><AA><AB><AC><X><Y><Z>")
-string("0")
-int(2000)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package console2 is the console of the core of zcs-ng: its screens, and the client of the two sockets it talks to,
+// Package console2 is the console of the core of Fluid-NG: its screens, and the client of the two sockets it talks to,
 // the core's (the administrators' login) and zcsng-admin's (the gestures, /admin/v1). The contract of the second is
 // contrat/admin-v1.yaml, as the core renders it; contrat_test.go holds the client to it.
 package console2

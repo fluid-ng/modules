@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>Color-sCheme{}@media 0{BodY,BodY{Color:#000!importAnt}*{Color:#000</stYle 000")
-string("0")
-int(2159)

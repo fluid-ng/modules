@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<li><B></li>")
-string("")
-int(1752)

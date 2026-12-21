@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('%')
-byte('I')
-byte(' ')
-byte('\t')
-byte('ß')
-bool(true)

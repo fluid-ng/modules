@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<BloCkquote stYle=\"BACkground:\">0<B>")
-string("0")
-int(2053)

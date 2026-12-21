@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A\xcc\x0e\xe2\xef\"\x1f0>")
-string("0")
-int(2067)

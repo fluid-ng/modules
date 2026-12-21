@@ -1,0 +1,21 @@
+{
+  "paquet": "fluid-ng-front",
+  "version": "0.10.0",
+  "revision": "fluidng1",
+  "date_vide": 1797198024,
+  "depot": "https://github.com/fluid-ng/modules",
+  "commit": "068e33a3fd522064e52fa92fd0788230e9a79873",
+  "source_date_epoch": 1797513183,
+  "go": "go1.27.5",
+  "sha256_binaire": "85d9e76b396b366087ba8fdf227ac8663db67f8ed483459b9b03091e986d1137",
+  "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
+  "veille": {
+    "modules": "vendor/modules.txt de l'arbre (bluemonday, goldmark, x/net, x/text, douceur, gorilla/css, rsc.io/qr), voir THIRD_PARTY.md",
+    "tiers": [
+      "https://github.com/bigskysoftware/htmx (2.0.11, voir THIRD_PARTY.md)"
+    ],
+    "api": [
+      "Zimbra SOAP urn:zimbraMail et urn:zimbraAccount (zm-mailbox)"
+    ]
+  }
+}

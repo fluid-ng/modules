@@ -1,4 +1,0 @@
-go test fuzz v1
-string("\xcb<A>!<A>!<A>!")
-string("")
-int(2000)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("キス日本語の")
-string("")
-int(2000)

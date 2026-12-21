@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('7')
-byte('\u0081')
-byte('\x06')
-byte('¥')
-byte('7')
-bool(false)

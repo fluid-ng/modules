@@ -1,2 +1,0 @@
-go test fuzz v1
-string("url(\xc4\xc1\xd3)")

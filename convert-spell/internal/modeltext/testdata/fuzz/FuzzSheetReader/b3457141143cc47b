@@ -1,2 +1,0 @@
-go test fuzz v1
-string("\u009b\u009b{,,{,,,,,,,,,{0{")

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@font-fACe{font-fAmilY:0;srC:0(</stYle><A stYle=font:>")
-string("")
-int(2000)

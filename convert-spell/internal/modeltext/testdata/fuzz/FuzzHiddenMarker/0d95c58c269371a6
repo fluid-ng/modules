@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('\x13')
-byte('ò')
-byte('?')
-byte('£')
-byte('\x18')
-bool(true)

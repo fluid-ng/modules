@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"line-height:\">&#1&#1\x14\x14\x14\x14\x14\x14&#1\x14\x14\x14\x14\x140")
-string("0")
-int(2018)

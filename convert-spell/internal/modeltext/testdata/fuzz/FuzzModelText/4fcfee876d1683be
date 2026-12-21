@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>!{BACkground:0</stYle><tABle>")
-string("")
-int(1864)

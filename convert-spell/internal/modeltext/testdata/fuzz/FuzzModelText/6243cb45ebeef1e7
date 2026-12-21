@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0<tABle CellspACing CellpAdding><td stYle=\"white-spACe:nowrAp\">0<B><tABle CellspACing CellpAdding><td stYle=\"white-spACe:nowrAp\">0</td><td stYle=\"teXt-indent:01;white-spACe:nowrAp\"><img srC><img srC width height stYle=\"vertiCAl-Align:\"></td><tABle>")
-string("0")
-int(2000)

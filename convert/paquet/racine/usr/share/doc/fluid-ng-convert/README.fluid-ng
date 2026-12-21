@@ -1,0 +1,73 @@
+fluid-ng-convert — conversion des pièces jointes pour l'index et l'aperçu (sans OnlyOffice)
+========================================================================================
+
+À quoi ça sert
+--------------
+Un service local qui, à partir d'un document joint (PDF, MS Office, OOXML, ODF) :
+  - en extrait le TEXTE, pour que la recherche de Zimbra couvre le contenu des pièces jointes
+    (dans Classic comme dans le webmail) ;
+  - le rend en PDF, pour l'APERÇU dans le webmail quand OnlyOffice n'est pas installé.
+
+Il passe par LibreOffice sans interface (Office/ODF → PDF) et pdftotext (PDF → texte), un document
+par processus enfant. OnlyOffice reste le module d'édition ; celui-ci n'en dépend pas.
+
+Interface
+---------
+HTTP sur un socket Unix tenu par systemd : /run/fluid-ng-convert/convert.sock
+  POST /text   corps = le document, en-tête X-Filename = son nom  → texte (text/plain; UTF-8)
+  POST /pdf    corps = le document, en-tête X-Filename = son nom  → PDF (application/pdf)
+  GET  /healthz                                                   → ok
+Codes : 200 ; 400 nom manquant ; 413 trop gros ; 415 type non géré ou déguisé ; 503 occupé
+(réessayer) ; 504 délai dépassé ; 502 la conversion a échoué.
+
+Deux points d'écoute distincts, pour ne pas mêler les groupes :
+  - convert.sock  groupe zimbra        mailboxd/extension Java (index) : tous les points ci-dessus ;
+  - front.sock    groupe fluid-ng-front  le webmail (aperçu) : /pdf et /healthz SEULS.
+Le webmail n'entre pas dans le groupe zimbra. Le second point n'est ouvert que si le groupe
+fluid-ng-front existe (webmail installé) ; un webmail posé plus tard l'obtient au passage suivant de
+fluid-ng-convert-config install.
+
+Enfermement (les pièces viennent de n'importe qui)
+--------------------------------------------------
+  - service : pas de réseau (PrivateNetwork), /tmp privé, mémoire bornée (2 Go), tué avant mailboxd ;
+  - par document : taille maximale (50 Mo), délai (45 s) qui tue tout le groupe de processus,
+    nombre fixe de travailleurs (2) avec file bornée (8) → 503 au-delà ;
+  - type décidé sur les OCTETS et l'extension ; un fichier déguisé est refusé ;
+  - profil LibreOffice jetable par document (deux conversions ne partagent rien).
+
+Dépendances (Ubuntu, tenues à jour par Ubuntu, non reconstruites)
+-----------------------------------------------------------------
+  libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-math, poppler-utils,
+  poppler-data. libreoffice-math rend les équations d'un document (sans lui, elles manquent au
+  PDF et au texte) ; poppler-data donne à pdftotext les tables des polices chinoises, japonaises
+  et coréennes (sans lui, ce texte n'est pas lu).
+  Coût disque de LibreOffice sans interface : plusieurs centaines de Mo (à chiffrer en VM).
+
+Extension Java (indexation par mailboxd)
+----------------------------------------
+Le paquet porte aussi l'extension d'indexation de mailboxd : fluid-ng-convert.jar (sous
+/usr/lib/fluid-ng-convert). C'est un gestionnaire MIME de Zimbra (com.eyona.zcsng.convert) qui, pour
+chaque pièce PDF/Office/ODF indexée, passe les octets au service par convert.sock et rend le texte à
+Lucene. Il ne convertit PAS en HTML pour Classic (l'aperçu du webmail se fait par /pdf). Compilé
+contre les jars de zimbra 10.1.21 (non embarqués), en jar reproductible.
+
+Sur un nœud mailboxd, fluid-ng-convert-config install, après le service, le branche :
+  - lie le jar dans /opt/zimbra/lib/ext/fluid-ng-convert (lien root:root, rien sous /opt dans le .deb) ;
+  - inscrit un gestionnaire MIME par famille dans LDAP (cn=mime,cn=config,cn=zimbra), de priorité
+    supérieure aux entrées de zimbra — la nôtre gagne, sans toucher aux leurs ;
+  - relance mailboxd et attend que l'extension se signale.
+L'extension marque son chargement par le PID du mailboxd qui l'a chargée (/opt/zimbra/log/
+fluid-ng-convert.loaded) ; status le rapproche du PID vivant de mailboxd — preuve qui ne dépend pas du
+mailbox.log (qui tourne). Une install rejouée, le lien et le MIME déjà en place et l'extension déjà
+chargée, ne relance pas mailboxd (« zimbra=connected (unchanged) »).
+remove retire les entrées MIME et le lien, puis relance mailboxd (débranchement complet et réversible).
+Sur un nœud sans mailboxd, cette moitié est sautée (« zimbra=absent », pas une anomalie).
+FLUID_NG_CONVERT_SANS_RELANCE=1 : poser le lien et les entrées sans relancer mailboxd (l'installeur
+groupera la relance).
+
+Cycle de vie
+------------
+Le paquet n'active rien. L'installeur Fluid-NG appelle :
+  fluid-ng-convert-config install   démarre le service, branche mailboxd (si présent), vérifie
+  fluid-ng-convert-config status    état, une ligne par point
+  fluid-ng-convert-config remove    débranche et désactive (sert aussi de coupure d'urgence)

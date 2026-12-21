@@ -1,0 +1,76 @@
+# Fluid-NG — ONLYOFFICE Document Server (binaires officiels), docservice seul, en HTTP sur 127.0.0.1:8000.
+# Depuis la 9.4, la Community tourne en mémoire : docservice gère aussi les conversions (un x2t par
+# conversion), sans base, sans RabbitMQ ni Redis. Le service ouvre des documents venus de l'extérieur : il tourne sous un utilisateur à
+# lui, dans un système de fichiers en lecture seule, hors son état (/var/lib/fluid-ng-office-ds) et son
+# cache (/var/cache/fluid-ng-office-ds).
+# Le réglage du site (secrets) est /etc/fluid-ng-office-ds/local.json, écrit par fluid-ng-office-ds-config.
+[Unit]
+Description=Fluid-NG : ONLYOFFICE Document Server (127.0.0.1:8000)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/fluid-ng-office-ds/local.json
+
+[Service]
+Type=simple
+User=fluid-ng-office-ds
+Group=fluid-ng-office-ds
+WorkingDirectory=/usr/lib/fluid-ng-office-ds/documentserver/server/DocService
+Environment=NODE_ENV=fluid-ng-office-ds
+Environment=NODE_CONFIG_DIR=/usr/lib/fluid-ng-office-ds/documentserver/server/Common/config
+Environment=NODE_DISABLE_COLORS=1
+Environment=APPLICATION_NAME=ONLYOFFICE
+Environment=PKG_NATIVE_CACHE_PATH=/var/cache/fluid-ng-office-ds
+# NODE_EXTRA_CA_CERTS : l'autorité du serveur de courrier, quand fluid-ng-office-ds-config en a reçu une
+EnvironmentFile=-/etc/fluid-ng-office-ds/environnement
+ExecStart=/usr/lib/fluid-ng-office-ds/documentserver/server/DocService/docservice
+ExecStop=/usr/lib/fluid-ng-office-ds/bin/fluid-ng-office-ds-arret 300
+TimeoutStartSec=120
+TimeoutStopSec=360
+Restart=on-failure
+RestartSec=10s
+
+StateDirectory=fluid-ng-office-ds
+StateDirectoryMode=0750
+CacheDirectory=fluid-ng-office-ds
+CacheDirectoryMode=0750
+UMask=0027
+# MemoryMax fixe aussi le nombre de documents éditables à la fois : node règle la limite de son tas sur
+# celle du cgroup (environ la moitié), et la garde mémoire de la Community admet floor((tas − 256 Mio) /
+# 37,5 Mio) documents distincts en édition (les co-éditeurs d'un document ouvert ne comptent pas), les
+# suivants s'ouvrent en lecture seule. Mesuré : 1G → 7, 2G → 21, 3G → 35, 4G → 48.
+MemoryMax=3G
+TasksMax=512
+# Le noyau tue x2t plutôt que docservice (bin/fluid-ng-office-ds-x2t) ; continue : la conversion échoue
+# seule, sans arrêter le service ni les éditions ouvertes (avec stop, défaut de systemd, tout s'arrête).
+OOMPolicy=continue
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+# Les appels système d'un service ordinaire, plus @pkey, moins les appels privilégiés, ceux qui touchent aux
+# limites et aux priorités, et les obsolètes ; un appel refusé tue le processus (SIGSYS). @pkey (pkey_alloc,
+# pkey_mprotect, pkey_free) n'est pas dans @system-service de systemd 255, et V8 appelle pkey_alloc dès le
+# démarrage pour protéger sa mémoire par clés : sans lui, docservice meurt avant de servir. Essayé sur un amd64
+# réel, avec x2t dans chaque format et une co-édition : essai-podman/essai-podman.sh, code 0 le 2026-11-10
+# (docs/fr/fluid-ng-office-ds.md, « Essais »).
+SystemCallFilter=@system-service @pkey
+SystemCallFilter=~@privileged @resources @obsolete
+# pas de MemoryDenyWriteExecute : V8 compile à la volée
+
+[Install]
+WantedBy=multi-user.target

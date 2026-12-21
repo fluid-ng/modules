@@ -1,2 +1,0 @@
-go test fuzz v1
-string("\"\xa8\x8e\x8b\xe2\xcc\xd30")

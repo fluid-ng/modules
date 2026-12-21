@@ -1,4 +1,0 @@
-go test fuzz v1
-string("&#X1100000000000000000000")
-string("0")
-int(2078)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("\xc6")
-string("0")
-int(76)

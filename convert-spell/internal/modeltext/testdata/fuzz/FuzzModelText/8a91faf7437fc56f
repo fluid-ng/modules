@@ -1,4 +1,0 @@
-go test fuzz v1
-string("&#X00&#X00")
-string("")
-int(1993)

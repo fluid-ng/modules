@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0AAA 00 AAAAAAAA AAAAA AAAAAAA!")
-string("!")
-int(2000)

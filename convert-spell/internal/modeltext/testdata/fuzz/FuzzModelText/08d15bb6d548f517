@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>0{BACkground:</stYle><A style=\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2 00000000000000000000000000000000000000000000000000000000000000000000>")
-string("")
-int(1908)

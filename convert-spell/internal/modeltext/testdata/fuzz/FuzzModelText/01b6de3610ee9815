@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>div{BACkground:url()</stYle><div><div>")
-string("")
-int(2000)

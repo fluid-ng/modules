@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYA0><stYA0>")
-string("0")
-int(2066)

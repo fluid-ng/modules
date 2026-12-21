@@ -129,7 +129,7 @@ func sessionPrint(r *http.Request) []byte {
 	if c, err := r.Cookie(cookieSession); err == nil {
 		v = c.Value
 	}
-	h := sha256.Sum256([]byte("zcs-ng image\x00" + v))
+	h := sha256.Sum256([]byte("fluid-ng image\x00" + v))
 	return h[:]
 }
 

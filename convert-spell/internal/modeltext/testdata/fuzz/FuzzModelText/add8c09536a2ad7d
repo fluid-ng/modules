@@ -1,4 +1,0 @@
-go test fuzz v1
-string("魵<div stYle=\"white-spACe:nowrAp\">\xc8")
-string("0")
-int(1908)

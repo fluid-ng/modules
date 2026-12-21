@@ -1,4 +1,0 @@
-go test fuzz v1
-string("\"\"\"0\"<img srC=http://0 width=\"000000000A0\">")
-string("")
-int(2000)

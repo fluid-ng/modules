@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"uniCode-Bidi:override\">          \xe4\xcd\xde        ")
-string("0")
-int(2000)

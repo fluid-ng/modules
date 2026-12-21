@@ -212,7 +212,7 @@ serveur.
   règle pas, d'après ce que le serveur a répondu à un délégué sur une machine d'essai. L'administrateur global garde
   l'état d'un domaine, son nombre maximal de comptes et son quota total, une partie des réglages de sécurité d'un
   compte, l'antispam et l'antivirus, les filtres imposés, les limites du serveur partagé, les préférences que règle
-  la classe, et les fonctions que zcs-ng ne sert pas. Personne ne délègue les drapeaux d'administrateur et les
+  la classe, et les fonctions que Fluid-NG ne sert pas. Personne ne délègue les drapeaux d'administrateur et les
   droits, son propre plafond et l'exigence de son second facteur, l'emplacement d'une boîte, une partie des adresses
   d'un compte, les secrets, l'authentification, ce qui est hors du domaine, ni les réglages d'une classe.
 - **Sur les écrans d'un domaine et d'un compte**, un délégué ne voit dans la liste des classes que les siennes. Quand
@@ -342,7 +342,7 @@ La carte « Second facteur » de la fiche d'un compte, pour l'utilisateur qui a 
 quand le compte a un second facteur, ou des données qui en restent (`GetAccount` dit qu'elles existent, jamais leur
 valeur), et que l'administrateur tient sur le compte les cinq droits que demande la requête.
 
-- **La requête** : `ClearTwoFactorAuthDataRequest` (`urn:zimbraAdmin`, de l'extension que livre zcs-ng-2fa), sur le
+- **La requête** : `ClearTwoFactorAuthDataRequest` (`urn:zimbraAdmin`, de l'extension que livre fluid-ng-2fa), sur le
   compte. Elle désactive le second facteur et efface le secret, les codes de secours, les mots de passe
   d'application et les appareils de confiance. Le serveur demande le droit de poser chacun de ces cinq attributs :
   `set.account.zimbraTwoFactorAuthEnabled`, `…TwoFactorAuthSecret`, `…TwoFactorAuthScratchCodes`,
@@ -365,7 +365,7 @@ valeur), et que l'administrateur tient sur le compte les cinq droits que demande
 
 ## ActiveSync d'un compte et de sa classe
 
-zcs-ng-eas, le module ActiveSync, ne laisse entrer un téléphone que si `zimbraFeatureMobileSyncEnabled` vaut `TRUE`
+fluid-ng-eas, le module ActiveSync, ne laisse entrer un téléphone que si `zimbraFeatureMobileSyncEnabled` vaut `TRUE`
 pour le compte : sa propre valeur, sinon celle de sa classe de service. Un attribut posé nulle part vaut `FALSE`. La
 console ne change aucune valeur par défaut.
 
@@ -373,7 +373,7 @@ console ne change aucune valeur par défaut.
   ActiveSync aux comptes de la classe qui n'ont pas leur propre valeur. La changer, dans un sens comme dans l'autre,
   passe par la seconde confirmation (5 minutes), comme la politique de mot de passe et la double authentification.
   Au journal, `cos.modify`, avant et après.
-- **Sur la fiche d'un compte**, la carte « ActiveSync », quand zcs-ng-eas est sur le serveur, avec trois choix :
+- **Sur la fiche d'un compte**, la carte « ActiveSync », quand fluid-ng-eas est sur le serveur, avec trois choix :
   - « hérité de la classe » laisse l'attribut vide, et dit la valeur de la classe quand la console la lit ;
   - « ouvert » et « fermé » posent la valeur du compte.
 
@@ -389,34 +389,34 @@ console ne change aucune valeur par défaut.
 
 ## Appareils ActiveSync
 
-« Appareils ActiveSync » sur la fiche d'un compte, et sur celle de son domaine, quand zcs-ng-eas, le module
-ActiveSync, est sur le serveur : la console le joint sur `/run/zcs-ng-eas/admin.sock`, un socket que zcs-ng-eas ouvre
+« Appareils ActiveSync » sur la fiche d'un compte, et sur celle de son domaine, quand fluid-ng-eas, le module
+ActiveSync, est sur le serveur : la console le joint sur `/run/fluid-ng-eas/admin.sock`, un socket que fluid-ng-eas ouvre
 au seul groupe de la console et que nginx ne publie pas. Sans ce socket, les deux liens n'apparaissent pas.
 
-- **Qui juge** : zcs-ng-eas, à chaque demande. La console lui passe le jeton de l'administrateur qui agit
-  (`X-Admin-Token`) et son compte (`X-Admin-Account`, pour son journal à lui) ; zcs-ng-eas vérifie par `CheckRight`,
+- **Qui juge** : fluid-ng-eas, à chaque demande. La console lui passe le jeton de l'administrateur qui agit
+  (`X-Admin-Token`) et son compte (`X-Admin-Account`, pour son journal à lui) ; fluid-ng-eas vérifie par `CheckRight`,
   depuis sa 0.1.0-zcsng15, le droit de poser `zimbraFeatureMobileSyncEnabled` sur le compte, que tient le rôle
   « Admin de domaine » ; sur le domaine, `getDomain` pour lire l'option d'effacement, `modifyDomain` pour la changer.
   Un refus nomme le droit vérifié, et la console le cite. Le lien d'un compte ne paraît qu'à qui tient ce droit ; le
-  formulaire du domaine, qu'à qui peut modifier le domaine. La console n'a aucun droit à elle, et zcs-ng-eas aucun
+  formulaire du domaine, qu'à qui peut modifier le domaine. La console n'a aucun droit à elle, et fluid-ng-eas aucun
   jeton à lui.
 - **Les appareils d'un compte** : modèle, identifiant, première et dernière synchronisation, effacement demandé, tels
-  que le registre de zcs-ng-eas les donne. La consultation est au journal (`account.devices.view`), et un
+  que le registre de fluid-ng-eas les donne. La consultation est au journal (`account.devices.view`), et un
   refus aussi.
 - **Effacer** : l'effacement complet, nommé « remise à l'état d'usine » : tout ce que l'appareil contient est effacé,
-  pas seulement la messagerie. Un récapitulatif (l'appareil tel que zcs-ng-eas l'a à ce moment), puis le mot de passe
+  pas seulement la messagerie. Un récapitulatif (l'appareil tel que fluid-ng-eas l'a à ce moment), puis le mot de passe
   et un code, sauf si la fenêtre des gestes destructeurs est ouverte (voir plus bas) : l'action ne se défait pas. Au
   journal,
   `account.device.wipe` : l'intention avant l'appel, avec les 8 premiers caractères de l'identifiant, le modèle
   et le type, puis le résultat. L'appareil s'efface à sa prochaine synchronisation, l'accuse, puis quitte la liste.
 - **« Compte seul »** (seules les données de la messagerie quittent l'appareil) : montré, désactivé, « nécessite une
-  montée de protocole (prévue) ». Il exige ActiveSync 16.1 ; zcs-ng-eas parle 14.1 et le refuse, et la console ne
+  montée de protocole (prévue) ». Il exige ActiveSync 16.1 ; fluid-ng-eas parle 14.1 et le refuse, et la console ne
   l'envoie jamais.
 - **L'option du domaine** : sans elle, aucun effacement n'est offert ni accepté pour ses comptes. Elle est gardée par
-  zcs-ng-eas, se change sous la seconde confirmation (5 minutes), avec l'avant et l'après au journal
+  fluid-ng-eas, se change sous la seconde confirmation (5 minutes), avec l'avant et l'après au journal
   (`domain.remote_wipe`).
 - **Les refus** se disent par leur raison : un droit qui manque, le domaine sans l'option, un appareil inconnu,
-  zcs-ng-eas qui ne peut pas vérifier le droit, ou qui ne répond pas (`zcs-ng-eas-config status` : `console=oui`).
+  fluid-ng-eas qui ne peut pas vérifier le droit, ou qui ne répond pas (`fluid-ng-eas-config status` : `console=oui`).
 
 ## Chercher un compte dans l'annuaire
 
@@ -661,9 +661,9 @@ limites, Double authentification.
 ### Let's Encrypt
 
 « Let's Encrypt », sur la carte du serveur auquel la console parle (`-zimbra-nom`), à côté de « Certificat
-commercial » : la page de zcs-ng-admin-acme, l'agent qui obtient et déploie les certificats de Let's Encrypt sur ce
+commercial » : la page de fluid-ng-admin-acme, l'agent qui obtient et déploie les certificats de Let's Encrypt sur ce
 serveur ([certificats.md](certificats.md)). La console le joint sur son socket (`-acme`, par défaut
-`unix:/run/zcs-ng-admin-acme/console.sock`). Le paquet zcs-ng-admin porte l'agent, et `zcs-ng-admin-config install`
+`unix:/run/fluid-ng-admin-acme/console.sock`). Le paquet fluid-ng-admin porte l'agent, et `fluid-ng-admin-config install`
 le met en service avec la console ([paquet.md](paquet.md)).
 
 - **Qui juge** : l'agent, à chaque demande. La console lui passe le jeton de l'administrateur (`X-Admin-Token`) ;
@@ -681,7 +681,7 @@ le met en service avec la console ([paquet.md](paquet.md)).
   - les 50 dernières lignes du journal de l'agent, la plus récente d'abord, avec l'administrateur nommé par Zimbra.
 - **Un refus** : faute d'un droit, la page le nomme (403) ; un jeton que l'agent ne prend plus ferme la session. Une
   autre erreur reste dans son bloc, et l'autre bloc se montre : un journal qui ne se lit pas, un agent qui ne répond
-  pas (`systemctl status zcs-ng-admin-acme`). Le message de l'agent est montré, coupé à 512 caractères.
+  pas (`systemctl status fluid-ng-admin-acme`). Le message de l'agent est montré, coupé à 512 caractères.
 - **L'agent absent** (pas de socket) : la page le dit. Ailleurs que sur le serveur de la console, elle renvoie à la
   console de ce serveur (409).
 - **Au journal** : une lecture refusée, ou qui échoue, sous `certificate.state` ; une lecture réussie n'y est pas.
@@ -852,8 +852,8 @@ ouvre son alerte « mot de passe compromis », qui bloque l'onglet sans rien mon
 ## Contre un serveur Zimbra
 
 ```sh
-zcs-ng-admin -zimbra https://127.0.0.1:7071 -zimbra-nom mail.exemple.fr -zimbra-ca /chemin/ca.pem \
-  -audit /var/log/zcs-ng/admin/audit.jsonl -proxy 127.0.0.1 -ecoute 127.0.0.1:7094
+fluid-ng-admin -zimbra https://127.0.0.1:7071 -zimbra-nom mail.exemple.fr -zimbra-ca /chemin/ca.pem \
+  -audit /var/log/fluid-ng/admin/audit.jsonl -proxy 127.0.0.1 -ecoute 127.0.0.1:7094
 ```
 
 | Option | Rôle |
@@ -866,8 +866,8 @@ zcs-ng-admin -zimbra https://127.0.0.1:7071 -zimbra-nom mail.exemple.fr -zimbra-
 | `-prefixe` | chemin public, `/ngadmin` par défaut |
 | `-ecoute` | adresse d'écoute ; `systemd` : le socket que systemd transmet (le paquet) |
 | `-sante` | demande `/healthz` à une console lancée (`unix:/chemin` ou `hôte:port`), puis s'arrête |
-| `-eas` | socket de zcs-ng-eas pour la console (`unix:/run/zcs-ng-eas/admin.sock`) : les appareils ActiveSync |
-| `-acme` | socket de l'agent Let's Encrypt pour la console, `unix:/run/zcs-ng-admin-acme/console.sock` par défaut ; vide : sans lui |
+| `-eas` | socket de fluid-ng-eas pour la console (`unix:/run/fluid-ng-eas/admin.sock`) : les appareils ActiveSync |
+| `-acme` | socket de l'agent Let's Encrypt pour la console, `unix:/run/fluid-ng-admin-acme/console.sock` par défaut ; vide : sans lui |
 
 Installé par le paquet, tout cela est réglé : voir [le paquet](paquet.md).
 
@@ -896,7 +896,7 @@ En parlant à mailboxd depuis 127.0.0.1, la console fait passer l'adresse de l'a
 - Vérifier la chaîne, du fichier le plus ancien au plus récent :
 
   ```sh
-  zcs-ng-admin audit verifier audit.jsonl.1 audit.jsonl
+  fluid-ng-admin audit verifier audit.jsonl.1 audit.jsonl
   ```
 
 - Rotation : renommer le fichier, puis envoyer `SIGHUP`. La console rouvre le fichier sous son nom et y écrit d'abord
@@ -1061,6 +1061,6 @@ En parlant à mailboxd depuis 127.0.0.1, la console fait passer l'adresse de l'a
 - Le reste de la tranche 2 : ressources, lecture du journal d'audit dans la console.
 - La mise en commun du CSRF et de l'adresse client avec le front (`internal/httpsec`, qui porte déjà le limiteur),
   et de l'écoute systemd et de `-sante` avec EAS (`cmd/admin/listen.go`).
-- Le point d'inclusion `*.admin.conf` dans le zimbra-proxy de l'archive : intégré sur la branche `zcs-ng-admin` de
-  zcs-ng, pas encore dans une archive construite ([le paquet](paquet.md#la-route-et-le-point-dinclusion)).
+- Le point d'inclusion `*.admin.conf` dans le zimbra-proxy de l'archive : intégré sur la branche `fluid-ng-admin` de
+  Fluid-NG, pas encore dans une archive construite ([le paquet](paquet.md#la-route-et-le-point-dinclusion)).
 - L'essai contre un vrai serveur : [essais-vm.md](essais-vm.md), pour la VM FOSS.

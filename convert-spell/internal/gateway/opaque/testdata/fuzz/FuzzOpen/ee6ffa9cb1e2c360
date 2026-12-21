@@ -1,2 +1,0 @@
-go test fuzz v1
-string("msg_AVxNVcrvSr6QmFWD7L7xUbXr\rxyIb64gyArieKq6uCN4")

@@ -1,5 +1,0 @@
-go test fuzz v1
-byte('´')
-byte('ò')
-byte('ÿ')
-byte('2')

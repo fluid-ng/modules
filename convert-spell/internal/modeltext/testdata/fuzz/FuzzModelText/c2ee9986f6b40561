@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>/*000")
-string("0")
-int(1992)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("AAAAAAA 0 AAAA à AAA AAAA AAAAA AAAAAAA!")
-string("\xa7A")
-int(2000)

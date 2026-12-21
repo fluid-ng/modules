@@ -1,9 +1,0 @@
-go test fuzz v1
-string("0")
-string("")
-string("")
-string("")
-int64(1762041600200)
-int64(40)
-byte('\x16')
-string("")

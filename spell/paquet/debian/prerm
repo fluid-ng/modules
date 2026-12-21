@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# fluid-ng-spell : avant suppression. Une mise à jour ne coupe rien : postinst relance le service.
+set -e
+
+case "$1" in
+  remove)
+    /usr/sbin/fluid-ng-spell-config remove \
+      || echo "fluid-ng-spell: removal incomplete, see fluid-ng-spell-config status" >&2
+    ;;
+esac
+
+exit 0

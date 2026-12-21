@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"overflow:0;white-spACe:nowrAp\">000000\xa0000000000000<B>0<B>")
-string("")
-int(2000)

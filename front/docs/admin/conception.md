@@ -5,7 +5,7 @@ Lot 2 du chantier, 2026-11-08. Elle s'appuie sur [l'étude](etude.md). « Établ
 
 ## Résumé
 
-- **Un binaire `zcs-ng-admin`** (`cmd/admin`), dans ce dépôt, à côté du front, avec ses propres paquets Go
+- **Un binaire `fluid-ng-admin`** (`cmd/admin`), dans ce dépôt, à côté du front, avec ses propres paquets Go
   (`internal/admin`, `internal/console`). Il se publie sous son propre paquet Debian et sa propre unité systemd.
 - **Le serveur reste juge.** La console agit avec le jeton de l'administrateur connecté, jamais avec un compte de
   service. Elle n'ajoute aucun droit. Elle n'en retire que trois choses, et elle le dit : pas de session sans
@@ -23,7 +23,7 @@ Lot 2 du chantier, 2026-11-08. Elle s'appuie sur [l'étude](etude.md). « Établ
 
 ### 1.1 Où vit la console : dans ce dépôt
 
-**Recommandation : `cmd/admin` dans `zcs-ng-front`.** Deux binaires, un dépôt.
+**Recommandation : `cmd/admin` dans `fluid-ng-front`.** Deux binaires, un dépôt.
 
 Pourquoi :
 - **Ce qu'on partage est du code de sécurité.** Le client SOAP (`internal/zimbra` : délais, `X-Forwarded-For`,
@@ -60,14 +60,14 @@ près : une mise à jour ne pourra pas en oublier une.
 ### 2.1 Les chemins
 
 ```
-navigateur ──HTTPS──▶ nginx de Zimbra, port 9071, /ngadmin/ ──▶ zcs-ng-admin (socket /run/zcs-ng-admin/admin.sock)
+navigateur ──HTTPS──▶ nginx de Zimbra, port 9071, /ngadmin/ ──▶ fluid-ng-admin (socket /run/fluid-ng-admin/admin.sock)
                                                                    │
                                                                    └──HTTPS──▶ mailboxd :7071 /service/admin/soap/
 ```
 
 - **Publication** : derrière le nginx de Zimbra, sur le port d'administration du proxy (9071), sous `/ngadmin/`.
   Le pare-feu de l'installeur n'ouvre déjà 7071 et 9071 qu'à `ADMIN_NETWORKS`. Il faut un point d'inclusion de
-  plus dans nos gabarits nginx, `/etc/zcs-ng/nginx.d/*.admin.conf` dans le bloc du port 9071, à côté de ceux
+  plus dans nos gabarits nginx, `/etc/fluid-ng/nginx.d/*.admin.conf` dans le bloc du port 9071, à côté de ceux
   du 443 et du 80 : c'est au chantier de l'installeur de l'ajouter. Le patch est prêt, voir
   [le paquet](paquet.md#la-route-et-le-point-dinclusion).
 - **Écoute** : aucun port TCP. La console prend un socket Unix que systemd tient, ouvert au seul groupe zimbra
@@ -237,16 +237,16 @@ Les questions telles qu'elles se posaient :
    avec le jeton de l'administrateur ; jamais un compte de service.
 3. **Où vit le réglage du domaine** : un attribut de Zimbra (une extension du schéma LDAP) ou le stockage d'EAS.
 
-### 4.2 L'état des modules zcs-ng
+### 4.2 L'état des modules Fluid-NG
 
 Demandé (2026-11-09) après la relecture de la console contre la GA.7. La page des services ne montre
 que les services de Zimbra (`GetServiceStatus`) : « zimbra » = Webmail Classic, « service » = Services web. Elle ne
-montre aucun module zcs-ng — le webmail (`zcs-ng-front`), EAS, le correcteur (`zcs-ng-spell`), l'exporteur — qui ont
-pourtant chacun leur unité systemd et un point de santé. Un petit panneau « modules zcs-ng » les montrerait, **en
+montre aucun module Fluid-NG — le webmail (`fluid-ng-front`), EAS, le correcteur (`fluid-ng-spell`), l'exporteur — qui ont
+pourtant chacun leur unité systemd et un point de santé. Un petit panneau « modules Fluid-NG » les montrerait, **en
 direct**, utile même là où la supervision n'est pas installée ; le détail (séries, historique) reste aux tableaux de
 la supervision (§ 6). Conçu d'abord, puis codé en 0.7.0 (voir les décisions en fin de section).
 
-**La contrainte, d'abord : aucun privilège nouveau.** La console tourne en `zcs-ng-admin`, et son unité a
+**La contrainte, d'abord : aucun privilège nouveau.** La console tourne en `fluid-ng-admin`, et son unité a
 `IPAddressDeny=any` avec `IPAddressAllow=localhost`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`. Elle atteint
 donc la boucle locale et les sockets de fichiers, **jamais une adresse publique**. Elle ne doit **ni** rejoindre le
 groupe `zimbra`, **ni** lancer `<module>-config status` (qui est root). Chaque module se lit avec ce qu'elle a déjà,
@@ -256,10 +256,10 @@ Module par module :
 
 | Module | Point de santé | La console l'atteint-elle sans privilège nouveau ? | L'unité du module l'autorise |
 |---|---|---|---|
-| EAS | `/run/zcs-ng-eas/admin.sock` (AF_UNIX) | **Oui** : elle y est déjà branchée (`-eas`). Aujourd'hui elle sait seulement que le socket existe (`Available()`) | socket au groupe `zcs-ng-admin`, 0660 : la console est de ce groupe |
+| EAS | `/run/fluid-ng-eas/admin.sock` (AF_UNIX) | **Oui** : elle y est déjà branchée (`-eas`). Aujourd'hui elle sait seulement que le socket existe (`Available()`) | socket au groupe `fluid-ng-admin`, 0660 : la console est de ce groupe |
 | exporteur | `127.0.0.1:10062` | **Oui** : boucle locale, permise par son unité | `ListenStream=127.0.0.1:10062`, `IPAddressAllow=localhost` |
 | correcteur | `127.0.0.1:7780` | **Oui** : boucle locale | à confirmer : son unité sert bien la boucle locale (il y écoute déjà) |
-| webmail | `/run/zcs-ng-front/sante.sock` (AF_UNIX, `zcs-ng-front-sante.socket`) : `/healthz` et `/healthz/zimbra`, rien d'autre | **Oui** : option `-webmail`, son défaut en code ; l'unité de la console ne change pas | socket au groupe `zcs-ng-admin`, 0660 ; `zcs-ng-front-config install` l'active si ce groupe existe |
+| webmail | `/run/fluid-ng-front/sante.sock` (AF_UNIX, `fluid-ng-front-sante.socket`) : `/healthz` et `/healthz/zimbra`, rien d'autre | **Oui** : option `-webmail`, son défaut en code ; l'unité de la console ne change pas | socket au groupe `fluid-ng-admin`, 0660 ; `fluid-ng-front-config install` l'active si ce groupe existe |
 
 Ce que chaque ligne implique :
 
@@ -270,9 +270,9 @@ Ce que chaque ligne implique :
 - **exporteur** : un GET sur `127.0.0.1:10062`. Il sert `/metrics` ; l'interroger juste pour la vivacité est lourd, et
   une route `/healthz` légère (comme celle du front et de la console) serait préférable — à ajouter à l'exporteur. À
   défaut, une simple connexion TCP réussie dit que le point d'écoute de systemd répond.
-- **correcteur** : un GET sur `127.0.0.1:7780`. À confirmer avec l'empaqueteur de `zcs-ng-spell` : expose-t-il une
+- **correcteur** : un GET sur `127.0.0.1:7780`. À confirmer avec l'empaqueteur de `fluid-ng-spell` : expose-t-il une
   route de santé ? Sinon, une connexion TCP réussie suffit comme premier signal.
-- **webmail** : le socket de santé que le webmail ouvre au groupe `zcs-ng-admin`, comme EAS. Il n'y sert que `/healthz`
+- **webmail** : le socket de santé que le webmail ouvre au groupe `fluid-ng-admin`, comme EAS. Il n'y sert que `/healthz`
   et `/healthz/zimbra`, sans session. Son `/healthz` principal reste hors du préfixe et non publié par nginx : la
   console ne passe pas par lui.
 
@@ -281,7 +281,7 @@ Ce que chaque ligne implique :
 (`<module>-config status`, ou `systemctl status <unité>`), jamais « en panne » ni « actif » supposé. De même si un GET
 échoue par refus réseau : la console dit « non joignable d'ici », pas « en panne ».
 
-**Un ménage lié** : à la GA.7, `zcs-ng-spell-config install` (et `zm-build` à la mise à jour) retire le service
+**Un ménage lié** : à la GA.7, `fluid-ng-spell-config install` (et `zm-build` à la mise à jour) retire le service
 `spell` de zmcontrol (`-zimbraServiceEnabled spell -zimbraServiceInstalled spell`). Le libellé `serviceLabels["spell"]`
 de la page des services devient alors du code mort. **Mais** la console peut gérer des serveurs encore sous
 `zimbra-spell` : y retirer le libellé y afficherait le nom brut `spell` au lieu de « Correcteur d'orthographe ». À
@@ -292,8 +292,8 @@ réservée aux administrateurs globaux) :
 
 1. **La version** : **0.7.0**. La 0.6.9 reste le seul correctif C54 (grantee), rejouée au prochain passage EAS ; l'état des modules part à part.
 2. **EAS** : d'abord `Available()` (0.7.0), affiché « socket présent » ; depuis la **0.7.1**, un `GET /healthz` léger sur le socket d'administration (sans jeton ni `CheckRight`), servi par zcs-ng-eas depuis zcsng10 : l'affichage passe à **« répond »** (ou « ne répond pas » si le socket est là sans réponse, « socket absent » sinon).
-3. **exporteur et correcteur** : une **simple connexion TCP** sur la boucle locale, affichée **« écoute »** (pas « en bonne santé »). Pas de `GET /metrics` (il lance `postqueue` à chaque appel). Une route `/healthz` dédiée viendra à leur prochaine version (notée pour l'exporteur et pour l'empaqueteur de `zcs-ng-spell`).
-4. **webmail** : jusqu'à la 0.8.1, « non vérifiable d'ici ». Depuis la **0.8.2**, un `GET /healthz` sur son socket de santé (`/run/zcs-ng-front/sante.sock`, option `-webmail`) : **« répond »**, « ne répond pas » ou « socket absent », comme EAS. Puis `GET /healthz/zimbra`, borné à 3 s par la console, en seconde étiquette : **« joint Zimbra »** ; « ne joint pas Zimbra », avec l'erreur du webmail ; « Zimbra : sans réponse à temps » ; ou « Zimbra : non lu ». Le webmail attend Zimbra jusqu'à 10 s et garde sa réponse 5 s : un Zimbra injoignable se lit donc souvent « sans réponse à temps », et « Actualiser » peut donner la réponse. La commande montrée est `zcs-ng-front-config status`, dont la ligne `sante_console=` dit si le socket est actif ; une console installée après le webmail demande de relancer `zcs-ng-front-config install`. L'unité de la console ne change pas : son groupe ouvre le socket, et AF_UNIX y est permis.
+3. **exporteur et correcteur** : une **simple connexion TCP** sur la boucle locale, affichée **« écoute »** (pas « en bonne santé »). Pas de `GET /metrics` (il lance `postqueue` à chaque appel). Une route `/healthz` dédiée viendra à leur prochaine version (notée pour l'exporteur et pour l'empaqueteur de `fluid-ng-spell`).
+4. **webmail** : jusqu'à la 0.8.1, « non vérifiable d'ici ». Depuis la **0.8.2**, un `GET /healthz` sur son socket de santé (`/run/fluid-ng-front/sante.sock`, option `-webmail`) : **« répond »**, « ne répond pas » ou « socket absent », comme EAS. Puis `GET /healthz/zimbra`, borné à 3 s par la console, en seconde étiquette : **« joint Zimbra »** ; « ne joint pas Zimbra », avec l'erreur du webmail ; « Zimbra : sans réponse à temps » ; ou « Zimbra : non lu ». Le webmail attend Zimbra jusqu'à 10 s et garde sa réponse 5 s : un Zimbra injoignable se lit donc souvent « sans réponse à temps », et « Actualiser » peut donner la réponse. La commande montrée est `fluid-ng-front-config status`, dont la ligne `sante_console=` dit si le socket est actif ; une console installée après le webmail demande de relancer `fluid-ng-front-config install`. L'unité de la console ne change pas : son groupe ouvre le socket, et AF_UNIX y est permis.
 
 Chaque sonde ne touche que la boucle locale ou un socket de fichiers : `dialLoopback` refuse en code toute adresse non locale, comme l'unité le refuse déjà (`IPAddressAllow=localhost`). Un seul vert (« atteint ») ; tout le reste est neutre (« à vérifier »), jamais un rouge « en panne ». En démonstration, l'exporteur, le correcteur et le webmail sont simulés (« écoute », « répond » et « joint Zimbra »), EAS est réel (socket du mode démo) : la page se voit sur `127.0.0.1:7098`.
 
@@ -392,14 +392,14 @@ défait par un autre. Au journal : `account.rename`, `RenameAccount` (et `AddAcc
 la nouvelle. Si l'alias est refusé après le renommage, la page dit que le compte est renommé et que l'alias manque.
 Les sessions de la console ouvertes par ce compte sont fermées, leurs jetons révoqués.
 
-**Hors de ce lot.** Les modules zcs-ng qui gardent un état par compte, comme le registre des appareils d'EAS, ne
+**Hors de ce lot.** Les modules Fluid-NG qui gardent un état par compte, comme le registre des appareils d'EAS, ne
 sont prévenus ni d'une suppression ni d'un renommage : à voir avec chacun.
 
 ### 4.4 Transfert, second facteur, et les écarts de la recette de la 0.7.3
 
 Lot de la 0.7.5. La recette de la 0.7.3 a relevé deux manques sur la fiche d'un compte (le transfert, la remise à
 zéro du second facteur) et cinq défauts (E1 à E5). Établi dans zm-mailbox 10.1.21 et dans l'extension de second
-facteur que livre zcs-ng-2fa, sauf mention.
+facteur que livre fluid-ng-2fa, sauf mention.
 
 **Ce que tient déjà le rôle « Admin de domaine ».** `domainAdminRights` réunit `domainAdminAccountRights`,
 `domainAdminCalendarResourceRights`, `domainAdminDistributionListRights`, `domainAdminDomainRights` et `listAlias`
@@ -508,10 +508,10 @@ direct. Aucun n'y gagne de droits ; chacun peut déjà lire le courrier de l'aut
 
 #### E1 — Les appareils ActiveSync d'un délégué
 
-Le délégué voyait le lien « Appareils ActiveSync », puis un refus : zcs-ng-eas demandait `modifyAccount` sur le
+Le délégué voyait le lien « Appareils ActiveSync », puis un refus : fluid-ng-eas demandait `modifyAccount` sur le
 compte et `modifyDomain` sur le domaine, que le rôle « Admin de domaine » n'a pas.
 
-**Décision : zcs-ng-eas vérifie un droit que le rôle contient déjà.** Donner au rôle `modifyAccount` ou
+**Décision : fluid-ng-eas vérifie un droit que le rôle contient déjà.** Donner au rôle `modifyAccount` ou
 `modifyDomain` lui donnerait tous les attributs du compte ou du domaine, bien au-delà de ce qu'il doit faire.
 - Les appareils d'un compte, la liste comme l'effacement : `set.account.zimbraFeatureMobileSyncEnabled` sur le
   compte, par `CheckRight`, qui accepte un droit d'attribut en ligne. Qui peut couper ActiveSync à un compte peut
@@ -553,8 +553,8 @@ privilège nouveau. Pour chaque module :
 - son paquet n'est pas installé : « non installé sur ce serveur », sans sonde ni alerte ;
 - il l'est : la sonde actuelle (§ 4.2), avec la version du paquet.
 
-zcs-ng-2fa entre dans la liste : il n'a pas de démon, il vit dans mailboxd ; sa ligne dit « installé » et sa version,
-sans sonde. Un paquet `zcs-ng-*` que la console ne connaît pas s'affiche avec sa version et « la console n'en lit
+fluid-ng-2fa entre dans la liste : il n'a pas de démon, il vit dans mailboxd ; sa ligne dit « installé » et sa version,
+sans sonde. Un paquet `fluid-ng-*` (ou `zcs-ng-*`, d'avant le renommage) que la console ne connaît pas s'affiche avec sa version et « la console n'en lit
 pas l'état ». La lecture ne vaut que pour le serveur de la console, ce que la page dit.
 
 #### E4 — Un domaine vide
@@ -583,7 +583,7 @@ accorder ; nommer un compte de son domaine, il l'accepte.
 
 ### 4.5 Let's Encrypt, l'auto-signé et le rechargement (0.8)
 
-La conception est à part : [certificats.md](certificats.md). Elle ajoute un agent, `zcs-ng-admin-acme`, qui parle à
+La conception est à part : [certificats.md](certificats.md). Elle ajoute un agent, `fluid-ng-admin-acme`, qui parle à
 Let's Encrypt et ne détient aucune clé de certificat, et des gestes sous zimbra, qui déploient, rechargent et
 redémarrent. La console garde son bac à sable : elle ne joint toujours que la machine. Elle passe le jeton de
 l'administrateur à l'agent, qui le soumet à Zimbra avant d'agir.
@@ -619,15 +619,15 @@ Une ligne JSON par événement :
 - **Deux lignes par écriture** : l'intention, avant d'appeler Zimbra, puis le résultat. Si la première ligne ne
   peut pas être écrite, la console n'envoie pas la requête : elle s'arrête plutôt que d'agir sans trace.
 - **Corrélation avec Zimbra** : l'identifiant de la requête part dans le `userAgent` du contexte SOAP
-  (`zcs-ng-admin`, version `0.1;req=<id>`). Zimbra l'écrit dans `mailbox.log` (champ `ua`, à vérifier), et on
+  (`fluid-ng-admin`, version `0.1;req=<id>`). Zimbra l'écrit dans `mailbox.log` (champ `ua`, à vérifier), et on
   retrouve, de notre ligne, celles de Zimbra.
 
 ### 5.2 Où il vit, et à qui il appartient
 
-- `/var/log/zcs-ng/admin/audit.jsonl`, hors de `/opt/zimbra` (règle de `maintenance.md`).
-- Répertoire `0750 root:zcs-ng-admin`, fichier `0660 root:zcs-ng-admin` : à root, pour que le service ne puisse
-  pas en changer le mode (lot 4 ; d'abord prévu à `zcs-ng-admin` en `0640`). La console tourne sous
-  l'utilisateur système `zcs-ng-admin`, sans autre droit.
+- `/var/log/fluid-ng/admin/audit.jsonl`, hors de `/opt/zimbra` (règle de `maintenance.md`).
+- Répertoire `0750 root:fluid-ng-admin`, fichier `0660 root:fluid-ng-admin` : à root, pour que le service ne puisse
+  pas en changer le mode (lot 4 ; d'abord prévu à `fluid-ng-admin` en `0640`). La console tourne sous
+  l'utilisateur système `fluid-ng-admin`, sans autre droit.
 - **Ajout seul** : l'unité systemd prépare le fichier en root (`ExecStartPre=+…`) et pose l'attribut ext4
   `append-only` (`chattr +a`). La console ouvre le fichier en `O_APPEND` et ne peut ni le tronquer, ni le
   réécrire, ni le supprimer. Il faut root pour retirer l'attribut. Détail et essais : [le paquet](paquet.md#le-journal-daudit).
@@ -642,7 +642,7 @@ Une ligne JSON par événement :
 
 - Chaque ligne porte l'empreinte de la précédente. La première ligne d'un fichier porte celle de la dernière
   ligne du fichier précédent.
-- `zcs-ng-admin audit verifier` relit la chaîne et signale la première ligne qui ne suit pas.
+- `fluid-ng-admin audit verifier` relit la chaîne et signale la première ligne qui ne suit pas.
 - Une ligne supprimée, modifiée ou insérée casse la chaîne. Une fin de fichier tronquée ne la casse pas : c'est
   la copie dans journald, et l'écart de compte entre les deux, qui le montre.
 - La chaîne n'a qu'une mise en œuvre, `internal/auditchain`, partagée avec le journal de l'agent ACME
@@ -655,7 +655,7 @@ Une ligne JSON par événement :
 - `logrotate` en root, chaque mois : retire `+a`, renomme, recrée le fichier avec `+a`, puis envoie `SIGHUP` à la
   console, qui le rouvre et y écrit d'abord la ligne de raccord (§ 5.3). Les anciens fichiers restent en ajout
   seul, `0440`, non compressés : la vérification les lit tels quels (lot 4).
-- Rétention par défaut : **12 mois**, réglable (`zcs-ng-admin-config install --retention`). C'est le haut de la
+- Rétention par défaut : **12 mois**, réglable (`fluid-ng-admin-config install --retention`). C'est le haut de la
   fourchette que la CNIL recommande pour les journaux de traçabilité.
 - La lecture du journal dans la console (tranche 2) demande un droit à part (rôle « Audit »), et cette lecture
   est elle-même journalisée.
@@ -669,11 +669,11 @@ chaîne, et l'agrégation se fait par le syslog central. Rien n'oblige à n'avoi
 
 ### 6.1 L'exporteur
 
-`zcs-ng-exporter`, en Go, un par serveur de boîtes :
+`fluid-ng-exporter`, en Go, un par serveur de boîtes :
 - `GetServerStatsRequest` sur le mailboxd local, toutes les 30 secondes, traduit en métriques Prometheus
   (`zimbra_lmtp_received_messages_total`, `zimbra_soap_requests_total`, `zimbra_imap_connections`…) ;
 - `GetServiceStatusRequest` pour l'état des services ;
-- `zcs-ng-exporter cibles` écrit les fichiers `file_sd` de Prometheus depuis `GetAllServersRequest`
+- `fluid-ng-exporter cibles` écrit les fichiers `file_sd` de Prometheus depuis `GetAllServersRequest`
   (`zimbraServiceHostname`, `zimbraServiceEnabled`) : un fichier par serveur et par exporteur. En mono serveur, un
   seul fichier, et en multiserveur, le même mécanisme ;
 - écoute sur 127.0.0.1, ou sur le réseau entre serveurs fermé par le pare-feu, jamais sur toutes les interfaces.
@@ -687,7 +687,7 @@ Carbonio, mais sans `sudo`.
 
 | | |
 |---|---|
-| Nom | `zcs-ng-exporter@<domaine par défaut>` |
+| Nom | `fluid-ng-exporter@<domaine par défaut>` (`zcs-ng-exporter@…` avant le renommage) |
 | Marques | `zimbraIsDelegatedAdminAccount=TRUE`, `zimbraIsSystemAccount=TRUE`, `zimbraHideInGal=TRUE`, `zimbraMailStatus=disabled` (ne reçoit rien) |
 | Grants | sur le grant global : `getServerStats`, `getServiceStatus`, `listServer`, `get.server.zimbraServiceHostname`, `get.server.zimbraServiceEnabled`. Rien d'autre |
 | Second facteur | aucun : un programme ne peut pas en saisir. `zimbraIsSystemAccount` l'en dispense côté serveur (`AccountUtil.isTwoFactorAccount`, établi), et la console refuse justement les comptes système |
@@ -695,9 +695,9 @@ Carbonio, mais sans `sudo`.
 
 **Création** : par l'installeur, en root, qui lance `zmprov` sous l'utilisateur zimbra. Le secret, 32 octets
 aléatoires, passe par l'entrée standard, jamais par la ligne de commande. Il est écrit dans
-`/etc/zcs-ng/exporter/secret` (`0400 zcs-ng-exporter:zcs-ng-exporter`), jamais dans un journal.
+`/etc/fluid-ng/exporter/secret` (`0400 fluid-ng-exporter:fluid-ng-exporter`), jamais dans un journal.
 
-**Rotation** : `zcs-ng-exporter rotation`, par une minuterie systemd tous les 30 jours et à la demande.
+**Rotation** : `fluid-ng-exporter rotation`, par une minuterie systemd tous les 30 jours et à la demande.
 L'exporteur change lui-même son mot de passe par `ChangePasswordRequest` (espace `urn:zimbraAccount`, que le
 servlet d'administration sert aussi). Il n'a donc besoin d'aucun droit en plus. Le nouveau secret est écrit dans
 un fichier temporaire, synchronisé sur le disque, puis renommé. L'ancien n'est effacé qu'une fois la connexion
@@ -708,7 +708,7 @@ une expiration qui couperait la supervision.
 statistiques des serveurs (des nombres, aucune donnée personnelle), l'état des services, et le nom des serveurs
 avec leurs services : la topologie. Il ne peut lire ni compte, ni domaine, ni message. Il ne peut rien modifier.
 Il ne peut pas ouvrir notre console (compte système). La boîte du compte est vide et ne reçoit rien. Pour couper :
-`zmprov ma zcs-ng-exporter@… zimbraAccountStatus locked`, puis rotation. Plus tard, une alerte sur toute
+`zmprov ma fluid-ng-exporter@… zimbraAccountStatus locked` (ou `zcs-ng-exporter@…`, avant le renommage), puis rotation. Plus tard, une alerte sur toute
 connexion de ce compte qui ne vient pas de 127.0.0.1, lue dans `audit.log`.
 
 ### 6.3 Grafana
@@ -736,12 +736,12 @@ attendu par Grafana. Grafana n'a pas de compte local, et ne fait confiance à ce
 
 ## 8. Maintenance et sécurité
 
-Comme tout module (`maintenance.md` de zcs-ng) :
+Comme tout module (`maintenance.md` de Fluid-NG) :
 - CI : tests, `go vet`, `govulncheck`, et la comparaison des deux copies de htmx ;
 - aucune dépendance nouvelle : hors de la bibliothèque standard, la console ne lie que des modules que le front a
   déjà, `golang.org/x/text` et trois paquets de `golang.org/x/net/html`, et la construction le contrôle
   ([paquet.md](paquet.md#construction), « Construction ») ;
-- coupure d'urgence : arrêter l'unité `zcs-ng-admin` laisse Classic en place, sur 7071 ;
+- coupure d'urgence : arrêter l'unité `fluid-ng-admin` laisse Classic en place, sur 7071 ;
 - les en-têtes, le CSRF et la limitation des connexions sont testés comme ceux du front.
 
 ## 9. Essais sur la VM FOSS
@@ -872,7 +872,7 @@ E="zmsoap -a zcs-ng-exporter@essai-a.test -P $D/exporter -t admin"
 ### 9.9 Nettoyage
 
 ```sh
-for a in admin-a admin-b admin-c user-a1 user-a2 user-a3 user-a4 user-a5 user-a6 zcs-ng-exporter; do zmprov da "$a@essai-a.test"; done
+for a in admin-a admin-b admin-c user-a1 user-a2 user-a3 user-a4 user-a5 user-a6 fluid-ng-exporter; do zmprov da "$a@essai-a.test"; done
 zmprov da user-b1@essai-b.test
 zmprov ddl admins-a@essai-a.test; zmprov ddl liste-a@essai-a.test
 zmprov dd essai-a.test; zmprov dd essai-b.test

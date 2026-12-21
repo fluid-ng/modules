@@ -1,0 +1,13 @@
+#!/bin/sh
+# fluid-ng-2fa : avant suppression. Une mise à jour ne coupe rien : postinst relance mailboxd.
+set -e
+
+case "$1" in
+  remove)
+    echo "fluid-ng-2fa : retrait de l'extension ; les comptes entreront avec leur seul mot de passe" >&2
+    /usr/sbin/fluid-ng-2fa-config remove \
+      || echo "fluid-ng-2fa : retrait incomplet, voir fluid-ng-2fa-config status" >&2
+    ;;
+esac
+
+exit 0

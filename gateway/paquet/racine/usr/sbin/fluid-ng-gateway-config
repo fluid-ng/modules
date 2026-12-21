@@ -1,0 +1,804 @@
+#!/bin/bash -p
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# fluid-ng-gateway-config install|status|remove: the contract between the module and the Fluid-NG
+# installer. Without interaction, and can be run again. remove is also the emergency cut.
+#
+#   install [--zimbra-name NAME]   checks that mailboxd's port 7073 is closed to the network,
+#                                  prepares the audit log, writes the configuration, puts the route
+#                                  in place, enables and starts the service, with the webmail's
+#                                  socket when the webmail is installed
+#   status                         tells the state, one line per point
+#   remove                         stops the service and its sockets, takes the route away; grants
+#                                  and audit log stay
+#
+# NAME is the name on Zimbra's certificate, under which the gateway reaches the proxy (443) and the
+# MTA authentication port (7073) on the loopback; by default the configuration in place, then
+# zimbra_server_hostname. The authority is the system's when it verifies both, Zimbra's ca.pem
+# otherwise: the service reads one authority alone on those two ports (the system's when ca_file is
+# empty, that file only otherwise), so the file is kept only for a certificate the system does not
+# know. Mailboxd's administration port (7071), which the service's administration client reads
+# with the system's authorities and the file together, verifies by either.
+#
+# Exit codes:
+#   0  done, or (status) module active and sound
+#   1  failure, or (status) module partly in place, 7073 reachable from the network, the webmail
+#      that does not reach the service, or Zimbra's certificate that the service's own
+#      configuration does not verify (tls_zimbra=no)
+#   2  usage, or value refused
+#   3  prerequisite missing, 7073 reachable from the network included, or (status) module inactive
+#   4  install: nginx refuses, state put back as before
+#      remove: service stopped and route removed, but nginx was not reloaded
+#   5  install: the service, or nginx's route to it, does not answer; state put back as before
+#
+# This script runs as root, and nothing it touches may come within zimbra's reach:
+#  - nothing under /opt/zimbra. zmfixperms gives /opt/zimbra/conf back to zimbra, and -extended does
+#    the same for /opt/zimbra/[c-hj-ot-z]*: a script or a route there would be zimbra's;
+#  - every passage through zimbra goes by as_zimbra, since its profile runs: it can hang, and it must
+#    not inherit root's terminal;
+#  - nginx -t runs as zimbra only: run as root, it gives its temporary directories to nobody, and
+#    every POST over 8 KB then fails, for the whole server;
+#  - nginx reaches the service through the socket of fluid-ng-gateway.socket, held by systemd and open
+#    to the zimbra group alone: nginx passes the clients' tokens there, and no other account may
+#    take that endpoint;
+#  - the webmail reaches it through the socket of fluid-ng-gateway-front.socket, held by systemd and
+#    open to the fluid-ng-front group, where the service lets in the webmail's user alone: the webmail
+#    passes its users' sessions there. install enables it when the webmail's account and group
+#    exist, and stops it otherwise: systemd could not give it to a missing group. A webmail
+#    installed after install needs install again: status says so (webmail=no).
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+# Nothing in the environment may change the authorities curl reads: the service, under systemd, has none of it.
+unset TMPDIR BASH_ENV ENV CDPATH CURL_CA_BUNDLE SSL_CERT_FILE SSL_CERT_DIR CURL_HOME TLS_TRIES TLS_PAUSE
+umask 022
+
+ROUTE_MODEL=/usr/lib/fluid-ng-gateway/fluid-ng-gateway.https.conf
+GLOBAL_MODEL=/usr/lib/fluid-ng-gateway/fluid-ng-gateway.global.conf
+ROTATION_MODEL=/usr/lib/fluid-ng-gateway/logrotate
+JOURNAL_TOOL=/usr/lib/fluid-ng-gateway/fluid-ng-gateway-journal
+ETC_FLUID_NG=/etc/fluid-ng
+FLUID_NG_D=$ETC_FLUID_NG/nginx.d
+ROUTE=$FLUID_NG_D/fluid-ng-gateway.https.conf
+GLOBAL=$FLUID_NG_D/fluid-ng-gateway.global.conf
+# The route and its zone from before the renaming, in the former directory: they go in the same gesture that
+# lays the new ones, never two routes for a module. The audit log of before is the one whose chain must go on:
+# install never makes a new one beside it (it asks for the move first).
+FORMER_D=/etc/zcs-ng/nginx.d
+FORMER_ROUTE=$FORMER_D/zcs-ng-gateway.https.conf
+FORMER_GLOBAL=$FORMER_D/zcs-ng-gateway.global.conf
+FORMER_AUDIT=/var/log/zcs-ng/gateway/audit.jsonl
+ROTATION=/etc/logrotate.d/fluid-ng-gateway
+# La rotation d'avant le renommage : ses scripts appellent l'outil d'avant, que le paquet vide efface. Elle part
+# dans le même geste que la pose de la neuve, jamais deux rotations du même journal.
+FORMER_ROTATION=/etc/logrotate.d/zcs-ng-gateway
+CONF_DIR=/etc/fluid-ng-gateway
+CONF=$CONF_DIR/gateway.json
+CA_COPY=$CONF_DIR/zimbra-ca.pem
+STATE=/var/lib/fluid-ng-gateway
+AUDIT_DIR=/var/log/fluid-ng/gateway
+AUDIT_PARENT=/var/log/fluid-ng
+AUDIT=$AUDIT_DIR/audit.jsonl
+UNIT=fluid-ng-gateway.service
+UNIT_SOCKET=fluid-ng-gateway.socket
+SOCKET=/run/fluid-ng-gateway/mcp.sock
+UNIT_FRONT=fluid-ng-gateway-front.socket
+FRONT_SOCKET=/run/fluid-ng-gateway/front.sock
+FRONT_USER=fluid-ng-front
+# The console's endpoint: administration gestures, by a global administrator's own token, which the service proves to
+# mailboxd's administration port (admin_soap).
+UNIT_ADMIN=fluid-ng-gateway-admin.socket
+ADMIN_SOCKET=/run/fluid-ng-gateway/admin.sock
+ADMIN_GROUP=fluid-ng-admin
+ADMIN_PORT=7071
+SERVICE_USER=fluid-ng-gateway
+LOCK=/run/fluid-ng-gateway-config.lock
+NGINX=/opt/zimbra/common/sbin/nginx
+NGINX_CONF=/opt/zimbra/conf/nginx.conf
+ZMPROXYCTL=/opt/zimbra/bin/zmproxyctl
+ZMLOCALCONFIG=/opt/zimbra/bin/zmlocalconfig
+ZIMBRA_CA=/opt/zimbra/conf/ca/ca.pem
+FIREWALL_UNIT=fluid-ng-pare-feu.service
+# The installer's unit under its former name, until the installer renames it: either one, enabled, counts.
+FIREWALL_UNIT_FORMER=zcs-ng-pare-feu.service
+PROXY_PORT=443
+MTA_AUTH_PORT=7073
+ZIMBRA_TIMEOUT=30
+
+say() { echo "fluid-ng-gateway: $*"; }
+error() { echo "fluid-ng-gateway: $*" >&2; }
+
+be_root() {
+  if [ "$(id -u)" -ne 0 ]; then
+    error "must be run as root"
+    exit 2
+  fi
+}
+
+# The lock stays here: a process left behind by that profile would otherwise hold it forever. For
+# the same reason, its output is never read through a pipe: that process would keep it open,
+# timeout or not.
+as_zimbra() {
+  timeout -k 5 "$ZIMBRA_TIMEOUT" su - zimbra -c "$1" </dev/null 9>&-
+}
+
+# $1: the file that receives nginx -t's output, /dev/null by default (remove writes nowhere).
+nginx_valid() {
+  as_zimbra "$NGINX -t -q -c $NGINX_CONF" >"${1:-/dev/null}" 2>&1
+}
+
+# Tells why nginx refuses. The output comes from the zimbra account: bounded, without control
+# characters.
+explain_refusal() {
+  head -c 2048 "$1" | LC_ALL=C tr -cd '\11\12\40-\176' >&2
+  if grep -q 'fluidng_client_addr' "$1"; then
+    error "this zimbra-proxy does not define \$fluidng_client_addr: the most recent Fluid-NG archive is needed"
+  fi
+}
+
+proxy_running() {
+  [ -x "$ZMPROXYCTL" ] && as_zimbra "$ZMPROXYCTL status" >/dev/null 2>&1
+}
+
+reload_nginx() {
+  if ! proxy_running; then
+    say "proxy stopped: the configuration takes effect at its next start"
+    return 0
+  fi
+  as_zimbra "$ZMPROXYCTL reload" >/dev/null 2>&1
+}
+
+# GET /mcp on the socket, as the service's user rather than as root: the answer comes from the
+# service, and a fault of the service must not become root's. That user owns the socket, so it can
+# connect. The gateway answers a GET with 405 before reading any token: nothing reaches mailboxd.
+healthy() {
+  local code
+  code=$(timeout -k 2 8 setpriv --reuid="$SERVICE_USER" --regid="$SERVICE_USER" --clear-groups --no-new-privs \
+    curl -s -o /dev/null -w '%{http_code}' --max-time 5 --noproxy '*' --unix-socket "$SOCKET" http://localhost/mcp \
+    </dev/null 9>&-) || return 1
+  [ "$code" = 405 ]
+}
+
+# Whether the webmail is installed: its system user and its group, which its package makes.
+webmail_here() {
+  getent passwd "$FRONT_USER" >/dev/null && getent group "$FRONT_USER" >/dev/null
+}
+
+# A GET on the webmail's socket, as the webmail's user: the only peer the service lets in there, so
+# the question raises no alert, and a fault of the service does not become root's. The service
+# answers a GET with 405 before reading anything: nothing reaches mailboxd.
+front_healthy() {
+  local code
+  code=$(timeout -k 2 8 setpriv --reuid="$FRONT_USER" --regid="$FRONT_USER" --clear-groups --no-new-privs \
+    curl -s -o /dev/null -w '%{http_code}' --max-time 5 --noproxy '*' --unix-socket "$FRONT_SOCKET" http://localhost/v1/grants \
+    </dev/null 9>&-) || return 1
+  [ "$code" = 405 ]
+}
+
+# Whether the console is installed: its group, which its package makes and which holds the socket.
+console_here() {
+  getent group "$ADMIN_GROUP" >/dev/null
+}
+
+# A GET on /healthz of the console's socket, as the service's user, who owns it: no token, nothing of the
+# door, the answer is 204 when the service serves the socket.
+admin_healthy() {
+  local code
+  code=$(timeout -k 2 8 setpriv --reuid="$SERVICE_USER" --regid="$SERVICE_USER" --clear-groups --no-new-privs \
+    curl -s -o /dev/null -w '%{http_code}' --max-time 5 --noproxy '*' --unix-socket "$ADMIN_SOCKET" http://localhost/healthz \
+    </dev/null 9>&-) || return 1
+  [ "$code" = 204 ]
+}
+
+# The sockets would start a stopped service: they are asked only while the service runs; the
+# webmail's and the console's, only when they are enabled.
+service_answers() {
+  systemctl is-active --quiet "$UNIT" && healthy \
+    && { ! systemctl is-enabled --quiet "$UNIT_FRONT" || front_healthy; } \
+    && { ! systemctl is-enabled --quiet "$UNIT_ADMIN" || admin_healthy; }
+}
+
+wait_health() {
+  local i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    if service_answers; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+# (Re)starts the service on its sockets: systemd refuses to hand a socket to a service already
+# running, so the service is stopped first, then the sockets and the service started. The
+# webmail's socket goes with them when it is enabled, and is stopped otherwise: the service then
+# starts without it.
+switch_service() {
+  if systemctl is-active --quiet "$UNIT"; then
+    systemctl stop "$UNIT" || return 1
+  fi
+  systemctl start "$UNIT_SOCKET" || return 1
+  if systemctl is-enabled --quiet "$UNIT_FRONT"; then
+    systemctl start "$UNIT_FRONT" || return 1
+  else
+    systemctl stop "$UNIT_FRONT" >/dev/null 2>&1
+  fi
+  if systemctl is-enabled --quiet "$UNIT_ADMIN"; then
+    systemctl start "$UNIT_ADMIN" || return 1
+  else
+    systemctl stop "$UNIT_ADMIN" >/dev/null 2>&1
+  fi
+  systemctl start "$UNIT"
+}
+
+# The webmail's socket follows the webmail: enabled when its account and group exist, disabled
+# otherwise. switch_service, which comes next, starts it or stops it.
+front_follows() {
+  if webmail_here; then
+    systemctl enable "$UNIT_FRONT" >/dev/null 2>&1
+    return
+  fi
+  systemctl disable "$UNIT_FRONT" >/dev/null 2>&1
+  return 0
+}
+
+# The console's socket follows the console and the configuration: enabled when its group exists and the configuration
+# says where mailboxd's administration port is (admin_soap), disabled otherwise.
+admin_follows() {
+  if console_here && [ -n "$(read_conf admin_soap)" ]; then
+    systemctl enable "$UNIT_ADMIN" >/dev/null 2>&1
+    return
+  fi
+  systemctl disable "$UNIT_ADMIN" >/dev/null 2>&1
+  return 0
+}
+
+valid_name() {
+  [ "${#1}" -le 253 ] && [[ $1 =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]
+}
+
+# A value of the configuration in place, without running anything: the JSON install writes, one
+# member per line.
+read_conf() {
+  [ -f "$CONF" ] || return 0
+  sed -n "s/^  \"$1\": \"\\([^\"]*\\)\",\\{0,1\\}\$/\\1/p" "$CONF" | head -n 1
+}
+
+# Where mailboxd's MTA authentication port listens: "loopback" when on the loopback alone, "network"
+# when on any other address (every interface included), "absent" when nothing listens there.
+where_7073() {
+  local out where=absent local_addr addr
+  if ! out=$(ss -Hltn "sport = :$MTA_AUTH_PORT" 2>/dev/null); then
+    echo unknown
+    return
+  fi
+  while read -r _ _ _ local_addr _; do
+    [ -n "$local_addr" ] || continue
+    addr=${local_addr%:*}
+    addr=${addr#[}
+    addr=${addr%]}
+    addr=${addr%%%*}
+    case $addr in
+      127.* | ::1 | ::ffff:127.*) [ "$where" = network ] || where=loopback ;;
+      *) where=network ;;
+    esac
+  done <<<"$out"
+  echo "$where"
+}
+
+# Whether the installer's firewall closes the port to the network: its unit enabled, so that the
+# table comes back at boot, and its table loaded now, with a "tcp dport … drop" rule, without a
+# source address, whose ports hold 7073: the installer writes 7000-7999 and 8000-8999, and nft lists
+# them merged, as 7000-8999.
+firewall_closes_7073() {
+  local out
+  command -v nft >/dev/null || return 1
+  systemctl is-enabled --quiet "$FIREWALL_UNIT" || systemctl is-enabled --quiet "$FIREWALL_UNIT_FORMER" || return 1
+  # The installer's table, under its new name, or under the former one until the installer renames it.
+  out=$(nft -n list table inet fluid_ng 2>/dev/null || nft -n list table inet zcs_ng 2>/dev/null) || return 1
+  awk -v port="$MTA_AUTH_PORT" '
+    $1 == "tcp" && $2 == "dport" && $NF == "drop" && $0 !~ /saddr|daddr|iif|oif/ {
+      s = $0
+      sub(/^[^d]*dport[ \t]*/, "", s)
+      sub(/[ \t]*(counter[ \t].*)?drop$/, "", s)
+      gsub(/[{} \t]/, "", s)
+      n = split(s, items, ",")
+      for (i = 1; i <= n; i++) {
+        if (items[i] ~ /^[0-9]+-[0-9]+$/) {
+          split(items[i], r, "-")
+          if (port + 0 >= r[1] + 0 && port + 0 <= r[2] + 0) found = 1
+        } else if (items[i] ~ /^[0-9]+$/ && items[i] + 0 == port + 0) {
+          found = 1
+        }
+      }
+    }
+    END { exit found ? 0 : 1 }' <<<"$out"
+}
+
+# Where 7073 stands: "loopback" or "firewall" are closed to the network, "network", "absent" or
+# "unknown" are not known to be.
+port_7073() {
+  local where
+  where=$(where_7073)
+  if [ "$where" != loopback ] && firewall_closes_7073; then
+    where=firewall
+  fi
+  echo "$where"
+}
+
+# Port 7073 must be filtered by the firewall: install refuses while it is reachable from the network.
+check_7073() {
+  case $1 in
+    loopback | firewall) return 0 ;;
+    network)
+      error "port $MTA_AUTH_PORT of mailboxd (MTA authentication) listens on the network, and the Fluid-NG firewall does not close it (FIREWALL=non?), while it must be filtered by the firewall. Close it to the network (Fluid-NG installer with FIREWALL=oui), then run install again. Nothing is installed." ;;
+    absent)
+      error "port $MTA_AUTH_PORT of mailboxd does not listen (Zimbra stopped?), and the Fluid-NG firewall does not close it: cannot tell whether it will listen on the network. Start Zimbra, then run install again. Nothing is installed." ;;
+    *)
+      error "cannot read where port $MTA_AUTH_PORT listens (ss), and the Fluid-NG firewall does not close it. Nothing is installed." ;;
+  esac
+  return 1
+}
+
+# tls_ok <authority file, or empty for the system's> <port>: curl checks the certificate this
+# machine serves on that port, on the loopback, under $NAME. Only a GET without credentials goes.
+#
+# With a file, that file alone verifies, as the service reads it on 443 and 7073: --cacert alone leaves curl its
+# own directory of authorities (the system's, on Ubuntu), and the certificate of a public authority would pass
+# for a ca.pem that does not carry it. An empty directory given as --capath takes it away (a directory that
+# does not exist does the same, when no temporary one can be made).
+#
+# TLS_TRIES (default 1: one try) says how many times a failed connection is tried again, TLS_PAUSE seconds apart
+# (default 10). Every failure of curl is tried again but the two that answer about the certificate: 51 and 60 (not
+# verified) end it. The connection that fails by chance is the common case: 7 (refused), 16 (HTTP/2 framing layer),
+# 28 (timeout), 35 (handshake), 52 (empty answer), 56 (reset) and 92 (HTTP/2 stream), which a proxy that restarts or
+# reloads gives for a while; a code that is not on that list costs the tries, never a route missed. Each new try is
+# said, and TLS_LAST keeps the port and the code of curl of the last attempt, for the refusal to name them.
+tls_ok() {
+  local ca=() none="" made="" rc try=1
+  if [ -n "$1" ]; then
+    none=$(mktemp -d 2>/dev/null) && made=yes || none=/nonexistent
+    ca=(--cacert "$1" --capath "$none")
+  fi
+  while :; do
+    curl -s -o /dev/null --max-time 10 --noproxy '*' --proto =https "${ca[@]}" \
+      --resolve "$NAME:$2:127.0.0.1" "https://$NAME:$2/" </dev/null 9>&-
+    rc=$?
+    case $rc in 0 | 51 | 60) break ;; esac
+    [ "$try" -lt "${TLS_TRIES:-1}" ] || break
+    try=$((try + 1))
+    echo "fluid-ng-gateway: port $2: curl code $rc, new try $try of ${TLS_TRIES} in ${TLS_PAUSE:-10} s" >&2
+    sleep "${TLS_PAUSE:-10}"
+  done
+  [ -z "$made" ] || rmdir "$none"
+  TLS_LAST="$2 $rc"
+  return $rc
+}
+
+# verifies <authority file, or empty for the system's>: the proxy and the MTA authentication port, under $NAME.
+verifies() {
+  tls_ok "$1" "$PROXY_PORT" && tls_ok "$1" "$MTA_AUTH_PORT"
+}
+
+# admin_verifies <authority file, or empty>: mailboxd's administration port, under $NAME. The service's
+# administration client takes the system's authorities and the file together (zimbra.NewAdminClient): it
+# verifies when either does.
+admin_verifies() {
+  tls_ok "" "$ADMIN_PORT" || { [ -n "$1" ] && tls_ok "$1" "$ADMIN_PORT"; }
+}
+
+# The authority: the system's, when it verifies both ports under $NAME, Zimbra's ca.pem otherwise
+# (CA_FILE, then the copy the service will read, empty for the system's). The system's first: the
+# service reads one authority alone, and a ca.pem that carried a public intermediate would break at
+# the next renewal. The gateway cannot read /opt/zimbra: it gets a copy. ca.pem is read as zimbra,
+# whose file it is, and only its certificates are kept, in $BEFORE/zimbra-ca.pem. Fails when
+# neither verifies.
+choose_authority() {
+  # The proxy may be restarting (a deployment of the Let's Encrypt agent, for one): 6 tries, 10 s apart.
+  local TLS_TRIES=${TLS_TRIES:-6} TLS_PAUSE=${TLS_PAUSE:-10}
+  CA_FILE="" TLS_SYS="" TLS_COPY="not tried"
+  verifies "" && return 0
+  TLS_SYS=$TLS_LAST
+  [ -e "$ZIMBRA_CA" ] || return 1
+  as_zimbra "head -c 262144 $ZIMBRA_CA" >"$BEFORE/zimbra-ca.raw" 2>/dev/null
+  sed -n '/^-----BEGIN CERTIFICATE-----$/,/^-----END CERTIFICATE-----$/p' "$BEFORE/zimbra-ca.raw" | tr -d '\r' >"$BEFORE/zimbra-ca.pem"
+  [ -s "$BEFORE/zimbra-ca.pem" ] || return 1
+  verifies "$BEFORE/zimbra-ca.pem" || { TLS_COPY=$TLS_LAST; return 1; }
+  CA_FILE=$CA_COPY
+}
+
+# Whether the service's own configuration (its ca_file, its server_name, and its admin_soap when it has one)
+# verifies Zimbra on every port the service calls: what the service meets at its first call, which none of
+# its sockets answers.
+zimbra_tls_ok() {
+  local name ca
+  name=$(read_conf server_name)
+  [ -n "$name" ] || return 1
+  ca=$(read_conf ca_file)
+  NAME=$name verifies "$ca" || return 1
+  [ -z "$(read_conf admin_soap)" ] || NAME=$name admin_verifies "$ca"
+}
+
+# Whether nginx serves /mcp to the gateway on this machine's 443, under Zimbra's name: the
+# gateway's 405 with "Allow: POST", which no Zimbra location gives. nginx's workers take a new
+# route a moment after the reload: 10 s at most.
+route_served() {
+  local i code ca=()
+  [ -z "$CA_FILE" ] || ca=(--cacert "$CA_FILE")
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    code=$(curl -s -o /dev/null -D "$BEFORE/headers" -w '%{http_code}' --max-time 5 --noproxy '*' --proto =https "${ca[@]}" \
+      --resolve "$NAME:$PROXY_PORT:127.0.0.1" "https://$NAME:$PROXY_PORT/mcp" </dev/null 9>&-)
+    if [ "$code" = 405 ] && grep -qi '^allow: *POST' "$BEFORE/headers"; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+# put_back <saved copy> <file>: the file as it was before install, or no file if there was none.
+put_back() {
+  if [ -f "$1" ]; then
+    cp -p "$1" "$2"
+  else
+    rm -f "$2"
+  fi
+}
+
+# Puts back the route, its zone, the configuration, the authority, the rotation and the service's
+# state from before. The audit log stays: no audit line is ever removed. Only what install made,
+# still empty, goes.
+restore() {
+  local ok=yes
+  put_back "$BEFORE/route" "$ROUTE" || ok=no
+  put_back "$BEFORE/global" "$GLOBAL" || ok=no
+  if [ -f "$BEFORE/route-former" ]; then cp -p "$BEFORE/route-former" "$FORMER_ROUTE" || ok=no; fi
+  if [ -f "$BEFORE/global-former" ]; then cp -p "$BEFORE/global-former" "$FORMER_GLOBAL" || ok=no; fi
+  put_back "$BEFORE/conf" "$CONF" || ok=no
+  put_back "$BEFORE/ca" "$CA_COPY" || ok=no
+  put_back "$BEFORE/rotation" "$ROTATION" || ok=no
+  if [ -f "$BEFORE/rotation-former" ]; then cp -p "$BEFORE/rotation-former" "$FORMER_ROTATION" || ok=no; fi
+  if [ "$HAD_CONF_DIR" = no ]; then rmdir "$CONF_DIR" 2>/dev/null; fi
+  if [ "$HAD_SERVICE" = yes ]; then
+    systemctl enable "$UNIT_SOCKET" "$UNIT" >/dev/null 2>&1 || ok=no
+    # The webmail's socket as before, if the webmail is still there to have it.
+    if [ "$HAD_FRONT" = yes ] && webmail_here; then
+      systemctl enable "$UNIT_FRONT" >/dev/null 2>&1 || ok=no
+    else
+      systemctl disable "$UNIT_FRONT" >/dev/null 2>&1
+    fi
+    # The console's, as before: the configuration is back, and says whether it had one.
+    if [ "$HAD_ADMIN" = yes ]; then
+      admin_follows || ok=no
+    else
+      systemctl disable "$UNIT_ADMIN" >/dev/null 2>&1
+    fi
+    switch_service || ok=no
+  else
+    systemctl stop "$UNIT_ADMIN" "$UNIT_FRONT" "$UNIT_SOCKET" "$UNIT" >/dev/null 2>&1
+    systemctl disable "$UNIT_ADMIN" "$UNIT_FRONT" "$UNIT_SOCKET" "$UNIT" >/dev/null 2>&1
+  fi
+  if [ "$HAD_AUDIT" = no ] && [ -f "$AUDIT" ] && [ ! -L "$AUDIT" ] && [ ! -s "$AUDIT" ]; then
+    chattr -a "$AUDIT" 2>/dev/null
+    rm -f "$AUDIT"
+    rmdir "$AUDIT_DIR" 2>/dev/null
+    [ "$HAD_AUDIT_PARENT" = yes ] || rmdir "$AUDIT_PARENT" 2>/dev/null
+  fi
+  if [ "$ok" = no ]; then
+    error "restore incomplete: see fluid-ng-gateway-config status"
+    exit 1
+  fi
+}
+
+install_module() {
+  be_root
+  local name="" where out front
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --zimbra-name) [ $# -ge 2 ] || { error "--zimbra-name without a value"; exit 2; }; name=$2; shift 2 ;;
+      *) error "unknown option: $1"; exit 2 ;;
+    esac
+  done
+
+  # Shared directory, read by nginx: root alone writes there, parents included.
+  if [ ! -d "$FLUID_NG_D" ]; then
+    error "$FLUID_NG_D absent: the Fluid-NG zimbra-proxy is needed"
+    exit 3
+  fi
+  if [ -L "$ETC_FLUID_NG" ] || [ -L "$FLUID_NG_D" ] \
+    || [ -n "$(find "$ETC_FLUID_NG" "$FLUID_NG_D" -maxdepth 0 \( ! -user root -o -perm /022 \))" ]; then
+    error "$ETC_FLUID_NG and $FLUID_NG_D must belong to root, without write access for the group or others"
+    exit 3
+  fi
+  if [ ! -r "$NGINX_CONF" ]; then
+    error "$NGINX_CONF absent: proxy not configured, run zmsetup first"
+    exit 3
+  fi
+  # The socket is the zimbra group's, nginx's.
+  if ! getent group zimbra >/dev/null; then
+    error "zimbra group absent: Zimbra must be installed"
+    exit 3
+  fi
+  if ! getent passwd "$SERVICE_USER" >/dev/null; then
+    error "user $SERVICE_USER absent: reinstall the package"
+    exit 3
+  fi
+
+  exec 9>"$LOCK"
+  if ! flock -w 60 9; then
+    error "another run is in progress"
+    exit 1
+  fi
+
+  # Nothing is touched while 7073 may be reachable from the network.
+  where=$(port_7073)
+  check_7073 "$where" || exit 3
+
+  [ -n "$name" ] || name=$(read_conf server_name)
+  BEFORE=$(mktemp -d) || exit 1
+  trap 'rm -rf "$BEFORE"' EXIT
+  if [ -z "$name" ] && [ -x "$ZMLOCALCONFIG" ]; then
+    as_zimbra "$ZMLOCALCONFIG -m nokey zimbra_server_hostname" >"$BEFORE/name" 2>/dev/null
+    name=$(head -c 256 "$BEFORE/name" | head -n 1)
+  fi
+  if [ -z "$name" ]; then
+    error "Zimbra name unknown: --zimbra-name <certificate name>"
+    exit 2
+  fi
+  # It ends in a JSON file, and may come from the zimbra account.
+  if ! valid_name "$name"; then
+    error "name refused: a host name only"
+    exit 2
+  fi
+  NAME=$name
+
+  if ! choose_authority; then
+    error "Zimbra cannot be verified under the name $NAME, neither by the system authorities nor by its ca.pem, on 127.0.0.1:$PROXY_PORT (proxy) and 127.0.0.1:$MTA_AUTH_PORT (failed port and curl code: system authorities ${TLS_SYS:-none}, ca.pem copy $TLS_COPY; 7 refused, 16 or 92 HTTP/2 error, 28 timeout, 51 or 60 certificate not verified; every code but 51 and 60 was tried again): are the proxy and mailboxd started? certificate name (--zimbra-name)? or the two ports under two different authorities (the service reads one)? Nothing is installed."
+    exit 3
+  fi
+
+  # The console's endpoint: only when the console is installed, and only when mailboxd's administration port answers under
+  # that name with the same authority. Its absence is not a refusal: the gateway serves as before, without the console.
+  ADMIN_SOAP=""
+  ADMIN_NOTE="no console ($ADMIN_GROUP absent): the console cannot manage the MCP door"
+  if console_here; then
+    if admin_verifies "$([ -n "$CA_FILE" ] && echo "$BEFORE/zimbra-ca.pem")"; then
+      ADMIN_SOAP="https://127.0.0.1:$ADMIN_PORT"
+      ADMIN_NOTE="console: $ADMIN_SOCKET"
+    else
+      ADMIN_NOTE="console not served: Zimbra's administration port $ADMIN_PORT is not verified under the name $NAME, the console cannot manage the MCP door"
+    fi
+  fi
+
+  # The audit log of before the renaming stays where it is until the installer moves it: a new chain born
+  # beside it would cut the chain in two, and the move would then refuse the new directory.
+  if [ -e "$FORMER_AUDIT" ] && [ ! -e "$AUDIT" ]; then
+    error "the audit log from before the renaming ($FORMER_AUDIT) has not been moved: run the installer, which moves it first, nothing is installed"
+    exit 3
+  fi
+  # Nothing is touched until the state from before is saved.
+  if [ -f "$ROUTE" ]; then cp -p "$ROUTE" "$BEFORE/route" || exit 1; fi
+  if [ -f "$GLOBAL" ]; then cp -p "$GLOBAL" "$BEFORE/global" || exit 1; fi
+  if [ -f "$FORMER_ROUTE" ]; then cp -p "$FORMER_ROUTE" "$BEFORE/route-former" || exit 1; fi
+  if [ -f "$FORMER_GLOBAL" ]; then cp -p "$FORMER_GLOBAL" "$BEFORE/global-former" || exit 1; fi
+  if [ -f "$CONF" ]; then cp -p "$CONF" "$BEFORE/conf" || exit 1; fi
+  if [ -f "$CA_COPY" ]; then cp -p "$CA_COPY" "$BEFORE/ca" || exit 1; fi
+  if [ -f "$ROTATION" ]; then cp -p "$ROTATION" "$BEFORE/rotation" || exit 1; fi
+  if [ -f "$FORMER_ROTATION" ]; then cp -p "$FORMER_ROTATION" "$BEFORE/rotation-former" || exit 1; fi
+  HAD_CONF_DIR=no; [ ! -d "$CONF_DIR" ] || HAD_CONF_DIR=yes
+  HAD_AUDIT=no; [ ! -e "$AUDIT" ] || HAD_AUDIT=yes
+  HAD_AUDIT_PARENT=no; [ ! -d "$AUDIT_PARENT" ] || HAD_AUDIT_PARENT=yes
+  HAD_SERVICE=no
+  if systemctl is-enabled --quiet "$UNIT" || systemctl is-active --quiet "$UNIT"; then
+    HAD_SERVICE=yes
+  fi
+  HAD_FRONT=no
+  if systemctl is-enabled --quiet "$UNIT_FRONT"; then HAD_FRONT=yes; fi
+  HAD_ADMIN=no
+  if systemctl is-enabled --quiet "$UNIT_ADMIN"; then HAD_ADMIN=yes; fi
+
+  # The audit log first: without it append-only, the gateway does not start, and nothing else is
+  # put in place.
+  if ! "$JOURNAL_TOOL" prepare; then
+    restore
+    error "audit log cannot be made append-only: nothing is installed"
+    exit 1
+  fi
+
+  if ! { install -d -o root -g root -m 0755 "$CONF_DIR" \
+    && {
+      printf '{\n  "soap": "https://127.0.0.1",\n  "mta_auth": "https://127.0.0.1:%s",\n' "$MTA_AUTH_PORT"
+      [ -z "$ADMIN_SOAP" ] || printf '  "admin_soap": "%s",\n' "$ADMIN_SOAP"
+      printf '  "ca_file": "%s",\n  "server_name": "%s"\n}\n' "$CA_FILE" "$NAME"
+    } >"$CONF.new" \
+    && chmod 0644 "$CONF.new" \
+    && if [ -n "$CA_FILE" ]; then install -o root -g root -m 0644 "$BEFORE/zimbra-ca.pem" "$CA_COPY"; else rm -f "$CA_COPY"; fi \
+    && mv -f "$CONF.new" "$CONF" \
+    && install -o root -g root -m 0644 "$ROTATION_MODEL" "$ROTATION" \
+    && install -o root -g root -m 0644 "$GLOBAL_MODEL" "$GLOBAL" \
+    && install -o root -g root -m 0644 "$ROUTE_MODEL" "$ROUTE" \
+    && rm -f "$FORMER_ROUTE" "$FORMER_GLOBAL" "$FORMER_ROTATION"; }; then
+    rm -f "$CONF.new"
+    restore
+    error "write failed: previous state restored"
+    exit 1
+  fi
+
+  # Before restore, which exits with 1 if it fails: the cause of the refusal is said first.
+  if ! nginx_valid "$BEFORE/nginx-t"; then
+    explain_refusal "$BEFORE/nginx-t"
+    restore
+    error "nginx refuses the configuration: previous state restored"
+    exit 4
+  fi
+
+  systemctl daemon-reload
+  if ! systemctl enable "$UNIT_SOCKET" "$UNIT" >/dev/null 2>&1 || ! front_follows || ! admin_follows || ! switch_service || ! wait_health; then
+    restore
+    error "the service does not answer: previous state restored (journalctl -u fluid-ng-gateway)"
+    exit 5
+  fi
+
+  # install says "actif" only once nginx serves the route: the proxy must run. Zimbra's 443 answered
+  # the TLS check above, so a stopped proxy here is one stopped meanwhile.
+  if ! proxy_running; then
+    restore
+    error "proxy stopped: previous state restored. Start the proxy, then run install again"
+    exit 5
+  fi
+  if ! as_zimbra "$ZMPROXYCTL reload" >/dev/null 2>&1; then
+    restore
+    error "nginx reload failed: previous state restored"
+    exit 4
+  fi
+  if ! route_served; then
+    restore
+    reload_nginx >/dev/null
+    error "nginx does not lead /mcp to the service after 10 s: previous state restored"
+    exit 5
+  fi
+  out="Zimbra's ca.pem"
+  [ -n "$CA_FILE" ] || out="system authorities"
+  front="webmail: $FRONT_SOCKET"
+  webmail_here || front="no webmail ($FRONT_USER absent): its connected applications are not visible"
+  say "active, on https://$NAME/mcp; Zimbra verified by: $out; port $MTA_AUTH_PORT: $where; $front; $ADMIN_NOTE; audit log $AUDIT"
+}
+
+# Emergency cut. Cut first: nothing after may prevent it, neither the lock, nor a zimbra profile
+# that hangs, nor a full /tmp. disable apart: if it fails, the stop is done. Taking a location away
+# cannot make nginx's configuration invalid: a refusal comes from elsewhere, and the route does not
+# come back, or an upgrade would bring a module that was cut back to life.
+remove_module() {
+  be_root
+  local code=0 f
+  # The sockets with the service: left alone, either would start the service at the first
+  # connection.
+  timeout -k 5 50 systemctl stop "$UNIT_ADMIN" "$UNIT_FRONT" "$UNIT_SOCKET" "$UNIT" >/dev/null 2>&1
+
+  # An install under way can start the service again: it is waited for, then cut again. The silence
+  # holds for the opening only: "exec 9>… 2>/dev/null" would keep it until the end.
+  { exec 9>"$LOCK"; } 2>/dev/null
+  flock -w 30 9 2>/dev/null || error "lock not obtained, going on"
+  timeout -k 5 50 systemctl stop "$UNIT_ADMIN" "$UNIT_FRONT" "$UNIT_SOCKET" "$UNIT" >/dev/null 2>&1
+  systemctl disable "$UNIT_ADMIN" "$UNIT_FRONT" "$UNIT_SOCKET" "$UNIT" >/dev/null 2>&1
+  if systemctl is-active --quiet "$UNIT" || systemctl is-active --quiet "$UNIT_SOCKET" \
+    || systemctl is-active --quiet "$UNIT_FRONT" || systemctl is-active --quiet "$UNIT_ADMIN"; then
+    error "service or listener not stopped"
+    code=1
+  fi
+
+  # Nothing writes the audit log any more but the administrator's commands: no rotation.
+  rm -f "$ROTATION" "$FORMER_ROTATION" || code=1
+  if [ -e "$ROUTE" ] || [ -L "$ROUTE" ] || [ -e "$GLOBAL" ] || [ -L "$GLOBAL" ] || [ -e "$FORMER_ROUTE" ] || [ -e "$FORMER_GLOBAL" ]; then
+    for f in "$ROUTE" "$GLOBAL" "$FORMER_ROUTE" "$FORMER_GLOBAL"; do
+      rm -f "$f" || { error "$f not removed"; code=1; }
+    done
+    if [ "$code" -ne 0 ]; then
+      :
+    elif ! nginx_valid; then
+      error "route removed, but nginx refuses its configuration: no reload"
+      code=4
+    elif ! reload_nginx; then
+      error "route removed, but the nginx reload failed"
+      code=1
+    fi
+  fi
+  [ "$code" -ne 0 ] || say "removed: no token opens anything any more. The authorizations stay in $STATE (fluid-ng-gateway mcp list) and come back with install; the audit log stays in $AUDIT_DIR, append-only"
+  exit "$code"
+}
+
+# The "a" attribute of chattr: the first field of lsattr, before the name.
+append_only() {
+  local attrs
+  attrs=$(lsattr -d "$1" 2>/dev/null) || return 1
+  [[ ${attrs%% *} == *a* ]]
+}
+
+# Root: the health goes as the service's user, the webmail's as the webmail's user, the audit log
+# and the firewall are root's to read.
+status() {
+  be_root
+  local route=no socket=no service=no health=no webmail=absent front=no console=absent admin=no journal=no tls=no port ca ports
+  if [ -f "$ROUTE" ] && [ -f "$GLOBAL" ]; then route=yes; fi
+  if systemctl is-active --quiet "$UNIT_SOCKET"; then socket=yes; fi
+  if systemctl is-active --quiet "$UNIT"; then service=yes; fi
+  if [ "$service" = yes ] && healthy; then health=yes; fi
+  # Zimbra's certificate, verified as the service's configuration says: the sockets answer without reading Zimbra,
+  # so a service that cannot verify it looks sound until its first call.
+  if [ "$service" = yes ] && zimbra_tls_ok; then tls=yes; fi
+  # The webmail: oui when it reaches the service, absent when it is not installed and its socket
+  # is closed, non otherwise (installed after install, or removed since).
+  if systemctl is-active --quiet "$UNIT_FRONT"; then front=yes; fi
+  if webmail_here; then
+    webmail=no
+    if [ "$service" = yes ] && [ "$front" = yes ] && front_healthy; then webmail=yes; fi
+  elif [ "$front" = yes ]; then
+    webmail=no
+  fi
+  # The console: yes when it reaches the service, absent when it is not installed and its socket is closed (or no
+  # administration port was verified at install), no otherwise.
+  if systemctl is-active --quiet "$UNIT_ADMIN"; then admin=yes; fi
+  if console_here && [ -n "$(read_conf admin_soap)" ]; then
+    console=no
+    if [ "$service" = yes ] && [ "$admin" = yes ] && admin_healthy; then console=yes; fi
+  elif [ "$admin" = yes ]; then
+    console=no
+  fi
+  if [ -f "$AUDIT" ] && [ ! -L "$AUDIT" ] && append_only "$AUDIT"; then journal=yes; fi
+  port=$(port_7073)
+  echo "route=$route"
+  if [ -e "$FORMER_ROUTE" ] || [ -e "$FORMER_GLOBAL" ]; then
+    echo "former_route=yes"
+    error "the route from before the renaming is still set: run fluid-ng-gateway-config install again"
+    former_route=yes
+  fi
+  if [ -e "$FORMER_ROTATION" ]; then
+    echo "former_rotation=yes"
+    error "the rotation from before the renaming is still set: run fluid-ng-gateway-config install again"
+    former_route=yes
+  fi
+  echo "socket=$socket"
+  echo "service=$service"
+  echo "health=$health"
+  echo "tls_zimbra=$tls"
+  echo "webmail=$webmail"
+  echo "console=$console"
+  echo "journal_append_only=$journal"
+  echo "port_$MTA_AUTH_PORT=$port"
+  [ "${former_route:-no}" = no ] || exit 1
+  # The audit log stays after remove: it does not count to call the module inactive.
+  case "$route$socket$service$health" in
+    yesyesyesyes)
+      [ "$journal" = yes ] || exit 1
+      if [ "$tls" = no ]; then
+        ca=$(read_conf ca_file)
+        [ -n "$ca" ] || ca="the system authorities"
+        ports="127.0.0.1:$PROXY_PORT, 127.0.0.1:$MTA_AUTH_PORT"
+        [ -z "$(read_conf admin_soap)" ] || ports="$ports and 127.0.0.1:$ADMIN_PORT"
+        error "the service does not verify the certificate of Zimbra under $(read_conf server_name), on $ports, with the authority of its configuration ($ca): is mailboxd started? run fluid-ng-gateway-config install again"
+        exit 1
+      fi
+      case $port in
+        loopback | firewall) ;;
+        *)
+          error "port $MTA_AUTH_PORT of mailboxd is no longer closed to the network ($port)"
+          exit 1 ;;
+      esac
+      if [ "$webmail" = no ]; then
+        error "the webmail does not reach the gateway through $FRONT_SOCKET (installed or removed since install?): run fluid-ng-gateway-config install again"
+        exit 1
+      fi
+      if [ "$console" = no ]; then
+        error "the console does not reach the gateway through $ADMIN_SOCKET (installed or removed since install, or administration port $ADMIN_PORT not verified?): run fluid-ng-gateway-config install again"
+        exit 1
+      fi
+      exit 0 ;;
+    nononono)
+      [ "$front" = no ] && [ "$admin" = no ] || exit 1
+      exit 3 ;;
+    *) exit 1 ;;
+  esac
+}
+
+case "${1:-}" in
+  install) shift; install_module "$@" ;;
+  remove) remove_module ;;
+  status) status ;;
+  *) error "usage: fluid-ng-gateway-config install [--zimbra-name <name>] | status | remove"; exit 2 ;;
+esac

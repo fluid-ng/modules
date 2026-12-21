@@ -1,0 +1,112 @@
+fluid-ng-admin
+============
+
+Console d'administration de Zimbra, construite depuis fluid-ng-front (cmd/admin),
+et son agent Let's Encrypt (cmd/admin-acme et cmd/admin-acme-gestes). Le commit
+et les empreintes des trois binaires figurent dans la description du paquet
+(dpkg -s fluid-ng-admin).
+
+Une première installation n'active rien. L'installeur Fluid-NG, ou l'exploitant,
+lance :
+
+  fluid-ng-admin-config install [--zimbra-nom NOM] [--zimbra-ca FICHIER] [--retention MOIS]
+  fluid-ng-admin-config status
+  fluid-ng-admin-config remove
+
+La console est alors à https://<serveur>:9071/ngadmin/, sur le port
+d'administration du proxy. Elle n'y est jamais sur le port 443. La racine de ce
+port, https://<serveur>:9071/, y mène (302 vers /ngadmin/) ; l'ancienne console
+de Zimbra reste joignable par son chemin, /zimbraAdmin/.
+
+remove sert aussi de coupure d'urgence : il arrête la console et l'agent Let's
+Encrypt, retire les routes et la rotation, et une mise à jour du paquet ne les
+rétablit pas. Seul un déploiement de l'agent en cours va d'abord au bout (15 min
+au plus). Les deux journaux restent, en ajout seul, et /etc/fluid-ng-admin aussi.
+
+Connexion : un compte administrateur de Zimbra, avec son second facteur. La
+console refuse un compte qui ouvrirait une session sur son seul mot de passe,
+et les comptes techniques. Les droits sont ceux que le serveur accorde : la
+console ne fait qu'afficher ce qu'il permet, et ses refus.
+
+Journal d'audit : /var/log/fluid-ng/admin/audit.jsonl, une ligne JSON par
+événement, chacune avec l'empreinte de la précédente. Le fichier est en ajout
+seul (chattr +a) : le service, sans aucune capacité, ne peut qu'y ajouter des
+lignes, et root lui-même ne peut le tronquer sans retirer l'attribut. Chaque
+ligne est aussi copiée dans journald :
+
+  journalctl -u fluid-ng-admin FLUIDNG_AUDIT_ACTION=compte.modifier
+  fluid-ng-admin audit verifier $(ls /var/log/fluid-ng/admin/audit.jsonl-* | sort) /var/log/fluid-ng/admin/audit.jsonl
+
+Les entrées d'avant le renommage en Fluid-NG portent l'ancien nom des champs, ZCSNG_AUDIT_*, et l'identifiant
+zcs-ng-admin ; le journal chaîné, qui fait foi, est le même avant et après.
+
+(le binaire est /usr/lib/fluid-ng-admin/fluid-ng-admin)
+
+Rotation mensuelle par logrotate, sans copytruncate : le fichier est renommé
+(audit.jsonl-AAAAMMJJ-<secondes>), puis la console rouvre son nom. --retention
+fixe le nombre de fichiers gardés, 12 par défaut. Le journal ne part jamais avec
+le paquet, pas même avec purge.
+
+Agent Let's Encrypt : fluid-ng-admin-acme obtient et déploie les certificats de
+Let's Encrypt de ce serveur, à la demande de la console (page « Let's
+Encrypt »). Il tourne sous fluid-ng-acme, sans aucune capacité, et garde les clés
+de ses comptes dans /var/lib/fluid-ng-admin-acme. Les gestes de Zimbra qu'il
+demande tournent sous zimbra, une instance par geste
+(fluid-ng-admin-acme-gestes@, fluid-ng-admin-acme-relance@). Ses annuaires sont
+dans /etc/fluid-ng-admin/acme.conf : install le pose s'il manque, et ne le
+réécrit jamais. nginx lui relaie /.well-known/acme-challenge/, sur les ports 80
+et 443, par /run/fluid-ng-admin-acme/defi.sock (groupe zimbra) ; la console le
+joint par /run/fluid-ng-admin-acme/console.sock (groupe fluid-ng-admin).
+
+Son journal, /var/log/fluid-ng/admin-acme/acme.jsonl, suit les règles de celui
+de la console : chaîné, en ajout seul, copié dans journald, tourné avec lui, et
+gardé à la purge.
+
+  journalctl -u fluid-ng-admin-acme
+  fluid-ng-admin audit verifier $(ls /var/log/fluid-ng/admin-acme/acme.jsonl-* | sort) /var/log/fluid-ng/admin-acme/acme.jsonl
+
+Une relance de l'agent, à une mise à jour, attend aussi la fin d'un déploiement
+en cours : 15 min au plus, et la sortie le dit.
+
+purge efface /etc/fluid-ng-admin, l'état de l'agent (les clés de ses comptes) et
+celui des gestes, puis les utilisateurs fluid-ng-admin et fluid-ng-acme. Les deux
+journaux restent.
+
+Il faut :
+- le zimbra-proxy de l'archive Fluid-NG, qui fournit fluid-ng-nginx-d et inclut /etc/fluid-ng/nginx.d/*.admin.conf
+  sur le port d'administration, et calcule $fluidng_client_addr (GA.2) ;
+- le port d'administration du proxy ouvert (zimbraReverseProxyAdminEnabled).
+  L'installeur Fluid-NG l'ouvre quand MODULES nomme fluid-ng-admin, et son pare-feu
+  réserve 9071 à ADMIN_NETWORKS. fluid-ng-admin-config ne l'ouvre pas : le réglage
+  vaut pour tout le serveur, et ce port mène aussi à la console de Zimbra. Port
+  fermé, install sort en 3 et dit les deux voies, l'installeur ou la main ;
+- les points d'inclusion /etc/fluid-ng/nginx.d/*.http.conf et *.https.conf des
+  gabarits web (ports 80 et 443), pour la route du défi de Let's Encrypt ;
+- /var/log sur un système de fichiers qui accepte chattr +a (ext4, xfs, btrfs).
+Un point d'inclusion manque : install sort en 3, le nomme, et dit la sortie :
+mettre la GA de Fluid-NG à jour avec install.sh.
+
+Appareils ActiveSync : quand fluid-ng-eas est installé, la console le joint par
+/run/fluid-ng-eas/admin.sock, un socket qu'il ouvre au seul groupe fluid-ng-admin
+(fluid-ng-eas-config status : console=yes). Elle montre alors les appareils d'un
+compte et l'option d'effacement à distance de son domaine ; fluid-ng-eas juge
+chaque demande avec le jeton de l'administrateur. Installé après la console,
+fluid-ng-eas ouvre ce socket ; installé avant, il faut rejouer
+fluid-ng-eas-config install après celui de la console.
+
+Porte MCP : quand fluid-ng-gateway est installé, la console le joint par
+/run/fluid-ng-gateway/admin.sock, un socket qu'il ouvre au seul groupe fluid-ng-admin
+(fluid-ng-gateway-config status : console=yes). Les administrateurs globaux y trouvent la page
+« MCP » (les domaines ouverts à l'accès au courrier par un outil d'intelligence artificielle, leurs
+plafonds, les comptes fermés) et la page MCP de chaque compte ; la passerelle prouve, avec le jeton
+de l'administrateur, qu'il est global, avant tout geste. Installée après la console, la passerelle
+ouvre ce socket ; installée avant, il faut rejouer fluid-ng-gateway-config install après celui de la
+console. Sans le socket, la console n'en montre rien.
+
+nginx atteint la console par /run/fluid-ng-admin/admin.sock, un socket que systemd
+tient en permanence (fluid-ng-admin.socket), à fluid-ng-admin:zimbra en 0660 : nginx
+y envoie les mots de passe des administrateurs, et aucun autre compte local ne
+peut prendre sa place. La console n'écoute sur aucun port TCP, et ne joint que
+la machine elle-même (le mailboxd local, sur 127.0.0.1:7071).
+
+Rien de ce paquet n'est sous /opt/zimbra : zmfixperms y rend des arbres à zimbra.

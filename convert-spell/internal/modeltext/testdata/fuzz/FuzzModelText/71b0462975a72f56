@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<svg><A><A>")
-string("")
-int(2000)

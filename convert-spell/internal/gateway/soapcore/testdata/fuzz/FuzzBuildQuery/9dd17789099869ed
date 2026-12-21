@@ -1,9 +1,0 @@
-go test fuzz v1
-string("\xde0")
-string("0")
-string("\xcf0")
-string("")
-int64(1762041600123)
-int64(23)
-byte('X')
-string("\xdb0")

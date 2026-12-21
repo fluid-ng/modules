@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>@media 0{@media 0{0{0:")
-string("")
-int(2017)

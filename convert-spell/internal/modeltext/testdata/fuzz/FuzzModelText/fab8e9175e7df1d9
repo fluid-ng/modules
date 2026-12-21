@@ -1,4 +1,0 @@
-go test fuzz v1
-string("! 00000000 0 0 0 0è0000000 0 AAAA0à")
-string("\xa0\xcc")
-int(2000)

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<svg><![CDATA[><X>")
-string("")
-int(2000)

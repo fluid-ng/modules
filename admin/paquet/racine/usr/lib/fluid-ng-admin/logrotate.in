@@ -1,0 +1,53 @@
+# fluid-ng-admin : rotation du journal d'audit de la console et de celui de l'agent Let's Encrypt,
+# posée par « fluid-ng-admin-config install » (--retention, en mois, la même pour les deux). Ne pas
+# modifier ici : install réécrit ce fichier.
+#
+# Pas de copytruncate : il tronquerait un fichier en ajout seul, et perdrait les lignes écrites entre
+# la copie et la troncature. Le fichier est renommé, puis le service rouvre son nom sur SIGHUP et y
+# écrit d'abord une ligne journal.raccord, qui porte l'empreinte de la dernière ligne de l'ancien.
+# Pas de compression : « fluid-ng-admin audit verifier » lit les fichiers tels quels, et l'attribut
+# d'ajout seul reste sur chacun d'eux.
+# Les secondes dans le nom : deux rotations le même jour (logrotate -f) ne se heurtent pas. Les noms
+# se trient dans l'ordre du temps, ce dont logrotate et la console ont besoin.
+/var/log/fluid-ng/admin/audit.jsonl {
+    monthly
+    rotate @RETENTION@
+    dateext
+    dateformat -%Y%m%d-%s
+    missingok
+    ifempty
+    nocompress
+    nocopytruncate
+    create 0660 root fluid-ng-admin
+    firstaction
+        /usr/lib/fluid-ng-admin/fluid-ng-admin-journal avant-rotation
+    endscript
+    postrotate
+        /usr/lib/fluid-ng-admin/fluid-ng-admin-journal apres-rotation
+    endscript
+    lastaction
+        /usr/lib/fluid-ng-admin/fluid-ng-admin-journal fin-rotation
+    endscript
+}
+
+# L'agent Let's Encrypt : mêmes règles, son groupe et les verbes -acme de l'outil.
+/var/log/fluid-ng/admin-acme/acme.jsonl {
+    monthly
+    rotate @RETENTION@
+    dateext
+    dateformat -%Y%m%d-%s
+    missingok
+    ifempty
+    nocompress
+    nocopytruncate
+    create 0660 root fluid-ng-acme
+    firstaction
+        /usr/lib/fluid-ng-admin/fluid-ng-admin-journal avant-rotation-acme
+    endscript
+    postrotate
+        /usr/lib/fluid-ng-admin/fluid-ng-admin-journal apres-rotation-acme
+    endscript
+    lastaction
+        /usr/lib/fluid-ng-admin/fluid-ng-admin-journal fin-rotation-acme
+    endscript
+}

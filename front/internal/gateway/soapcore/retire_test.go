@@ -276,7 +276,7 @@ func TestRetiringIsReachedFromOnePath(t *testing.T) {
 	}
 	for name, want := range map[string][]string{
 		"SendRetiring": {"soapcore.Core.Retire", "soapcore.Core.Retire"}, // the list, and the revocation
-		"wire.New":     {"main.granter.start", "main.run.openGateway", "main.serveSockets"},
+		"wire.New":     {"main.granter.start", "main.serveSockets"},
 		"Retire":       {"door.Door.retire", "door.of.Retire", "issue.OnCore.end", "issue.ofGo.Retire"},
 	} {
 		got := slices.Sorted(slices.Values(callers[name]))

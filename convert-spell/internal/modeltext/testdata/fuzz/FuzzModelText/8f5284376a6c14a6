@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0</mArquee>")
-string("")
-int(1925)

@@ -1,2 +1,0 @@
-go test fuzz v1
-string("\U0001b6db𐐐\U0001b6db")

@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('<')
-byte('o')
-byte('\x00')
-byte('[')
-byte('\x00')
-bool(false)

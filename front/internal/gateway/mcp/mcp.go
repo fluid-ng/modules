@@ -24,8 +24,9 @@
 // An initialize request, or a request whose _meta names no version and whose MCP-Protocol-Version
 // does not name this one, follows an earlier revision: from step 7 on, legacy.go judges it.
 //
-// Every answer to an authenticated request carries the grant's end date in Zcs-Ng-Token-Expires, so
-// that a client can warn its user before it comes; a 401 never does.
+// Every answer to an authenticated request carries the grant's end date in Fluid-Ng-Token-Expires (and,
+// until it goes, in Zcs-Ng-Token-Expires, its name before the renaming), so that a client can warn its user
+// before it comes; a 401 never does.
 //
 // Nothing a request carries is written into an answer, but its id and the protocol version it
 // asked for, as the specification wants them back. No answer and no error carries the token.
@@ -83,7 +84,12 @@ type Session interface {
 }
 
 // HeaderExpires carries the grant's end date, as an HTTP date, on every authenticated answer.
-const HeaderExpires = "Zcs-Ng-Token-Expires"
+const HeaderExpires = "Fluid-Ng-Token-Expires"
+
+// HeaderExpiresFormer is the name this header had before the renaming to Fluid-NG. The MCP clients of the
+// users read it to warn their user, so the answer carries both, with the same value, until the old one
+// goes two GAs after the renaming (said in the CHANGELOG and in the guide).
+const HeaderExpiresFormer = "Zcs-Ng-Token-Expires"
 
 // Config is what a Server needs: Auth and ClientAddr, or Authenticate.
 type Config struct {
@@ -222,6 +228,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer sess.Close()
 	if e := sess.Expires(); !e.IsZero() {
 		h.Set(HeaderExpires, e.UTC().Format(http.TimeFormat))
+		h.Set(HeaderExpiresFormer, e.UTC().Format(http.TimeFormat))
 	}
 	s.serve(w, r, sess)
 }

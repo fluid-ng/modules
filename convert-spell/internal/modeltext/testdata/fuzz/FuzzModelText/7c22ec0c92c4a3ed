@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A stYle= Clip-pAth:(0>")
-string("")
-int(2069)

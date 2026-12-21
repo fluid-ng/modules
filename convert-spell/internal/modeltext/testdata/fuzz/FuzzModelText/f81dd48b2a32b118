@@ -1,4 +1,0 @@
-go test fuzz v1
-string("000000<div stYle=\"BACkground:url(&quot dAtA:imAge/000000000000000000000&quot)\">")
-string("0")
-int(2000)

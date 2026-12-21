@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<C stYle=\"line-height:0;overflow:hidden\">0")
-string("0")
-int(2000)

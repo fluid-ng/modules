@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>0{Color:}0{0:;Color:}0{BACkground:}@mediA 00000000Color-sCheme00000{0{0:!;0:!}0{0:!</stYle><tABle><B><td><B><B><td>")
-string("")
-int(2030)

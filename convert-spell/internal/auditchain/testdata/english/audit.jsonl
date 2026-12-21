@@ -1,5 +1,0 @@
-{"t":"2026-11-29T20:07:27.973Z","id":"54be58262993a7bced","prec":"15d9e5c0d55823c64a0f55e7e3f76b02e9d38aca04a5f8448586693f37497d21","action":"journal.join"}
-{"t":"2026-11-29T20:07:27.973Z","id":"3a2601f91596c31c0b","prec":"e7370301c1849b03d9d35e5b3d249607428714a15fcad60b0086b144f34aeda3","admin":{"id":"6f1c2a7e-0d4b-4c8e-9a51-3b2f7d9e0c14","nom":"admin@exemple.test"},"action":"certificat.recharger","cible":{"type":"serveur","nom":"mail.exemple.test"},"detail":"a\tb\nc \"guillemets\" \\ \u2028 é"}
-{"t":"2026-11-29T16:00:00.000Z","id":"coupee","prec":"
-{"t":"2026-11-29T20:07:27.973Z","id":"105e616aebbaab8f74","prec":"90966a558fd97ffecafad0ff19ca077ed3e8cedd70943c709fe718b9b9f2b215","action":"journal.resume","detail":"the previous line is incomplete: an interrupted write; the chain resumes from the last whole line"}
-{"t":"2026-11-29T20:07:27.973Z","id":"48f4d7a4c756473e02","prec":"8815e7c352861674b106ce795377c520b1e8d98143c42a2e14515a9504560ef1","action":"console.arret"}

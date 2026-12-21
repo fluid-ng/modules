@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A href>р00000.AA")
-string("")
-int(2093)

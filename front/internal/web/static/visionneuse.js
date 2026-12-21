@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Attachment viewer: an attachment opens in a panel beside the message, not in another tab. Images
 // are drawn by the page, text (.txt, .csv…) is set by the page as text, never as HTML, and PDFs (and
-// Office documents, converted to PDF by zcs-ng-convert or, without it, by Document Server) by the
+// Office documents, converted to PDF by fluid-ng-convert or, without it, by Document Server) by the
 // browser's own viewer, which brings pages, zoom and printing. Without JavaScript, the links open
 // the attachment in a new tab, as before.
 (function () {

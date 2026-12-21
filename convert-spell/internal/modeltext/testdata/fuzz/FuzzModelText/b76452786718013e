@@ -1,4 +1,0 @@
-go test fuzz v1
-string(" \U000e0073\U000e0065\U000e006e\U000e0064\U000e0020\U000e0061\U000e006c\U000e006c!\U000e0073\U000e0065\xf3")
-string("")
-int(2000)

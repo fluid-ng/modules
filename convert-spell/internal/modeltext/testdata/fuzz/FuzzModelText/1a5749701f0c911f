@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle><spAn >0</spAn>")
-string("0")
-int(1950)

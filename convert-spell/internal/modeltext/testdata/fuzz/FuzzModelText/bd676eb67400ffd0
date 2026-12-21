@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0 <div stYle=\"left:\xff\"> <div>")
-string("\xa7")
-int(2052)

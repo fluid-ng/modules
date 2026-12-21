@@ -1,12 +1,12 @@
-# Le webmail sur le cœur de zcs-ng
+# Le webmail sur le cœur de Fluid-NG
 
-Le front lit le courrier de Zimbra (`-zimbra`), ou, depuis cette version, celui du cœur de zcs-ng (`-core`). Les deux
+Le front lit le courrier de Zimbra (`-zimbra`), ou, depuis cette version, celui du cœur de Fluid-NG (`-core`). Les deux
 sources s'excluent, et avec `-demo` : le front en veut une, pas plus.
 
 ## Brancher le front sur le cœur
 
 ```
-front -core /run/zcs-ng/web.sock
+front -core /run/fluid-ng/web.sock
 ```
 
 - `-core` est le chemin **absolu** de la prise Unix que le cœur garde pour le webmail (`ZCSNG_WEB_SOCKET` chez le cœur).

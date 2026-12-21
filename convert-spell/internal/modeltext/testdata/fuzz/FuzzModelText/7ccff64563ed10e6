@@ -1,4 +1,0 @@
-go test fuzz v1
-string("0<tABle ><td >0<td >0<img width >0")
-string("0")
-int(2000)

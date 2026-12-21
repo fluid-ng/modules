@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('f')
-byte('f')
-byte('T')
-byte('>')
-byte('\x12')
-bool(true)

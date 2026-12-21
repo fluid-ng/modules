@@ -98,6 +98,10 @@ func (t Token) Clear() { clear(t.secret) }
 func (t Token) sum() [sha256.Size]byte { return sha256.Sum256(t.secret) }
 
 // sealInfo names the key that seals the application password, and the version of the sealing.
+// It keeps the name the module had before the renaming to Fluid-NG, on purpose: it is the label the key is
+// derived from, so another label is another key, and the application passwords already sealed in the
+// grants of the users would no longer open. A change takes a new version of the label (v2), with the
+// old one read.
 const sealInfo = "zcs-ng-mcp asp v1"
 
 // sealKey derives the key that seals the grant's application password: HKDF-SHA256 of the secret,

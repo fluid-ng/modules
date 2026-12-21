@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A stYle=Color:0><B stYle=\"Color:lCh(10 0 0)\">")
-string("")
-int(2000)

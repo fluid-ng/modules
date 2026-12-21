@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<templAte><A><B></templAte>")
-string("")
-int(2027)

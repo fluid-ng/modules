@@ -1,4 +1,0 @@
-go test fuzz v1
-string("000000000000000000\xa8000000000&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp&nbsp0000000000000000000000000000000000000000000è00000000000000000000à0000000000000")
-string("0")
-int(2000)

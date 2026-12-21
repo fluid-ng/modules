@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c.c0{Color:#000</stYle><A ClAss=\"c\">")
-string("")
-int(2000)

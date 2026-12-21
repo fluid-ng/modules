@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>p{Color:};\"\"{Color:</stYle>0<p><p >")
-string("")
-int(1959)

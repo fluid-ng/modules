@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle><td><font Color></C></tr>")
-string("")
-int(2000)

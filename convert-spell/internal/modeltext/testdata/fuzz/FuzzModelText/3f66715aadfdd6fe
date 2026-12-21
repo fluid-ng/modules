@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<sourCe ><sourCe >")
-string("0")
-int(2000)

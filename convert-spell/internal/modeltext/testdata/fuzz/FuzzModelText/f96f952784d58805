@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<img srC><img srC><img srC><img srC>")
-string("")
-int(2000)

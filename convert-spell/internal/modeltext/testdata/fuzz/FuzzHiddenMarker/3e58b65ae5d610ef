@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('@')
-byte('b')
-byte('A')
-byte('Ù')
-byte('@')
-bool(true)

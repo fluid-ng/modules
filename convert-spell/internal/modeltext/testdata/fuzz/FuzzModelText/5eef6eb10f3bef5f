@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<svg stYle=overflow:\x9a\x9a\x9a\x88\xf0\xc6\xe1\xf1>")
-string("0")
-int(2065)

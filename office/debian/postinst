@@ -1,0 +1,42 @@
+#!/bin/sh
+# fluid-ng-office: post-installation. A first installation enables nothing: « fluid-ng-office-config install »
+# lays the route and sets up the webmail. An upgrade of an active module replays its last install.
+set -e
+
+case "$1" in
+  configure)
+    # /var/lib/fluid-ng-office: the state the console (fluid-ng-admin) reads. Group fluid-ng-admin if it already
+    # exists, otherwise fluid-ng-office-config install will give it that group (console installed later).
+    # setgid: files written there inherit the group.
+    grp=root
+    if getent group fluid-ng-admin >/dev/null 2>&1; then
+      grp=fluid-ng-admin
+    fi
+    install -d -o root -g "$grp" -m 2750 /var/lib/fluid-ng-office
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+    fi
+    # Le module a changé de nom : le migrateur refait ce que l'ancien nom laissait (extensions, liens
+    # d'activation, unités sous le nom neuf). Rien à faire sur une première installation.
+    /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-office
+    # $2 vide ne dit pas « première installation » : pour dpkg, le paquet neuf est toujours neuf, même quand le
+    # module tournait sous l'ancien nom. Le migrateur le sait : suite répond 0 s'il l'a déplacé, 1 pour une
+    # première installation, 3 s'il ne peut pas savoir (alors l'installation échoue).
+    # Upgrade of an active module: the marker says it was active. A module switched off by « remove » must
+    # not come back on its own.
+    voie=0
+    [ -n "${2:-}" ] || /usr/lib/fluid-ng/fluid-ng-migrer suite fluid-ng-office || voie=$?
+    case $voie in
+      0)
+        if [ -e /etc/fluid-ng-office/enabled ]; then
+          /usr/sbin/fluid-ng-office-config install \
+            || echo "fluid-ng-office : mise à jour non appliquée, à relancer : fluid-ng-office-config install" >&2
+        fi
+        ;;
+      1) ;; # première installation : rien n'est activé, c'est fluid-ng-office-config install qui le fait
+      *) exit 1 ;; # suite a refusé (3) ou n'a pas su : sa sortie dit pourquoi
+    esac
+    ;;
+esac
+
+exit 0

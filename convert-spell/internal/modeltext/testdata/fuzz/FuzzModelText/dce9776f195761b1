@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"0:\\AAA\">")
-string("")
-int(1829)

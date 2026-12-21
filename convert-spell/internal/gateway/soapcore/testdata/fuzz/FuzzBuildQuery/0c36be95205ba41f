@@ -1,9 +1,0 @@
-go test fuzz v1
-string("0")
-string("0")
-string("0")
-string("0")
-int64(1762041599942)
-int64(60)
-byte('Ñ')
-string("                                                                ")

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>.MASQUE{displAY:</stYle><div ClAss=\"A A A mB masque\">")
-string("")
-int(2000)

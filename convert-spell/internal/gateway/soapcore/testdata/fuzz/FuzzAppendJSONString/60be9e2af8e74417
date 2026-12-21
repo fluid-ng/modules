@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("\xe2\xdf0\xf5\x140\xa5\x16")

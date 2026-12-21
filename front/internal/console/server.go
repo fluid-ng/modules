@@ -91,7 +91,7 @@ type Server struct {
 
 	// modules: the loopback addresses the console probes for the modules page (UseModules).
 	modules moduleProbes
-	// packages reads the zcs-ng-* packages installed on the console's server, for the modules page:
+	// packages reads the fluid-ng-* and zcs-ng-* packages installed on the console's server, for the modules page:
 	// dpkg's status file; the demo's list in demo; nil reads dpkgStatusPath.
 	packages func() (map[string]string, error)
 

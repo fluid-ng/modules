@@ -1,0 +1,147 @@
+fluid-ng-gateway : passerelle MCP de Fluid-NG
+=========================================
+
+Ce qu'elle est
+--------------
+Un serveur MCP en Go, servi sous https://<serveur>/mcp par le nginx de Zimbra. Un client MCP y
+présente le jeton qu'une autorisation lui a donné, et n'y fait que deux choses, sur une seule
+boîte : chercher des messages, et en lire un. Rien n'y écrit, rien n'y envoie.
+
+Chaque appel est jugé à nouveau sur l'autorisation (compte, périmètre, échéance, porte du domaine
+ou du compte), plafonné (appels par minute, octets par jour, appels en cours), et écrit au journal
+d'audit, sans contenu de mail ni jeton. Le corps d'un mail passe par l'extracteur, qui retire le
+texte caché au lecteur ; le client MCP voit quand du texte a été retiré.
+
+Le jeton ouvre la lecture de la boîte à l'application qui le détient. L'application envoie ce
+qu'elle lit au modèle d'IA de son choix ; Fluid-NG ne peut pas le vérifier.
+
+Installer, voir, couper
+-----------------------
+  fluid-ng-gateway-config install   vérifie que le port 7073 de mailboxd est fermé au réseau, que
+                                  Zimbra se vérifie en TLS sur 127.0.0.1:443 et 127.0.0.1:7073,
+                                  prépare le journal d'audit (ajout seul), écrit la configuration,
+                                  pose la route /mcp dans /etc/fluid-ng/nginx.d, démarre le service,
+                                  avec le socket du webmail si le webmail est installé, et celui
+                                  de la console si la console est installée et que le port
+                                  d'administration 7071 de mailboxd se vérifie, recharge
+                                  nginx, et ne dit « actif » qu'une fois /mcp servi par nginx
+                                  (10 s au plus)
+  fluid-ng-gateway-config status    route, socket, service, santé, webmail et console (oui, non,
+                                  absent),
+                                  journal en ajout seul, et où écoute le port 7073 (boucle,
+                                  pare-feu, réseau, absent)
+  fluid-ng-gateway-config remove    coupure d'urgence : arrête le service et ses sockets, retire la
+                                  route ; plus aucun jeton n'ouvre rien
+
+  install --zimbra-name <nom>     le nom du certificat de Zimbra, sous lequel la passerelle le
+                                  joint sur la boucle ; par défaut celui déjà configuré, puis
+                                  zimbra_server_hostname
+
+Une première installation du paquet n'active rien. Une mise à jour relance un module actif ; un
+module coupé par remove ne revient pas tout seul. install demande Zimbra démarré, et remet l'état
+d'avant s'il échoue en route.
+
+Les autorisations se donnent et se retirent par la commande du service, en root :
+  fluid-ng-gateway mcp grant  --account <adresse> --name <nom> [périmètre…]
+  fluid-ng-gateway mcp list
+  fluid-ng-gateway mcp revoke --id <id> | --account <adresse> [--name <nom>] | --all  [--in-account]
+  fluid-ng-gateway mcp open | close  --domain <domaine> | --account <adresse>
+grant se lance dans une session interactive (ssh -t) : il demande le mot de passe et le code du
+second facteur de la boîte, sans écho, et affiche le jeton une seule fois, sur le terminal.
+Une autorisation meurt d'elle-même quand le port d'authentification refuse son mot de passe
+d'application, ou quand mailboxd refuse la session que ce mot de passe vient d'ouvrir : elle ne
+sert plus, même si le refus cesse, et mcp list la dit morte. Il faut alors en donner une nouvelle.
+
+Prérequis
+---------
+- Le zimbra-proxy de Fluid-NG, qui fournit fluid-ng-nginx-d et définit $fluidng_client_addr.
+- Le port 7073 de mailboxd doit être filtré par le pare-feu. install l'accepte s'il n'écoute que
+  sur la boucle, ou si la table inet fluid_ng (ou zcs_ng, avant que l'installeur la renomme) du pare-feu de l'installeur (FIREWALL=oui,
+  fluid-ng-pare-feu.service activé) le ferme. Sinon il refuse, sans rien poser (code 3).
+- zimbraMailTrustedIP contient 127.0.0.1, comme l'installeur de Fluid-NG le pose : sans lui, Zimbra
+  journalise 127.0.0.1 au lieu de l'adresse du client MCP.
+- Un système de fichiers qui permet chattr +a sous /var/log (ext4, xfs, btrfs).
+
+Sécurité
+--------
+- Compte dédié fluid-ng-gateway, aucune capacité. Il n'écrit que son répertoire d'état,
+  /var/lib/fluid-ng-gateway (0700 : les autorisations, la porte, la clé des identifiants opaques),
+  et son journal d'audit ; il ne lit pas /opt/zimbra, et ne joint que la boucle locale.
+- Socket Unix /run/fluid-ng-gateway/mcp.sock, tenu par systemd, au groupe zimbra en 0660 : joignable
+  par l'utilisateur zimbra seul ; la frontière de confiance est celle de zimbra. Tout processus qui
+  tourne sous zimbra peut s'y connecter, mailboxd compris ; il a déjà toutes les boîtes (zmprov,
+  zmmailbox). Aucun autre compte local ne prend ce point d'écoute pendant un arrêt.
+- Socket Unix /run/fluid-ng-gateway/front.sock, pour le webmail (fluid-ng-front), tenu par systemd, au
+  groupe fluid-ng-front en 0660 : seul l'utilisateur du webmail y est admis. Le noyau dit à la
+  passerelle qui se connecte (SO_PEERCRED) ; tout autre pair, root et les membres du groupe
+  compris, est refusé avant qu'un octet de sa demande soit lu, avec une alerte au journal d'audit
+  (une par minute au plus ; chaque refus au journal du service). Le webmail y présente la session
+  de l'utilisateur pour qui il agit, et la passerelle n'y sert que le compte de cette session : ses
+  autorisations (liste, retrait, création, renouvellement) et les liens des outils. install
+  n'ouvre ce socket que si le compte fluid-ng-front existe ; aucun autre compte local ne prend ce
+  point d'écoute pendant un arrêt.
+- Socket Unix /run/fluid-ng-gateway/admin.sock, pour la console (fluid-ng-admin), tenu par systemd, au
+  groupe fluid-ng-admin en 0660. La console y demande les gestes de l'administrateur : ouvrir ou
+  fermer un domaine ou un compte, changer la politique d'un domaine, lister et retirer des accès, avec
+  le jeton Zimbra de l'administrateur global pour qui elle agit. Avant d'avoir lu un octet du corps, la
+  passerelle prouve que ce jeton est le jeton d'administration d'un administrateur global, par deux
+  appels au port d'administration de mailboxd (admin_soap, 127.0.0.1:7071) ; un administrateur de
+  domaine, un utilisateur, un jeton échu ou la session webmail d'un administrateur global est refusé
+  (401, alerte au journal d'audit), un port d'administration qui ne répond pas est une panne (503, alerte
+  à part). Le jeton n'est ni journalisé ni gardé. Chaque geste écrit au journal d'audit comme la ligne
+  de commande. install n'ouvre ce socket que si le groupe fluid-ng-admin existe et que le port 7071 se
+  vérifie sous le nom de Zimbra ; sinon la passerelle sert comme avant, sans la console.
+- L'adresse du client est celle que nginx calcule et écrase lui-même ($fluidng_client_addr) : le
+  pair, ou la dernière adresse de l'X-Forwarded-For d'un répartiteur déclaré. Ce qu'un client écrit
+  dans son propre X-Forwarded-For n'entre pas. La passerelle juge le réseau permis d'une
+  autorisation, et écrit son journal, sur cette adresse.
+- nginx limite /mcp à 10 requêtes par seconde et par adresse, 20 de plus en rafale, jeton valide ou
+  non, et à 1 Mio par requête. Une adresse IPv6 compte par sa /64, qu'un abonné tient d'ordinaire
+  entière ; une adresse IPv4, même écrite en IPv6, compte seule. Ni la requête ni la réponse ne
+  passent par le disque de nginx.
+- Journal d'audit /var/log/fluid-ng/gateway/audit.jsonl, chaîné (chaque ligne porte l'empreinte de la
+  précédente), en ajout seul (chattr +a) : le service ne peut qu'y ajouter, root aussi tant qu'il
+  ne retire pas l'attribut. Les commandes mcp grant, revoke, open et close y écrivent aussi, dans la
+  même chaîne, avec l'utilisateur unix qui les a lancées. Chaque ligne est copiée dans journald.
+  Rotation mensuelle, 12 fichiers gardés, sans compression ; la chaîne passe d'un fichier au
+  suivant.
+
+Limites
+-------
+- Les octets du jour de chaque autorisation se comptent en mémoire : un redémarrage du service les
+  remet à zéro. Le journal d'audit le dit à chaque démarrage.
+- Une autorisation utilisée depuis une autre source (une adresse IPv4, une IPv6 par sa /64) donne
+  une alerte new_address au plus toutes les dix minutes ; les changements d'entre-temps sont
+  comptés, et dits par l'alerte suivante. Si l'autorisation cesse alors de changer de source, ce
+  dernier compte n'est pas dit. La première alerte part toujours, et chaque appel garde au journal
+  sa ligne et son adresse.
+- Le port 7073 est vérifié à install, et à chaque mise à jour du paquet. Si le pare-feu est retiré
+  ensuite, le service continue : status le dit (port_7073=network, code 1).
+- Le port de mailboxd est 7073, fixé dans la configuration qu'install écrit.
+- Un webmail installé après install n'a pas son socket, et un webmail retiré depuis laisse le sien
+  ouvert : status le dit (webmail=no, code 1). Relancer install. De même pour la console
+  (console=no).
+- La rotation lève l'ajout seul le temps du renommage, quelques millisecondes par mois ; la copie
+  de chaque ligne dans journald couvre cet intervalle. Si logrotate s'arrête en route, le journal
+  peut rester sans ajout seul jusqu'au prochain démarrage du service : status le dit
+  (journal_append_only=no, code 1).
+- mail_search et mail_read lisent les en-têtes de tri (message_id, list_id…) dans le bloc
+  d'en-têtes de chaque message, chez mailboxd, avec la session de l'appel. Ces lectures comptent
+  dans les limites que mailboxd tient par compte, avec les clients de l'utilisateur : 10 requêtes
+  à la fois et 30 par seconde. La passerelle en fait au plus 2 à la fois par compte, et 50 par
+  appel. Sur l'installation que décrit ce fichier, elles viennent du nginx du serveur, en local,
+  que la limite de débit ne compte pas. Hors d'elle, une page de 50 messages peut passer les 30
+  par seconde : ses messages sortent alors en headers_unavailable, et des requêtes de
+  l'utilisateur dans la même seconde peuvent être refusées.
+
+Retour arrière
+--------------
+  fluid-ng-gateway-config remove
+coupe la passerelle ; ni Zimbra ni le webmail n'en dépendent. Les autorisations restent dans
+/var/lib/fluid-ng-gateway (mcp list) et reviennent avec install ; le journal d'audit reste.
+
+purge retire aussi la configuration et les autorisations. Les mots de passe d'application
+« MCP — <nom> » qu'elles avaient créés restent dans les comptes : la passerelle n'a aucun droit
+d'administration. Pour les retirer avant, par boîte : mcp revoke --account <adresse> --in-account
+(mot de passe et code de la boîte), ou la page Applications connectées du webmail. Le journal
+d'audit reste après purge, en ajout seul.

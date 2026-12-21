@@ -1,36 +1,36 @@
-# Le paquet zcs-ng-admin
+# Le paquet fluid-ng-admin
 
-Lot 4, 2026-11-08. Le paquet de la console, sur le contrat du paquet `zcs-ng-eas` (branche `zcs-ng-eas` de zcs-ng) :
+Lot 4, 2026-11-08. Le paquet de la console, sur le contrat du paquet `fluid-ng-eas` (branche `fluid-ng-eas` de Fluid-NG) :
 même forme, même outil de configuration, mêmes leçons. Le pourquoi de la console est dans
 [la conception](conception.md), son usage dans [la mise en route](console.md).
 
 ## Ce qui est livré
 
-`paquets/zcs-ng-admin/`, à recopier tel quel dans `paquets/` de zcs-ng à chaque version, `source.json` à part :
-`construire.py` prend `racine/` et `debian/` dans la copie de zcs-ng, et `ci.sh` échoue d'abord si elle diffère de
+`admin/paquet/` de ce dépôt, recopiée telle quelle dans `paquets/fluid-ng-admin/` de Fluid-NG à chaque version, `source.json` à part :
+`construire.py` prend `racine/` et `debian/` dans la copie de Fluid-NG, et `ci.sh` échoue d'abord si elle diffère de
 celle de l'arbre construit, en contenu ou en droits d'exécution. `construire.py` et `verifier.py` s'appuient sur
-`outils/deb.py` de zcs-ng (`../../outils`), comme ceux d'EAS.
+`outils/deb.py` de Fluid-NG (`../../outils`), comme ceux d'EAS.
 
 | Fichier | Rôle |
 |---|---|
-| `source.json` | dans zcs-ng seulement : version, révision `zcsngN`, commit de zcs-ng-front, chaîne Go, empreintes des trois binaires (`sha256_binaire` pour la console, `sha256_acme` et `sha256_acme_gestes` pour l'agent et ses gestes). Il nomme un commit de ce dépôt, et ne peut donc pas y vivre à jour : il n'y en a pas de copie ici |
+| `source.json` | dans Fluid-NG seulement : version, révision `zcsngN`, commit de fluid-ng-front, chaîne Go, empreintes des trois binaires (`sha256_binaire` pour la console, `sha256_acme` et `sha256_acme_gestes` pour l'agent et ses gestes). Il nomme un commit de ce dépôt, et ne peut donc pas y vivre à jour : il n'y en a pas de copie ici |
 | `construire.py` | construction reproductible et hors ligne, rapport JSON, SBOM CycloneDX |
 | `verifier.py` | contrôle indépendant du `.deb` : contenu, binaires, unités, sockets, routes, `acme.conf`, rotation, scripts |
-| `ci.sh` | la copie de zcs-ng comparée à celle-ci, essais Go, govulncheck, deux constructions comparées, vérificateur, essai dans les deux Ubuntu |
+| `ci.sh` | la copie de Fluid-NG comparée à celle-ci, essais Go, govulncheck, deux constructions comparées, vérificateur, essai dans les deux Ubuntu |
 | `essai-conteneur.sh` | le paquet installé et manœuvré dans un conteneur jetable, console et agent réels compris |
 | `debian/` | `control.in`, `postinst`, `prerm`, `postrm` |
-| `racine/usr/sbin/zcs-ng-admin-config` | `install`, `status`, `remove` |
-| `racine/usr/lib/zcs-ng-admin/zcs-ng-admin-journal` | tient les deux journaux en ajout seul, celui de la console et celui de l'agent (verbes `-acme`), en root |
-| `racine/usr/lib/zcs-ng-admin/zcs-ng-admin.admin.conf` | la route nginx de la console |
-| `racine/usr/lib/zcs-ng-admin/zcs-ng-admin-acme.defi.conf` | la route du défi de Let's Encrypt, posée sous deux noms (ports 80 et 443) |
-| `racine/usr/lib/zcs-ng-admin/acme.conf` | le modèle de `/etc/zcs-ng-admin/acme.conf`, les annuaires de l'agent, posé s'il manque |
-| `racine/usr/lib/zcs-ng-admin/logrotate.in` | la rotation des deux journaux, rétention en paramètre |
-| `racine/usr/lib/systemd/system/zcs-ng-admin.{service,socket}` | l'unité de la console et son socket |
-| `racine/usr/lib/systemd/system/zcs-ng-admin-acme*` | l'agent Let's Encrypt : son service, ses deux sockets, ceux des gestes et de la relance, et leurs instances |
-| `racine/usr/share/doc/zcs-ng-admin/README.zcs-ng` | pour l'exploitant |
+| `racine/usr/sbin/fluid-ng-admin-config` | `install`, `status`, `remove` |
+| `racine/usr/lib/fluid-ng-admin/fluid-ng-admin-journal` | tient les deux journaux en ajout seul, celui de la console et celui de l'agent (verbes `-acme`), en root |
+| `racine/usr/lib/fluid-ng-admin/fluid-ng-admin.admin.conf` | la route nginx de la console |
+| `racine/usr/lib/fluid-ng-admin/fluid-ng-admin-acme.defi.conf` | la route du défi de Let's Encrypt, posée sous deux noms (ports 80 et 443) |
+| `racine/usr/lib/fluid-ng-admin/acme.conf` | le modèle de `/etc/fluid-ng-admin/acme.conf`, les annuaires de l'agent, posé s'il manque |
+| `racine/usr/lib/fluid-ng-admin/logrotate.in` | la rotation des deux journaux, rétention en paramètre |
+| `racine/usr/lib/systemd/system/fluid-ng-admin.{service,socket}` | l'unité de la console et son socket |
+| `racine/usr/lib/systemd/system/fluid-ng-admin-acme*` | l'agent Let's Encrypt : son service, ses deux sockets, ceux des gestes et de la relance, et leurs instances |
+| `racine/usr/share/doc/fluid-ng-admin/README.fluid-ng` | pour l'exploitant |
 
 **Le second facteur est recommandé, pas exigé.** `control.in` dépend de `zimbra-proxy`, `e2fsprogs` et `logrotate`, et
-*recommande* `zcs-ng-2fa (>= 0.9.5-zcsng5)` : le paquet s'installe sans lui. Sans
+*recommande* `fluid-ng-2fa (>= 0.9.5)` : le paquet s'installe sans lui. Sans
 lui, la console démarre avec `-require-second-factor` à `false` (le défaut) : un administrateur sans second facteur se
 connecte avec son mot de passe. Avec l'option à `true` et sans le paquet (`dpkg` ne le tient pas installé), elle refuse de
 démarrer, code de sortie 2, en disant que le paquet manque ; un état de `dpkg` illisible refuse de même. `verifier.py` vérifie les
@@ -56,12 +56,12 @@ Les trois verbes d'EAS, pour que l'installeur traite tous les modules de la mêm
   l'un des deux journaux ne peut pas être mis en ajout seul (code 3). Ce qu'`install` a créé et laissé vide est
   retiré.
 - **`remove`** rend l'état d'avant l'installation, sauf ce qui est voulu : la configuration
-  (`/etc/zcs-ng-admin/zcs-ng-admin.conf` et `acme.conf`), reprise à la réinstallation comme chez EAS, et les deux
+  (`/etc/fluid-ng-admin/fluid-ng-admin.conf` et `acme.conf`), reprise à la réinstallation comme chez EAS, et les deux
   journaux, qu'on n'efface jamais. C'est aussi la coupure d'urgence : arrêt d'abord, sans attendre le verrou ni
   zimbra. Seul un déploiement de l'agent en cours va d'abord au bout (15 min au plus).
 
 ```
-zcs-ng-admin-config install [--zimbra URL] [--zimbra-nom NOM] [--zimbra-ca FICHIER] [--retention MOIS]
+fluid-ng-admin-config install [--zimbra URL] [--zimbra-nom NOM] [--zimbra-ca FICHIER] [--retention MOIS]
 ```
 
 | Option | Par défaut | Contrôle |
@@ -73,26 +73,26 @@ zcs-ng-admin-config install [--zimbra URL] [--zimbra-nom NOM] [--zimbra-ca FICHI
 
 Prérequis vérifiés, code 3 sinon : `nginx.d` à root sans écriture de groupe, nginx configuré, le port
 d'administration du proxy ouvert, les points d'inclusion `*.admin.conf`, `*.http.conf` et `*.https.conf` présents,
-le groupe zimbra, l'utilisateur zcs-ng-acme, et un système de fichiers qui accepte `chattr +a` sous `/var/log`.
+le groupe zimbra, l'utilisateur fluid-ng-acme, et un système de fichiers qui accepte `chattr +a` sous `/var/log`.
 Un point d'inclusion manque : le message le nomme, avec le gabarit qui devrait le porter, et donne la sortie,
-mettre la GA de zcs-ng à jour avec `install.sh`, dont le zimbra-proxy les porte tous les trois.
+mettre la GA de Fluid-NG à jour avec `install.sh`, dont le zimbra-proxy les porte tous les trois.
 
 ## L'unité
 
-La console n'écoute sur **aucun port TCP**. Elle prend le socket `/run/zcs-ng-admin/admin.sock`, que systemd tient
-(`zcs-ng-admin.socket`, `zcs-ng-admin:zimbra` en `0660`, répertoire à root) : seul nginx, sous zimbra, s'y
+La console n'écoute sur **aucun port TCP**. Elle prend le socket `/run/fluid-ng-admin/admin.sock`, que systemd tient
+(`fluid-ng-admin.socket`, `fluid-ng-admin:zimbra` en `0660`, répertoire à root) : seul nginx, sous zimbra, s'y
 connecte. C'est plus strict qu'une écoute sur la boucle locale, qu'un autre compte local pourrait prendre pendant
 une relance pour recevoir les mots de passe des administrateurs. `-proxy unix` croit le `X-Forwarded-For` de qui
-arrive par ce socket, et la route n'y met que `$zcsng_client_addr`.
+arrive par ce socket, et la route n'y met que `$fluidng_client_addr`.
 
 | Réglage | Pourquoi |
 |---|---|
-| `User=zcs-ng-admin`, créé par `postinst` | un utilisateur à elle, sans shell ni répertoire |
+| `User=fluid-ng-admin`, créé par `postinst` | un utilisateur à elle, sans shell ni répertoire |
 | `CapabilityBoundingSet=` vide, `AmbientCapabilities=` vide, `NoNewPrivileges=yes` | aucune capacité : en particulier pas `CAP_LINUX_IMMUTABLE`, qui retirerait l'ajout seul |
-| `ProtectSystem=strict`, `ReadWritePaths=/var/log/zcs-ng/admin` seulement | la seule écriture possible ; ni `StateDirectory` ni `LogsDirectory` (le vérificateur le refuse) |
+| `ProtectSystem=strict`, `ReadWritePaths=/var/log/fluid-ng/admin` seulement | la seule écriture possible ; ni `StateDirectory` ni `LogsDirectory` (le vérificateur le refuse) |
 | `IPAddressDeny=any`, `IPAddressAllow=localhost` | elle ne joint que la machine : mailboxd sur 127.0.0.1:7071. Le multiserveur élargira cette liste et `--zimbra` ensemble |
 | `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX` | IP pour mailboxd, Unix pour le socket et journald |
-| `ExecStartPre=+…zcs-ng-admin-journal preparer` | en root, hors du bac à sable : remet le journal en ajout seul à chaque démarrage ; s'il n'y parvient pas, la console ne démarre pas |
+| `ExecStartPre=+…fluid-ng-admin-journal preparer` | en root, hors du bac à sable : remet le journal en ajout seul à chaque démarrage ; s'il n'y parvient pas, la console ne démarre pas |
 | `ExecReload=/bin/kill -HUP $MAINPID` | la rotation : la console rouvre son journal |
 | le reste, comme EAS | `ProtectHome`, `PrivateTmp`, `PrivateDevices`, `ProtectProc=invisible`, `ProtectKernel*`, `RestrictNamespaces`, `MemoryDenyWriteExecute`, `SystemCallFilter=@system-service`, `UMask=0077`… |
 
@@ -105,10 +105,10 @@ Son pourquoi et son détail sont dans [certificats.md](certificats.md) (§ 3 et 
 
 | Unité | Ce qu'elle tient |
 |---|---|
-| `zcs-ng-admin-acme.service` | l'agent, sous `zcs-ng-acme`, que `postinst` crée comme `zcs-ng-admin`. `StateDirectory=zcs-ng-admin-acme` en `0700` (les clés des comptes ACME), et pour seule autre écriture `/var/log/zcs-ng/admin-acme`. Aucune capacité. Il joint Let's Encrypt, le DNS et les adresses du nom du serveur : son `Dialer` refuse toute autre destination, et l'unité les adresses de lien local |
-| `zcs-ng-admin-acme.socket` | `/run/zcs-ng-admin-acme/console.sock`, `zcs-ng-acme:zcs-ng-admin` en `0660` : la console seule y entre |
-| `zcs-ng-admin-acme-defi.socket` | `/run/zcs-ng-admin-acme/defi.sock`, `zcs-ng-acme:zimbra` en `0660` : nginx y relaie le défi HTTP-01 |
-| `zcs-ng-admin-acme-gestes.socket`, `zcs-ng-admin-acme-relance.socket` | `/run/zcs-ng-admin-acme-gestes/gestes.sock` et `relance.sock`, `root:zcs-ng-acme` en `0660` : l'agent seul y entre. Chaque connexion lance une instance (`…@.service`) sous zimbra, pour les gestes de Zimbra que l'agent demande (§ 3.3 de certificats.md) |
+| `fluid-ng-admin-acme.service` | l'agent, sous `fluid-ng-acme`, que `postinst` crée comme `fluid-ng-admin`. `StateDirectory=fluid-ng-admin-acme` en `0700` (les clés des comptes ACME), et pour seule autre écriture `/var/log/fluid-ng/admin-acme`. Aucune capacité. Il joint Let's Encrypt, le DNS et les adresses du nom du serveur : son `Dialer` refuse toute autre destination, et l'unité les adresses de lien local |
+| `fluid-ng-admin-acme.socket` | `/run/fluid-ng-admin-acme/console.sock`, `fluid-ng-acme:fluid-ng-admin` en `0660` : la console seule y entre |
+| `fluid-ng-admin-acme-defi.socket` | `/run/fluid-ng-admin-acme/defi.sock`, `fluid-ng-acme:zimbra` en `0660` : nginx y relaie le défi HTTP-01 |
+| `fluid-ng-admin-acme-gestes.socket`, `fluid-ng-admin-acme-relance.socket` | `/run/fluid-ng-admin-acme-gestes/gestes.sock` et `relance.sock`, `root:fluid-ng-acme` en `0660` : l'agent seul y entre. Chaque connexion lance une instance (`…@.service`) sous zimbra, pour les gestes de Zimbra que l'agent demande (§ 3.3 de certificats.md) |
 
 Comme la console, l'agent prépare son journal en root avant chaque démarrage (`ExecStartPre=+…preparer-acme`), et
 le rouvre sur `reload`. Son arrêt attend la fin d'un déploiement en cours (`TimeoutStopSec=930s`) : un déploiement
@@ -120,23 +120,23 @@ va au bout. La console le joint par défaut sur `console.sock` (`-acme`) : son u
 
 | Chemin | Propriétaire, mode | Attribut |
 |---|---|---|
-| `/var/log/zcs-ng` | `root:root 0755` | |
-| `/var/log/zcs-ng/admin` | `root:zcs-ng-admin 0750` | |
-| `audit.jsonl` | `root:zcs-ng-admin 0660` | `+a` |
-| `audit.jsonl-AAAAMMJJ-<secondes>` (tournés) | `root:zcs-ng-admin 0440` | `+a` |
-| `/var/log/zcs-ng/admin-acme` | `root:zcs-ng-acme 0750` | |
-| `acme.jsonl` | `root:zcs-ng-acme 0660` | `+a` |
-| `acme.jsonl-AAAAMMJJ-<secondes>` (tournés) | `root:zcs-ng-acme 0440` | `+a` |
+| `/var/log/fluid-ng` | `root:root 0755` | |
+| `/var/log/fluid-ng/admin` | `root:fluid-ng-admin 0750` | |
+| `audit.jsonl` | `root:fluid-ng-admin 0660` | `+a` |
+| `audit.jsonl-AAAAMMJJ-<secondes>` (tournés) | `root:fluid-ng-admin 0440` | `+a` |
+| `/var/log/fluid-ng/admin-acme` | `root:fluid-ng-acme 0750` | |
+| `acme.jsonl` | `root:fluid-ng-acme 0660` | `+a` |
+| `acme.jsonl-AAAAMMJJ-<secondes>` (tournés) | `root:fluid-ng-acme 0440` | `+a` |
 
 Le journal de l'agent suit les mêmes règles que celui de la console, avec son groupe : le même outil le tient (les
-verbes `-acme`), un second bloc de la même rotation le tourne, et `zcs-ng-admin audit verifier` vérifie sa chaîne.
+verbes `-acme`), un second bloc de la même rotation le tourne, et `fluid-ng-admin audit verifier` vérifie sa chaîne.
 
 Le service ne crée, ne renomme ni n'efface rien dans le répertoire, et ne peut qu'ajouter au fichier courant. Il lit
 le dernier fichier tourné, pour reprendre la chaîne après une rotation faite pendant qu'il était arrêté. Root
 lui-même ne peut ni tronquer ni effacer un fichier en ajout seul sans retirer l'attribut d'abord. zimbra n'y lit
 rien.
 
-C'est un écart avec la conception (§ 5.2), qui donnait le fichier à `zcs-ng-admin` en `0640` : propriétaire, le
+C'est un écart avec la conception (§ 5.2), qui donnait le fichier à `fluid-ng-admin` en `0640` : propriétaire, le
 service pourrait en changer le mode. À root, il ne le peut pas.
 
 Mesuré dans l'essai, sous le vrai utilisateur du service : troncature, ouverture en écriture sans ajout, retrait
@@ -146,7 +146,7 @@ après ces tentatives.
 
 ### Qui pose l'attribut
 
-`zcs-ng-admin-journal`, en root seulement, appelé à quatre moments :
+`fluid-ng-admin-journal`, en root seulement, appelé à quatre moments :
 - `install`, avant toute autre écriture : sans ajout seul, rien n'est installé ;
 - l'unité, avant chaque démarrage (`ExecStartPre=+`) : un attribut retiré à la main revient, ou la console reste
   arrêtée ;
@@ -166,8 +166,8 @@ Chaque ligne part aussi dans journald par son protocole natif, une entrée par l
 `warning`.
 
 ```sh
-journalctl -u zcs-ng-admin FLUIDNG_AUDIT_ACTION=account.modify
-journalctl -u zcs-ng-admin FLUIDNG_AUDIT_ADMIN=admin@exemple.fr -o verbose
+journalctl -u fluid-ng-admin FLUIDNG_AUDIT_ACTION=account.modify
+journalctl -u fluid-ng-admin FLUIDNG_AUDIT_ADMIN=admin@exemple.fr -o verbose
 ```
 
 Les entrées écrites avant le renommage en Fluid-NG portent l'ancien nom de ces champs, `ZCSNG_AUDIT_*`, et l'ancien
@@ -182,7 +182,7 @@ laissées aux actions en cours.
 
 ### Rotation et rétention
 
-`/etc/logrotate.d/zcs-ng-admin`, écrit par `install` : mensuelle, `dateext` en `-AAAAMMJJ-<secondes>`, ni
+`/etc/logrotate.d/fluid-ng-admin`, écrit par `install` : mensuelle, `dateext` en `-AAAAMMJJ-<secondes>`, ni
 `copytruncate` (il tronquerait un fichier en ajout seul) ni compression (la vérification lit les fichiers tels quels).
 `rotate` vaut `--retention`. Les secondes évitent qu'une seconde rotation forcée le même jour (`logrotate -f`) soit
 refusée, son nom étant déjà pris ; les noms se trient toujours dans l'ordre du temps, anciens noms en `-AAAAMMJJ`
@@ -205,12 +205,12 @@ Le journal ne part jamais avec le paquet, pas même avec `purge`, qui le dit.
 
 ## La route et le point d'inclusion
 
-`zcs-ng-admin.admin.conf`, déposé dans `/etc/zcs-ng/nginx.d` :
+`fluid-ng-admin.admin.conf`, déposé dans `/etc/fluid-ng/nginx.d` :
 
 ```nginx
 location ^~ /ngadmin/ {
-    proxy_pass            http://unix:/run/zcs-ng-admin/admin.sock:;
-    proxy_set_header      X-Forwarded-For $zcsng_client_addr;
+    proxy_pass            http://unix:/run/fluid-ng-admin/admin.sock:;
+    proxy_set_header      X-Forwarded-For $fluidng_client_addr;
     proxy_set_header      X-Forwarded-Proto https;
     client_max_body_size  1m;
     proxy_read_timeout    330s;   # zmcertmgr, et les contrôles de Let's Encrypt (5 min au plus)
@@ -223,31 +223,31 @@ Le suffixe `.admin.conf` est nouveau : aujourd'hui, nos gabarits n'incluent que 
 `*.global.conf`. Le patch 0006 l'ajoute aux deux gabarits du port d'administration
 (`nginx.conf.web.admin.default.template` et `nginx.conf.web.admin.template`), avant leur premier `location`, comme
 pour `*.https.conf`. Il s'applique sur 0001 à 0005 de `sources/zm-nginx-conf/10.1.21/` : l'arbre obtenu avant lui
-est bien celui du fichier `arbre` de zcs-ng (`29883cd…`).
+est bien celui du fichier `arbre` de Fluid-NG (`29883cd…`).
 
 Un suffixe à part, plutôt que `*.https.conf` : une route pour les administrateurs ne doit jamais arriver sur le
 port 443, et une route du webmail jamais sur 9071.
 
-Côté zcs-ng (lot 5, branche locale `zcs-ng-admin`, partie de `fabrication`) :
+Côté Fluid-NG (lot 5, branche locale `fluid-ng-admin`, partie de `fabrication`) :
 1. le patch est dans `sources/zm-nginx-conf/10.1.21/`, et `arbre` vaut `b153b83…` : la série rejouée depuis
    `10.1.12`, comme le fait `outils/conteneur/preparer-sources.sh`, le donne ;
 2. `docs/installeur.md` a sa ligne au tableau des points d'inclusion ;
 3. `essais/archive.py`, A5, vérifie le point d'inclusion dans les gabarits ; `essais/serveur.py`, F11, vérifie
    la console sur 9071, et son absence sur 443, une fois la route posée ;
-4. l'installeur la met en service par `MODULES=zcs-ng-admin`, sans changement : il appelle
+4. l'installeur la met en service par `MODULES=fluid-ng-admin`, sans changement : il appelle
    `<module>-config install` et `status`. Le pare-feu n'ouvre déjà 9071 qu'à `ADMIN_NETWORKS`.
 
 `install` vérifie que le point d'inclusion est là, dans les fichiers que génère zmproxyconfgen : sans lui, la route
 serait posée sans erreur et la console resterait injoignable.
 
-**La route du défi de Let's Encrypt** : `zcs-ng-admin-acme.defi.conf`, déposé sous deux noms,
-`zcs-ng-admin-acme.http.conf` (port 80) et `zcs-ng-admin-acme.https.conf` (port 443). Les gabarits web les incluent
+**La route du défi de Let's Encrypt** : `fluid-ng-admin-acme.defi.conf`, déposé sous deux noms,
+`fluid-ng-admin-acme.http.conf` (port 80) et `fluid-ng-admin-acme.https.conf` (port 443). Les gabarits web les incluent
 déjà, dans le bloc par défaut et dans ceux des domaines :
 
 ```nginx
 location ^~ /.well-known/acme-challenge/ {
     limit_except GET { deny all; }
-    proxy_pass            http://unix:/run/zcs-ng-admin-acme/defi.sock:;
+    proxy_pass            http://unix:/run/fluid-ng-admin-acme/defi.sock:;
     proxy_set_header      Host $host;
     proxy_set_header      X-Forwarded-For "";
     client_max_body_size  1k;
@@ -284,7 +284,7 @@ Reproductible et hors ligne, comme EAS : `GOTOOLCHAIN=local GOPROXY=off`, `-trim
     vide, et un paquet d'un autre module arrête la construction ;
   - la console du cœur (`console2`) lie en plus `rsc.io/qr`, pour dessiner le QR code du second facteur
     (`internal/qrcode`, son seul usage) ;
-  - le webmail (`front`) et la passerelle (`zcs-ng-gateway`, et `gateway-vmtest` et `gateway-testmodule` qui
+  - le webmail (`front`) et la passerelle (`fluid-ng-gateway`, et `gateway-vmtest` et `gateway-testmodule` qui
     l'essaient) ont la même liste, les sept modules du webmail ;
   - un lien hors de la liste, ou un binaire sans liste, arrête la construction.
 
@@ -293,9 +293,9 @@ Reproductible et hors ligne, comme EAS : `GOTOOLCHAIN=local GOPROXY=off`, `-trim
 | version | 0.8.0 (Let's Encrypt), construite le 2026-11-30 |
 | commit | `f554d6bab1bd5e9e1fd2fa502af78a37c63481ed` |
 | Go | go1.27.4 |
-| `zcs-ng-admin` | `ef39c4f75bbf940467f4ca8987802d55a679b60b2327919d8adfafca4304365e` |
-| `zcs-ng-admin-acme` | `0afa705f590da8ae1d1f47963b301a384a1f9bcb91a0b9661271b9bdec8c76f8` |
-| `zcs-ng-admin-acme-gestes` | `afe18336ff7cc9d6b2fd76faa33888a426314ec5ebe08f6b6036cdd6eb94613a` |
+| `fluid-ng-admin` | `ef39c4f75bbf940467f4ca8987802d55a679b60b2327919d8adfafca4304365e` |
+| `fluid-ng-admin-acme` | `0afa705f590da8ae1d1f47963b301a384a1f9bcb91a0b9661271b9bdec8c76f8` |
+| `fluid-ng-admin-acme-gestes` | `afe18336ff7cc9d6b2fd76faa33888a426314ec5ebe08f6b6036cdd6eb94613a` |
 | `data.tar.zst` du paquet | `9f296d81cb5efd1bc6dbb2f86f066bededf9bf116d30eb98d9d6ca82b2aac479` |
 
 Le paquet de la 0.8.0 est construit à ce commit, et porte ces fichiers.
@@ -314,13 +314,13 @@ La révision suit `docs/fabrication.md` (« Versions ») : `-zcsngN` pour les pa
 
 | Essai | Résultat |
 |---|---|
-| la copie de zcs-ng comparée, en tête de `ci.sh` | 19 mutations arrêtent `ci.sh` avant les essais Go : un octet changé au début, au milieu ou à la fin de `logrotate.in`, `zcs-ng-admin-journal`, `zcs-ng-admin.admin.conf` et `README.zcs-ng`, d'un côté ou de l'autre ; un octet de `debian/postinst` ou de `ci.sh` ; un droit d'exécution retiré ; un fichier en trop ou manquant. Sans changement, ou avec un autre `source.json`, `ci.sh` passe la comparaison |
+| la copie de Fluid-NG comparée, en tête de `ci.sh` | 19 mutations arrêtent `ci.sh` avant les essais Go : un octet changé au début, au milieu ou à la fin de `logrotate.in`, `fluid-ng-admin-journal`, `fluid-ng-admin.admin.conf` et `README.fluid-ng`, d'un côté ou de l'autre ; un octet de `debian/postinst` ou de `ci.sh` ; un droit d'exécution retiré ; un fichier en trop ou manquant. Sans changement, ou avec un autre `source.json`, `ci.sh` passe la comparaison |
 | `go test -race` de `cmd/admin`, `internal/console`, `internal/zimbra` | passent ; nouveaux : socket de systemd, `-sante`, proxy `unix`, copie dans journald (faux socket), panne de journald, reprise de la chaîne après rotation, un seul écrivain |
 | deux constructions | octet pour octet identiques |
 | `verifier.py` | conforme ; et sur un paquet abîmé exprès (sans `IPAddressDeny`, écoute TCP, `copytruncate`, `postrm` qui efface le journal) : six anomalies, les quatre défauts trouvés |
-| `essai-conteneur.sh`, Ubuntu 22.04 (image épinglée de zcs-ng) | conforme, 257 contrôles, rotation rejouée dans l'ordre de logrotate |
+| `essai-conteneur.sh`, Ubuntu 22.04 (image épinglée de Fluid-NG) | conforme, 257 contrôles, rotation rejouée dans l'ordre de logrotate |
 | `essai-conteneur.sh`, Ubuntu 24.04 | conforme, 257 contrôles |
-| sur une VM d'essai, un serveur Zimbra 10.1 sous Ubuntu 22.04 : le paquet posé par `dpkg -i`, puis `zcs-ng-admin-config install` et `status` | conforme : les trois binaires de la double construction ; 7 unités actives, 5 sockets en 660, `acme.conf` égal au modèle, aucun drop-in ; `/ngadmin/` répond sur 9071, pas sur 443 ; l'agent en bonne santé |
+| sur une VM d'essai, un serveur Zimbra 10.1 sous Ubuntu 22.04 : le paquet posé par `dpkg -i`, puis `fluid-ng-admin-config install` et `status` | conforme : les trois binaires de la double construction ; 7 unités actives, 5 sockets en 660, `acme.conf` égal au modèle, aucun drop-in ; `/ngadmin/` répond sur 9071, pas sur 443 ; l'agent en bonne santé |
 | sur la même VM, contre Pebble v2.10.3 ([certificats.md](certificats.md), § 13.3) | conforme : A1, le compte ; A2 et A20, un certificat obtenu en mode `redirect`, le défi suivant la redirection vers 443, puis servi sur 443, 993, 995, 9071, 465, 25, 587, 143 et 110 après `recharger` (second rechargement du § 6.11 compris) ; une chaîne complétée par la racine du magasin du système ; A15, sauf le départ de la clé après 24 h : arrêté pendant la partie ACME, l'agent ne déploie rien et ne passe pas de seconde commande ; arrêté après `deployer`, il attend la vérification et écrit la fin de l'opération avant de s'arrêter. 4 commandes, 3 certificats |
 | `essai-conteneur.sh`, Ubuntu 22.04 avec logrotate 3.19.0 (0.2.0, pas rejoué depuis) | conforme, 149 contrôles : vraie rotation, rétention qui efface des fichiers en ajout seul |
 
@@ -335,11 +335,11 @@ s'arrête.
 
 - **Le durcissement de l'unité** : la doublure de systemctl lance le service sous son utilisateur, avec son socket
   et son `ExecStartPre`, mais n'applique ni `ProtectSystem`, ni `IPAddressDeny`, ni le filtre d'appels système. Sur
-  la VM : `systemd-analyze security zcs-ng-admin.service`, et une connexion réelle (voir
+  la VM : `systemd-analyze security fluid-ng-admin.service`, et une connexion réelle (voir
   [essais-vm.md](essais-vm.md), partie B).
 - **La copie dans journald** sous systemd : essayée en Go contre un faux socket, pas contre le vrai journald.
 - **nginx** : la route n'est pas chargée par un vrai nginx. Sur la VM, partie B.
-- **L'agent Let's Encrypt au travail** : l'essai le lance sous `zcs-ng-acme`, avec ses deux sockets nommés et son
+- **L'agent Let's Encrypt au travail** : l'essai le lance sous `fluid-ng-acme`, avec ses deux sockets nommés et son
   répertoire d'état, et vérifie qui entre dans chaque socket. Mais l'agent n'y reçoit aucune demande : ni ACME, ni
   Zimbra, ni les gestes sous zimbra. Cela se fait sur une VM d'essai, contre Pebble
   ([certificats.md](certificats.md), § 13.3). Pour la 0.8.0, A1, A2, A20 et A15 (sauf le départ de la clé après 24 h)

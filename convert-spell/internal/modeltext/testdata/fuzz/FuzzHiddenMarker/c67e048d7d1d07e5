@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('T')
-byte('i')
-byte('\u0087')
-byte('ò')
-byte('¦')
-bool(true)

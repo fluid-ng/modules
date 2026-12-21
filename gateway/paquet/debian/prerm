@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# fluid-ng-gateway: before removal. An upgrade cuts nothing: postinst restarts the service.
+set -e
+
+case "$1" in
+  remove)
+    /usr/sbin/fluid-ng-gateway-config remove \
+      || echo "fluid-ng-gateway: removal incomplete, see fluid-ng-gateway-config status" >&2
+    ;;
+esac
+
+exit 0

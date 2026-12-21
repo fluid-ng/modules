@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('\x19')
-byte('\x18')
-byte('I')
-byte('\u0088')
-byte('^')
-bool(true)

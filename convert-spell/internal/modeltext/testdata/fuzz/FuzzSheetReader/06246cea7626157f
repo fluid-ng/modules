@@ -1,2 +1,0 @@
-go test fuzz v1
-string("\U000c2082{,0&\x82{,,,\x82\x82\x82{,{0{")

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle><td stYle=\"teXt-indent:1;white-spACe:\"><A stYle=\"displAY:;width:;height:;0:;vertiCAl-Ali!0:\">")
-string("0")
-int(2000)

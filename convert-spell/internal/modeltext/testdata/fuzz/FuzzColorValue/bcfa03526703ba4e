@@ -1,2 +1,0 @@
-go test fuzz v1
-string("hsl(1e100 0 0)")

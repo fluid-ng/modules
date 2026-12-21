@@ -1,0 +1,21 @@
+Package: fluid-ng-office
+Version: {version}
+Architecture: all
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Pre-Depends: fluid-ng-migrer
+Depends: fluid-ng-nginx-d, fluid-ng-front (>= 0.3.9), curl, perl, openssl
+Recommends: fluid-ng-convert
+Suggests: fluid-ng-office-ds
+Section: mail
+Priority: optional
+Description: édition des documents dans le webmail par OnlyOffice (Fluid-NG)
+ Module du serveur de courrier : il pose la route /ds/ du proxy de Zimbra vers
+ le Document Server (fluid-ng-office-ds), sur cette machine ou sur une machine
+ office derrière son relais TLS, dont nginx vérifie le certificat. Il règle
+ l'édition dans le webmail (fluid-ng-front), qui joint le Document Server par
+ cette route, et écrit l'état que lit la console.
+ L'aperçu des documents de bureau passe par fluid-ng-convert : le service de
+ conversion du Document Server est coupé.
+ Une première installation n'active rien : c'est fluid-ng-office-config install
+ qui pose la route et règle le webmail. Une mise à jour rejoue un module actif.

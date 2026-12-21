@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<p stYle=teXt-indent:-7pC><A><B>")
-string("0")
-int(1967)

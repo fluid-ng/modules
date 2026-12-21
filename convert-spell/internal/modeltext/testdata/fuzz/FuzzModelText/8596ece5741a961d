@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle 7 8 9 0 A 00 001 2 000 1 B C X Y Z !>")
-string("")
-int(1942)

@@ -86,7 +86,7 @@ func serve(t *testing.T) (*fakeEAS, *Client, string) {
 
 var caller = Caller{Token: token, Admin: "admin@exemple.test"}
 
-// long128: as long an identifier as zcs-ng-eas takes (some ActiveSync clients go past 64).
+// long128: as long an identifier as fluid-ng-eas takes (some ActiveSync clients go past 64).
 var long128 = strings.Repeat("Ab1.", 32)
 
 func TestDevices(t *testing.T) {
@@ -132,7 +132,7 @@ func TestWipeAndDomain(t *testing.T) {
 	if f.seen[0].Method != http.MethodPost || body["appareil"] != "ApplF17XK2Q9" || body["type"] != KindFull {
 		t.Errorf("effacement : %s %s", f.seen[0].Method, f.bodies[0])
 	}
-	// An identifier that no device could give is not sent; the longest one zcs-ng-eas takes is.
+	// An identifier that no device could give is not sent; the longest one fluid-ng-eas takes is.
 	if err := c.Wipe(context.Background(), caller, "x@exemple.test", "a/../b", KindFull); ReasonOf(err) != ReasonBody || len(f.seen) != 1 {
 		t.Errorf("identifiant refusé avant l'envoi : %v, %d requêtes", err, len(f.seen))
 	}

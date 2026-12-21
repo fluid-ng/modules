@@ -1,0 +1,20 @@
+Package: fluid-ng-office-ds
+Version: {version}
+Architecture: amd64
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Pre-Depends: fluid-ng-migrer
+Depends: openssl, ca-certificates, libstdc++6 (>= 10), fonts-crosextra-carlito, fonts-crosextra-caladea, fonts-liberation2
+Suggests: nginx
+Section: web
+Priority: optional
+Homepage: https://github.com/ONLYOFFICE/DocumentServer
+Description: ONLYOFFICE Document Server pour Fluid-NG
+ Binaires officiels d'ONLYOFFICE Document Server {version_amont}, repris sans
+ modification (onlyoffice-documentserver, SHA-256 {sha256_amont}) et
+ installés à root sous /usr/lib/fluid-ng-office-ds. Le service docservice tourne
+ en mémoire (ni base, ni RabbitMQ, ni Redis), sous l'utilisateur
+ fluid-ng-office-ds, en HTTP sur 127.0.0.1:8000. Le webmail Fluid-NG l'atteint par
+ /ds/ (fluid-ng-office), ou, sur une machine à part, par un relais TLS sur 443
+ (nginx d'Ubuntu, suggéré). Une première installation n'active rien :
+ c'est fluid-ng-office-ds-config install qui règle et démarre le service.

@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"fleX-direCtion:\xda0\xa7\xdf\xe0\xb00\xaf\xcc\xe2\x8e\xcf0\x93\">")
-string("0")
-int(1877)

@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('u')
-byte('\x11')
-byte('\x11')
-byte('R')
-byte('}')
-bool(true)

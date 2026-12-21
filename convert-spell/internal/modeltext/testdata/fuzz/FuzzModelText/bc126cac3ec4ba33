@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=line-height:>&#1 000")
-string("0")
-int(1886)

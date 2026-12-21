@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("\U00062619\x98")

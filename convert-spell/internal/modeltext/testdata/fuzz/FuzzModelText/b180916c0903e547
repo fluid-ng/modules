@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>#p{All:vAr()</stYle><A id=\"p\"><B id=\"p\"><stYle>#p{All:")
-string("")
-int(2003)

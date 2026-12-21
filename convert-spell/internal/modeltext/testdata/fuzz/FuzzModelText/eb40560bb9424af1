@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<A stYle=\"-weBkit-:\"><A stYle=\"-weBkit-:\">")
-string("0")
-int(2000)

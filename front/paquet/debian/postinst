@@ -1,0 +1,43 @@
+#!/bin/sh
+# fluid-ng-front : postinstallation. Une première installation n'active rien : Zimbra peut être arrêté,
+# et l'unité démarrerait au boot sans configuration. C'est « fluid-ng-front-config install » qui l'active.
+set -e
+
+case "$1" in
+  configure)
+    if ! getent passwd fluid-ng-front >/dev/null 2>&1; then
+      groupe=--user-group
+      if getent group fluid-ng-front >/dev/null 2>&1; then
+        groupe="--gid fluid-ng-front"
+      fi
+      # shellcheck disable=SC2086
+      useradd --system $groupe --no-create-home --home-dir /nonexistent \
+        --shell /usr/sbin/nologin fluid-ng-front
+    fi
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+    fi
+    # Le module a changé de nom : le migrateur refait ce que l'ancien nom laissait (extensions, liens
+    # d'activation, unités sous le nom neuf). Rien à faire sur une première installation.
+    /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-front
+    # $2 vide ne dit pas « première installation » : pour dpkg, le paquet neuf est toujours neuf, même quand le
+    # module tournait sous l'ancien nom. Le migrateur le sait : suite répond 0 s'il l'a déplacé, 1 pour une
+    # première installation, 3 s'il ne peut pas savoir (alors l'installation échoue).
+    # Mise à jour d'un module actif : nouveau binaire, et la route du nouveau paquet. La route fait
+    # foi, pas la configuration : un module coupé par « remove » ne doit pas revenir tout seul.
+    voie=0
+    [ -n "${2:-}" ] || /usr/lib/fluid-ng/fluid-ng-migrer suite fluid-ng-front || voie=$?
+    case $voie in
+      0)
+        if { [ -f /etc/fluid-ng/nginx.d/fluid-ng-front.https.conf ] || [ -f /etc/zcs-ng/nginx.d/zcs-ng-front.https.conf ]; }; then
+          /usr/sbin/fluid-ng-front-config install \
+            || echo "fluid-ng-front: update not applied, run again: fluid-ng-front-config install" >&2
+        fi
+        ;;
+      1) ;; # première installation : rien n'est activé, c'est fluid-ng-front-config install qui le fait
+      *) exit 1 ;; # suite a refusé (3) ou n'a pas su : sa sortie dit pourquoi
+    esac
+    ;;
+esac
+
+exit 0

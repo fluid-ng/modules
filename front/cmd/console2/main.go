@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Command console2 is the console of the core of zcs-ng: the pages of its administrators, over the core's socket of the
+// Command console2 is the console of the core of Fluid-NG: the pages of its administrators, over the core's socket of the
 // console (the login) and zcsng-admin's (the gestures).
 package main
 

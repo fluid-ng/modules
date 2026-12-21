@@ -1,0 +1,12 @@
+# fluid-ng-convert : rafraîchit /var/lib/fluid-ng-convert/etat.json toutes les 60 s, pour la console (fluid-ng-admin).
+# Activée et démarrée par fluid-ng-convert-config install, arrêtée au remove.
+[Unit]
+Description=fluid-ng-convert: refreshes the state for the console
+
+[Timer]
+OnActiveSec=15s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,56 @@
+{
+  "paquet": "fluid-ng-2fa",
+  "version": "0.9.5.5",
+  "revision": "fluidng1",
+  "date_vide": 1796940675,
+  "depot": "https://github.com/maldua-suite/zimbra-maldua-2fa",
+  "tag": "v0.9.5",
+  "objet_tag": "78154e39dc7dca0dfef3d75dc6664938b4939c19",
+  "commit": "b4b882a8d4ce44ff8d4168d5f33954fbc66448c8",
+  "arbre": "7b5f7e9c42139cde2f14f4e98ff35d5306ee7910",
+  "date_commit": "2025-05-14T19:19:46+02:00",
+  "source_chemins": ["extension", "README.md", "VERSION"],
+  "sha256_source_tar": "25b1ffcb412f0e5981a73bbd841d1d737ea5c39c850316add0e13035907b49b1",
+  "patchs": {
+    "0001-EnableTwoFactorAuth-require-the-session-of-the-named.patch": "8b5962576caa8b789ae7db2fcfab6db2d8ceb338667fb29e1c9ace805ee2364e",
+    "0002-App-specific-passwords-apply-the-account-status-and-.patch": "194a12c38740553e6af8af7d75642f3badfe55054986f1df744518d09e28a3f4",
+    "0003-Call-successfulSecondFactorLogin-after-a-correct-code.patch": "42ae22ad6de5afd287ea810121d8bff2cf9b3df4d16d19ceee84318c87084900",
+    "0004-Admin-requests-check-the-administrator-s-rights.patch": "cb0fa704981a22335457ba78b95dbd00a4f5e711c830ffc338c1ffcf4546fe4a",
+    "0005-Account-requests-act-on-the-account-of-the-session-o.patch": "fc49018fcf72fc8614408dd5ebbc29a922d32d4535e030a6972d4e01da3d7478",
+    "0006-MCP-secrets-McpAuth-a-token-for-the-MCP-gateway-with.patch": "6112c4f30cd3e8584b89ff1fca5adfcfbea6491484d4a2276fe6ff9f12160464"
+  },
+  "jdk": {
+    "image": "docker.io/library/eclipse-temurin@sha256:bc033b57e11b773c3043babfd664e7a5ef110805548b921cbfc3e8c67a0725d6",
+    "version": "17.0.20+8",
+    "image_creee": "2026-09-16"
+  },
+  "classpath_origine": {
+    "archive": "zcs-10.1.21_GA_113.UBUNTU22_64.20261126033000.tgz",
+    "sha256": "907de91d92ccab01e6d13c4118e2effa04299f57c54956e9c488fcd0715cc2bd",
+    "paquets": ["zimbra-common-core-jar", "zimbra-common-core-libs"]
+  },
+  "classpath": {
+    "commons-cli-1.2.jar": "b57449f3e9c1d030bf81fa5de07fee0af7aad7e58d9025fa17f104c5e255f4b0",
+    "commons-codec-1.14.jar": "5c7f8a05167ae712d327daee863dbf0d01d6d3aa693118e8416c00e80d396fbf",
+    "commons-lang-2.6.jar": "526a3f6e630c00aed50fb035e39b9dfb2e5f5f29a82a25627a2b7ff882346b02",
+    "dom4j-2.1.1.jar": "d4b358a6a9eb69b959fcb19429bad63b281891844ae60e64a0da04c3fd2d068c",
+    "guava-28.1-jre.jar": "7bb4bdc819352b88a25782e22ec4e0ccf6ae5dde149c948551376f1b857225fb",
+    "httpclient-4.5.14.jar": "54043b9a5eb300eaf1c737d5b41e0b80f6ca8c4803e22bb268eb9b93eda571dc",
+    "jackson-databind-2.10.1.jar": "d4a6686d5b88ea596a11b56d1b7d63cbfed6b8f234a23cdab6f1d025cb078eec",
+    "javax.servlet-api-3.1.0.jar": "6ce7961df550073c9814a7c595df24f3aec80d67235ab84aa7a120b66757b576",
+    "jaxb-api-2.3.1.jar": "4ec38466be88c76f6882c77e21219dc76c0f8b709fc4f363c00a2d87e68b5114",
+    "mail-1.4.7.jar": "9df49b4fd367be7ba0cc73701b8aa31c77812368f22b0a17c45a22ab126da2cd",
+    "zimbraclient.jar": "012a9da11454b9e8432531a15d0b85be082024e25d82400f50c1f6c160b11eeb",
+    "zimbracommon.jar": "a6a4229f8e416f193bb295f8f682e44e0b58abb3c78ea771ea5a397e0d033d63",
+    "zimbrasoap.jar": "73c511cca6ba6c1eb7d474a292c0da6dde119afb3c7c20ec65a735c90039ca1f",
+    "zimbrastore.jar": "513b57915c5ce93bdc911f3ea68987bebe99509dc07b6ec6d1a1d674d33f4445"
+  },
+  "coeur_minimal": "10.1.21.1795663800~",
+  "sha256_jar": "1d1cb5af355197f469442fb7d5b49259c1b07d137c3dd119d5d84fdfae190b22",
+  "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
+  "veille": {
+    "amont": "https://github.com/maldua-suite/zimbra-maldua-2fa (tags v*)",
+    "protocole": "AccountService et AdminService de zm-mailbox : EnableTwoFactorAuth, GetScratchCodes, CreateAppSpecificPassword…",
+    "jdk": "Temurin 17 (eclipse-temurin), même version majeure que l'OpenJDK de zimbra-openjdk"
+  }
+}

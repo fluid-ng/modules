@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<detAils open ><detAils>")
-string("0")
-int(1992)

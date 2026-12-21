@@ -1,0 +1,410 @@
+#!/bin/bash -p
+# fluid-ng-2fa-config install|status|remove : le contrat entre le module et l'installeur Fluid-NG.
+# Sans interaction, rejouable.
+#
+#   install [--sans-redemarrage] [--ecarter-autre] [--port-admin N]
+#           rend l'extension visible de mailboxd, puis le relance et vérifie qu'elle est chargée.
+#           Si rien ne change (même lien, rien d'écarté, le jar même que mailboxd a chargé à la
+#           dernière relance, l'extension qui répond), mailboxd n'est pas relancé : l'installeur
+#           rejoue l'install de chaque module à chaque configure
+#   status  dit l'état, une ligne par point ; coeur= dit si le zimbrastore.jar installé a la méthode que
+#           l'extension appelle après un code juste
+#   remove [--sans-redemarrage]
+#           retire l'extension, puis relance mailboxd. ATTENTION : sans extension, Zimbra ne
+#           demande plus de second facteur, les comptes entrent avec leur seul mot de passe. Les
+#           enrôlements restent dans LDAP et reviennent avec install.
+#
+# --ecarter-autre : une autre extension de double authentification (celle de la Network Edition,
+# ou une installation manuelle de Maldua) est déplacée dans /var/lib/fluid-ng-2fa/ecartes/. Sans
+# cette option, install refuse de la côtoyer : les deux enregistreraient les mêmes requêtes SOAP.
+# --port-admin : port d'administration de mailboxd pour la sonde (zimbraAdminPort, 7071 par défaut).
+#
+# Codes de sortie :
+#   0  fait, ou (status) extension en place et chargée, et le cœur n'est pas dit sans la méthode
+#   1  échec, ou (status) état partiel, ou cœur sans la méthode
+#   2  usage, ou valeur refusée
+#   3  prérequis absent, ou (status) extension absente
+#   4  install : une autre extension de double authentification est présente
+#   5  install : mailboxd relancé sans charger l'extension ; état d'avant remis
+#
+# Ce script tourne en root. Ce qu'il touche reste hors de portée de zimbra, ou n'est fait que par
+# zimbra :
+#  - le jar vit dans /usr/lib/fluid-ng-2fa, à root. Dans /opt/zimbra/lib/ext, il n'y a qu'un lien ;
+#  - zmfixperms -extended rend /opt/zimbra/lib à zimbra (chown -R sur /opt/zimbra/[c-hj-ot-z]*).
+#    Root n'écrit donc dans lib/ext que si toute la chaîne /opt → lib/ext est à root et fermée aux
+#    autres. Sinon, c'est zimbra qui pose ou retire le lien : il possède déjà ce répertoire, et
+#    root n'y suivrait pas un lien qu'il y aurait mis ;
+#  - root ne fait jamais chmod ni chown sous /opt/zimbra ;
+#  - tout passage par zimbra va par en_zimbra : borné, sans le terminal de root ;
+#  - la sonde lit une réponse de mailboxd : elle tourne sous nobody.
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset TMPDIR BASH_ENV ENV CDPATH CURL_HOME
+umask 022
+
+JAR=/usr/lib/fluid-ng-2fa/zetatwofactorauth.jar
+EXT=/opt/zimbra/lib/ext
+DIR=$EXT/fluid-ng-2fa
+LINK=$DIR/zetatwofactorauth.jar
+# L'extension d'avant le renommage en Fluid-NG. Le migrateur la refait sous le nom neuf dans la fenêtre de
+# l'installeur (mailboxd arrêté) ; hors de la fenêtre, il la laisse sous son ancien nom, ses liens visant déjà le
+# jar neuf. Jamais deux extensions : mailboxd chargerait l'extension deux fois. Ce -config ne la renomme pas.
+FORMER_DIR=$EXT/zcs-ng-2fa
+FORMER_LINK=$FORMER_DIR/zetatwofactorauth.jar
+OTHER_DIR=$EXT/twofactorauth
+CONF_DIR=/etc/fluid-ng-2fa
+CONF=$CONF_DIR/fluid-ng-2fa.conf
+STATE=/var/lib/fluid-ng-2fa
+LOCK=/run/fluid-ng-2fa-config.lock
+# The SHA-256 of the jar mailboxd loaded at our last restart: a package upgrade changes the jar
+# behind the same link, and only a restart loads it.
+LOADED=$STATE/chargee
+ZMMAILBOXDCTL=/opt/zimbra/bin/zmmailboxdctl
+# The core's jar, and the class whose successfulSecondFactorLogin the extension calls after a correct code.
+CORE_JAR=/opt/zimbra/lib/jars/zimbrastore.jar
+CORE_CLASS=com/zimbra/cs/account/ldap/LdapLockoutPolicy.class
+ZIMBRA_DELAY=30
+# Restart of mailboxd, then wait for the extension to answer: seconds, overridable for the tests.
+RESTART_DELAY=${FLUIDNG_2FA_DELAI_REDEMARRAGE:-600}
+LOAD_WAIT=${FLUIDNG_2FA_ATTENTE_CHARGEMENT:-180}
+
+say() { echo "fluid-ng-2fa : $*"; }
+fail() { echo "fluid-ng-2fa : $*" >&2; }
+
+require_root() {
+  if [ "$(id -u)" -ne 0 ]; then
+    fail "à lancer en root"
+    exit 2
+  fi
+}
+
+# The lock stays here: a process left behind by zimbra's profile would otherwise hold it forever.
+# For the same reason, its output is never read through a pipe.
+as_zimbra() { # as_zimbra <command> [delay]
+  timeout -k 5 "${2:-$ZIMBRA_DELAY}" su - zimbra -c "$1" </dev/null 9>&-
+}
+
+read_conf() {
+  [ -f "$CONF" ] || return 0
+  sed -n "s/^$1=//p" "$CONF" | head -n 1
+}
+
+# Root may write in lib/ext only if no one else can change the path under it.
+root_owned_chain() {
+  local d
+  for d in /opt /opt/zimbra /opt/zimbra/lib "$EXT"; do
+    if [ -L "$d" ] || [ ! -d "$d" ]; then return 1; fi
+  done
+  [ -z "$(find /opt /opt/zimbra /opt/zimbra/lib "$EXT" -maxdepth 0 \( ! -user root -o -perm /022 \))" ]
+}
+
+# Our directory holds our link and nothing else: every file in it joins the extension's class
+# loader.
+new_link_ok() {
+  [ -d "$DIR" ] && [ ! -L "$DIR" ] && [ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$JAR" ] \
+    && [ -z "$(find "$DIR" -mindepth 1 -maxdepth 1 ! -name zetatwofactorauth.jar)" ]
+}
+
+# The former extension answers for the module while it keeps its former name: its link already aims at the
+# jar of this package.
+former_link_ok() {
+  [ -d "$FORMER_DIR" ] && [ ! -L "$FORMER_DIR" ] && [ -L "$FORMER_LINK" ] && [ "$(readlink "$FORMER_LINK")" = "$JAR" ] \
+    && [ -z "$(find "$FORMER_DIR" -mindepth 1 -maxdepth 1 ! -name zetatwofactorauth.jar)" ]
+}
+
+link_ok() {
+  new_link_ok || former_link_ok
+}
+
+place_link() {
+  if [ -e "$FORMER_DIR" ] || [ -L "$FORMER_DIR" ]; then
+    # Never a second extension next to the former one: the installer renames it in its window.
+    former_link_ok || { fail "l'extension d'avant le renommage ($FORMER_DIR) ne vise pas le jar de ce paquet : lancer l'installeur"; return 1; }
+    say "l'extension garde son ancien nom ($FORMER_DIR) jusqu'à la fenêtre de l'installeur"
+    return 0
+  fi
+  if root_owned_chain; then
+    if [ -L "$DIR" ] || { [ -e "$DIR" ] && [ ! -d "$DIR" ]; }; then rm -f "$DIR" || return 1; fi
+    if [ -d "$DIR" ] && [ -n "$(find "$DIR" -maxdepth 0 \( ! -user root -o -perm /022 \))" ]; then
+      rm -rf "$DIR" || return 1
+    fi
+    [ -d "$DIR" ] || mkdir -m 0755 "$DIR" || return 1
+    find "$DIR" -mindepth 1 -maxdepth 1 ! -name zetatwofactorauth.jar -exec rm -rf {} + || return 1
+    ln -sfn "$JAR" "$LINK.nouveau" && mv -Tf "$LINK.nouveau" "$LINK" || return 1
+  else
+    as_zimbra "umask 022; rm -rf '$DIR.nouveau' && mkdir '$DIR.nouveau' && ln -s '$JAR' '$DIR.nouveau/zetatwofactorauth.jar' && rm -rf '$DIR' && mv -T '$DIR.nouveau' '$DIR'" >/dev/null 2>&1 || return 1
+  fi
+  new_link_ok
+}
+
+# Only what this command put: an install that fails never takes the former extension away, which is the migrator's.
+remove_new_link() {
+  if root_owned_chain; then
+    rm -rf "$DIR"
+  else
+    as_zimbra "rm -rf '$DIR' '$DIR.nouveau'" >/dev/null 2>&1
+  fi
+  [ ! -e "$DIR" ] && [ ! -L "$DIR" ]
+}
+
+remove_link() {
+  if root_owned_chain; then
+    rm -rf "$DIR" "$FORMER_DIR"
+  else
+    as_zimbra "rm -rf '$DIR' '$DIR.nouveau' '$FORMER_DIR'" >/dev/null 2>&1
+  fi
+  [ ! -e "$DIR" ] && [ ! -L "$DIR" ] && [ ! -e "$FORMER_DIR" ] && [ ! -L "$FORMER_DIR" ]
+}
+
+# Another two-factor extension: the Network Edition's, or a manual install of Maldua's.
+other_extensions() {
+  {
+    [ -d "$OTHER_DIR" ] && find "$OTHER_DIR" -mindepth 1 -maxdepth 1 \( -type f -o -type l \)
+    find "$EXT" -mindepth 2 -maxdepth 2 \( -name 'zimbratwofactorauth*.jar' -o -name 'zetatwofactorauth*.jar' \) \
+      ! -path "$DIR/*" ! -path "$FORMER_DIR/*" ! -path "$OTHER_DIR/*"
+  } 2>/dev/null | LC_ALL=C sort
+}
+
+# rename(2) moves a link as a link, and the destination is root's only.
+set_aside_others() {
+  local dest f
+  dest=$STATE/ecartes/$(date -u +%Y%m%dT%H%M%SZ)
+  install -d -o root -g root -m 0700 "$STATE" "$STATE/ecartes" "$dest" || return 1
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    mv -n "$f" "$dest/$(echo "${f#"$EXT"/}" | tr '/' '_')" || return 1
+    say "écarté : $f → $dest"
+  done < <(other_extensions)
+  [ -z "$(other_extensions)" ]
+}
+
+jar_sum() { sha256sum "$JAR" 2>/dev/null | cut -d' ' -f1; }
+loaded_sum() { [ -f "$LOADED" ] && [ ! -L "$LOADED" ] && head -c 64 "$LOADED" 2>/dev/null; }
+record_loaded() {
+  local sum
+  sum=$(jar_sum)
+  [ -n "$sum" ] && install -d -o root -g root -m 0700 "$STATE" \
+    && (umask 077; printf '%s\n' "$sum" > "$LOADED.nouveau") && mv -f "$LOADED.nouveau" "$LOADED"
+}
+forget_loaded() { rm -f "$LOADED" "$LOADED.nouveau"; }
+
+mailboxd_running() {
+  [ -x "$ZMMAILBOXDCTL" ] && as_zimbra "$ZMMAILBOXDCTL status" >/dev/null 2>&1
+}
+
+restart_mailboxd() {
+  as_zimbra "$ZMMAILBOXDCTL restart" "$RESTART_DELAY" >/dev/null 2>&1
+}
+
+# An admin request that only a two-factor extension registers, without credentials: AUTH_REQUIRED
+# if a handler is there, UNKNOWN_DOCUMENT if not. Under nobody, bounded, without curl's config.
+probe() {
+  local port reply
+  port=$(read_conf PORT_ADMIN)
+  [ -n "$port" ] || port=7071
+  [ -x /usr/bin/curl ] || { echo inconnue; return; }
+  reply=$(timeout -k 2 15 setpriv --reuid=nobody --regid=nogroup --clear-groups --no-new-privs \
+    /usr/bin/curl -q -sk --max-time 10 -H 'Content-Type: application/soap+xml; charset=utf-8' \
+    --data '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><GetClearTwoFactorAuthDataStatusRequest xmlns="urn:zimbraAdmin"/></soap:Body></soap:Envelope>' \
+    "https://127.0.0.1:$port/service/admin/soap" </dev/null 2>/dev/null 9>&- | head -c 8192)
+  case "$reply" in
+    *service.AUTH_REQUIRED*) echo oui ;;
+    *service.UNKNOWN_DOCUMENT*) echo non ;;
+    *) echo inconnue ;;
+  esac
+}
+
+# Whether the core's LdapLockoutPolicy has successfulSecondFactorLogin: oui, non, or inconnue (no python3, or one
+# without zipfile as with python3-minimal alone; no jar, no class, or an unreadable one). The jar is zimbra's: it is
+# read under nobody, bounded, one entry of at most 1 MiB.
+core_method() {
+  local reply
+  if [ ! -x /usr/bin/python3 ] || [ ! -f "$CORE_JAR" ]; then echo inconnue; return; fi
+  reply=$(timeout -k 2 30 setpriv --reuid=nobody --regid=nogroup --clear-groups --no-new-privs \
+    /usr/bin/python3 -I -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+i = z.getinfo(sys.argv[2])
+if i.file_size > 1048576:
+    sys.exit(1)
+print("oui" if b"successfulSecondFactorLogin" in z.read(i) else "non")' \
+    "$CORE_JAR" "$CORE_CLASS" </dev/null 2>/dev/null 9>&-)
+  case "$reply" in
+    oui|non) echo "$reply" ;;
+    *) echo inconnue ;;
+  esac
+}
+
+wait_probe() { # wait_probe oui|non
+  local waited=0
+  while [ "$waited" -lt "$LOAD_WAIT" ]; do
+    [ "$(probe)" = "$1" ] && return 0
+    sleep 5
+    waited=$((waited + 5))
+  done
+  return 1
+}
+
+check_prerequisites() {
+  if ! getent passwd zimbra >/dev/null; then
+    fail "utilisateur zimbra absent : il faut Zimbra installé"
+    exit 3
+  fi
+  if [ ! -x "$ZMMAILBOXDCTL" ] || [ ! -d "$EXT" ] || [ -L "$EXT" ]; then
+    fail "$ZMMAILBOXDCTL ou $EXT absent : à lancer sur un serveur de boîtes"
+    exit 3
+  fi
+  if [ ! -f "$JAR" ]; then
+    fail "$JAR absent : paquet incomplet"
+    exit 3
+  fi
+}
+
+check_delays() {
+  if ! [[ $RESTART_DELAY =~ ^[0-9]{1,4}$ && $LOAD_WAIT =~ ^[0-9]{1,4}$ ]]; then
+    fail "délai refusé : $RESTART_DELAY, $LOAD_WAIT"
+    exit 2
+  fi
+}
+
+lock() { # lock <wait>
+  exec 9>"$LOCK"
+  flock -w "$1" 9
+}
+
+install_module() {
+  require_root
+  local no_restart=non set_aside=non port="" had_link=non others
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --sans-redemarrage) no_restart=oui; shift ;;
+      --ecarter-autre) set_aside=oui; shift ;;
+      --port-admin) [ $# -ge 2 ] || { fail "--port-admin sans valeur"; exit 2; }; port=$2; shift 2 ;;
+      *) fail "option inconnue : $1"; exit 2 ;;
+    esac
+  done
+  [ "${FLUIDNG_2FA_SANS_REDEMARRAGE:-${ZCSNG_2FA_SANS_REDEMARRAGE:-}}" = 1 ] && no_restart=oui
+  if [ -n "$port" ] && ! [[ $port =~ ^[0-9]{1,5}$ ]]; then
+    fail "port refusé : $port"
+    exit 2
+  fi
+  check_delays
+  check_prerequisites
+  if ! lock 60; then
+    fail "une autre exécution est en cours"
+    exit 1
+  fi
+
+  others=$(other_extensions)
+  if [ -n "$others" ]; then
+    if [ "$set_aside" = non ]; then
+      fail "une autre extension de double authentification est présente :"
+      printf '%s\n' "$others" | sed 's/^/  /' >&2
+      fail "relancer avec --ecarter-autre pour la déplacer dans $STATE/ecartes/"
+      exit 4
+    fi
+    if ! set_aside_others; then
+      fail "autre extension non écartée"
+      exit 1
+    fi
+  fi
+
+  link_ok && had_link=oui
+  [ -n "$port" ] || port=$(read_conf PORT_ADMIN)
+  [ -n "$port" ] || port=7071
+  if ! { install -d -o root -g root -m 0755 "$CONF_DIR" \
+    && printf 'PORT_ADMIN=%s\n' "$port" > "$CONF.nouveau" && chmod 0644 "$CONF.nouveau" \
+    && mv -f "$CONF.nouveau" "$CONF"; }; then
+    fail "configuration non écrite"
+    exit 1
+  fi
+
+  if ! place_link; then
+    [ "$had_link" = oui ] || remove_new_link
+    fail "lien non posé dans $DIR"
+    exit 1
+  fi
+
+  if [ "$no_restart" = oui ] || ! mailboxd_running; then
+    say "en place ; l'extension vaudra au prochain démarrage de mailboxd"
+    exit 0
+  fi
+  # Nothing changed: the same link, nothing set aside, the jar mailboxd loaded at our last restart,
+  # and the extension answering. The installer replays every module's install on each configure.
+  if [ "$had_link" = oui ] && [ -z "$others" ] && [ -n "$(loaded_sum)" ] && [ "$(loaded_sum)" = "$(jar_sum)" ] \
+     && [ "$(probe)" = oui ]; then
+    say "déjà actif : même jar, extension chargée, mailboxd non relancé"
+    exit 0
+  fi
+  if restart_mailboxd && wait_probe oui; then
+    record_loaded || fail "empreinte du jar chargé non rangée : la prochaine install relancera mailboxd"
+    say "actif : extension chargée par mailboxd"
+    exit 0
+  fi
+  forget_loaded
+  if [ "$had_link" = non ]; then
+    remove_new_link
+    restart_mailboxd
+    fail "mailboxd ne charge pas l'extension : lien retiré, mailboxd relancé (voir /opt/zimbra/log/mailbox.log)"
+  else
+    fail "mailboxd ne charge pas l'extension après la relance (voir /opt/zimbra/log/mailbox.log)"
+  fi
+  exit 5
+}
+
+remove_module() {
+  require_root
+  local no_restart=non code=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --sans-redemarrage) no_restart=oui; shift ;;
+      *) fail "option inconnue : $1"; exit 2 ;;
+    esac
+  done
+  [ "${FLUIDNG_2FA_SANS_REDEMARRAGE:-${ZCSNG_2FA_SANS_REDEMARRAGE:-}}" = 1 ] && no_restart=oui
+  check_delays
+  lock 30 2>/dev/null || fail "verrou non obtenu, on continue"
+  forget_loaded
+  if ! remove_link; then
+    fail "lien non retiré : $DIR"
+    exit 1
+  fi
+  if [ "$no_restart" = non ] && mailboxd_running; then
+    if ! restart_mailboxd || ! wait_probe non; then
+      fail "lien retiré, mais mailboxd n'a pas été relancé proprement"
+      code=1
+    fi
+  fi
+  say "retiré : sans extension, Zimbra ne demande plus de second facteur ; les enrôlements restent dans LDAP"
+  exit "$code"
+}
+
+status_module() {
+  local link=non other=non mailboxd=non loaded=inconnue core
+  link_ok && link=oui
+  [ -n "$(other_extensions)" ] && other=oui
+  if mailboxd_running; then
+    mailboxd=oui
+    loaded=$(probe)
+  fi
+  core=$(core_method)
+  echo "lien=$link"
+  if [ -e "$FORMER_DIR" ] || [ -L "$FORMER_DIR" ]; then echo "extension_ancienne=oui"; fi
+  echo "autre=$other"
+  echo "mailboxd=$mailboxd"
+  echo "chargee=$loaded"
+  echo "coeur=$core"
+  if [ "$core" = non ]; then
+    fail "$CORE_JAR n'a pas LdapLockoutPolicy.successfulSecondFactorLogin,"
+    fail "  que l'extension appelle après un code juste : zimbra-common-core-jar doit être celui de la GA de ce paquet"
+  fi
+  if [ "$link$other$loaded" = ouinonoui ] && [ "$core" != non ]; then exit 0; fi
+  if [ "$link$other" = nonnon ] && [ "$loaded" != oui ]; then exit 3; fi
+  exit 1
+}
+
+case "${1:-}" in
+  install) shift; install_module "$@" ;;
+  remove) shift; remove_module "$@" ;;
+  status) status_module ;;
+  *) fail "usage : fluid-ng-2fa-config install|status|remove"; exit 2 ;;
+esac

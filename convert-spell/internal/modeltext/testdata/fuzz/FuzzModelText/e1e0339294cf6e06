@@ -1,4 +1,0 @@
-go test fuzz v1
-string("\U000e0020\U000e0001\U000e0020\U000e0020")
-string("")
-int(1922)

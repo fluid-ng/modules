@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("{\"\\ud800\\ud800\\ud800\\ud800\\ud800\\ud8aa00aaaa\\ud800\\udaaa00a00\"")

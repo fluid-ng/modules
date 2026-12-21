@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<p><tABle stYle=\"Color:\"></tABle>")
-string("")
-int(2097)

@@ -1,2 +1,0 @@
-go test fuzz v1
-string("\u05f9{\xcf&&&&&,\xcf&&&{0{")

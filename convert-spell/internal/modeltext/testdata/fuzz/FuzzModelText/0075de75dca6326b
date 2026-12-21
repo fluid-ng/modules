@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<div stYle=\"top:0000\"><div stYle=\"outline:00000000\xb8\xe8000\xbe\xa60000\xe7\xf30\n00\xa8\xc4\xcf00\xd4\xfa\x8f\x9f0\xed000000\">")
-string("")
-int(1931)

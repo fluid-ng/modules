@@ -1,2 +1,0 @@
-go test fuzz v1
-string("{\"max_chars\":0},0")

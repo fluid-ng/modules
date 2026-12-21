@@ -1,0 +1,19 @@
+Package: fluid-ng-front
+Version: {version}
+Architecture: amd64
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Pre-Depends: fluid-ng-migrer
+Depends: fluid-ng-nginx-d
+Section: mail
+Priority: optional
+Homepage: {depot}
+Description: webmail for Zimbra (Fluid-NG)
+ Webmail in Go, served under /ng/ by Zimbra's nginx: mail, calendar,
+ contacts, tasks, files and settings, on the mailbox's SOAP API. Unix socket
+ held by systemd, open to the zimbra group alone; the service reaches nothing
+ but Zimbra. Static binary built from {depot},
+ commit {commit}, SHA-256 {sha256_binaire}.
+ A first install activates nothing: fluid-ng-front-config install writes the
+ configuration, sets the route and starts the service. An update restarts an
+ active module.

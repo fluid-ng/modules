@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('H')
-byte('à')
-byte('`')
-byte('Û')
-byte('z')
-bool(true)

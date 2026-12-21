@@ -1,7 +1,0 @@
-go test fuzz v1
-byte('/')
-byte('!')
-byte('\x05')
-byte('\u008d')
-byte('/')
-bool(true)

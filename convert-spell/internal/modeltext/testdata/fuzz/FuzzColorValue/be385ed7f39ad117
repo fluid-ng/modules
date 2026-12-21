@@ -1,2 +1,0 @@
-go test fuzz v1
-string("okXc (0.5 0.1 200)")

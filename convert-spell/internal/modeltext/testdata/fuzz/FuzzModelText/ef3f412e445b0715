@@ -1,4 +1,0 @@
-go test fuzz v1
-string("\r\n<A>\r\n")
-string("0")
-int(2085)

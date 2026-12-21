@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<tABle stYle=\"BACkground:lineAr-grAdient(#011 #111)\">")
-string("")
-int(2000)

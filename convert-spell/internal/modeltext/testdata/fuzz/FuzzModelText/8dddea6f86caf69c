@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>\\aaa{A000000:")
-string("0")
-int(1972)

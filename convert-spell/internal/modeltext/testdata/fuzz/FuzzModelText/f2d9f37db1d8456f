@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>spAn{uniCode-Bidi:isolAte </stYle><spAn >")
-string("")
-int(2000)

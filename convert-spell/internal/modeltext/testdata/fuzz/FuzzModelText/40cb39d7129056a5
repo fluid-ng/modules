@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<metA nAme=\"Color-sCheme\"Content=\xc1\xc1\xc1\xc1\xc1\xc1>")
-string("")
-int(2000)

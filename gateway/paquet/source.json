@@ -1,0 +1,20 @@
+{
+  "paquet": "fluid-ng-gateway",
+  "version": "0.5.1",
+  "revision": "fluidng1",
+  "date_vide": 1797198024,
+  "depot": "https://github.com/fluid-ng/modules",
+  "commit": "068e33a3fd522064e52fa92fd0788230e9a79873",
+  "source_date_epoch": 1797513183,
+  "go": "go1.27.5",
+  "sha256_binaire": "1521455a67ae05efc9dd63824caa1d64849af2f73de244e16f8ca7d45b265ad9",
+  "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
+  "veille": {
+    "modules": "vendor/modules.txt de l'arbre, ceux que le binaire lie (bluemonday, goldmark, x/net, x/text, douceur, gorilla/css, rsc.io/qr), voir THIRD_PARTY.md",
+    "protocole": ["MCP 2026-07-28 (et 2025-11-25, 2025-06-18)"],
+    "api": [
+      "Zimbra SOAP urn:zimbraMail et urn:zimbraAccount (zm-mailbox)",
+      "authentification MTA de mailboxd sur 7073 (mots de passe d'application)"
+    ]
+  }
+}

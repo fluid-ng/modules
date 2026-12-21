@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<nosCript><A8</nosCript>")
-string("0")
-int(2068)

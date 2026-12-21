@@ -1,9 +1,0 @@
-go test fuzz v1
-string("0")
-string("0")
-string("0")
-string("")
-int64(1762041600107)
-int64(-77)
-byte('\a')
-string("0")

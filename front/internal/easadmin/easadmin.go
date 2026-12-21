@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package easadmin is the console's client of zcs-ng-eas's local interface: the ActiveSync devices
+// Package easadmin is the console's client of fluid-ng-eas's local interface: the ActiveSync devices
 // of an account and their remote wipe, and a domain's opt-in to it (internal/eas, ServeAdmin and
 // ServeDomain, branch eas-zcsng9). EAS serves it on a Unix socket of its own, open to the console's
 // group only, never published by nginx.
@@ -203,7 +203,7 @@ func (c *Client) Available() bool {
 // Health does a light GET /healthz on the socket, no admin token: nil when EAS answered 200. The
 // caller bounds how long to wait with ctx.
 func (c *Client) Health(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://zcs-ng-eas"+HealthPath, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://fluid-ng-eas"+HealthPath, nil)
 	if err != nil {
 		return err
 	}
@@ -222,7 +222,7 @@ func (c *Client) Health(ctx context.Context) error {
 	return nil
 }
 
-// deviceID: what zcs-ng-eas lets a device call itself, the same set and the same length (some
+// deviceID: what fluid-ng-eas lets a device call itself, the same set and the same length (some
 // ActiveSync clients go past 64), so that a wipe always names the whole identifier. Anything else is
 // not shown nor sent back.
 var deviceID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
@@ -296,7 +296,7 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, call
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://zcs-ng-eas"+path+"?"+q.Encode(), rd)
+	req, err := http.NewRequestWithContext(ctx, method, "http://fluid-ng-eas"+path+"?"+q.Encode(), rd)
 	if err != nil {
 		return err
 	}

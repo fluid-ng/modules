@@ -1,6 +1,0 @@
-go test fuzz v1
-[]byte("{\"id\":7,\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/clientCapabilities\":{},\"io.modelcontextprotocol/clientInfo\":{\"name\":\"test-client\",\"version\":\"1\"},\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"},\"arguments\":{\"text\":\"a\"},\"name\":\"mail_search\"}}")
-string("tools/call")
-string("2026-06-28")
-string("mail_folders")
-string("Bearer zcsng_mcp_0123456789abcdef0123456789abcdef_c3ludGhldGljLXNlY3JldC1vZi10aGUtdGVzdHM")

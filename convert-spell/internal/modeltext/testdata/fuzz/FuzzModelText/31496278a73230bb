@@ -1,4 +1,0 @@
-go test fuzz v1
-string("<stYle>.r{trAnsform:rotAte(A)</stYle><div ClAss=\"r\">")
-string("0")
-int(1968)

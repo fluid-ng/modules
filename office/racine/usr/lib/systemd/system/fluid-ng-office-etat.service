@@ -1,0 +1,16 @@
+# fluid-ng-office: writes /var/lib/fluid-ng-office/etat.json for the console (fluid-ng-admin). Started by the timer
+# fluid-ng-office-etat.timer. As root: it signs the probe with the copy of the JWT secret and gives the state to
+# group fluid-ng-admin. Neither enabled nor started by the package: fluid-ng-office-config install enables it.
+[Unit]
+Description=fluid-ng-office : écriture de l'état pour la console
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/fluid-ng-office-config etat
+# it only probes the Document Server and writes the state
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fluid-ng-office
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+TimeoutStartSec=60
