@@ -138,7 +138,7 @@ seule.
 | Effacer la mise en forme | `removeFormat` | — |
 | Annuler, rétablir | `undo`, `redo`, la pile native du cadre | — |
 | Coller en texte | bouton à bascule, comme dans Classic : tant qu'il est enfoncé, ce qui est collé entre comme du texte (`insertText`) | — |
-| Source HTML | une zone de texte montre le HTML, les autres outils se grisent ; au retour, le serveur le nettoie comme un brouillon rouvert (`/redaction/format`, `vers=source`) avant de le remettre dans le cadre. Les images y paraissent sous une marque (`cid:zcs-ng-source-N`), pas sous leur `data:` ni leur adresse sur le front, que le nettoyage ôterait ; elles reprennent leur place au retour. Envoyé ou enregistré depuis la source, le message part tel qu'écrit, nettoyé à l'envoi | — |
+| Source HTML | une zone de texte montre le HTML, les autres outils se grisent ; au retour, le serveur le nettoie comme un brouillon rouvert (`/redaction/format`, `vers=source`) avant de le remettre dans le cadre. Les images y paraissent sous une marque (`cid:fluid-ng-source-N`), pas sous leur `data:` ni leur adresse sur le front, que le nettoyage ôterait ; elles reprennent leur place au retour. Envoyé ou enregistré depuis la source, le message part tel qu'écrit, nettoyé à l'envoi | — |
 | Sens d'écriture | gauche à droite, droite à gauche, sur les blocs que couvre la sélection (`dir`). Comme dans Classic, seulement si le compte le demande (`zimbraPrefShowComposeDirection`) | `dir` |
 
 Les insertions faites par le code (image, tableau) passent par `insertHTML` et non par la manipulation
