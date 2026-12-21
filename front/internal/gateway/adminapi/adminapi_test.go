@@ -324,3 +324,34 @@ func TestCredentialKinds(t *testing.T) {
 		t.Fatalf("by kind: %d %v", status, out)
 	}
 }
+
+// The answer of a closure says, for each grant it removed, what it held in the account, and so does the line of the audit log: the page
+// then says what stays there, an application password or an MCP secret.
+func TestClosureSaysTheKindOfWhatStays(t *testing.T) {
+	r := newRig(t)
+	r.post("/v1/door/open", goodToken, `{"domain":"example.org"}`)
+	r.grant("a1", "app")
+	if err := r.store.Activate("a2", "a2@example.org"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.store.Create(grant.Terms{Account: "a2", Address: "a2@example.org", Name: "secret", Credential: grant.CredentialSecret,
+		Scopes: []tools.Scope{tools.ScopeSearch}, Caps: grant.DefaultCaps}, []byte("abcdefghijklmnop"), grant.Span(7*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	status, out := r.post("/v1/door/close", goodToken, `{"domain":"example.org"}`)
+	if status != http.StatusOK {
+		t.Fatalf("%d %v", status, out)
+	}
+	kinds := map[string]string{}
+	for _, v := range out["revoked"].([]any) {
+		g := v.(map[string]any)
+		kinds[g["name"].(string)], _ = g["credential"].(string)
+	}
+	if kinds["app"] != "app_password" || kinds["secret"] != "mcp" {
+		t.Errorf("the kinds of the grants removed: %v", kinds)
+	}
+	text := r.auditText()
+	if !strings.Contains(text, "(mcp) stays in the account") || !strings.Contains(text, "(app_password) stays in the account") {
+		t.Errorf("the audit lines do not say the kind:\n%s", text)
+	}
+}

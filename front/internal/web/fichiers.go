@@ -5,6 +5,7 @@ package web
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,6 +43,7 @@ type FilesView struct {
 	Creating bool        // the « Nouveau » menu offers office documents (officeOffered)
 	Done     string      // confirmation shown after a full page change
 	Editor   *TextEditor // the open file, in the front's text editor
+	CanCopy  bool        // a copy of the open file can be filed: its folder is writable, and, for a share, mounted here (filingFolder)
 	Preview  *FilePreview
 }
 
@@ -215,6 +217,8 @@ func (s *Server) openFile(w http.ResponseWriter, r *http.Request, v *FilesView, 
 		return false
 	}
 	v.Card = f
+	_, mount := s.filingFolder(ctx, f)
+	v.CanCopy = v.Editable() && mount == nil
 	if v.Versions, err = s.store.VersionsFile(ctx, id); err != nil {
 		s.log.Info("unreadable versions", "err", err)
 		v.Versions = nil // the file page remains useful without them
@@ -351,6 +355,9 @@ type EditorView struct {
 	Title   string
 	Prefix  string
 	Refresh string // where the page asks for a new configuration (onRequestRefreshFile)
+	Copy    string // where « Save Copy as… » (onRequestSaveAs) goes; empty: the front is not the one to talk to Document Server
+	Rename  string // where « Rename… » (onRequestRename) goes
+	CSRF    string // the token the page's script sends back
 	Color   string // the account's accent color (mail.FrontPrefs.Color); empty, blue
 }
 
@@ -370,7 +377,15 @@ func (s *Server) editFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' "+origin+"; style-src 'self' 'unsafe-inline' "+origin+
 		"; img-src 'self' data: "+origin+"; font-src 'self' "+origin+"; connect-src 'self' "+origin+"; frame-src "+origin+
 		"; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
-	s.render(w, r, "editor", EditorView{EditorPage: *page, Title: f.Name, Prefix: s.prefix, Refresh: r.URL.Path + "/config", Color: frontOf(r.Context()).Color})
+	v := EditorView{EditorPage: *page, Title: f.Name, Prefix: s.prefix, Refresh: r.URL.Path + "/config", Rename: r.URL.Path + "/renommer",
+		CSRF: tokenCSRF(w, r), Color: frontOf(r.Context()).Color}
+	if _, mount := s.filingFolder(r.Context(), f); s.office != nil && mount == nil {
+		// Not offered where the copy could not be filed, nor where the account may not write: the copy would be refused.
+		if ok, err := s.canWriteIn(r.Context(), f); err == nil && ok {
+			v.Copy = r.URL.Path + "/copie"
+		}
+	}
+	s.render(w, r, "editor", v)
 }
 
 // editorPage prepares a file for the editor, or says why it cannot.
@@ -634,6 +649,88 @@ func (s *Server) renameFile(w http.ResponseWriter, r *http.Request) {
 	s.goTo(w, r, s.prefix+"/fichiers/d/"+url.PathEscape(folder)+"/f/"+url.PathEscape(id))
 }
 
+// maxCopies is how many numbered names a copy tries before it gives up: « x (copy) », « x (copy 2) »…
+const maxCopies = 99
+
+// copyName is the name of a copy: « x (copy).docx », then « x (copy 2).docx » when that one is taken. The name is cut in its
+// stem, never in its extension, to stay within maxFileName characters.
+func copyName(l *i18n.Lang, name string, n int) string {
+	ext := path.Ext(name)
+	if ext == name { // a name that is only an extension (« .profile ») has a stem of its own
+		ext = ""
+	}
+	stem := strings.TrimSuffix(name, ext)
+	suffix := l.T("(copy)")
+	if n > 1 {
+		suffix = l.Tf("(copy %d)", n)
+	}
+	for utf8.RuneCountInString(stem)+1+utf8.RuneCountInString(suffix)+utf8.RuneCountInString(ext) > maxFileName && stem != "" {
+		_, size := utf8.DecodeLastRuneInString(stem)
+		stem = stem[:len(stem)-size]
+	}
+	return stem + " " + suffix + ext
+}
+
+// saveCopy files an upload in a folder under the first name that is free: name itself when asIs, then its copy names. The upload is
+// kept from one try to the next: a name taken refuses it without using it up.
+func (s *Server) saveCopy(ctx context.Context, folder, upload, name string, asIs bool) (id, saved string, err error) {
+	l := i18n.From(ctx)
+	for n := 0; n <= maxCopies; n++ {
+		switch {
+		case n == 0 && asIs:
+			saved = name
+		case n == 0:
+			continue
+		default:
+			saved = copyName(l, name, n)
+		}
+		if id, err = s.store.SaveFile(ctx, folder, upload, saved); !errors.Is(err, mail.ErrExistsAlready) {
+			return id, saved, err
+		}
+	}
+	return "", "", mail.ErrExistsAlready
+}
+
+// filingFolder is the folder a copy of f is filed in, as this account reaches it. A file of a share mounted here reports the number
+// of its folder at the owner, bare: the same number may be a folder of this account, which a copy filed under it would reach. The
+// mount is the folder of the list whose Remote is the file's (as the link of a file finds it): that is where an upload goes too.
+// With none, the share is not one this account lists (a folder under it, which the column does not show): the copy is refused.
+func (s *Server) filingFolder(ctx context.Context, f *mail.File) (string, error) {
+	if f.Remote == "" {
+		return f.FolderID, nil
+	}
+	folders, err := s.store.FoldersFiles(ctx)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(folders, func(d mail.Folder) bool { return d.Remote == f.Remote })
+	if i < 0 {
+		return "", mail.ErrNotFound
+	}
+	return folders[i].ID, nil
+}
+
+// duplicateFile makes a copy of a file in its folder: its latest content, byte for byte, under a copy name, with neither the
+// lock nor the labels of the original. It reads the content and files it again, as an upload does, which every store offers, rather
+// than ask the server to copy an item: the copy then has the same rules of name and of right as any file put in the folder.
+func (s *Server) duplicateFile(ctx context.Context, f *mail.File) (string, error) {
+	folder, err := s.filingFolder(ctx, f)
+	if err != nil {
+		return "", err
+	}
+	blob, err := s.store.ReadFile(ctx, f.ID, 0)
+	if err != nil {
+		return "", err
+	}
+	defer blob.Body.Close()
+	upload, err := s.store.Upload(ctx, f.Name, cmp.Or(blob.Type, "application/octet-stream"), blob.Body)
+	if err != nil {
+		return "", err
+	}
+	id, _, err := s.saveCopy(ctx, folder, upload, f.Name, false)
+	return id, err
+}
+
 // newFolderFiles adds a folder in the open folder.
 func (s *Server) newFolderFiles(w http.ResponseWriter, r *http.Request) {
 	if !verifyCSRF(r) {
@@ -711,6 +808,27 @@ func (s *Server) actFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err, announcement, rest = each(func(id string) error { return s.store.MoveFile(ctx, id, target) }), lang(r).T("File moved."), false
+	case "copy":
+		f, e := s.store.File(ctx, id)
+		if e != nil {
+			s.failure(w, r, e)
+			return
+		}
+		if ok, e := s.canWriteIn(ctx, f); e != nil {
+			s.failure(w, r, e)
+			return
+		} else if !ok {
+			s.refuse(w, r, lang(r).T("You cannot copy a file here."))
+			return
+		}
+		var made string
+		switch made, err = s.duplicateFile(ctx, f); {
+		case errors.Is(err, mail.ErrNotFound):
+			s.refuse(w, r, lang(r).T("You cannot copy a file here."))
+			return
+		case err == nil:
+			id, announcement = made, lang(r).T("File copied.") // the copy opens, in the list
+		}
 	case "lock", "unlock":
 		// One file or several, as Classic's selection: extracted, or released; the record's own
 		// button then downloads it. A file another account holds refuses them all, by its name,
@@ -975,7 +1093,14 @@ func (s *Server) createText(r *http.Request, folder, name string) (string, error
 const maxTextEdit = 1 << 20
 
 // openTextEditor loads the file page with the file in the text editor, or explains why it cannot be.
+//
+// Opened by a GET, a refusal has no request content to be about (RFC 9110, 15.5.21): the file is not text (409) or is
+// not to be edited by this account (403); written by a POST, it stays the 422 of a form that cannot be processed.
 func (s *Server) openTextEditor(w http.ResponseWriter, r *http.Request) (*FilesView, bool) {
+	notText, readOnly := http.StatusUnprocessableEntity, http.StatusUnprocessableEntity
+	if r.Method == http.MethodGet {
+		notText, readOnly = http.StatusConflict, http.StatusForbidden
+	}
 	v, ok := s.loadFiles(w, r, r.PathValue("dossier"))
 	if !ok {
 		return nil, false
@@ -991,10 +1116,10 @@ func (s *Server) openTextEditor(w http.ResponseWriter, r *http.Request) (*FilesV
 	}
 	switch {
 	case !v.Card.PlainText():
-		s.refuse(w, r, lang(r).T("Only text files (.txt, .md) can be written here."))
+		s.refuseWith(w, r, notText, lang(r).T("Only text files (.txt, .md) can be written here."))
 		return nil, false
 	case !v.CanEditText():
-		s.refuse(w, r, lang(r).T("This file cannot be edited: the folder is read-only, or someone has it checked out."))
+		s.refuseWith(w, r, readOnly, lang(r).T("This file cannot be edited: the folder is read-only, or someone has it checked out."))
 		return nil, false
 	}
 	return v, true
@@ -1019,10 +1144,10 @@ func (s *Server) editText(w http.ResponseWriter, r *http.Request) {
 		s.failure(w, r, err)
 		return
 	case len(raw) > maxTextEdit:
-		s.refuse(w, r, lang(r).T("This file is over 1 MB: download it to edit it."))
+		s.refuseWith(w, r, http.StatusConflict, lang(r).T("This file is over 1 MB: download it to edit it."))
 		return
 	case !utf8.Valid(raw):
-		s.refuse(w, r, lang(r).T("This file is not encoded in UTF-8: the editor would damage it. Download it to edit it."))
+		s.refuseWith(w, r, http.StatusConflict, lang(r).T("This file is not encoded in UTF-8: the editor would damage it. Download it to edit it."))
 		return
 	}
 	text := string(raw)

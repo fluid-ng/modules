@@ -1,16 +1,16 @@
-"""Construit fluid-ng-2fa à partir d'un clone de zimbra-maldua-2fa (Maldua, BTACTIC).
+"""Builds fluid-ng-2fa from a clone of zimbra-maldua-2fa (Maldua, BTACTIC).
 
-Usage : python3 -I 2fa/construire.py <clone maldua> <jars> <répertoire_sortie>
+Usage: python3 -I 2fa/construire.py <maldua clone> <jars> <output_directory>
 
-<clone maldua> : un clone du dépôt de source.json ; seuls le tag et le commit épinglés en sont lus.
-<jars> : notre archive zcs 10.1.21 (.tgz de source.json), ou un répertoire qui contient les jars
-du classpath de source.json. Chaque jar est comparé à son empreinte.
+<maldua clone>: a clone of the repository in source.json; only the pinned tag and commit are read from it.
+<jars>: our zcs 10.1.21 archive (the .tgz of source.json), or a directory that holds the jars
+of the classpath in source.json. Each jar is compared to its checksum.
 
-La compilation tourne dans l'image JDK de source.json, sans réseau, sans processeur d'annotations.
-Le jar est assemblé ici, entrées triées et non compressées, à date fixe : deux constructions donnent
-les mêmes octets, comparés à sha256_jar. Sortie : le .deb, un rapport JSON et une SBOM.
-LANCER remplace la commande de conteneur (par défaut, conteneur Apple, amd64 sous Rosetta).
-SOURCE_DATE_EPOCH : par défaut, la date du commit.
+The compilation runs in the JDK image of source.json, with no network and no annotation processor.
+The jar is assembled here, entries sorted and uncompressed, at a fixed date: two builds give
+the same bytes, compared to sha256_jar. Output: the .deb, a JSON report and an SBOM.
+LANCER replaces the container command (by default, Apple container, amd64 under Rosetta).
+SOURCE_DATE_EPOCH: by default, the commit date.
 """
 import hashlib
 import io
@@ -54,20 +54,20 @@ def check_clone(clone):
     """The pinned tag must still name the pinned commit, and the commit hold the pinned tree."""
     tag_ref = git(clone, "rev-parse", f"refs/tags/{SOURCE['tag']}")
     if tag_ref != SOURCE["objet_tag"]:
-        raise SystemExit(f"tag {SOURCE['tag']} : objet {tag_ref}, attendu {SOURCE['objet_tag']} (tag déplacé ?)")
+        raise SystemExit(f"tag {SOURCE['tag']}: object {tag_ref}, expected {SOURCE['objet_tag']} (tag moved?)")
     commit = git(clone, "rev-parse", f"{SOURCE['objet_tag']}^{{commit}}")
     if commit != SOURCE["commit"]:
-        raise SystemExit(f"tag {SOURCE['tag']} : commit {commit}, attendu {SOURCE['commit']}")
+        raise SystemExit(f"tag {SOURCE['tag']}: commit {commit}, expected {SOURCE['commit']}")
     tree = git(clone, "rev-parse", f"{commit}^{{tree}}")
     if tree != SOURCE["arbre"]:
-        raise SystemExit(f"commit {commit} : arbre {tree}, attendu {SOURCE['arbre']}")
+        raise SystemExit(f"commit {commit}: tree {tree}, expected {SOURCE['arbre']}")
 
 
 def source_tar(clone):
     """The corresponding source, as git archive writes it (same bytes across git versions)."""
     data = git(clone, "archive", "--format=tar", SOURCE["commit"], "--", *SOURCE["source_chemins"], binary=True)
     if sha256_bytes(data) != SOURCE["sha256_source_tar"]:
-        raise SystemExit(f"source : SHA-256 {sha256_bytes(data)}, attendu {SOURCE['sha256_source_tar']}")
+        raise SystemExit(f"source: SHA-256 {sha256_bytes(data)}, expected {SOURCE['sha256_source_tar']}")
     return data
 
 
@@ -81,7 +81,7 @@ def prepare_sources(data, dest):
         path = HERE / "patches" / name
         content = path.read_bytes()
         if sha256_bytes(content) != expected:
-            raise SystemExit(f"patch {name} : SHA-256 {sha256_bytes(content)}, attendu {expected} (source.json)")
+            raise SystemExit(f"patch {name}: SHA-256 {sha256_bytes(content)}, expected {expected} (source.json)")
         subprocess.run(["git", "apply", "--check", str(path)], cwd=dest, check=True)
         subprocess.run(["git", "apply", str(path)], cwd=dest, check=True)
         patches.append((name, content))
@@ -95,7 +95,7 @@ def prepare_sources(data, dest):
 def jars_from_archive(archive, wanted):
     """Reads the classpath jars from the zimbra .deb files inside our zcs archive."""
     if deb.sha256(archive) != SOURCE["classpath_origine"]["sha256"]:
-        raise SystemExit(f"{archive} : ce n'est pas l'archive de source.json")
+        raise SystemExit(f"{archive}: not the archive of source.json")
     found = {}
     packages = tuple(p + "_" for p in SOURCE["classpath_origine"]["paquets"])
     with tarfile.open(archive, mode="r:gz") as tgz, tempfile.TemporaryDirectory() as tmp:
@@ -124,10 +124,10 @@ def collect_jars(source, dest):
         found = {j: (source / j).read_bytes() for j in wanted if (source / j).is_file()}
     missing = sorted(set(wanted) - set(found))
     if missing:
-        raise SystemExit(f"jars absents : {missing}")
+        raise SystemExit(f"missing jars: {missing}")
     for jar, expected in sorted(wanted.items()):
         if sha256_bytes(found[jar]) != expected:
-            raise SystemExit(f"{jar} : SHA-256 {sha256_bytes(found[jar])}, attendu {expected} (source.json)")
+            raise SystemExit(f"{jar}: SHA-256 {sha256_bytes(found[jar])}, expected {expected} (source.json)")
         (dest / jar).write_bytes(found[jar])
     (dest / "jars.txt").write_text("".join(j + "\n" for j in sorted(wanted)), encoding="utf-8")
 
@@ -139,7 +139,7 @@ def compile_classes(src, jars, classes):
                     SOURCE["jdk"]["image"], "/w/outils/compiler.sh"]
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
-        raise SystemExit(f"compilation en échec :\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}")
+        raise SystemExit(f"compilation failed:\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}")
     return result.stdout.strip().splitlines()[-1]
 
 
@@ -153,7 +153,7 @@ def manifest(version):
         f"Zimbra-Extension-Class: {EXTENSION_CLASS}",
     ]
     if any(len(l.encode()) > 72 for l in lines):
-        raise SystemExit("manifeste : ligne de plus de 72 octets")
+        raise SystemExit("manifest: line longer than 72 bytes")
     return ("\r\n".join(lines) + "\r\n\r\n").encode()
 
 
@@ -179,15 +179,15 @@ def copyright_text(src, patches):
     start = readme.index("### License (Extension)")
     end = readme.index("### License (Administration zimlet)")
     blocks = [
-        f"{NAME} : extension de double authentification de Maldua (BTACTIC, S.C.C.L.), "
+        f"{NAME}: Maldua's two-factor authentication extension (BTACTIC, S.C.C.L.), "
         f"{SOURCE['depot']}, tag {SOURCE['tag']}, commit {SOURCE['commit']}.\n\n"
-        "Le jar ne contient que l'extension, sous GPL-2 seule (en-têtes des sources, et ci-dessous).\n"
-        "Texte de la licence : /usr/share/common-licenses/GPL-2.\n"
-        "La zimlet d'administration et le module QR de Maldua ne sont pas livrés par ce paquet.\n",
-        "Source correspondante : " + f"{DOC}/source/zimbra-maldua-2fa-{SOURCE['commit'][:12]}.tar, "
-        "et les correctifs de Fluid-NG, sous la même licence :\n"
+        "The jar holds the extension only, under GPL-2 only (source headers, and below).\n"
+        "License text: /usr/share/common-licenses/GPL-2.\n"
+        "Maldua's administration zimlet and QR module are not shipped by this package.\n",
+        "Corresponding source: " + f"{DOC}/source/zimbra-maldua-2fa-{SOURCE['commit'][:12]}.tar, "
+        "and the Fluid-NG patches, under the same license:\n"
         + "".join(f"  {DOC}/source/{name}\n" for name, _ in patches),
-        "Extrait du README de Maldua :\n\n" + readme[start:end].strip() + "\n",
+        "Excerpt from Maldua's README:\n\n" + readme[start:end].strip() + "\n",
     ]
     return ("\n" + "-" * 72 + "\n\n").join(blocks).encode()
 
@@ -276,7 +276,7 @@ def main():
         jar = build_jar(classes, version, mtime)
         jar_sha = sha256_bytes(jar)
         if jar_sha != SOURCE["sha256_jar"]:
-            raise SystemExit(f"jar : SHA-256 {jar_sha}, attendu {SOURCE['sha256_jar']} (source.json)")
+            raise SystemExit(f"jar: SHA-256 {jar_sha}, expected {SOURCE['sha256_jar']} (source.json)")
         classes_count = sum(1 for _ in classes.rglob("*.class"))
 
         data_zst, control_xz = tmp / "data.tar.zst", tmp / "control.tar.xz"
@@ -293,7 +293,7 @@ def main():
 
         outside = [n for n in archive.md5sums if not n.startswith(ALLOWED_PREFIXES)]
         if outside:
-            raise SystemExit(f"fichiers hors périmètre : {outside[:5]}")
+            raise SystemExit(f"files out of scope: {outside[:5]}")
 
         control = (HERE / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=SOURCE["mainteneur"], depot=SOURCE["depot"], tag=SOURCE["tag"],

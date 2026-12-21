@@ -105,7 +105,7 @@ func fileLines(revoked []*grant.Grant, unreadable error, address string, o *revo
 	for _, gr := range revoked {
 		lines = append(lines, audit.Event{Action: audit.ActionRevoke, Account: &audit.Account{ID: gr.Account, Address: gr.Address},
 			Grant: &audit.Grant{ID: gr.ID, Name: gr.Name}, Result: audit.ResultOK,
-			Detail: "file removed; \"" + gr.AppPasswordName() + "\" stays in the account"})
+			Detail: "file removed; \"" + gr.AppPasswordName() + "\" (" + admin.CredentialKind(gr) + ") stays in the account"})
 	}
 	if unreadable != nil {
 		lines = append(lines, audit.Event{Action: audit.ActionRevoke, Grant: &audit.Grant{ID: o.id}, Result: audit.ResultOK,

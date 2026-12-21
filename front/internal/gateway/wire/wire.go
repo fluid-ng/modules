@@ -55,6 +55,16 @@ type WireDomain struct {
 	Name    string `json:"name"`
 	Shares  bool   `json:"shares"`
 	MaxDays int    `json:"max_days"`
+	// Can is what a delegated administrator may do on the domain, as the server says it: only for one, and only on the rows
+	// it is shown. The page offers what the gateway will accept; the gateway judges every gesture again.
+	Can *WireCan `json:"can,omitempty"`
+}
+
+// WireCan: Set, to open, close or change the domain (the server gives it setAttrs all); List, to close it (the server lets it list
+// the domain's accounts).
+type WireCan struct {
+	Set  bool `json:"set"`
+	List bool `json:"list"`
 }
 
 type WireAccount struct {
@@ -101,6 +111,9 @@ type WireRevoked struct {
 	Address string `json:"address"`
 	Name    string `json:"name"`
 	Why     string `json:"why,omitempty"`
+	// Credential is what the grant held in the account: CredentialAppPassword, or CredentialMCP, a secret. Empty from a gateway that does not
+	// say it: an application password, as before.
+	Credential string `json:"credential,omitempty"`
 }
 
 // DoorAnswer is what a door gesture answers when it is done. AuditErr says its lines could not all be written: the gesture is

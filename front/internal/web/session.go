@@ -127,6 +127,7 @@ func (s *Server) eraseSession(w http.ResponseWriter, r *http.Request) {
 	s.setCookie(w, r, cookieSecondFactor, "", -1)
 	s.setCookie(w, r, cookieView, "", -1)
 	s.dropFront(w, r)
+	s.tellKeys(w, r, false)
 	s.dropPasswordReset(w, r)
 	s.dropGrantSecond(w, r)
 }

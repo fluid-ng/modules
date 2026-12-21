@@ -1,9 +1,9 @@
-# Fluid-NG — relais TLS du Document Server, sur la machine office seulement (mode distant) : 443 vers
-# 127.0.0.1:8000. C'est le nginx d'Ubuntu, sous un utilisateur à lui, qui ne voit que le certificat du
-# relais : ni le secret JWT, ni les documents. nginx.service reste masqué (l'installeur s'en charge).
-# Posé et démarré par « fluid-ng-office-ds-config install --distant », jamais par le paquet seul.
+# Fluid-NG — TLS relay of the Document Server, on the office machine only (remote mode): 443 to
+# 127.0.0.1:8000. It is Ubuntu's nginx, under a user of its own, which sees only the relay's
+# certificate: neither the JWT secret nor the documents. nginx.service stays masked (the installer takes care of it).
+# Put in place and started by "fluid-ng-office-ds-config install --distant", never by the package alone.
 [Unit]
-Description=Fluid-NG : relais TLS du Document Server (443 vers 127.0.0.1:8000)
+Description=Fluid-NG: TLS relay of the Document Server (443 to 127.0.0.1:8000)
 After=network-online.target fluid-ng-office-ds.service
 Wants=network-online.target
 ConditionPathExists=/etc/fluid-ng-office-ds/relais-clients.conf
@@ -20,7 +20,7 @@ ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5s
 
-# 443 sans root
+# 443 without root
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=yes
@@ -41,9 +41,9 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 SystemCallArchitectures=native
-# Le même filtre d'appels système que docservice, essayé avec lui : essai-podman/essai-podman.sh, code 0 le
-# 2026-11-10 (docs/fr/fluid-ng-office-ds.md, « Essais »). nginx tourne d'emblée sous son utilisateur : il n'a besoin
-# ni de setuid ni de setrlimit.
+# The same system call filter as docservice, tried with it: essai-podman/essai-podman.sh, code 0 on
+# 2026-11-10 (docs/fr/fluid-ng-office-ds.md, "Essais"). nginx runs under its user from the start: it needs
+# neither setuid nor setrlimit.
 SystemCallFilter=@system-service @pkey
 SystemCallFilter=~@privileged @resources @obsolete
 UMask=0027

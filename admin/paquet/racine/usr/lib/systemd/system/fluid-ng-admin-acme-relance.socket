@@ -1,7 +1,7 @@
-# fluid-ng-admin-acme-relance : le socket de la relance (recharger, redemarrer), tenu par systemd. Seul
-# l'agent, sous fluid-ng-acme, s'y connecte : le socket est à root:fluid-ng-acme en 0660, dans le même
-# répertoire à root que celui des gestes. Une connexion à la fois, et chacune démarre une instance de
-# fluid-ng-admin-acme-relance@.service. Ni activé ni démarré par le paquet : voir fluid-ng-admin-config
+# fluid-ng-admin-acme-relance: the restart socket (reload, restart), held by systemd. Only
+# the agent, as fluid-ng-acme, connects to it: the socket belongs to root:fluid-ng-acme in 0660, in the same
+# root-owned directory as the operations socket's. One connection at a time, and each starts an instance of
+# fluid-ng-admin-acme-relance@.service. Neither enabled nor started by the package: see fluid-ng-admin-config
 # (docs/admin/certificats.md, § 3.3).
 [Unit]
 Description=fluid-ng-admin-acme: socket of the renewal under zimbra

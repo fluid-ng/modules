@@ -11,6 +11,8 @@ import (
 	"github.com/fluid-ng/modules/front/internal/i18n"
 )
 
+var proofDeleteList = i18n.Mark("To delete this list, give your password and a code again.")
+
 // The screens of the distribution lists (contract 1.1): a domain's lists, a list with its addresses and its members, and
 // the page that says what deleting it takes away. Only the deletion asks a fresh proof; where each gesture goes back to is
 // built here from the route, as in the first tranche.
@@ -322,7 +324,7 @@ func (s *Server) listDelete(w http.ResponseWriter, r *http.Request, se *session)
 	if address == "" {
 		address = cur.ID
 	}
-	s.gesture(w, r, se, s.listsBack(cur.Domain), i18n.Mark("To delete this list, give your password and a code again."), func(ctx context.Context, who Caller) (string, error) {
+	s.gesture(w, r, se, s.listsBack(cur.Domain), proofDeleteList, func(ctx context.Context, who Caller) (string, error) {
 		g, err := s.admin.DeleteList(ctx, who, id)
 		if err != nil {
 			return "", err

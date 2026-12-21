@@ -50,6 +50,7 @@ type coreMessage struct {
 	coreEmail
 	To         []coreAddress            `json:"to"`
 	Cc         []coreAddress            `json:"cc"`
+	Bcc        []coreAddress            `json:"bcc"`
 	ReplyTo    []coreAddress            `json:"replyTo"`
 	MessageID  []string                 `json:"messageId"`
 	Headers    []coreHeader             `json:"headers"`
@@ -63,7 +64,7 @@ type coreMessage struct {
 var (
 	summaryProperties = []string{"threadId", "mailboxIds", "keywords", "from", "subject", "receivedAt", "hasAttachment", "preview",
 		"messageId"}
-	messageProperties = []string{"threadId", "mailboxIds", "keywords", "from", "to", "cc", "replyTo", "subject", "receivedAt",
+	messageProperties = []string{"threadId", "mailboxIds", "keywords", "from", "to", "cc", "bcc", "replyTo", "subject", "receivedAt",
 		"hasAttachment", "preview", "messageId", "headers", "textBody", "htmlBody", "attachments", "bodyValues"}
 )
 
@@ -85,7 +86,17 @@ func (s *Store) summaryOf(m *folderMap, e coreMessage) mail.Message {
 	}
 	return mail.Message{ID: joinID(e.acct, e.ID), ConvID: joinID(e.acct, e.ThreadID), FolderID: folder, Subject: e.Subject, MessageID: id, From: names, Email: email,
 		Initials: ini, Snippet: mail.Excerpt(e.Preview), Date: e.date(), Unread: e.unread(), Flagged: e.Keywords[kwFlagged],
-		Draft: e.Keywords[kwDraft], ReceiptDone: e.Keywords[kwMDNSent]}
+		Draft: e.Keywords[kwDraft], ReceiptDone: e.Keywords[kwMDNSent], FromMe: sentBy(m, e), Tags: tagsOf(m, e.acct, e.Keywords)}
+}
+
+// sentBy says that the message is one the account sent: it is in the folder of sent mail.
+func sentBy(m *folderMap, e coreMessage) bool {
+	for id := range e.MailboxIDs {
+		if m.front(e.acct, id) == mail.FolderSent {
+			return true
+		}
+	}
+	return false
 }
 
 // messageOf gives a whole message, its body read.
@@ -93,8 +104,12 @@ func (s *Store) messageOf(ctx context.Context, m *folderMap, e coreMessage) mail
 	out := s.summaryOf(m, e)
 	out.Charge = true
 	out.To, out.Cc = namesOf(e.To), namesOf(e.Cc)
-	out.ListTo, out.ListCc = addressesOf(e.To), addressesOf(e.Cc)
-	out.ReceiptTo = headerAddresses(e.header("Disposition-Notification-To"))
+	out.ListTo, out.ListCc, out.ListBcc = addressesOf(e.To), addressesOf(e.Cc), addressesOf(e.Bcc)
+	// The receipt of a message of a shared mailbox is not offered: it would mark the owner's message, and the core's MDN/send is the
+	// account's own.
+	if e.acct == "" {
+		out.ReceiptTo = headerAddresses(e.header("Disposition-Notification-To"))
+	}
 	switch {
 	case len(e.ReplyTo) > 0:
 		out.ReplyTo = mail.Address{Name: nameOf(e.ReplyTo[0]), Email: e.ReplyTo[0].Email}
@@ -289,6 +304,9 @@ func (s *Store) Message(ctx context.Context, id string) (*mail.Message, error) {
 		return nil, mail.ErrNotFound
 	}
 	out := s.messageOf(ctx, m, es[0])
+	if out.Draft && acct == "" {
+		s.originOf(ctx, &out, es[0])
+	}
 	return &out, nil
 }
 
@@ -370,7 +388,7 @@ func (s *Store) Thread(ctx context.Context, id, folderID string) (*mail.Thread, 
 			subject = i18n.From(ctx).T("(no subject)")
 		}
 		c := mail.Conversation{ID: msg.ID, FolderID: folderID, From: msg.From, Email: msg.Email, Initials: msg.Initials, Subject: subject,
-			Snippet: msg.Snippet, Date: msg.Date, Count: 1, Unread: msg.Unread, Flagged: msg.Flagged, HasAtt: len(msg.Attachments) > 0}
+			Snippet: msg.Snippet, Date: msg.Date, Count: 1, Unread: msg.Unread, Flagged: msg.Flagged, HasAtt: len(msg.Attachments) > 0, Tags: msg.Tags}
 		return &mail.Thread{Conversation: c, Messages: []mail.Message{msg}}, nil
 	}
 	_, rs, err := s.api(ctx, []string{capCore, capMail},
@@ -410,11 +428,18 @@ func (s *Store) Thread(ctx context.Context, id, folderID string) (*mail.Thread, 
 	}
 	conv := mail.Conversation{ID: id, FolderID: folderID, From: last.From, Email: last.Email, Initials: last.Initials, Subject: subject,
 		Snippet: last.Snippet, Date: last.Date, Count: len(all)}
+	var kws []map[string]bool
 	for _, x := range all {
 		conv.Unread, conv.Flagged = conv.Unread || x.Unread, conv.Flagged || x.Flagged
 	}
 	for _, e := range cores {
-		if e.HasAttachment && slices.ContainsFunc(all, func(x mail.Message) bool { return x.ID == e.ID }) {
+		if slices.ContainsFunc(all, func(x mail.Message) bool { return x.ID == joinID(e.acct, e.ID) }) {
+			kws = append(kws, e.Keywords)
+		}
+	}
+	conv.Tags = tagsOf(m, acct, kws...)
+	for _, e := range cores {
+		if e.HasAttachment && slices.ContainsFunc(all, func(x mail.Message) bool { return x.ID == joinID(e.acct, e.ID) }) {
 			conv.HasAtt = true
 		}
 	}

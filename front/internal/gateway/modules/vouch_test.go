@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+
+	"github.com/fluid-ng/modules/front/internal/fakeexec"
 )
 
 // installed is a module laid out under a test's directory, as a package would lay it under /:
@@ -44,7 +46,7 @@ func install(t *testing.T, edit func(map[string]json.RawMessage)) *installed {
 	}
 	bin := filepath.Join(dir, "gateway-testmodule")
 	content := []byte("#!/bin/sh\nexit 0\n")
-	if err := os.WriteFile(bin, content, 0o755); err != nil {
+	if err := fakeexec.WriteFile(bin, content, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(bin, 0o755); err != nil {
@@ -129,7 +131,7 @@ func TestVouchCore(t *testing.T) {
 func TestVouchBinary(t *testing.T) {
 	cases := map[string]func(t *testing.T, in *installed){
 		"one byte changed": func(t *testing.T, in *installed) {
-			if err := os.WriteFile(in.binary, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			if err := fakeexec.WriteFile(in.binary, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
 		},

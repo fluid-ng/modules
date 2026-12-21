@@ -1,6 +1,6 @@
-# fluid-ng-eas : serveur Exchange ActiveSync, derrière le nginx de Zimbra. Il n'écoute pas lui-même :
-# il prend le socket de fluid-ng-eas.socket, et ne croit X-Forwarded-For que de qui l'atteint.
-# Ni activée ni démarrée par le paquet : voir fluid-ng-eas-config.
+# fluid-ng-eas: Exchange ActiveSync server, behind Zimbra's nginx. It does not listen itself:
+# it takes the socket of fluid-ng-eas.socket, and trusts X-Forwarded-For only from whoever reaches it.
+# Neither enabled nor started by the package: see fluid-ng-eas-config.
 [Unit]
 Description=fluid-ng-eas: Exchange ActiveSync for Zimbra
 Requires=fluid-ng-eas.socket
@@ -28,8 +28,8 @@ UMask=0077
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=20s
-# Un compte peut envoyer un message de 64 Mo et en recevoir autant : on borne la mémoire, et le
-# noyau tue ce service plutôt que mailboxd, le plus gros processus, s'il manque de mémoire.
+# An account can send a 64 MB message and receive as much: memory is bounded, and the
+# kernel kills this service rather than mailboxd, the biggest process, if memory runs short.
 MemoryHigh=1536M
 MemoryMax=2G
 TasksMax=512

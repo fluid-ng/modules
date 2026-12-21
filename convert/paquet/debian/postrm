@@ -1,15 +1,15 @@
 #!/bin/sh
-# fluid-ng-convert : après suppression. Le service est sans état : rien à garder.
+# fluid-ng-convert: after removal. The service has no state: nothing to keep.
 set -e
 
-# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+# An aborted installation or update touches nothing: the previous state, the old package's, stays.
 case "$1" in
   abort-install|abort-upgrade) exit 0 ;;
 esac
 
 case "$1" in
   remove|purge)
-    # si prerm n'a pas pu désactiver, le dernier recours
+    # if prerm could not disable it, the last resort
     if [ -d /run/systemd/system ]; then
       systemctl --quiet disable fluid-ng-convert.service fluid-ng-convert.socket fluid-ng-convert-front.socket fluid-ng-convert-etat.timer 2>/dev/null || true
       systemctl stop fluid-ng-convert-etat.timer fluid-ng-convert.service fluid-ng-convert.socket fluid-ng-convert-front.socket 2>/dev/null || true
@@ -21,9 +21,9 @@ esac
 case "$1" in
   purge)
     rm -rf /etc/fluid-ng-convert
-    # Filet de sécurité : le lien de l'extension est normalement retiré par « remove » (prerm) ;
-    # on nettoie au cas où. Les entrées MIME dans LDAP, elles, se retirent par « remove » seul
-    # (besoin des identifiants LDAP) : un purge sans remove préalable les laisse, à retirer à la main.
+    # Safety net: the extension link is normally removed by "remove" (prerm);
+    # clean up just in case. The MIME entries in LDAP are removed by "remove" alone
+    # (it needs the LDAP credentials): a purge without a prior remove leaves them, to be removed by hand.
     rm -f /opt/zimbra/lib/ext/fluid-ng-convert/fluid-ng-convert.jar 2>/dev/null || true
     rmdir /opt/zimbra/lib/ext/fluid-ng-convert 2>/dev/null || true
     rm -f /opt/zimbra/log/fluid-ng-convert.loaded 2>/dev/null || true

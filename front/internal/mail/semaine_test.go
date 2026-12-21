@@ -109,3 +109,17 @@ func TestReminderAndDurationLabels(t *testing.T) {
 		}
 	}
 }
+
+// The first day of the week is the language's and the country's, from CLDR's weekData: fr and en-GB start on Monday, en (the United States), pt-br
+// and ja on Sunday, ar (Egypt) on Saturday; a language CLDR does not give is the world's Monday.
+func TestFirstDayOfTheWeek(t *testing.T) {
+	for _, c := range []struct {
+		code string
+		want time.Weekday
+	}{{"fr", time.Monday}, {"en", time.Sunday}, {"en-GB", time.Monday}, {"en-gb", time.Monday}, {"en-us", time.Sunday}, {"fr-CA", time.Sunday}, {"pt-br", time.Sunday},
+		{"pt-pt", time.Sunday}, {"de", time.Monday}, {"ja", time.Sunday}, {"ar", time.Saturday}, {"dv-mv", time.Friday}, {"xx", time.Monday}, {"", time.Monday}, {"zz-ZZ", time.Monday}} {
+		if got := FirstDayOf(c.code); got != c.want {
+			t.Errorf("%q: %v, want %v", c.code, got, c.want)
+		}
+	}
+}

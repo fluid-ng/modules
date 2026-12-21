@@ -20,8 +20,7 @@ const (
 // backupsRig is a console signed in as the administrator of the server, over the settings that change as the core's do.
 func backupsRig(t *testing.T) (*rig, string, *fakeSettings) {
 	t.Helper()
-	rg, tok := signed(t)
-	rg.core.Factor["root@example.test"] = "123456"
+	rg, tok := signedWithFactor(t)
 	st := &fakeSettings{Retention: 30, Bound: "t-main", Ready: []string{"t-next"}, Left: []string{"t-old"}, SettleAfter: 2}
 	rg.admin.Settings = st
 	return rg, tok, st

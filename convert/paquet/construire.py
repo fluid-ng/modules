@@ -1,26 +1,26 @@
-"""Construit fluid-ng-convert à partir d'un arbre de fluid-ng-front.
+"""Builds fluid-ng-convert from a fluid-ng-front tree.
 
-Usage : python3 -I convert/paquet/construire.py <arbre fluid-ng-front> <jars> <répertoire_sortie>
+Usage: python3 -I convert/paquet/construire.py <fluid-ng-front tree> <jars> <output_directory>
 
-Le paquet porte deux produits, bâtis depuis le même commit de fluid-ng-front (source.json) :
-  - le service Go (cmd/convert), bibliothèque standard seule, comparé à sha256_binaire ;
-  - l'extension Java d'indexation (extension/src), compilée dans l'image JDK de source.json contre le
-    classpath figé de zimbra 10.1.21, assemblée en jar reproductible (entrées triées, non compressées,
-    date fixe), comparée à extension.sha256_jar.
+The package carries two products, built from the same fluid-ng-front commit (source.json):
+  - the Go service (cmd/convert), standard library only, compared to sha256_binaire;
+  - the Java indexing extension (extension/src), compiled in the JDK image of source.json against the
+    frozen classpath of zimbra 10.1.21, assembled into a reproducible jar (sorted, uncompressed
+    entries, fixed date), compared to extension.sha256_jar.
 
-<arbre fluid-ng-front> : un clone propre au commit de source.json, chaîne Go de source.json. Sans .git (arbre
-livré sans historique), l'arbre n'est pas comparé au commit : seules les sommes de source.json (binaire, jars,
-extension.sha256_jar) gardent le contenu. Voir outils/deb.py.
-<jars> : notre archive zcs 10.1.21 (le .tgz de extension.classpath_origine), ou un répertoire qui
-contient déjà les jars du classpath. Chaque jar est comparé à son empreinte.
+<fluid-ng-front tree>: a clean clone at the commit of source.json, Go toolchain of source.json. Without .git (tree
+delivered without history), the tree is not compared to the commit: only the sums of source.json (binary, jars,
+extension.sha256_jar) guard the content. See outils/deb.py.
+<jars>: our zcs 10.1.21 archive (the .tgz of extension.classpath_origine), or a directory that
+already holds the classpath jars. Each jar is compared to its hash.
 
-Amorce : si une empreinte de source.json est vide (le premier jar, ou extension.sha256_jar), la
-construction imprime l'empreinte calculée et s'arrête AVANT de produire le .deb — on ne livre jamais
-d'octets non vérifiés. Remplir source.json, puis relancer.
+Bootstrap: if a hash of source.json is empty (the first jar, or extension.sha256_jar), the
+build prints the computed hash and stops BEFORE producing the .deb - we never ship
+unverified bytes. Fill in source.json, then run again.
 
-Date des fichiers : source_date_epoch de source.json (le %ct du commit épinglé ; SOURCE_DATE_EPOCH, s'il est posé,
-doit lui être égale) ; variable LANCER : elle remplace la commande de
-conteneur (par défaut, conteneur Apple, amd64 sous Rosetta, sans réseau).
+File date: source_date_epoch of source.json (the %ct of the pinned commit; SOURCE_DATE_EPOCH, if set,
+must equal it); LANCER variable: it replaces the container command
+(default: Apple container, amd64 under Rosetta, no network).
 """
 import hashlib
 import io
@@ -52,12 +52,12 @@ PREFIXES_ADMIS = ("usr/lib/fluid-ng-convert/", "usr/sbin/fluid-ng-convert-config
                   "usr/share/doc/fluid-ng-convert/", "usr/lib/systemd/system/")
 LANCEUR_DEFAUT = "container run --rm --arch amd64 --rosetta --network none --memory 2g"
 
-# Sans réseau (docs/fabrication.md) : le binaire n'importe que la bibliothèque standard, donc aucun
-# module externe à récupérer. GOPROXY=off -mod=readonly : la construction est hors ligne et
-# reproductible sans vendor/. Une directive toolchain arrêterait la construction.
+# No network (docs/fabrication.md): the binary imports only the standard library, so there is no
+# external module to fetch. GOPROXY=off -mod=readonly: the build is offline and
+# reproducible without vendor/. A toolchain directive would stop the build.
 HORS_LIGNE = {"GOTOOLCHAIN": "local", "GOPROXY": "off", "GOFLAGS": "-mod=readonly"}
 
-# Empreintes vides de source.json, remplies au fil de la construction pour le message d'amorce.
+# Empty hashes of source.json, filled in as the build goes along, for the bootstrap message.
 A_REMPLIR = {}
 
 
@@ -75,7 +75,7 @@ def controler_arbre(arbre):
     deb.controler_commit(arbre, SOURCE)
     go = sortie_de(arbre, "go", "env", "GOVERSION")
     if go != SOURCE["go"]:
-        raise SystemExit(f"chaîne {go}, attendue {SOURCE['go']} (source.json)")
+        raise SystemExit(f"toolchain {go}, expected {SOURCE['go']} (source.json)")
 
 
 # ---- service Go -----------------------------------------------------------------------------
@@ -85,35 +85,35 @@ def construire_binaire(arbre, sortie):
               CGO_ENABLED="0", GOOS="linux", GOARCH="amd64")
     empreinte = deb.sha256(sortie)
     if empreinte != SOURCE["sha256_binaire"]:
-        raise SystemExit(f"binaire : SHA-256 {empreinte}, attendu {SOURCE['sha256_binaire']} (source.json)")
+        raise SystemExit(f"binary: SHA-256 {empreinte}, expected {SOURCE['sha256_binaire']} (source.json)")
     return empreinte
 
 
 # ---- extension Java -------------------------------------------------------------------------
 
 def preparer_source(arbre, dest):
-    """Les sources Java, telles que git archive les écrit (mêmes octets d'une version de git à l'autre)."""
+    """The Java sources, as git archive writes them (same bytes from one git version to another)."""
     if deb.avec_git(arbre):
         data = sortie_de(arbre, "git", "archive", "--format=tar", SOURCE["commit"], "--", EXT["sources"], binaire=True)
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as t:
             t.extractall(dest, filter="data")
     else:
-        # Arbre livré sans historique : les mêmes fichiers, copiés tels quels (les sommes du binaire gardent le contenu).
+        # Tree delivered without history: the same files, copied as they are (the binary sums guard the content).
         shutil.copytree(arbre / EXT["sources"], dest / EXT["sources"], symlinks=True)
     racine = dest / EXT["sources"] / "src"
     if not racine.is_dir():
-        raise SystemExit(f"sources de l'extension absentes : {EXT['sources']}/src dans le commit")
+        raise SystemExit(f"extension sources missing: {EXT['sources']}/src in the commit")
     fichiers = sorted(p.relative_to(racine).as_posix() for p in racine.rglob("*.java"))
     if not fichiers:
-        raise SystemExit("aucune source .java dans l'extension")
+        raise SystemExit("no .java source in the extension")
     (dest / "fichiers.txt").write_text("".join(f + "\n" for f in fichiers), encoding="utf-8")
     return len(fichiers)
 
 
 def jars_depuis_archive(archive, voulus):
-    """Lit les jars du classpath dans les .deb zimbra de notre archive zcs."""
+    """Reads the classpath jars from the zimbra .deb files of our zcs archive."""
     if deb.sha256(archive) != EXT["classpath_origine"]["sha256"]:
-        raise SystemExit(f"{archive} : ce n'est pas l'archive de source.json")
+        raise SystemExit(f"{archive}: not the archive of source.json")
     trouves = {}
     paquets = tuple(p + "_" for p in EXT["classpath_origine"]["paquets"])
     with tarfile.open(archive, mode="r:gz") as tgz, tempfile.TemporaryDirectory() as tmp:
@@ -142,13 +142,13 @@ def rassembler_jars(source, dest):
         trouves = {j: (source / j).read_bytes() for j in voulus if (source / j).is_file()}
     manquants = sorted(set(voulus) - set(trouves))
     if manquants:
-        raise SystemExit(f"jars absents : {manquants}")
+        raise SystemExit(f"jars missing: {manquants}")
     for jar, attendu in sorted(voulus.items()):
         calcule = sha256_octets(trouves[jar])
         if not attendu:
             A_REMPLIR[f"extension.classpath.{jar}"] = calcule
         elif calcule != attendu:
-            raise SystemExit(f"{jar} : SHA-256 {calcule}, attendu {attendu} (source.json)")
+            raise SystemExit(f"{jar}: SHA-256 {calcule}, expected {attendu} (source.json)")
         (dest / jar).write_bytes(trouves[jar])
     (dest / "jars.txt").write_text("".join(j + "\n" for j in sorted(voulus)), encoding="utf-8")
 
@@ -160,7 +160,7 @@ def compiler_classes(src, jars, classes):
                      EXT["jdk"]["image"], "/w/outils/compiler.sh"]
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
-        raise SystemExit(f"compilation en échec :\n{res.stdout[-3000:]}\n{res.stderr[-3000:]}")
+        raise SystemExit(f"compilation failed:\n{res.stdout[-3000:]}\n{res.stderr[-3000:]}")
     return res.stdout.strip().splitlines()[-1]
 
 
@@ -174,12 +174,12 @@ def manifeste(version):
         f"Zimbra-Extension-Class: {EXT['classe']}",
     ]
     if any(len(l.encode()) > 72 for l in lignes):
-        raise SystemExit("manifeste : ligne de plus de 72 octets")
+        raise SystemExit("manifest: line longer than 72 bytes")
     return ("\r\n".join(lignes) + "\r\n\r\n").encode()
 
 
 def construire_jar(classes, version, mtime):
-    """Entrées non compressées, triées, à date fixe : les octets ne dépendent que des classes."""
+    """Uncompressed, sorted entries with a fixed date: the bytes depend only on the classes."""
     date_time = time.gmtime(mtime)[:6]
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as z:
@@ -197,14 +197,14 @@ def construire_jar(classes, version, mtime):
     if not EXT["sha256_jar"]:
         A_REMPLIR["extension.sha256_jar"] = empreinte
     elif empreinte != EXT["sha256_jar"]:
-        raise SystemExit(f"jar : SHA-256 {empreinte}, attendu {EXT['sha256_jar']} (source.json)")
+        raise SystemExit(f"jar: SHA-256 {empreinte}, expected {EXT['sha256_jar']} (source.json)")
     return data, empreinte
 
 
-# ---- nomenclature et droits -----------------------------------------------------------------
+# ---- bill of materials and rights -----------------------------------------------------------------
 
 def sbom(arbre, binaire, version, jar_sha):
-    """CycloneDX minimale : le service (stdlib Go liée) et l'extension ; le classpath est exclu (non livré)."""
+    """Minimal CycloneDX: the service (Go stdlib linked) and the extension; the classpath is excluded (not shipped)."""
     composants = [{"type": "library", "name": "go", "version": SOURCE["go"].removeprefix("go"), "purl": f"pkg:golang/stdlib@{SOURCE['go']}"}]
     for ligne in sortie_de(arbre, "go", "version", "-m", str(binaire)).splitlines():
         champs = ligne.split()
@@ -212,7 +212,7 @@ def sbom(arbre, binaire, version, jar_sha):
             composants.append({"type": "library", "name": champs[1], "version": champs[2], "purl": f"pkg:golang/{champs[1]}@{champs[2]}"})
     composants.append({"type": "library", "name": EXT["jar"], "version": version,
                        "hashes": [{"alg": "SHA-256", "content": jar_sha}]})
-    # Classpath et JDK : à la compilation seulement, rien n'en est embarqué (zimbra 10.1.21 les fournit).
+    # Classpath and JDK: at compile time only, nothing of them is embedded (zimbra 10.1.21 provides them).
     for jar, digest in sorted(EXT["classpath"].items()):
         composants.append({"type": "library", "name": jar, "scope": "excluded",
                            "hashes": [{"alg": "SHA-256", "content": digest}] if digest else []})
@@ -224,21 +224,21 @@ def sbom(arbre, binaire, version, jar_sha):
 
 
 def copyright_texte():
-    return (f"fluid-ng-convert : {SOURCE['depot']}, commit {SOURCE['commit']}.\n\n"
-            "Code original (Eyona, Fluid-NG), sous AGPL-3.0-or-later ; source correspondante : le dépôt\n"
-            f"ci-dessus au commit indiqué. Texte : /usr/share/common-licenses/AGPL-3.\n\n"
-            "Service (Go) : le binaire ne lie que la bibliothèque standard de Go ; aucun composant\n"
-            "tiers n'y est embarqué. En marche, il appelle LibreOffice et pdftotext, fournis par les\n"
-            "paquets Ubuntu (libreoffice-*, poppler-utils, poppler-data), non redistribués ici.\n\n"
-            "Extension (Java) : le jar ne contient que nos classes ; il se compile contre les jars de\n"
-            "zimbra 10.1.21 (zimbrastore, zimbracommon, lucene-core, activation), qui ne sont pas\n"
-            "embarqués et restent fournis par le serveur.\n").encode()
+    return (f"fluid-ng-convert: {SOURCE['depot']}, commit {SOURCE['commit']}.\n\n"
+            "Original code (Eyona, Fluid-NG), under AGPL-3.0-or-later; corresponding source: the repository\n"
+            f"above at the commit given. Text: /usr/share/common-licenses/AGPL-3.\n\n"
+            "Service (Go): the binary links only Go's standard library; no third-party\n"
+            "component is embedded in it. When running, it calls LibreOffice and pdftotext, provided by the\n"
+            "Ubuntu packages (libreoffice-*, poppler-utils, poppler-data), not redistributed here.\n\n"
+            "Extension (Java): the jar contains only our classes; it is compiled against the\n"
+            "zimbra 10.1.21 jars (zimbrastore, zimbracommon, lucene-core, activation), which are not\n"
+            "embedded and stay provided by the server.\n").encode()
 
 
-# ---- assemblage du .deb ---------------------------------------------------------------------
+# ---- assembling the .deb ---------------------------------------------------------------------
 
 class Archive:
-    """data.tar en écriture : parents émis avant leur contenu, racine comprise, md5sums tenu à jour."""
+    """data.tar being written: parents emitted before their content, root included, md5sums kept up to date."""
 
     def __init__(self, tar, mtime):
         self.tar, self.mtime = tar, mtime
@@ -303,9 +303,9 @@ def main():
         classes_n = sum(1 for _ in classes.rglob("*.class"))
 
         if A_REMPLIR:
-            lignes = "\n".join(f"  {clef} : {val}" for clef, val in sorted(A_REMPLIR.items()))
-            raise SystemExit("amorce : empreintes à reporter dans source.json, puis relancer :\n"
-                             + lignes + "\n(le .deb n'est pas produit tant qu'une empreinte est vide)")
+            lignes = "\n".join(f"  {clef}: {val}" for clef, val in sorted(A_REMPLIR.items()))
+            raise SystemExit("bootstrap: hashes to copy into source.json, then run again:\n"
+                             + lignes + "\n(the .deb is not produced while a hash is empty)")
 
         nomenclature = sbom(arbre, tmp / "fluid-ng-convert", version, jar_sha)
         data_zst, control_xz = tmp / "data.tar.zst", tmp / "control.tar.xz"
@@ -320,7 +320,7 @@ def main():
 
         hors_perimetre = [n for n in archive.md5sums if not n.startswith(PREFIXES_ADMIS)]
         if hors_perimetre:
-            raise SystemExit(f"fichiers hors périmètre : {hors_perimetre[:5]}")
+            raise SystemExit(f"files outside the allowed paths: {hors_perimetre[:5]}")
 
         controle = (ICI / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=SOURCE["mainteneur"], depot=SOURCE["depot"], commit=SOURCE["commit"],

@@ -77,22 +77,60 @@ func TestMCPOnlyWithTheGateway(t *testing.T) {
 	}
 }
 
-// The door is for global administrators: a delegated one sees neither the entry nor the pages, and nothing reaches the gateway.
-func TestMCPRefusesADelegatedAdministrator(t *testing.T) {
+// A delegated administrator has the door: the menu entry, the pages, and the gateway, which judges every gesture with its token. What it
+// is shown is what the gateway rows say it may do (can): a domain it sees and cannot change shows no form.
+func TestMCPForADelegatedAdministrator(t *testing.T) {
 	h := newHarness(t)
 	h.signIn("domaine@filiale.test")
-	d := h.withGateway()
-	if _, body := h.get("/ngadmin/domaines"); strings.Contains(body, `href="/ngadmin/mcp"`) {
-		t.Error("menu entry for a delegated administrator")
+	h.withGateway()
+	if _, body := h.get("/ngadmin/domaines"); !strings.Contains(body, `href="/ngadmin/mcp"`) {
+		t.Error("no menu entry for a delegated administrator")
 	}
-	for _, p := range []string{"/ngadmin/mcp", "/ngadmin/comptes/" + mcpAccount + "/mcp"} {
-		if res, _ := h.get(p); res.StatusCode != http.StatusForbidden {
+	for _, p := range []string{"/ngadmin/mcp", "/ngadmin/comptes/hugo.lambert@filiale.test/mcp"} {
+		if res, _ := h.get(p); res.StatusCode != http.StatusOK {
 			t.Errorf("%s: %d", p, res.StatusCode)
 		}
 	}
-	res, _ := h.post("/ngadmin/mcp/domains/exemple.test/close", url.Values{"csrf": {h.csrf("/ngadmin/domaines")}, "expected": {"2"}})
-	if res.StatusCode != http.StatusForbidden || len(h.list(d).Door.Domains) != 1 {
-		t.Errorf("close by a delegated administrator: %d", res.StatusCode)
+	// the page of an account of another domain stays refused, as every account page of the console is
+	if res, _ := h.get("/ngadmin/comptes/" + mcpAccount + "/mcp"); res.StatusCode == http.StatusOK {
+		t.Errorf("the MCP page of an account outside the delegate's domain: %d", res.StatusCode)
+	}
+}
+
+// The rows of a delegated administrator: what the gateway says (can) is what the page offers; a global administrator's rows offer all.
+func TestMCPCounts(t *testing.T) {
+	l := wire.ListAnswer{Door: &wire.WireDoor{Domains: []wire.WireDomain{
+		{Name: "a.test", MaxDays: 30, Can: &wire.WireCan{Set: true, List: true}},
+		{Name: "b.test", MaxDays: 30, Can: &wire.WireCan{Set: true}},
+		{Name: "c.test", MaxDays: 30, Can: &wire.WireCan{}},
+		{Name: "d.test", MaxDays: 30},
+	}}}
+	want := map[string][2]bool{"a.test": {true, true}, "b.test": {true, false}, "c.test": {false, false}, "d.test": {false, false}}
+	for name, row := range mcpCounts(l, time.Now(), true) {
+		if got := [2]bool{row.Edit, row.CanClose}; got != want[name] || !row.Delegate {
+			t.Errorf("delegate, %s: edit/close %v, want %v", name, got, want[name])
+		}
+	}
+	for name, row := range mcpCounts(l, time.Now(), false) {
+		if !row.Edit || !row.CanClose || row.Delegate {
+			t.Errorf("global, %s: %+v", name, row)
+		}
+	}
+}
+
+// What the gateway says to a delegate is said in the administrator's words, and the journal names the delegate.
+func TestMCPGatewayCodesForADelegate(t *testing.T) {
+	lg := french
+	for code, want := range map[string]string{
+		gwadmin.CodeUnknown:   "hors de vos droits",
+		gwadmin.CodeForbidden: "ne permettent pas ce geste",
+		gwadmin.CodeScopeDown: "n'a pas pu lire vos droits",
+		gwadmin.CodeTooMany:   "Trop d'objets",
+	} {
+		_, p := gwProblem(lg, &gwadmin.Error{Status: 400, Code: code})
+		if p == nil || !strings.Contains(p.Message, want) {
+			t.Errorf("%s: %v", code, p)
+		}
 	}
 }
 
@@ -241,8 +279,8 @@ func TestMCPAccount(t *testing.T) {
 			t.Errorf("page: %q missing", want)
 		}
 	}
-	if !strings.Contains(html.UnescapeString(body), "mot de passe d'application « MCP — … » reste") {
-		t.Error("the page does not say the application password stays")
+	if !strings.Contains(html.UnescapeString(body), "mot de passe d'application ou son secret MCP reste") {
+		t.Error("the page does not say what stays in the account: an application password or an MCP secret")
 	}
 	// One access.
 	id := h.list(d).Grants[0].ID
@@ -388,5 +426,89 @@ func TestMCPPolicyOutsideTheMenu(t *testing.T) {
 	}
 	if res, _ := post(url.Values{"duration": {"abc"}}); res.StatusCode != http.StatusBadRequest {
 		t.Errorf("abc: %d", res.StatusCode)
+	}
+}
+
+// canGateway is the demonstration gateway as a delegate's gateway answers: each open domain carries what the delegate may do there.
+type canGateway struct {
+	*gwadmin.Demo
+	can *wire.WireCan
+}
+
+func (g canGateway) List(ctx context.Context, c gwadmin.Caller) (wire.ListAnswer, error) {
+	l, err := g.Demo.List(ctx, c)
+	if l.Door != nil {
+		door := *l.Door
+		door.Domains = append([]wire.WireDomain(nil), door.Domains...)
+		for i := range door.Domains {
+			door.Domains[i].Can = g.can
+		}
+		l.Door = &door
+	}
+	return l, err
+}
+
+// A delegated administrator is offered what the gateway says it may do: the form of a domain it may only see is not on the page.
+func TestMCPPageOffersWhatTheGatewayAccepts(t *testing.T) {
+	policy, closing := `/mcp/domains/exemple.test/policy"`, `/mcp/domains/exemple.test/close"`
+	for _, c := range []struct {
+		name         string
+		can          *wire.WireCan
+		wantPolicy   bool
+		wantClose    bool
+		wantSentence string
+	}{
+		{"sees only", &wire.WireCan{}, false, false, "Vos droits vous laissent voir ce domaine, pas le modifier."},
+		{"changes, may not list", &wire.WireCan{Set: true}, true, false, "demande le droit de le modifier et de lister ses comptes"},
+		{"changes and lists", &wire.WireCan{Set: true, List: true}, true, true, ""},
+		{"nothing said", nil, false, false, "Vos droits vous laissent voir ce domaine"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.signIn("domaine@filiale.test")
+			d := h.withGateway()
+			h.server.UseGateway(canGateway{Demo: d, can: c.can})
+			_, body := h.get("/ngadmin/mcp")
+			if got := strings.Contains(body, policy); got != c.wantPolicy {
+				t.Errorf("the policy form: %v, want %v", got, c.wantPolicy)
+			}
+			if got := strings.Contains(body, closing); got != c.wantClose {
+				t.Errorf("the closing form: %v, want %v", got, c.wantClose)
+			}
+			if c.wantSentence != "" && !strings.Contains(html.UnescapeString(body), c.wantSentence) {
+				t.Errorf("the page does not say %q", c.wantSentence)
+			}
+		})
+	}
+}
+
+// What stays in the account after a closure is what the accesses held: an application password, or, when an MCP secret is among them,
+// their credentials: the message does not say « application password » of an access that had none.
+func TestClosureMessageFollowsTheKindOfAccess(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		secret       bool
+		want, forbid string
+	}{
+		{"application passwords", false, "mots de passe d'application restent dans les comptes", "secrets MCP restent"},
+		{"MCP secrets", true, "secrets MCP restent dans les comptes", "mots de passe d'application restent"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.signIn("admin@exemple.test")
+			d := h.withGateway()
+			if c.secret {
+				d.AddSecret("hugo.lambert@exemple.test", "secret") // a grant that holds an MCP secret, in the domain
+			}
+			path := "/ngadmin/mcp/domains/exemple.test/close"
+			expected := map[bool]string{false: "2", true: "3"}[c.secret]
+			if res, _ := h.post(path, h.mcpForm("/ngadmin/mcp", url.Values{"expected": {expected}})); res.StatusCode != http.StatusSeeOther {
+				t.Fatalf("closing: %d", res.StatusCode)
+			}
+			flash := h.lastFlash(t)
+			if !strings.Contains(flash, c.want) || strings.Contains(flash, c.forbid) {
+				t.Errorf("the message after the closure:\n%s", flash)
+			}
+		})
 	}
 }

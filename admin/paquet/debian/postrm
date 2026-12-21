@@ -1,17 +1,17 @@
 #!/bin/sh
-# fluid-ng-admin : après suppression. Les journaux, celui de la console et celui de l'agent Let's Encrypt,
-# ne partent jamais avec le paquet, pas même avec purge : ce sont des traces, à garder le temps que
-# l'exploitant a fixé.
+# fluid-ng-admin: after removal. The logs, the console's and the Let's Encrypt agent's,
+# never leave with the package, not even with purge: they are traces, to be kept for the time the
+# operator has set.
 set -e
 
-# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+# An aborted installation or upgrade touches nothing: the previous state, the old package's, stays.
 case "$1" in
   abort-install|abort-upgrade) exit 0 ;;
 esac
 
 case "$1" in
   remove|purge)
-    # si prerm n'a pas pu les retirer : plus aucune commande ne le fera ensuite
+    # if prerm could not remove them: no command will afterwards
     rm -f /etc/fluid-ng/nginx.d/fluid-ng-admin.admin.conf /etc/fluid-ng/nginx.d/fluid-ng-admin-acme.http.conf \
       /etc/fluid-ng/nginx.d/fluid-ng-admin-acme.https.conf /etc/logrotate.d/fluid-ng-admin
     ;;
@@ -20,7 +20,7 @@ esac
 case "$1" in
   purge)
     rm -rf /etc/fluid-ng-admin
-    # L'état de l'agent (clé du compte ACME, commandes) et celui des gestes, avant leurs utilisateurs.
+    # The agent's state (ACME account key, orders) and the operations', before their users.
     rm -rf /var/lib/fluid-ng-admin-acme /var/lib/fluid-ng-admin-acme-gestes
     if getent passwd fluid-ng-admin >/dev/null 2>&1; then
       userdel fluid-ng-admin || true

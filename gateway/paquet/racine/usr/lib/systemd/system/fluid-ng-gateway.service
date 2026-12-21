@@ -8,7 +8,7 @@
 # When the webmail is installed, it also receives the socket of fluid-ng-gateway-front.socket, where
 # it lets in the webmail's user alone: the page of the applications connected to a mailbox.
 # When the console is installed, it also receives the socket of fluid-ng-gateway-admin.socket, where the
-# console's gestures are served to a global administrator's token, proved to mailboxd's administration port
+# console's actions are served to a global administrator's token, proved to mailboxd's administration port
 # (127.0.0.1:7071, admin_soap).
 # Neither enabled nor started by the package: see fluid-ng-gateway-config.
 [Unit]

@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# fluid-ng-spell : avant la pose des fichiers. Le module a changé de nom : si l'ancien paquet est là, le migrateur
-# déplace son répertoire de configuration sous le nom neuf (un lien de l'ancien vers le neuf), y renomme le réglage
-# qui porte le nom du module, et note ce qu'il a trouvé. Un refus arrête l'installation avant de dépaqueter,
-# l'ancien paquet reste ; il dit quoi faire. Sur une première installation, il ne fait qu'écrire sa mémoire.
+# fluid-ng-spell: before the files are put in place. The module has changed its name: if the old package is there, the migrator
+# moves its configuration directory under the new name (a link from the old to the new), renames in it the setting
+# that carries the module's name, and notes what it found. A refusal stops the installation before unpacking,
+# the old package stays; it says what to do. On a first installation, it only writes its memory.
 set -e
 
 case "$1" in

@@ -1,49 +1,51 @@
-fluid-ng-office : l'édition des documents dans le webmail, côté serveur de courrier
-=================================================================================
+fluid-ng-office: document editing in the webmail, on the mail server side
+=========================================================================
 
-Ce paquet pose la route /ds/ du proxy de Zimbra vers le Document Server d'OnlyOffice
-(fluid-ng-office-ds), sur cette machine ou sur une machine office, et règle le webmail
-(fluid-ng-front) pour qu'il propose l'édition. Il ne porte aucun service.
+This package lays the /ds/ route of Zimbra's proxy to OnlyOffice's Document Server
+(fluid-ng-office-ds), on this machine or on an office machine, and sets up the webmail
+(fluid-ng-front) so that it offers editing. It carries no service.
 
-Mise en service (l'installeur Fluid-NG le fait) :
+Putting it in service (the Fluid-NG installer does it):
 
-  fluid-ng-office-config install --mode local --jwt FICHIER --scellement FICHIER \
+  fluid-ng-office-config install --mode local --jwt FILE --scellement FILE \
       --dial 127.0.0.1:443 --nom <zimbraPublicServiceHostname>
-  fluid-ng-office-config install --mode distant --url https://<machine office>/ --ca FICHIER \
-      --jwt FICHIER --scellement FICHIER --dial 127.0.0.1:443 --nom <zimbraPublicServiceHostname>
+  fluid-ng-office-config install --mode distant --url https://<office machine>/ --ca FILE \
+      --jwt FILE --scellement FILE --dial 127.0.0.1:443 --nom <zimbraPublicServiceHostname>
 
-  --jwt          le secret partagé avec le Document Server, à root, 0600
-  --scellement   la clé qui scelle les accès du webmail, que le Document Server n'a jamais
-  --ca           le certificat du relais de la machine office (fluid-ng-office-ds-config status
-                 en donne l'empreinte), épinglé par le nginx de ce serveur ; --ca "" pour les
-                 autorités du système
+  --jwt          the secret shared with the Document Server, owned by root, 0600
+  --scellement   the key that seals the webmail's accesses, which the Document Server never has
+  --ca           the certificate of the office machine's relay (fluid-ng-office-ds-config status
+                 gives its fingerprint), pinned by this server's nginx; --ca "" for the
+                 system authorities
 
-  Sans option, install rejoue le dernier install (c'est ce que fait une mise à jour).
-  fluid-ng-office-config status   l'état, une ligne par point ; écrit aussi celui de la console
-  fluid-ng-office-config remove   coupe l'édition dans le webmail et retire la route
+  Without options, install replays the last install (which is what an upgrade does).
+  fluid-ng-office-config status   the state, one line per point; also writes the console's
+  fluid-ng-office-config remove   switches editing off in the webmail and removes the route
 
-Ce qui est écrit :
-  /etc/fluid-ng/nginx.d/fluid-ng-office.https.conf   la route /ds/ (https seulement)
-  /etc/fluid-ng-office/jwt, scellement             copies des secrets, root:fluid-ng-front 0640
-  /etc/fluid-ng-office/office-ca.pem               le certificat du relais (mode distant)
-  /etc/fluid-ng-office/reglage                     ce que rejoue un install sans option, sans secret
-  /etc/fluid-ng-front/options.conf                 FRONT_OFFICE* : un bloc marqué, retiré par remove
-  /var/lib/fluid-ng-office/etat.json               l'état pour la console, toutes les 60 s
+What is written:
+  /etc/fluid-ng/nginx.d/fluid-ng-office.https.conf   the /ds/ route (https only)
+  /etc/fluid-ng-office/jwt, scellement             copies of the secrets, root:fluid-ng-front 0640
+  /etc/fluid-ng-office/office-ca.pem               the relay's certificate (distant mode)
+  /etc/fluid-ng-office/reglage                     what an install without options replays, no secret
+  /etc/fluid-ng-front/options.conf                 FRONT_OFFICE*: a marked block, removed by remove
+  /var/lib/fluid-ng-office/etat.json               the state for the console, every 60 s
 
-Le webmail joint le Document Server par https://<nom annoncé>/ds, sur la boucle locale de ce
-serveur (--dial) : il ne va jamais au relais, et seul nginx vérifie le certificat de celui-ci.
+The webmail reaches the Document Server through https://<announced name>/ds, on this
+server's loopback (--dial): it never goes to the relay, and only nginx verifies the relay's
+certificate.
 
-En mode distant, install résout le nom de --url (/etc/hosts, puis le DNS) et la route va à cette
-adresse ; le nom reste celui du SNI et du certificat vérifié. Ainsi nginx recharge toujours, et une
-machine office absente ne fait répondre que /ds/, en 502. Un nom sans adresse est refusé. Si le nom
-change d'adresse, status le dit (ALERTE) : rejouer fluid-ng-office-config install.
+In distant mode, install resolves the name in --url (/etc/hosts, then DNS) and the route goes to
+that address; the name stays the one of the SNI and of the verified certificate. So nginx always
+reloads, and an absent office machine makes only /ds/ answer, with a 502. A name without an
+address is refused. If the name changes address, status says so (ALERT): replay
+fluid-ng-office-config install.
 
-Condition du mode local : ce serveur doit joindre son propre nom annoncé sur 443, par le
-résolveur. Le Document Server y relit les documents et y rend les éditions, sous /ng/ ; status
-le vérifie et écrit une ALERTE sinon.
+Condition of local mode: this server must reach its own announced name on 443, through the
+resolver. The Document Server rereads the documents there and renders the edits there, under
+/ng/; status checks it and writes an ALERT otherwise.
 
-L'aperçu des documents de bureau ne passe pas par le Document Server, dont le service de
-conversion est coupé : il passe par fluid-ng-convert. Sans lui, il n'y a pas d'aperçu (l'édition,
-elle, n'en dépend pas).
+The preview of office documents does not go through the Document Server, whose conversion
+service is switched off: it goes through fluid-ng-convert. Without it, there is no preview
+(editing does not depend on it).
 
-Documentation : docs/fr/fluid-ng-office.md du dépôt zcs-ng.
+Documentation: docs/fluid-ng-office.md of the fluid-ng/fluid-ng repository.

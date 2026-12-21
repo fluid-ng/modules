@@ -432,3 +432,22 @@ func TestReadConversion(t *testing.T) {
 		t.Errorf("un PDF ailleurs que dans le cache de Document Server : %v", err)
 	}
 }
+
+// An address a browser gives is Document Server's only if it names its host, whatever the scheme its proxy shows or the port.
+func TestNamesDocumentServer(t *testing.T) {
+	o := newOffice(t)
+	for address, want := range map[string]bool{
+		"https://docs.exemple.test/cache/files/data/k/output.docx": true,
+		"http://docs.exemple.test/cache/files/data/k/output.docx":  true,
+		"https://DOCS.exemple.test:8443/cache/files/x":             true,
+		"https://elsewhere.test/cache/files/x":                     false,
+		"https://docs.exemple.test.elsewhere.test/cache/files/x":   false,
+		"https://user@elsewhere.test/cache/files/x":                false,
+		"/cache/files/x": false,
+		"":               false,
+	} {
+		if got := o.NamesDocumentServer(address); got != want {
+			t.Errorf("%q : %v", address, got)
+		}
+	}
+}

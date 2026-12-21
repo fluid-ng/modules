@@ -66,6 +66,12 @@ func (s *Server) nativeEditorPage(r *http.Request, f *mail.File) (*mail.EditorPa
 	}
 	free := f.Lock == "" || strings.EqualFold(f.Lock, user)
 	editable := free && writable
+	file := s.officeFile(ctx, f, user)
+	return s.office.Page(file, user, editable, mail.Token(ctx), s.now())
+}
+
+// officeFile is the file as Document Server is told of it, and so its key.
+func (s *Server) officeFile(ctx context.Context, f *mail.File, user string) office.File {
 	// Very old items may have no UUID: the key then stays private to the account, which only
 	// costs them co-editing.
 	uuid := cmp.Or(f.UUID, user+":"+f.ID)
@@ -78,7 +84,7 @@ func (s *Server) nativeEditorPage(r *http.Request, f *mail.File) (*mail.EditorPa
 	} else if s.noteSealed(f, note) && note.Forced == f.Version {
 		file.Base = note.Base
 	}
-	return s.office.Page(file, user, editable, mail.Token(ctx), s.now())
+	return file
 }
 
 // canWriteIn tells whether the account may write in the folder a file is really in. In a share, the

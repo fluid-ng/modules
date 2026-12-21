@@ -12,8 +12,9 @@ import (
 
 // DeclineShare sends the message that declines a share, as Classic does (ZmShare._createMsg in
 // DECLINE mode): from the account, its text and its HTML beside the share's description, which
-// clients read (xml/x-zimbra-share). The description names the account by its identifier, which
-// GetInfo gives. The server keeps the share granted: declining tells, it takes nothing back.
+// clients read (xml/x-zimbra-share). That type is neither a registered one nor an « x- » token (RFC 2045, 5.1; RFC 6838,
+// 4.2): it is Classic's own, read by its clients, kept as it is, and partage_refus_test.go reads it back. The description
+// names the account by its identifier, which GetInfo gives. The server keeps the share granted: declining tells, it takes nothing back.
 func (s *Store) DeclineShare(ctx context.Context, d mail.ShareDecline) error {
 	var me struct {
 		ID    string `json:"id"`

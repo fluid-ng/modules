@@ -1,33 +1,33 @@
 #!/bin/bash -p
-# fluid-ng-office-ds-config install|status|remove : le contrat entre le Document Server et l'installeur Fluid-NG.
-# Sans interaction, rejouable : chaque install remet la machine dans l'état que disent ses options.
+# fluid-ng-office-ds-config install|status|remove: the contract between the Document Server and the Fluid-NG installer.
+# Non-interactive, replayable: each install puts the machine back in the state its options say.
 #
-#   install --jwt FICHIER [--distant --nom NOM --clients FICHIER] [--ca-courrier FICHIER]
-#   status                                        dit l'état, une ligne par point ; en distant, certificat,
+#   install --jwt FILE [--distant --nom NAME --clients FILE] [--ca-courrier FILE]
+#   status                                        tells the state, one line per point; in remote mode, certificate,
 #                                                 empreinte et fin_certificat (UTC)
-#   remove                                        arrête le service (et le relais), sans rien effacer
+#   remove                                        stops the service (and the relay), erasing nothing
 #
-#   --jwt          le secret partagé avec le serveur de courrier : une ligne d'au moins 32 caractères parmi
-#                  [A-Za-z0-9._~+/=-]. Jamais en argument, toujours par un fichier.
-#   --distant      la machine office : pose le relais TLS sur 443 (fluid-ng-office-ds-relais.service).
-#                  Sans lui, mode local : le proxy de Zimbra de cette machine mène /ds/ à 127.0.0.1:8000.
-#   --nom          le nom d'OFFICE_URL, pour le certificat du relais (SAN DNS, ou IP si c'est une adresse).
-#   --clients      les serveurs de courrier admis : une adresse IPv4 ou IPv6 par ligne, /préfixe facultatif ;
-#                  lignes vides et commentaires (#) ignorés.
-#   --ca-courrier  l'autorité (PEM, une ou plusieurs) des certificats des serveurs de courrier : le DS y
-#                  télécharge les documents et y rappelle le webmail, en vérifiant le certificat. Sans
-#                  l'option : en local, l'autorité de Zimbra si elle existe ; en distant, celles du système.
+#   --jwt          the secret shared with the mail server: one line of at least 32 characters among
+#                  [A-Za-z0-9._~+/=-]. Never as an argument, always through a file.
+#   --distant      the office machine: puts the TLS relay on 443 (fluid-ng-office-ds-relais.service).
+#                  Without it, local mode: this machine's Zimbra proxy leads /ds/ to 127.0.0.1:8000.
+#   --nom          the name of OFFICE_URL, for the relay's certificate (DNS SAN, or IP if it is an address).
+#   --clients      the admitted mail servers: one IPv4 or IPv6 address per line, optional /prefix;
+#                  empty lines and comments (#) ignored.
+#   --ca-courrier  the authority (PEM, one or several) of the mail servers' certificates: the DS downloads
+#                  the documents there and calls the webmail back there, checking the certificate. Without
+#                  the option: locally, Zimbra's authority if it exists; remotely, the system's.
 #
-# Codes de sortie :
-#   0  fait, ou (status) service actif et sain
-#   1  échec, ou (status) état partiel
-#   2  usage, ou valeur refusée (rien n'est changé)
-#   3  prérequis absent, ou (status) service arrêté
-#   4  install : nginx refuse la configuration du relais, celle d'avant est remise
-#   5  install : le Document Server ou le relais ne répond pas
+# Exit codes:
+#   0  done, or (status) service active and healthy
+#   1  failure, or (status) partial state
+#   2  usage, or value refused (nothing is changed)
+#   3  prerequisite missing, or (status) service stopped
+#   4  install: nginx refuses the relay's configuration, the previous one is put back
+#   5  install: the Document Server or the relay does not answer
 #
-# Ce script tourne en root. Les secrets ne passent que par des builtins de bash (read, printf) : jamais
-# sur une ligne de commande, où ps les montrerait.
+# This script runs as root. Secrets go only through bash builtins (read, printf): never
+# on a command line, where ps would show them.
 set -u
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 unset TMPDIR BASH_ENV ENV CDPATH
@@ -62,45 +62,45 @@ erreur() { echo "fluid-ng-office-ds : $*" >&2; }
 
 etre_root() {
   if [ "$(id -u)" -ne 0 ]; then
-    erreur "à lancer en root"
+    erreur "run as root"
     exit 2
   fi
 }
 
 verrou() {
   exec 9>"$VERROU" || exit 1
-  flock -w 120 9 || { erreur "un autre fluid-ng-office-ds-config tourne"; exit 1; }
+  flock -w 120 9 || { erreur "another fluid-ng-office-ds-config is running"; exit 1; }
 }
 
 sous_systemd() { [ -d /run/systemd/system ]; }
 
-# ---- lecture des options ---------------------------------------------------------------------------
+# ---- reading the options ---------------------------------------------------------------------------
 
-# Lit un secret dans $1 : première ligne, sans fin de ligne ni blancs autour. Le résultat va dans la
-# variable SECRET_LU, jamais sur la sortie.
+# Reads a secret from $1: first line, without trailing newline or surrounding blanks. The result goes into the
+# variable SECRET_LU, never to the output.
 SECRET_LU=""
 lire_secret() {
   local f=$1 ligne=""
   if [ ! -f "$f" ] || [ -L "$f" ]; then
-    erreur "secret : $f n'est pas un fichier"
+    erreur "secret: $f is not a file"
     return 2
   fi
-  IFS= read -r ligne <"$f" || [ -n "$ligne" ] || { erreur "secret : $f est vide"; return 2; }
+  IFS= read -r ligne <"$f" || [ -n "$ligne" ] || { erreur "secret: $f is empty"; return 2; }
   ligne=${ligne%$'\r'}
   ligne=${ligne#"${ligne%%[![:space:]]*}"}
   ligne=${ligne%"${ligne##*[![:space:]]}"}
   if [ "${#ligne}" -lt 32 ]; then
-    erreur "secret : $f fait ${#ligne} caractères, 32 au moins"
+    erreur "secret: $f is ${#ligne} characters, 32 at least"
     return 2
   fi
   if [[ "$ligne" == *[!A-Za-z0-9._~+/=-]* ]]; then
-    erreur "secret : $f contient un caractère hors de [A-Za-z0-9._~+/=-]"
+    erreur "secret: $f contains a character outside [A-Za-z0-9._~+/=-]"
     return 2
   fi
   SECRET_LU=$ligne
 }
 
-# Secret propre au Document Server (session, liens du cache, chiffrement) : tiré une fois, gardé ensuite.
+# Secret of the Document Server itself (session, cache links, encryption): drawn once, kept afterwards.
 secret_propre() {
   local f=$SECRETS/$1
   if [ ! -s "$f" ]; then
@@ -117,7 +117,7 @@ valider_nom() {
   valider_adresse "$n" && [[ "$n" != */* ]]
 }
 
-# Une adresse IPv4 ou IPv6, /préfixe facultatif. nginx -t juge en dernier.
+# An IPv4 or IPv6 address, optional /prefix. nginx -t judges last.
 valider_adresse() {
   local a=$1 p="" o
   if [[ "$a" == */* ]]; then p=${a#*/}; a=${a%/*}; [[ "$p" =~ ^[0-9]{1,3}$ ]] || return 1; fi
@@ -130,12 +130,12 @@ valider_adresse() {
   [ -z "$p" ] || [ "$((10#$p))" -le 128 ]
 }
 
-# Lit le fichier des clients dans le tableau ENTREES.
+# Reads the clients file into the ENTREES array.
 ENTREES=()
 lire_clients() {
   local f=$1 ligne
   if [ ! -f "$f" ]; then
-    erreur "--clients : $f n'est pas un fichier"
+    erreur "--clients: $f is not a file"
     return 2
   fi
   ENTREES=()
@@ -144,13 +144,13 @@ lire_clients() {
     ligne=${ligne//[[:space:]]/}
     [ -n "$ligne" ] || continue
     if ! valider_adresse "$ligne"; then
-      erreur "--clients : entrée refusée : $(printf '%s' "$ligne" | LC_ALL=C tr -cd '\40-\176' | head -c 80)"
+      erreur "--clients: entry refused: $(printf '%s' "$ligne" | LC_ALL=C tr -cd '\40-\176' | head -c 80)"
       return 2
     fi
     ENTREES+=("$ligne")
   done <"$f"
   if [ "${#ENTREES[@]}" -eq 0 ]; then
-    erreur "--clients : aucune adresse dans $f"
+    erreur "--clients: no address in $f"
     return 2
   fi
 }
@@ -158,14 +158,14 @@ lire_clients() {
 valider_ca() {
   local f=$1
   if [ ! -f "$f" ] || ! grep -q -- '-----BEGIN CERTIFICATE-----' "$f" || ! openssl x509 -in "$f" -noout 2>/dev/null; then
-    erreur "--ca-courrier : $f n'est pas un certificat PEM"
+    erreur "--ca-courrier: $f is not a PEM certificate"
     return 2
   fi
 }
 
-# ---- écriture ---------------------------------------------------------------------------------------
+# ---- writing ---------------------------------------------------------------------------------------
 
-# Remplace $2 par le contenu de $1 s'il diffère ; rend 0 si le fichier a changé, 1 sinon.
+# Replaces $2 with the content of $1 if it differs; returns 0 if the file changed, 1 otherwise.
 remplacer_si_change() {
   local nouveau=$1 cible=$2
   if [ -f "$cible" ] && cmp -s "$nouveau" "$cible"; then
@@ -176,7 +176,7 @@ remplacer_si_change() {
   return 0
 }
 
-# local.json : les secrets du site. 0640 root:fluid-ng-office-ds, écrit par des builtins seulement.
+# local.json: the site's secrets. 0640 root:fluid-ng-office-ds, written by builtins only.
 ecrire_local() {
   local jwt=$1 session=$2 cache=$3 chiffrement=$4 tmp
   tmp=$(mktemp "$ETC/.local.json.XXXXXX") || return 1
@@ -200,8 +200,8 @@ ecrire_local() {
   remplacer_si_change "$tmp" "$LOCAL"
 }
 
-# L'autorité des serveurs de courrier, et l'environnement qui la donne à node (NODE_EXTRA_CA_CERTS).
-# $1 : fichier à recopier, ou vide pour aucune. Rend 0 si quelque chose a changé.
+# The mail servers' authority, and the environment that gives it to node (NODE_EXTRA_CA_CERTS).
+# $1: file to copy, or empty for none. Returns 0 if something changed.
 ecrire_ca() {
   local source=$1 change=1 tmp
   if [ -n "$source" ]; then
@@ -218,9 +218,9 @@ ecrire_ca() {
   return "$change"
 }
 
-# Certificat autosigné du relais, pour $1 ; gardé tant que le nom ne change pas et qu'il lui reste plus de
-# 30 jours : install --distant le renouvelle alors. Un nouveau certificat change l'empreinte, à recopier
-# dans OFFICE_CA des serveurs de courrier. Rend 0 s'il est neuf.
+# Self-signed certificate of the relay, for $1; kept as long as the name does not change and it has more than
+# 30 days left: install --distant then renews it. A new certificate changes the fingerprint, to be copied
+# into the mail servers' OFFICE_CA. Returns 0 if it is new.
 tirer_certificat() {
   local nom=$1 san tmpk tmpc
   if [ -f "$CERT" ] && [ -f "$CLE" ] && [ "$(cat "$NOM_F" 2>/dev/null)" = "$nom" ] \
@@ -232,31 +232,31 @@ tirer_certificat() {
   if ! openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1825 \
       -subj "/CN=$nom" -addext "subjectAltName=$san" -keyout "$tmpk" -out "$tmpc" >/dev/null 2>&1; then
     rm -f "$tmpk" "$tmpc"
-    erreur "certificat du relais : openssl a échoué"
+    erreur "relay certificate: openssl failed"
     return 2
   fi
   chown root:"$UTILISATEUR_RELAIS" "$tmpk" "$tmpc" && chmod 0640 "$tmpk" && chmod 0644 "$tmpc"
   mv -f "$tmpk" "$CLE" && mv -f "$tmpc" "$CERT" && printf '%s\n' "$nom" >"$NOM_F"
-  dire "certificat du relais tiré pour $nom (empreinte $(empreinte))"
+  dire "relay certificate drawn for $nom (fingerprint $(empreinte))"
   return 0
 }
 
-# SHA-256 du certificat, 64 caractères hexadécimaux minuscules sans deux-points : la même forme que le
-# champ empreinte de l'etat.json de fluid-ng-office, côté courrier, pour que l'administrateur compare.
+# SHA-256 of the certificate, 64 lowercase hexadecimal characters without colons: the same form as the
+# empreinte field of fluid-ng-office's etat.json, on the mail side, so that the administrator can compare.
 empreinte() {
   openssl x509 -in "$CERT" -noout -fingerprint -sha256 2>/dev/null | sed 's/^.*=//' | tr -d ':' | tr 'A-F' 'a-f'
 }
 
-# Fin de validité du certificat, en UTC ISO 8601 à la seconde avec Z.
+# End of validity of the certificate, in UTC ISO 8601 to the second with Z.
 fin_certificat() {
   local fin
   fin=$(openssl x509 -in "$CERT" -noout -enddate 2>/dev/null | sed 's/^notAfter=//')
   [ -n "$fin" ] && date -u -d "$fin" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null
 }
 
-# ---- sondes -----------------------------------------------------------------------------------------
+# ---- probes -----------------------------------------------------------------------------------------
 
-# GET /healthcheck sur 127.0.0.1:8000 : docservice répond « true ».
+# GET /healthcheck on 127.0.0.1:8000: docservice answers "true".
 sain() {
   local r
   r=$(timeout 10 bash -c 'exec 3<>/dev/tcp/127.0.0.1/8000 || exit 1
@@ -273,7 +273,7 @@ attendre_sante() {
   return 1
 }
 
-# Le relais répond en TLS sur 443 : une ligne d'état HTTP suffit, même un 403 (127.0.0.1 n'est pas un client).
+# The relay answers in TLS on 443: an HTTP status line is enough, even a 403 (127.0.0.1 is not a client).
 relais_repond() {
   local r
   r=$(printf 'GET /healthcheck HTTP/1.0\r\nHost: relais\r\n\r\n' |
@@ -281,9 +281,9 @@ relais_repond() {
   [[ "$r" == HTTP/* ]]
 }
 
-# nginx -t sous l'utilisateur du relais, pas en root : lancé en root, nginx redonnerait ses répertoires
-# temporaires à nobody. nginx -t ouvre les points d'écoute : il reçoit, comme l'unité, le seul droit
-# d'écouter sous 1024.
+# nginx -t as the relay's user, not as root: run as root, nginx would give its temporary directories
+# back to nobody. nginx -t opens the listening points: it receives, like the unit, the sole right
+# to listen below 1024.
 relais_valide() {
   install -d -o "$UTILISATEUR_RELAIS" -g "$UTILISATEUR_RELAIS" -m 0750 "$RELAIS_ETAT"
   timeout 30 setpriv --reuid="$UTILISATEUR_RELAIS" --regid="$UTILISATEUR_RELAIS" --clear-groups --no-new-privs \
@@ -293,35 +293,35 @@ relais_valide() {
 
 # ---- install ----------------------------------------------------------------------------------------
 
-# L'arbre que l'ancien postinst avait généré sous l'ancien nom (polices, vignettes, api.js) n'appartient plus à aucun paquet
-# une fois le paquet vide en place : dpkg le laisse (« directory not empty »). Il part ici, quand le module neuf est sain.
-# On juge par ce que le paquet d'avant possède : s'il liste un chemin sous l'arbre, il est encore là, et l'arbre est à lui.
+# The tree that the old postinst had generated under the old name (fonts, thumbnails, api.js) no longer belongs to any package
+# once the empty package is in place: dpkg leaves it ("directory not empty"). It goes here, when the new module is healthy.
+# It is judged by what the previous package owns: if it lists a path under the tree, it is still there, and the tree is its own.
 FORMER_BASE=/usr/lib/zcs-ng-office-ds
 ancien_arbre_ote() {
   [ -d "$FORMER_BASE" ] && [ ! -L "$FORMER_BASE" ] || return 0
   if dpkg-query -L zcs-ng-office-ds 2>/dev/null | grep -q "^$FORMER_BASE/"; then return 0; fi
-  rm -rf "$FORMER_BASE" && dire "arbre d'avant le renommage ôté : $FORMER_BASE"
+  rm -rf "$FORMER_BASE" && dire "tree from before the renaming removed: $FORMER_BASE"
 }
 
 install_module() {
   local jwt_f="" distant=0 nom="" clients_f="" ca_f="" ca_donne=0
   while [ $# -gt 0 ]; do
     case $1 in
-      --jwt) jwt_f=${2-}; shift 2 || { erreur "--jwt demande un fichier"; return 2; } ;;
+      --jwt) jwt_f=${2-}; shift 2 || { erreur "--jwt takes a file"; return 2; } ;;
       --distant) distant=1; shift ;;
-      --nom) nom=${2-}; shift 2 || { erreur "--nom demande un nom"; return 2; } ;;
-      --clients) clients_f=${2-}; shift 2 || { erreur "--clients demande un fichier"; return 2; } ;;
-      --ca-courrier) ca_f=${2-}; ca_donne=1; shift 2 || { erreur "--ca-courrier demande un fichier"; return 2; } ;;
-      *) erreur "option inconnue : $1"; return 2 ;;
+      --nom) nom=${2-}; shift 2 || { erreur "--nom takes a name"; return 2; } ;;
+      --clients) clients_f=${2-}; shift 2 || { erreur "--clients takes a file"; return 2; } ;;
+      --ca-courrier) ca_f=${2-}; ca_donne=1; shift 2 || { erreur "--ca-courrier takes a file"; return 2; } ;;
+      *) erreur "unknown option: $1"; return 2 ;;
     esac
   done
-  [ -n "$jwt_f" ] || { erreur "--jwt est obligatoire"; return 2; }
+  [ -n "$jwt_f" ] || { erreur "--jwt is required"; return 2; }
   if [ "$distant" = 1 ]; then
-    [ -n "$nom" ] && [ -n "$clients_f" ] || { erreur "--distant demande --nom et --clients"; return 2; }
-    valider_nom "$nom" || { erreur "--nom : nom refusé"; return 2; }
+    [ -n "$nom" ] && [ -n "$clients_f" ] || { erreur "--distant requires --nom and --clients"; return 2; }
+    valider_nom "$nom" || { erreur "--nom: name refused"; return 2; }
     lire_clients "$clients_f" || return 2
   elif [ -n "$nom" ] || [ -n "$clients_f" ]; then
-    erreur "--nom et --clients vont avec --distant"
+    erreur "--nom and --clients go with --distant"
     return 2
   fi
   if [ "$ca_donne" = 1 ] && [ -n "$ca_f" ]; then
@@ -332,34 +332,34 @@ install_module() {
   lire_secret "$jwt_f" || return 2
   local jwt=$SECRET_LU
 
-  sous_systemd || { erreur "systemd requis"; return 3; }
-  getent passwd "$UTILISATEUR" >/dev/null || { erreur "utilisateur $UTILISATEUR absent : paquet mal installé"; return 3; }
+  sous_systemd || { erreur "systemd required"; return 3; }
+  getent passwd "$UTILISATEUR" >/dev/null || { erreur "user $UTILISATEUR missing: package badly installed"; return 3; }
   if [ "$distant" = 1 ]; then
-    [ -x "$NGINX" ] || { erreur "le relais demande le nginx d'Ubuntu ($NGINX), absent"; return 3; }
-    getent passwd "$UTILISATEUR_RELAIS" >/dev/null || { erreur "utilisateur $UTILISATEUR_RELAIS absent"; return 3; }
+    [ -x "$NGINX" ] || { erreur "the relay needs Ubuntu's nginx ($NGINX), missing"; return 3; }
+    getent passwd "$UTILISATEUR_RELAIS" >/dev/null || { erreur "user $UTILISATEUR_RELAIS missing"; return 3; }
   fi
 
-  # 0755 : le relais (fluid-ng-office-relais) y lit son écoute, sa liste et son certificat. Ce qui est
-  # sensible se protège seul : local.json 0640 au groupe du DS, secrets/ 0700, clé du relais 0640.
+  # 0755: the relay (fluid-ng-office-relais) reads its listener, its list and its certificate there. What is
+  # sensitive protects itself: local.json 0640 to the DS group, secrets/ 0700, relay key 0640.
   install -d -o root -g root -m 0755 "$ETC"
   local relancer=1
   secret_propre session || return 1; local session=$SECRET_LU
   secret_propre cache || return 1; local cache=$SECRET_LU
   secret_propre chiffrement || return 1; local chiffrement=$SECRET_LU
-  if [ "$session" = "$jwt" ]; then erreur "le secret JWT ne doit pas être celui de la session"; return 2; fi
+  if [ "$session" = "$jwt" ]; then erreur "the JWT secret must not be the session's"; return 2; fi
   ecrire_local "$jwt" "$session" "$cache" "$chiffrement" && relancer=0
   jwt="" session="" cache="" chiffrement="" SECRET_LU=""
   ecrire_ca "$ca_f" && relancer=0
-  [ -f "$LOCAL" ] || { erreur "écriture de $LOCAL impossible"; return 1; }
+  [ -f "$LOCAL" ] || { erreur "writing $LOCAL impossible"; return 1; }
 
-  # le Document Server : relancé seulement si son réglage a changé (l'arrêt propre prend au moins 30 s)
+  # the Document Server: restarted only if its setting changed (the clean stop takes at least 30 s)
   systemctl enable "$UNITE" >/dev/null 2>&1 || { erreur "enable $UNITE"; return 1; }
   if [ "$relancer" = 0 ] || ! systemctl is-active --quiet "$UNITE"; then
-    dire "démarrage du Document Server"
-    systemctl restart "$UNITE" || { erreur "démarrage de $UNITE (journalctl -u $UNITE)"; return 5; }
+    dire "starting the Document Server"
+    systemctl restart "$UNITE" || { erreur "starting $UNITE (journalctl -u $UNITE)"; return 5; }
   fi
   if ! attendre_sante; then
-    erreur "le Document Server ne répond pas sur 127.0.0.1:8000 (journalctl -u $UNITE)"
+    erreur "the Document Server does not answer on 127.0.0.1:8000 (journalctl -u $UNITE)"
     return 5
   fi
 
@@ -372,12 +372,12 @@ install_module() {
   fi
   : >"$MARQUEUR"
   ancien_arbre_ote
-  dire "actif, mode $(cat "$MODE_F")"
+  dire "active, mode $(cat "$MODE_F")"
   return 0
 }
 
-# Relais : certificat, écoute, liste d'accès, nginx -t, puis rechargement. En cas de refus de nginx,
-# les fichiers d'avant sont remis.
+# Relay: certificate, listener, access list, nginx -t, then reload. If nginx refuses,
+# the previous files are put back.
 poser_relais() {
   local nom=$1 sauve tmp e change=1 sortie
   tirer_certificat "$nom"
@@ -393,7 +393,7 @@ poser_relais() {
   remplacer_si_change "$tmp" "$ECOUTE" && change=0
   tmp=$(mktemp "$ETC/.clients.XXXXXX") || return 1
   {
-    printf '# écrit par fluid-ng-office-ds-config : les serveurs de courrier admis\n'
+    printf '# written by fluid-ng-office-ds-config: the admitted mail servers\n'
     printf 'allow %s;\n' "${ENTREES[@]}"
     printf 'deny all;\n'
   } >"$tmp"
@@ -406,7 +406,7 @@ poser_relais() {
     rm -f "$sortie" "$ECOUTE" "$CLIENTS"
     for e in "$sauve"/*; do [ -f "$e" ] && cp -p "$e" "$ETC/"; done
     rm -rf "$sauve"
-    erreur "nginx refuse la configuration du relais : celle d'avant est remise"
+    erreur "nginx refuses the relay's configuration: the previous one is put back"
     return 4
   fi
   rm -f "$sortie"
@@ -414,14 +414,14 @@ poser_relais() {
 
   systemctl enable "$UNITE_RELAIS" >/dev/null 2>&1 || { erreur "enable $UNITE_RELAIS"; return 1; }
   if ! systemctl is-active --quiet "$UNITE_RELAIS"; then
-    systemctl start "$UNITE_RELAIS" || { erreur "démarrage du relais (journalctl -u $UNITE_RELAIS)"; return 5; }
+    systemctl start "$UNITE_RELAIS" || { erreur "starting the relay (journalctl -u $UNITE_RELAIS)"; return 5; }
   elif [ "$change" = 0 ]; then
-    systemctl reload "$UNITE_RELAIS" || { erreur "rechargement du relais"; return 5; }
+    systemctl reload "$UNITE_RELAIS" || { erreur "reloading the relay"; return 5; }
   fi
   local i
   for i in 1 2 3 4 5 6 7 8 9 10; do relais_repond && break; sleep 1; done
-  relais_repond || { erreur "le relais ne répond pas sur $PORT_RELAIS"; return 5; }
-  dire "relais actif sur $PORT_RELAIS pour ${#ENTREES[@]} adresse(s), certificat $CERT"
+  relais_repond || { erreur "the relay does not answer on $PORT_RELAIS"; return 5; }
+  dire "relay active on $PORT_RELAIS for ${#ENTREES[@]} address(es), certificate $CERT"
   return 0
 }
 
@@ -438,10 +438,10 @@ remove_module() {
   if sous_systemd; then
     systemctl disable "$UNITE_RELAIS" "$UNITE" >/dev/null 2>&1 || true
     systemctl stop "$UNITE_RELAIS" 2>/dev/null || true
-    # arrêt propre : les éditions en cours sont rendues au serveur de courrier (au moins 30 s)
+    # clean stop: the open edits are given back to the mail server (at least 30 s)
     systemctl stop "$UNITE" 2>/dev/null || true
   fi
-  dire "arrêté ; réglage, secrets et certificat gardés (la purge du paquet les efface)"
+  dire "stopped; setting, secrets and certificate kept (the package's purge erases them)"
   return 0
 }
 
@@ -476,5 +476,5 @@ case "${1:-}" in
   install) etre_root; verrou; shift; install_module "$@"; exit $? ;;
   remove)  etre_root; verrou; remove_module; exit $? ;;
   status)  status_module; exit $? ;;
-  *) erreur "usage : fluid-ng-office-ds-config install --jwt FICHIER [--distant --nom NOM --clients FICHIER] [--ca-courrier FICHIER] | status | remove"; exit 2 ;;
+  *) erreur "usage: fluid-ng-office-ds-config install --jwt FILE [--distant --nom NAME --clients FILE] [--ca-courrier FILE] | status | remove"; exit 2 ;;
 esac

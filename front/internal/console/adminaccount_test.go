@@ -43,7 +43,7 @@ func TestAdminPasswordAsksConfirmationFirst(t *testing.T) {
 		t.Error("le nouveau mot de passe ne doit pas revenir dans la page, et l'action doit être dite")
 	}
 	const own = "x-essai"
-	if res, _ = h.post(path, confirmWith(url.Values{"csrf": {tok}}, own, "000000")); res.StatusCode != http.StatusUnauthorized || len(h.passwordsSet()) != 0 {
+	if res, _ = h.post(path, confirmWith(url.Values{"csrf": {tok}}, own, "000000")); res.StatusCode != http.StatusUnauthorized || res.Header.Get("WWW-Authenticate") != `Session realm="console"` || len(h.passwordsSet()) != 0 {
 		t.Fatalf("mauvais code : %d, %v", res.StatusCode, h.passwordsSet())
 	}
 	res, _ = h.post(path, confirmWith(url.Values{"csrf": {tok}}, own, demo.Code))

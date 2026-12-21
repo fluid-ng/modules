@@ -31,7 +31,7 @@ import deb  # noqa: E402
 UPSTREAM = json.loads((HERE / "amont.json").read_text(encoding="utf-8"))
 PACKAGE = "fluid-ng-office-ds"
 
-# paths in data.tar, without « ./ »
+# paths in data.tar, without "./"
 DS_UPSTREAM = "var/www/onlyoffice/documentserver/"
 BASE = "usr/lib/fluid-ng-office-ds/"
 DS = BASE + "documentserver/"
@@ -170,12 +170,12 @@ def configuration(production_linux):
     merge(conf, json.loads((HERE / "configuration" / "surcharges.json").read_text(encoding="utf-8")))
     leftovers = [(c, v) for c, v in strings(conf) if any(r in v for r in FORBIDDEN_LEFTOVERS)]
     if leftovers:
-        raise SystemExit(f"{PACKAGE}.json : chemins amont non déplacés : {leftovers}")
+        raise SystemExit(f"{PACKAGE}.json: upstream paths not moved: {leftovers}")
     return (json.dumps(conf, indent=2, ensure_ascii=False) + "\n").encode()
 
 
 def declared_third_parties(text):
-    """Entries of an editor's 3rd-Party.txt: « N. Name - description », then « URL: » and « License: » lines
+    """Entries of an editor's 3rd-Party.txt: "N. Name - description", then "URL:" and "License:" lines
     (or the URL in parentheses on the first line). Numbered 1..n, or the format changed and the build stops."""
     entries = []
     for line in text.splitlines():
@@ -183,7 +183,7 @@ def declared_third_parties(text):
         m = re.match(r"(\d+)\.\s+(.+)$", line)
         if m:
             if int(m.group(1)) != len(entries) + 1:
-                raise SystemExit(f"{THIRD_PARTY_LIST} : entrée {m.group(1)} après {len(entries)}, format à revoir")
+                raise SystemExit(f"{THIRD_PARTY_LIST}: entry {m.group(1)} after {len(entries)}, format to review")
             url = re.search(r"\((https?://[^)\s]+)\)", m.group(2))
             entries.append({"nom": m.group(2).split(" - ", 1)[0].strip(), "url": url.group(1) if url else None,
                             "licence": None})
@@ -192,17 +192,17 @@ def declared_third_parties(text):
         elif entries and line.startswith("License:"):
             entries[-1]["licence"] = line[len("License:"):].strip()
     if not entries:
-        raise SystemExit(f"{THIRD_PARTY_LIST} : aucune entrée lue, format à revoir")
+        raise SystemExit(f"{THIRD_PARTY_LIST}: no entry read, format to review")
     return entries
 
 
 def icu_version(name, content):
-    """The full ICU version written in libicuuc (« 74.2 » for libicuuc.so.74): exactly one, or the build stops."""
+    """The full ICU version written in libicuuc ("74.2" for libicuuc.so.74): exactly one, or the build stops."""
     major = ICU.search(name).group(2).encode()
     seen = {m.group().decode() for m in re.finditer(rb"(?<![0-9.])" + major + rb"\.[0-9]+(?:\.[0-9]+)?(?![0-9.])",
                                                     content)}
     if len(seen) != 1:
-        raise SystemExit(f"{name} : version d'ICU introuvable ou ambiguë ({sorted(seen)})")
+        raise SystemExit(f"{name}: ICU version not found or ambiguous ({sorted(seen)})")
     return seen.pop()
 
 
@@ -215,14 +215,14 @@ def sbom(version, archive, captures):
     icu = sorted(n for n in captures if ICU.search(n))
     uc = [n for n in icu if ICU.search(n).group(1) == "icuuc"]
     if len(uc) != 1:
-        raise SystemExit(f"libicuuc : {len(uc)} fichier(s) repris du paquet amont, attendu 1")
+        raise SystemExit(f"libicuuc: {len(uc)} file(s) taken from the upstream package, expected 1")
     v_icu = icu_version(uc[0], captures[uc[0]])
     inner = [file_component(n) for n in BINARIES]
     inner.append({"type": "library", "name": "icu", "version": v_icu, "purl": f"pkg:generic/icu@{v_icu}",
                   "components": [file_component(n) for n in icu]})
     lists = sorted(n for n in captures if os.path.basename(n) == THIRD_PARTY_LIST)
     if not lists:
-        raise SystemExit(f"aucun {THIRD_PARTY_LIST} dans le paquet amont")
+        raise SystemExit(f"no {THIRD_PARTY_LIST} in the upstream package")
     for n in lists:
         for e in declared_third_parties(captures[n].decode("utf-8-sig")):
             c = {"type": "library", "name": e["nom"]}
@@ -231,7 +231,7 @@ def sbom(version, archive, captures):
             if e["url"]:
                 c["externalReferences"] = [{"type": "website", "url": e["url"]}]
             c["properties"] = [{"name": "fluid-ng:declare-dans", "value": n.removeprefix(DS)},
-                               {"name": "fluid-ng:version", "value": "non donnée par l'éditeur"}]
+                               {"name": "fluid-ng:version", "value": "not given by the publisher"}]
             inner.append(c)
     upstream = {"type": "application", "name": UPSTREAM["paquet_amont"], "version": UPSTREAM["version_amont"],
                 "purl": f"pkg:deb/onlyoffice/{UPSTREAM['paquet_amont']}@{UPSTREAM['version_amont']}?arch=amd64",
@@ -268,16 +268,16 @@ def main():
 
     digest = deb.sha256(source)
     if digest != UPSTREAM["sha256"]:
-        raise SystemExit(f"{source} : SHA-256 {digest}, attendu {UPSTREAM['sha256']} (amont.json)")
+        raise SystemExit(f"{source}: SHA-256 {digest}, expected {UPSTREAM['sha256']} (amont.json)")
     name_c, raw_c = deb.lire_membre(source, "control.tar")
     with tarfile.open(fileobj=deb.decompresseur(name_c, raw_c), mode="r:") as t:
         upstream_control = t.extractfile("./control").read().decode()
     fields = dict(l.split(": ", 1) for l in upstream_control.splitlines() if ": " in l and not l.startswith(" "))
     if fields.get("Version") != UPSTREAM["version_amont"] or fields.get("Package") != UPSTREAM["paquet_amont"]:
-        raise SystemExit(f"paquet amont inattendu : {fields.get('Package')} {fields.get('Version')}")
+        raise SystemExit(f"unexpected upstream package: {fields.get('Package')} {fields.get('Version')}")
 
-    # L'amont d'OnlyOffice, un chiffre de plus : 10.0.0.169 devient 10.0.0.169.1, jamais l'amont suivant (la règle des
-    # modules qui portent la version de leur amont).
+    # OnlyOffice's upstream, one more digit: 10.0.0.169 becomes 10.0.0.169.1, never the next upstream (the rule for
+    # modules that carry the version of their upstream).
     version = UPSTREAM["version_amont"].replace("-", ".") + "." + UPSTREAM["rang"] + "-" + UPSTREAM["revision"]
     name_d, raw_d = deb.lire_membre(source, "data.tar")
     del raw_c
@@ -319,16 +319,16 @@ def main():
                         archive.add_file(dest, upstream.extractfile(m), m.size, mode_of(name, m.mode), m.mtime)
                     kept[dest] = m.size
                 else:
-                    raise SystemExit(f"entrée amont de type inattendu ({m.type!r}) : {name}")
+                    raise SystemExit(f"upstream entry of unexpected type ({m.type!r}): {name}")
             del raw_d
 
             # upstream scripts adapted by hand: the adaptation only holds for the checked version
             for name, expected in UPSTREAM["scripts_adaptes"].items():
                 if scripts.get(name) != expected:
-                    raise SystemExit(f"usr/bin/{name} amont : SHA-256 {scripts.get(name)}, attendu {expected} "
-                                     f"→ revoir racine/{BASE}bin/{name}.sh puis amont.json")
+                    raise SystemExit(f"upstream usr/bin/{name}: SHA-256 {scripts.get(name)}, expected {expected} "
+                                     f"→ review racine/{BASE}bin/{name}.sh then amont.json")
             if production_linux is None:
-                raise SystemExit("production-linux.json absent du paquet amont")
+                raise SystemExit("production-linux.json missing from the upstream package")
 
             # Fluid-NG additions
             root = HERE / "racine"
@@ -340,7 +340,7 @@ def main():
 
         out_of_scope = [n for n in archive.md5sums if not n.startswith(ALLOWED_PREFIXES)]
         if out_of_scope:
-            raise SystemExit(f"fichiers hors périmètre : {out_of_scope[:5]}")
+            raise SystemExit(f"files out of scope: {out_of_scope[:5]}")
 
         control = (HERE / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=UPSTREAM["mainteneur"], taille_kio=(archive.total_bytes + 1023) // 1024 + len(archive.dirs),

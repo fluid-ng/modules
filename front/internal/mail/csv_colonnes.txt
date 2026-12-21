@@ -1,0 +1,171 @@
+# The CSV columns of the address books, as the formats write them. One line a column (a column may hold several headers, which then go in order: the lines of a street,
+# the parts of a date). Fields: format, variant, rank, Zimbra's name of the field (several, separated by commas, when the headers are as many; none: "-"), the headers in English
+# (separated by "||"), the headers in French. A header that comes twice in a file is told by its rank among the same ones.
+#
+# Where the lines come from:
+#  - variant "server": the CSV formats the Zimbra server writes and reads (zimbra-csv, thunderbird-csv, outlook-2003-csv), taken from its exports in English and in French
+#    (testdata/csv, sha256: outlook-2003-csv-en 4a699041614b37b2aa6e4f67f56ea7f9561dc13be325fa037f00b713273f8256, outlook-2003-csv-fr b0bab572d767e58d25890e23f46c65094643f3a34feeb515c573411ae7bad7d9,
+#    thunderbird-csv-en 0645d52558badad3ed00c022fdead4fd7617228fff8b4da76ce86d65970e5979, thunderbird-csv-fr 9a5158bca270dbf96b7e923a811664878d8e4cbb161ae2fafccc9fe1c9f85fcb,
+#    zimbra-csv 8205a8cf8bb24a074d077691912e23fda02cf5476062c9f5c3e79b398670e85c in both languages). Outlook's table is the server's: it is not checked against a file Outlook wrote.
+#    Exports of a Zimbra 10.1.21 server (GA 2444), package zimbra-core 10.1.21.GA.2444.UBUNTU22.64+zcsng1.
+#  - variant "thunderbird-162": the columns Thunderbird 162.0 writes (mailnews/addrbook/modules/AddrBookUtils.sys.mjs, exportAttributes, sha256
+#    17125602552598bd369d445259c13671eabf363916fc50c146aa0117c0093cd0), and their headers in importMsgs.properties (fr 5e6390dc8fdf13cdee82ff8db09d3f4557d7577bc29a695da79d55088473d5df,
+#    en-GB 801ec1e2ce978ba39267f968a7ff9481a737ff53c8b5b0c76a0757f29498f985; Mozilla, MPL-2.0). The webmail reads this variant and never writes it.
+# Tab separated; lines that start with # are comments.
+thunderbird-csv	server	1	firstName	First Name	Prénom
+thunderbird-csv	server	2	lastName	Last Name	Nom de famille
+thunderbird-csv	server	3	fullName	Display Name	Nom à afficher
+thunderbird-csv	server	4	nickname	Nickname	Surnom
+thunderbird-csv	server	5	email	Primary Email	Adresse électronique principale
+thunderbird-csv	server	6	email2	Secondary Email	Adresse électronique secondaire
+thunderbird-csv	server	7	aimId	Screen Name	Nom de l'écran
+thunderbird-csv	server	8	workPhone	Work Phone	Tél. professionnel
+thunderbird-csv	server	9	homePhone	Home Phone	Tél. personnel
+thunderbird-csv	server	10	workFax	Fax Number	Fax
+thunderbird-csv	server	11	pager	Pager Number	Pager
+thunderbird-csv	server	12	mobilePhone	Mobile Number	Portable
+thunderbird-csv	server	13	homeStreet	Home Address||Home Address 2	Adresse privée||Adresse privée 2
+thunderbird-csv	server	14	homeCity	Home City	Ville
+thunderbird-csv	server	15	homeState	Home State	Pays/État
+thunderbird-csv	server	16	homePostalCode	Home ZipCode	Code postal
+thunderbird-csv	server	17	homeCountry	Home Country	Région
+thunderbird-csv	server	18	workStreet	Work Address||Work Address 2	Adresse professionnelle||Adresse professionnelle 2
+thunderbird-csv	server	19	workCity	Work City	Ville
+thunderbird-csv	server	20	workState	Work State	Pays/État
+thunderbird-csv	server	21	workPostalCode	Work ZipCode	Code postal
+thunderbird-csv	server	22	workCountry	Work Country	Région
+thunderbird-csv	server	23	jobTitle	Job Title	Profession
+thunderbird-csv	server	24	department	Department	Service
+thunderbird-csv	server	25	company	Organization	Société
+thunderbird-csv	server	26	workURL	Web Page 1	Site Web 1
+thunderbird-csv	server	27	homeURL	Web Page 2	Site Web 2
+thunderbird-csv	server	28	birthMonth,birthDay,birthYear	Birth Month||Birth Day||Birth Year	Mois||Jour||Année de naissance
+thunderbird-csv	server	29	custom1	Custom 1	Divers 1
+thunderbird-csv	server	30	custom2	Custom 2	Divers 2
+thunderbird-csv	server	31	custom3	Custom 3	Divers 3
+thunderbird-csv	server	32	custom4	Custom 4	Divers 4
+thunderbird-csv	server	33	notes	Notes	Notes
+outlook-2003-csv	server	1	namePrefix	Title	Titre
+outlook-2003-csv	server	2	firstName	First Name	Prénom
+outlook-2003-csv	server	3	middleName	Middle Name	Deuxième prénom
+outlook-2003-csv	server	4	lastName	Last Name	Nom
+outlook-2003-csv	server	5	nameSuffix	Suffix	Suffixe
+outlook-2003-csv	server	6	firstName,middleName,lastName	Name	Nom
+outlook-2003-csv	server	7	company	Company	Société
+outlook-2003-csv	server	8	department	Department	Service
+outlook-2003-csv	server	9	jobTitle	Job Title	Titre
+outlook-2003-csv	server	10	workStreet	Business Address	Adresse professionnelle
+outlook-2003-csv	server	11	workStreet	Business Street||Business Street 2||Business Street 3	Rue (bureau)||Rue (bureau) 2||Rue (bureau) 3
+outlook-2003-csv	server	12	workCity	Business City	Ville (bureau)
+outlook-2003-csv	server	13	workState	Business State	Dép/Région (bureau)
+outlook-2003-csv	server	14	workPostalCode	Business Postal Code	Code postal (bureau)
+outlook-2003-csv	server	15	workCountry	Business Country||Business Country/Region	Pays/Région (bureau)
+outlook-2003-csv	server	16	homeStreet	Home Address	Adresse personnelle
+outlook-2003-csv	server	17	homeStreet	Home Street||Home Street 2||Home Street 3	Rue (domicile)||Rue (domicile) 2||Rue (domicile) 3
+outlook-2003-csv	server	18	homeCity	Home City	Ville (domicile)
+outlook-2003-csv	server	19	homeState	Home State	Dép/Région (domicile)
+outlook-2003-csv	server	20	homePostalCode	Home Postal Code	Code postal (domicile)
+outlook-2003-csv	server	21	homeCountry	Home Country||Home Country/Region	Pays/Région (domicile)
+outlook-2003-csv	server	22	otherStreet	Other Street||Other Street 2||Other Street 3	Rue (autre)||Rue (autre) 2||Rue (autre) 3
+outlook-2003-csv	server	23	otherCity	Other City	Ville (autre)
+outlook-2003-csv	server	24	otherState	Other State	Dép/Région (autre)
+outlook-2003-csv	server	25	otherPostalCode	Other Postal Code	Code postal (autre)
+outlook-2003-csv	server	26	otherCountry	Other Country||Other Country/Region	Pays/Région (autre)
+outlook-2003-csv	server	27	assistant	Assistant's Phone	Téléphone de l'assistant(e)
+outlook-2003-csv	server	28	workFax	Business Fax	Télécopie (bureau)
+outlook-2003-csv	server	29	workPhone	Business Phone	Téléphone (bureau)
+outlook-2003-csv	server	30	workPhone2	Business Phone 2	Téléphone 2 (bureau)
+outlook-2003-csv	server	31	callbackPhone	Callback	Rappel
+outlook-2003-csv	server	32	carPhone	Car Phone	Téléphone (voiture)
+outlook-2003-csv	server	33	companyPhone	Company Main Phone	Téléphone société
+outlook-2003-csv	server	34	homeFax	Home Fax	Télécopie (domicile)
+outlook-2003-csv	server	35	homePhone	Home Phone	Téléphone (domicile)
+outlook-2003-csv	server	36	homePhone2	Home Phone 2	Téléphone 2 (domicile)
+outlook-2003-csv	server	37	isdn	ISDN	RNIS
+outlook-2003-csv	server	38	mobilePhone	Mobile Phone	Tél. mobile
+outlook-2003-csv	server	39	otherFax	Other Fax	Télécopie (autre)
+outlook-2003-csv	server	40	otherPhone	Other Phone	Téléphone (autre)
+outlook-2003-csv	server	41	pager	Pager	Récepteur de radiomessagerie
+outlook-2003-csv	server	42	-	Primary Phone	Téléphone principal
+outlook-2003-csv	server	43	radioPhone	Radio Phone	Radio téléphone
+outlook-2003-csv	server	44	ttyTDDPhone	TTY/TDD Phone	Téléphone TDD/TTY
+outlook-2003-csv	server	45	telex	Telex	Télex
+outlook-2003-csv	server	46	account	Account	Compte
+outlook-2003-csv	server	47	anniversary	Anniversary	Anniversaire de mariage ou fête
+outlook-2003-csv	server	48	assistantName	Assistant's Name	Nom de l'assistant(e)
+outlook-2003-csv	server	49	billingInfo	Billing Information	Informations facturation
+outlook-2003-csv	server	50	birthday	Birthday	Anniversaire
+outlook-2003-csv	server	51	-	Business Address PO Box	B.P. professionnelle
+outlook-2003-csv	server	52	-	Categories	Catégories
+outlook-2003-csv	server	53	children	Children	Enfants
+outlook-2003-csv	server	54	-	Directory Server	Serveur d'annuaire
+outlook-2003-csv	server	55	email	E-mail Address	Adresse de messagerie
+outlook-2003-csv	server	56	-	E-mail Type	Type de messagerie
+outlook-2003-csv	server	57	-	E-mail Display Name	Nom complet de l'adresse de messagerie
+outlook-2003-csv	server	58	email2	E-mail 2 Address	Adresse de messagerie 2
+outlook-2003-csv	server	59	-	E-mail 2 Type	Type de messagerie 2
+outlook-2003-csv	server	60	-	E-mail 2 Display Name	Nom complet de l'adresse de messagerie 2
+outlook-2003-csv	server	61	email3	E-mail 3 Address	Adresse de messagerie 3
+outlook-2003-csv	server	62	-	E-mail 3 Type	Type de messagerie 3
+outlook-2003-csv	server	63	-	E-mail 3 Display Name	Nom complet de l'adresse de messagerie 3
+outlook-2003-csv	server	64	gender	Gender	Sexe
+outlook-2003-csv	server	65	governmentId	Government ID Number	Code gouvernement
+outlook-2003-csv	server	66	hobby	Hobby	Passe-temps
+outlook-2003-csv	server	67	homePOBox	Home Address PO Box	Boîte postale du domicile
+outlook-2003-csv	server	68	initials	Initials	Initiales
+outlook-2003-csv	server	69	-	Internet Free Busy	Disponibilité Internet
+outlook-2003-csv	server	70	keywords	Keywords	Mots clés
+outlook-2003-csv	server	71	language	Language	Langue
+outlook-2003-csv	server	72	location	Location	Emplacement
+outlook-2003-csv	server	73	managerName	Manager's Name	Responsable
+outlook-2003-csv	server	74	mileage	Mileage	Kilométrage
+outlook-2003-csv	server	75	notes	Notes	Notes
+outlook-2003-csv	server	76	office	Office Location	Bureau
+outlook-2003-csv	server	77	organizationId	Organizational ID Number	Numéro d'identification de l'organisation
+outlook-2003-csv	server	78	otherPOBox	Other Address PO Box	Autre boîte postale
+outlook-2003-csv	server	79	-	Priority	Priorité
+outlook-2003-csv	server	80	-	Private	Privé
+outlook-2003-csv	server	81	profession	Profession	Profession
+outlook-2003-csv	server	82	referredBy	Referred By	Recommandé par
+outlook-2003-csv	server	83	sensitivity	Sensitivity	Critère de diffusion
+outlook-2003-csv	server	84	spouse	Spouse	Conjoint(e)
+outlook-2003-csv	server	85	custom1	User 1	Utilisateur 1
+outlook-2003-csv	server	86	custom2	User 2	Utilisateur 2
+outlook-2003-csv	server	87	custom3	User 3	Utilisateur 3
+outlook-2003-csv	server	88	custom4	User 4	Utilisateur 4
+outlook-2003-csv	server	89	workURL	Web Page	Page Web
+thunderbird-csv	thunderbird-162	1	firstName	First Name	Prénom
+thunderbird-csv	thunderbird-162	2	lastName	Last Name	Nom de famille
+thunderbird-csv	thunderbird-162	3	fullName	Display Name	Nom à afficher
+thunderbird-csv	thunderbird-162	4	nickname	Nickname	Surnom
+thunderbird-csv	thunderbird-162	5	email	Primary Email	Adresse e-mail principale
+thunderbird-csv	thunderbird-162	6	email2	Secondary Email	Adresse e-mail secondaire
+thunderbird-csv	thunderbird-162	7	aimId	Screen Name	Nom de l’écran
+thunderbird-csv	thunderbird-162	8	workPhone	Work Phone	Tél. professionnel
+thunderbird-csv	thunderbird-162	9	homePhone	Home Phone	Tél. personnel
+thunderbird-csv	thunderbird-162	10	workFax	Fax Number	Fax
+thunderbird-csv	thunderbird-162	11	pager	Pager Number	Pager
+thunderbird-csv	thunderbird-162	12	mobilePhone	Mobile Number	Portable
+thunderbird-csv	thunderbird-162	13	homeStreet	Home Address||Home Address 2	Adresse privée||Adresse privée 2
+thunderbird-csv	thunderbird-162	14	homeCity	Home City	Ville
+thunderbird-csv	thunderbird-162	15	homeState	Home County	Pays/État
+thunderbird-csv	thunderbird-162	16	homePostalCode	Home Post Code	Code postal
+thunderbird-csv	thunderbird-162	17	homeCountry	Home Country	Pays/Région (domicile)
+thunderbird-csv	thunderbird-162	18	workStreet	Work Address||Work Address 2	Adresse professionnelle||Adresse professionnelle 2
+thunderbird-csv	thunderbird-162	19	workCity	Work City	Ville
+thunderbird-csv	thunderbird-162	20	workState	Work County	Pays/État
+thunderbird-csv	thunderbird-162	21	workPostalCode	Work Post Code	Code postal
+thunderbird-csv	thunderbird-162	22	workCountry	Work Country	Pays/Région (bureau)
+thunderbird-csv	thunderbird-162	23	jobTitle	Job Title	Profession
+thunderbird-csv	thunderbird-162	24	department	Department	Service
+thunderbird-csv	thunderbird-162	25	company	Organisation	Société
+thunderbird-csv	thunderbird-162	26	workURL	Web Page 1	Site web 1
+thunderbird-csv	thunderbird-162	27	homeURL	Web Page 2	Site web 2
+thunderbird-csv	thunderbird-162	28	birthYear	Birth Year	Année de naissance
+thunderbird-csv	thunderbird-162	29	birthMonth	Birth Month	Mois
+thunderbird-csv	thunderbird-162	30	birthDay	Birth Day	Jour
+thunderbird-csv	thunderbird-162	31	custom1	Custom 1	Divers 1
+thunderbird-csv	thunderbird-162	32	custom2	Custom 2	Divers 2
+thunderbird-csv	thunderbird-162	33	custom3	Custom 3	Divers 3
+thunderbird-csv	thunderbird-162	34	custom4	Custom 4	Divers 4
+thunderbird-csv	thunderbird-162	35	notes	Notes	Notes

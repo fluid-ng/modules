@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# fluid-ng-spell : avant suppression. Une mise à jour ne coupe rien : postinst relance le service.
+# fluid-ng-spell: before removal. An update cuts nothing: postinst restarts the service.
 set -e
 
 case "$1" in

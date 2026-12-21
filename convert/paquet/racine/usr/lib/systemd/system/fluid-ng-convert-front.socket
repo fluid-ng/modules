@@ -1,8 +1,8 @@
-# fluid-ng-convert-front : second point d'écoute du même service, pour le webmail (aperçu). Le webmail
-# tourne sous fluid-ng-front, pas zimbra : il a SON socket, à son groupe, et n'entre pas dans le groupe
-# zimbra (qui lit l'état de Zimbra, localconfig compris). Il ne sert QUE l'aperçu (/pdf) : le webmail
-# n'a pas à lire le texte des pièces jointes. Activé seulement si le groupe fluid-ng-front existe —
-# fluid-ng-convert-config le fait, rejouable. Ni activé ni démarré par le paquet.
+# fluid-ng-convert-front: second listening point of the same service, for the webmail (preview). The webmail
+# runs as fluid-ng-front, not zimbra: it has ITS socket, in its group, and does not enter the zimbra
+# group (which reads Zimbra's state, localconfig included). It serves ONLY the preview (/pdf): the webmail
+# has no need to read the text of attachments. Enabled only if the fluid-ng-front group exists —
+# fluid-ng-convert-config does it, replayable. Neither enabled nor started by the package.
 [Unit]
 Description=fluid-ng-convert: webmail listening point (preview)
 

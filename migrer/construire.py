@@ -1,6 +1,6 @@
 """Builds fluid-ng-migrer: the script that moves a server from its zcs-ng-* names to its fluid-ng-* names.
 
-Usage : python3 -I migrer/construire.py <répertoire_sortie>
+Usage: python3 -I migrer/construire.py <output directory>
 
 The package holds the script, /usr/lib/fluid-ng/fluid-ng-migrer (0755), and its copyright (the AGPL, from the
 repository's LICENSE), nothing else. Architecture: all, no dependency and no maintainer script: each fluid-ng-*
@@ -35,9 +35,9 @@ COPYRIGHT = "usr/share/doc/fluid-ng-migrer/copyright"
 
 def copyright_text():
     """The script's licence, its text from the repository's LICENSE; no third-party component."""
-    return ("fluid-ng-migrer : le script qui fait passer un serveur de ses noms zcs-ng-* à ses noms fluid-ng-*,\n"
-            "et retour.\n"
-            "Licence : AGPL-3.0-or-later, texte ci-dessous. Aucun composant tiers.\n\n"
+    return ("fluid-ng-migrer: the script that moves a server from its zcs-ng-* names to its fluid-ng-* names,\n"
+            "and back.\n"
+            "License: AGPL-3.0-or-later, text below. No third-party component.\n\n"
             + (HERE.parent / "LICENSE").read_text(encoding="utf-8")).encode()
 
 
@@ -102,10 +102,10 @@ def main():
     root = HERE / "racine"
     found = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p.name != ".DS_Store")
     if found != [SCRIPT]:
-        raise SystemExit(f"racine/ doit tenir {SCRIPT} seul ; vu {found}")
+        raise SystemExit(f"racine/ must hold {SCRIPT} only; found {found}")
     script = root / SCRIPT
     if not os.access(script, os.X_OK):
-        raise SystemExit(f"{SCRIPT} n'est pas exécutable dans le dépôt")
+        raise SystemExit(f"{SCRIPT} is not executable in the repository")
 
     with tempfile.TemporaryDirectory(dir=out_dir) as tmp:
         tmp = Path(tmp)

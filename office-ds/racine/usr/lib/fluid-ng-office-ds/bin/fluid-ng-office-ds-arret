@@ -1,18 +1,18 @@
 #!/bin/bash
-# fluid-ng-office-ds : arrêt propre de docservice, l'ExecStop de fluid-ng-office-ds.service.
+# fluid-ng-office-ds: clean stop of docservice, the ExecStop of fluid-ng-office-ds.service.
 #
-# PUT /internal/cluster/inactive sur 127.0.0.1:8000 : docservice cesse de prendre des éditions, attend
-# les sauvegardes en cours, puis assemble les éditions encore ouvertes et les rend au serveur de courrier
-# (rappel d'état 2) ; si ce rappel échoue, il les range dans « forgotten », dans son stockage, d'où une
-# réouverture avec la même clé les reprend (le Document Server tourne en mémoire : sans cela, un arrêt
-# les perdrait). La réponse ne vient qu'à la fin : au moins 30 s, davantage si des sauvegardes tournent.
-# Passé la limite (premier argument, 300 s par défaut), on rend la main et systemd envoie SIGTERM.
+# PUT /internal/cluster/inactive on 127.0.0.1:8000: docservice stops taking edits, waits for
+# the saves in progress, then assembles the edits still open and gives them back to the mail server
+# (state callback 2); if that callback fails, it stores them in "forgotten", in its storage, from where a
+# reopening with the same key takes them back (the Document Server runs in memory: without that, a stop would
+# lose them). The answer comes only at the end: at least 30 s, more if saves are running.
+# Past the limit (first argument, 300 s by default), control is handed back and systemd sends SIGTERM.
 set -u
 limite=${1:-300}
-# docservice déjà arrêté : rien à ranger
+# docservice already stopped: nothing to store
 # Silence the connection only: "exec 3<>... 2>/dev/null" would keep stderr closed until the end.
 { exec 3<>/dev/tcp/127.0.0.1/8000; } 2>/dev/null || exit 0
 printf 'PUT /internal/cluster/inactive HTTP/1.0\r\nHost: 127.0.0.1:8000\r\nContent-Length: 0\r\n\r\n' >&3
 reponse=$(timeout "$limite" cat <&3 | tr -d '\r' | sed -n '1p;$p' | tr '\n' ' ')
-echo "fluid-ng-office-ds : arrêt propre : ${reponse:-pas de réponse en $limite s}"
+echo "fluid-ng-office-ds: clean stop: ${reponse:-no answer in $limite s}"
 exit 0

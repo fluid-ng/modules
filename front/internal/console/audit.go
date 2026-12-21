@@ -50,6 +50,8 @@ func (a *Audit) CopyTo(j *Journal) {
 type Who struct {
 	ID   string `json:"id"`
 	Name string `json:"nom"`
+	// Delegated says the administrator is a delegated one: its gestures are judged object by object, by the server.
+	Delegated bool `json:"delegue,omitempty"`
 }
 
 // Target is the object an event is about.

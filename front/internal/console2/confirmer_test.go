@@ -19,7 +19,7 @@ func TestClosingAnAccountIsConfirmedOnAPageOfItsOwn(t *testing.T) {
 	before := len(rg.admin.Hit)
 	resp, conf := rg.get("/admin/comptes/a1/fermer")
 	if resp.StatusCode != 200 || !strings.Contains(conf, "it leaves the address book and the shares") ||
-		!strings.Contains(conf, `action="/admin/comptes/a1/fermer"`) || !strings.Contains(conf, "You will be asked for your password and a code again.") {
+		!strings.Contains(conf, `action="/admin/comptes/a1/fermer"`) || !strings.Contains(conf, "You will be asked for your password again.") {
 		t.Fatalf("confirmation = %d %.800s", resp.StatusCode, conf)
 	}
 	for _, id := range rg.admin.Hit[before:] {

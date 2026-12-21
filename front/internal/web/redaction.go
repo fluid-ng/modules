@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -22,6 +23,7 @@ import (
 	nethtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/fluid-ng/modules/front/internal/blocks"
 	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
@@ -71,6 +73,9 @@ type ComposeView struct {
 	// ArchiveOffered: a reply or a forward of a message of the account, whose conversation
 	// « Envoyer et archiver » may archive; SendArchive: that is the main button (mail.FrontPrefs).
 	ArchiveOffered, SendArchive bool
+	// Held is how many seconds the source holds a message sent, for it to be taken back: the composer sends at once and offers the
+	// undo. Zero: the browser holds it (the source holds none).
+	Held int
 }
 
 // SenderOption is a choice of the composer's From list.
@@ -494,7 +499,7 @@ func (s *Server) composeOfForm(r *http.Request) (*mail.Compose, error) {
 		var images []mail.InlineUpload
 		source, inline = s.inlineOfForm(r.PostForm[inlineField], source)
 		_, domain, _ := strings.Cut(s.account(r), "@")
-		source, images = s.imagesInMessage(r.Context(), source, domain)
+		source, images = s.imagesInMessage(mail.WithMessageFile(r.Context()), source, domain) // its images are files of this message
 		red.HTML = sanitize(policySend, source)
 		red.Text = inText(red.HTML)
 		red.Inline = stillCalled(inline, red.HTML)
@@ -783,6 +788,7 @@ func (s *Server) prepare(ctx context.Context, me, kind, msgID, recipient, folder
 	// message edited as new, already carries it.
 	card := ""
 	withCard := func(v *ComposeView) *ComposeView {
+		v.Held = s.heldSeconds(ctx)
 		if card != "" && kind != "brouillon" && kind != "copie" {
 			v.Attachments = append(v.Attachments, AttachmentView{Name: l.T("Business card.vcf"), Ext: "VCF", Contact: card, Card: true})
 		}
@@ -860,6 +866,14 @@ func (s *Server) prepare(ctx context.Context, me, kind, msgID, recipient, folder
 		}
 		return withCard(v), nil
 	}
+	if kind == "copieconv" {
+		// « Send again » from a conversation: its latest message in the folder it is read from.
+		last, err := s.mailInFolder(ctx, folder, msgID)
+		if err != nil {
+			return nil, err
+		}
+		kind, msgID = "copie", last.ID
+	}
 	if kind == "fconv" {
 		v, err := s.forwardConversation(ctx, v, msgID, folder, senders, signatureOf, signatureText)
 		if err != nil {
@@ -902,7 +916,7 @@ func (s *Server) prepare(ctx context.Context, me, kind, msgID, recipient, folder
 	case "copie":
 		// Classic's « Modifier comme nouveau »: the message reopens as a new draft, recipients,
 		// subject, body and attachments, with nothing that ties it to the one it comes from.
-		v.To, v.Cc, v.Subject = m.ListTo, m.ListCc, m.Subject
+		v.To, v.Cc, v.Bcc, v.Subject = m.ListTo, m.ListCc, m.ListBcc, m.Subject
 		if v.Plain {
 			v.Text = originalText(m)
 		} else {
@@ -921,8 +935,9 @@ func (s *Server) prepare(ctx context.Context, me, kind, msgID, recipient, folder
 		}
 		v.Attachments = []AttachmentView{{Name: mail.EmlName(m.Subject), Ext: "EML", Message: m.ID}}
 	case "brouillon":
-		v.Title, v.ID, v.To, v.Cc, v.Subject = l.T("Draft"), m.ID, m.ListTo, m.ListCc, m.Subject
+		v.Title, v.ID, v.To, v.Cc, v.Bcc, v.Subject = l.T("Draft"), m.ID, m.ListTo, m.ListCc, m.ListBcc, m.Subject
 		v.Receipt, v.Importance = len(m.ReceiptTo) > 0, m.Importance
+		v.Origin, v.ReplyType, v.InReplyTo = m.Origin, m.OriginType, m.InReplyTo // what it answers or forwards, found again
 		if v.Plain {
 			v.Text = originalText(m)
 		} else {
@@ -1298,6 +1313,7 @@ func reuses(m *mail.Message) []AttachmentView {
 // newItem opens the compose panel: the fragment for htmx, or the whole page with the panel open.
 func (s *Server) newItem(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	lead := "" // the text a plugin proposed for a reply: above the quotation
 	// Several recipients chosen in a list (the contacts' selection): they come in the body, never in
 	// the address, which an access log keeps.
 	if r.Method == http.MethodPost {
@@ -1306,6 +1322,15 @@ func (s *Server) newItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		q = url.Values{"a": r.PostForm["a"]}
+		if r.PostFormValue("reponse") == "1" {
+			// A reply a plugin proposed (the proposal block): the text comes in the body, and the user sends it themselves.
+			q = url.Values{"type": {"r"}, "m": {r.PostFormValue("m")}}
+			lead = r.PostFormValue("texte")
+			if !blocks.UserText(lead, blocks.MaxMarkdown) || !blocks.ValidID(q.Get("m")) {
+				http.Error(w, lang(r).T("This request is not understood."), http.StatusBadRequest)
+				return
+			}
+		}
 	}
 	red, err := s.prepare(r.Context(), s.account(r), q.Get("type"), q.Get("m"), q.Get("a"), q.Get("d"))
 	var tooLong errTooLong
@@ -1318,6 +1343,13 @@ func (s *Server) newItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	red.CSRF = tokenCSRF(w, r)
+	if lead != "" {
+		if red.Plain {
+			red.Text = lead + "\n\n" + strings.TrimLeft(red.Text, "\n")
+		} else {
+			red.Body = template.HTML(paragraphsHTML(strings.Split(lead, "\n\n"))) + red.Body
+		}
+	}
 	// An opening that writes: only a request of the page itself (its token in the header, which htmx
 	// adds), never a link followed from elsewhere.
 	red.Unschedule = r.Method == http.MethodGet && q.Get("type") == "brouillon" && q.Get("annuler") == "1" && verifyCSRF(r)
@@ -1433,6 +1465,9 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request) {
 	if archive && !s.archivable(w, r, red) {
 		return
 	}
+	if s.sentHeld(w, r, red, archive) {
+		return
+	}
 	if err := s.store.Send(r.Context(), red); err != nil {
 		s.failure(w, r, err)
 		return
@@ -1448,6 +1483,56 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// sentHeld has the source hold the message sent, when the page asks for it (retenu) and nothing has to follow the sending (the
+// archiving, a proposal declined): the answer carries what takes it back (X-Undo, for X-Undo-Delay seconds). It says whether it
+// answered: if not, the message goes the ordinary way, held by the browser.
+func (s *Server) sentHeld(w http.ResponseWriter, r *http.Request, red *mail.Compose, archive bool) bool {
+	if s.undoer == nil || r.PostFormValue("retenu") != "1" || archive || r.PostFormValue("proposition") != "" {
+		return false
+	}
+	window := s.undoer.UndoWindow(r.Context())
+	if window <= 0 {
+		return false
+	}
+	token, err := s.undoer.SendHeld(r.Context(), red, window)
+	if err != nil {
+		s.failure(w, r, err)
+		return true
+	}
+	if token != "" {
+		w.Header().Set("X-Undo", token)
+		w.Header().Set("X-Undo-Delay", strconv.Itoa(int(window/time.Second)))
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return true
+}
+
+// heldSeconds is how long the source holds a message sent, in whole seconds; zero when it holds none.
+func (s *Server) heldSeconds(ctx context.Context) int {
+	if s.undoer != nil {
+		return int(s.undoer.UndoWindow(ctx) / time.Second)
+	}
+	return 0
+}
+
+// undo takes back a message the source holds: it returns to the drafts, and the composer reopens it as its own.
+func (s *Server) undo(w http.ResponseWriter, r *http.Request) {
+	if !s.verifyWrite(w, r) {
+		return
+	}
+	if s.undoer == nil {
+		s.failure(w, r, mail.ErrNotOffered)
+		return
+	}
+	draft, err := s.undoer.CancelSend(r.Context(), r.PostFormValue("undo"))
+	if err != nil {
+		s.failure(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"id": draft})
 }
 
 // quick sends the quick reply of the reading panel: text, added to a prepared reply like the
@@ -1473,7 +1558,8 @@ func (s *Server) quick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := sanitize(policySend, paragraphsHTML(strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n\n"))+string(v.Body))
-	red := &mail.Compose{Token: r.PostFormValue("jeton"), To: v.To, Cc: v.Cc, Subject: v.Subject, HTML: body, Text: inText(body),
+	// The draft a reply taken back is in, if it was: sent again, it replaces it (only a draft of the account's own is destroyed).
+	red := &mail.Compose{ID: r.PostFormValue("id"), Token: r.PostFormValue("jeton"), To: v.To, Cc: v.Cc, Subject: v.Subject, HTML: body, Text: inText(body),
 		Origin: v.Origin, ReplyType: v.ReplyType, InReplyTo: v.InReplyTo}
 	// The message answered, when the account includes it attached (mail.QuoteAttach), as Classic's
 	// quick reply, which goes through its composer.
@@ -1498,6 +1584,9 @@ func (s *Server) quick(w http.ResponseWriter, r *http.Request) {
 	}
 	archive := r.PostFormValue("archiver") == "1"
 	if archive && !s.archivable(w, r, red) {
+		return
+	}
+	if s.sentHeld(w, r, red, archive) {
 		return
 	}
 	if err := s.store.Send(r.Context(), red); err != nil {
@@ -1594,7 +1683,7 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	aid, err := s.store.Upload(r.Context(), name, r.Header.Get("Content-Type"), r.Body)
+	aid, err := s.store.Upload(mail.WithMessageFile(r.Context()), name, r.Header.Get("Content-Type"), r.Body)
 	switch {
 	case errors.Is(err, mail.ErrTooLarge):
 		http.Error(w, lang(r).T("File too big."), http.StatusRequestEntityTooLarge)

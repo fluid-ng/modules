@@ -3,6 +3,8 @@
 package console2
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,6 +17,20 @@ func signed(t *testing.T) (*rig, string) {
 	rg := newRig(t)
 	rg.admin.Answers["domain"] = domainDoc // the pages that make an address in a domain read its name
 	rg.signIn("root@example.test", "right")
+	_, home := rg.get("/admin/")
+	return rg, tokenOf(t, home)
+}
+
+// signedWithFactor is signed(t) for an administrator who has a second factor: the code is asked at the sign-in, and given.
+func signedWithFactor(t *testing.T) (*rig, string) {
+	t.Helper()
+	rg := newRig(t)
+	rg.admin.Answers["domain"] = domainDoc
+	rg.core.Factor["root@example.test"] = "123456"
+	_, page := rg.signIn("root@example.test", "right")
+	if resp, _ := rg.post("/admin/connexion/code", tokenOf(t, page), url.Values{"code": {"123456"}}); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("the code of the sign-in = %d", resp.StatusCode)
+	}
 	_, home := rg.get("/admin/")
 	return rg, tokenOf(t, home)
 }
@@ -226,8 +242,7 @@ func TestAGestureOfAnAccountReachesTheServiceAndComesBackToTheAccount(t *testing
 
 // Closing an account asks the proof: the gesture waits, and is replayed with the new token.
 func TestClosingAnAccountAsksTheProofThenCloses(t *testing.T) {
-	rg, tok := signed(t)
-	rg.core.Factor["root@example.test"] = "123456"
+	rg, tok := signedWithFactor(t)
 	rg.admin.Refuse["account-close"] = Refusal{Status: 403, Code: "reauth"}
 	resp, _ := rg.post("/admin/comptes/a1/fermer", tok, nil)
 	if resp.Header.Get("Location") != "/admin/preuve" {
@@ -345,5 +360,120 @@ func TestTheContactInTheDomainItselfIsSaidOutsideIt(t *testing.T) {
 	resp, page := rg.post("/admin/domaines", tok, url.Values{"nom": {"new.test"}, "contact": {"c@new.test"}})
 	if resp.StatusCode != 422 || !strings.Contains(page, "This address is in the domain itself or in one of its alias domains: the contact of the contract must be outside them.") {
 		t.Errorf("in_domain = %d %.400s", resp.StatusCode, page)
+	}
+}
+
+// The home page says the alerts in progress: none when the core serves and its servers are up; the core that does not
+// serve and a server that is down, with the date its state began, when they are.
+func TestTheHomeSaysTheAlertsInProgress(t *testing.T) {
+	rg := newRig(t)
+	if resp, _ := rg.signIn("root@example.test", "right"); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("sign in: %d", resp.StatusCode)
+	}
+	_, page := rg.get("/admin/")
+	if !strings.Contains(page, "Alerts in progress") || !strings.Contains(page, "No alert in progress.") {
+		t.Errorf("a quiet server: %.600s", page)
+	}
+	rg.core.mu.Lock()
+	rg.core.NotServing = "the base does not answer"
+	rg.core.StatusDown = []map[string]any{{"name": "mta", "down": true, "since": "2026-12-16T11:30:00Z"}}
+	rg.core.mu.Unlock()
+	_, page = rg.get("/admin/")
+	for _, want := range []string{"The core is not serving. the base does not answer", "mta is down.", "since 2026-12-16 11:30:00"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("alerts in progress lack %q: %.800s", want, page)
+		}
+	}
+	if strings.Contains(page, "No alert in progress.") {
+		t.Errorf("an alert and none: %.600s", page)
+	}
+}
+
+// The home says the accounts that have an alert, as /alerts says them: the address (a link to the account), the kind in words (one
+// that the console does not know as it comes), since when, until when the lock holds, the clients' prefixes for a global
+// administrator; and says when the list is longer or incomplete.
+func TestTheHomeSaysTheAccountsWithAnAlert(t *testing.T) {
+	rg := newRig(t)
+	if resp, _ := rg.signIn("root@example.test", "right"); resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("sign in: %d", resp.StatusCode)
+	}
+	_, page := rg.get("/admin/")
+	if !strings.Contains(page, "Accounts with an alert") || !strings.Contains(page, "No account with an alert.") {
+		t.Errorf("no alert: %.600s", page)
+	}
+	doc := `{"alerts":[
+	 {"domain":"d1","account":"a1","address":"claire@example.test","kind":"password_locked","first_at":"2026-12-16T11:00:00.123456Z","last_at":"2026-12-16T11:59:00Z","events":5,"until":"2026-12-16T12:30:00.5Z","prefixes":["203.0.113.0/24"]},
+	 {"domain":"d1","account":"a2","address":"","kind":"something_new","first_at":"2026-12-16T11:30:00Z","last_at":"2026-12-16T11:31:00Z","events":1,"until":null,"prefixes":[]}],
+	 "more":true,"partial":true,"read_at":"2026-12-16T12:00:00Z"}`
+	rg.core.mu.Lock()
+	rg.core.Alerts = &doc
+	rg.core.mu.Unlock()
+	_, page = rg.get("/admin/")
+	for _, want := range []string{`href="/admin/comptes/a1">claire@example.test</a>`, "The password is locked after wrong attempts.", "203.0.113.0/24",
+		"2026-12-16 11:00:00", "2026-12-16 12:30:00", `href="/admin/comptes/a2">a2</a>`, ">something_new<", "There are more than 200.",
+		"The list is incomplete: read again in a moment."} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the alerts lack %q: %.1500s", want, page)
+		}
+	}
+	if strings.Contains(page, "No account with an alert.") {
+		t.Errorf("alerts and none: %.600s", page)
+	}
+}
+
+// The fake core refuses as the real one does: another method (405, Allow: GET), another parameter and a domain given twice (400).
+func TestTheFakeCoreRefusesAlertsAsTheRealOneDoes(t *testing.T) {
+	f, c := newFakeCore(t)
+	f.Admins["root@example.test"] = "right"
+	ctx := context.Background()
+	_, tok, err := c.Login(ctx, "203.0.113.9", "root@example.test", "right")
+	if err != nil || tok.Token == "" {
+		t.Fatalf("login: %v %+v", err, tok)
+	}
+	for _, d := range []string{"", "d1"} {
+		if _, err := c.Alerts(ctx, "203.0.113.9", tok.Token, d); err != nil {
+			t.Errorf("alerts %q: %v", d, err)
+		}
+	}
+	var out AlertList
+	for _, c2 := range []struct {
+		method, path string
+		status       int
+	}{{http.MethodPost, "/alerts", http.StatusMethodNotAllowed}, {http.MethodGet, "/alerts?x=1", http.StatusBadRequest},
+		{http.MethodGet, "/alerts?domain=a&domain=b", http.StatusBadRequest}} {
+		err := c.do(ctx, "203.0.113.9", tok.Token, c2.method, c2.path, nil, &out)
+		var rf *Refusal
+		if !errors.As(err, &rf) || rf.Status != c2.status {
+			t.Errorf("%s %s: %v, want %d", c2.method, c2.path, err, c2.status)
+		}
+	}
+}
+
+// A core that does not know /alerts (an older one) leaves the section out of the home, without a message.
+func TestTheHomeLeavesTheAccountAlertsOutOfAnOlderCore(t *testing.T) {
+	rg := newRig(t)
+	rg.core.NoAlerts = true
+	rg.signIn("root@example.test", "right")
+	_, page := rg.get("/admin/")
+	if strings.Contains(page, "Accounts with an alert") || strings.Contains(page, "This is not there any more.") || !strings.Contains(page, "Alerts in progress") {
+		t.Errorf("an older core: %.800s", page)
+	}
+}
+
+// A delegate has the section too, on its home, for its domains: the core gives it no prefix (null), and none is shown.
+func TestTheDelegatesHomeSaysItsAccountsWithAnAlert(t *testing.T) {
+	rg, _ := delegateRig(t)
+	doc := `{"alerts":[{"domain":"d1","account":"a1","address":"claire@example.test","kind":"factor_blocked","first_at":"2026-12-16T11:00:00Z","last_at":"2026-12-16T11:59:00Z","events":3,"until":null,"prefixes":null}],"more":false,"partial":false,"read_at":"2026-12-16T12:00:00Z"}`
+	rg.core.mu.Lock()
+	rg.core.Alerts = &doc
+	rg.core.mu.Unlock()
+	_, page := rg.get("/admin/")
+	for _, want := range []string{"Accounts with an alert", `href="/admin/comptes/a1">claire@example.test</a>`, "The second factor is blocked after wrong codes."} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the delegate's alerts lack %q: %.900s", want, page)
+		}
+	}
+	if strings.Contains(page, "203.0.113") || strings.Contains(page, `class="secondaire">null`) {
+		t.Errorf("a prefix shown to a delegate: %.900s", page)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -33,36 +34,102 @@ type fakeCore struct {
 
 	// JMAP, for the token tok-a: the folders of the account, its quota, its identities, and how many times each
 	// method was called.
-	Mailboxes   []map[string]any
-	Quota       []map[string]any
-	Identities  []map[string]any
-	Called      map[string]int
-	Emails      []map[string]any  // the Emails of the account, by the properties of RFC 8621
-	MaxGet      int               // maxObjectsInGet of the session; 0 is the core's 500
-	MaxCalls    int               // maxCallsInRequest of the session; 0 is the core's 64: a longer request is refused whole
-	Blobs       map[string]string // the blobs of the account, by identifier
-	Downloads   []string          // what was asked of the download address
-	Events      string            // what the event source says when nothing changed, then closes
-	StateID     string            // the state of the account as the event source numbers it; "" is the first
-	SourcesFull bool              // the event source answers 429
-	Sources     []string          // the queries of the event sources opened, with their Last-Event-ID
+	Mailboxes       []map[string]any
+	Quota           []map[string]any
+	Identities      []map[string]any
+	Called          map[string]int
+	Emails          []map[string]any      // the Emails of the account, by the properties of RFC 8621
+	MaxGet          int                   // maxObjectsInGet of the session; 0 is the core's 500
+	QueryCap        int                   // the most ids a ContactCard/query gives; 0 is no cap
+	made            int                   // the Emails the fake made by a creation
+	Uploads         map[string]fakeUpload // the files uploaded and not yet in a message, by blob identifier
+	MaxUpload       int64                 // maxSizeUpload, and the octets of blobs a message takes; 0 is 1 000 000
+	UploadStatus    int                   // when set, the upload answers this status with the problem UploadType
+	UploadType      string
+	Submissions     []map[string]any  // the EmailSubmissions the fake made
+	MaxRcpt         int               // the recipients of one message; 0 is the core's 100
+	MaxDay          int               // the recipients of the account in a day; 0 is the core's 1000
+	PrefsSetFails   bool              // Preferences/set refuses what it is given
+	BooksMade       int               // the address books the front made
+	cids            map[string]string // the creation identifiers of the request, and what they made (RFC 8620, 5.3)
+	NoSubmission    bool              // the core does not know EmailSubmission/set
+	LoseAnswer      bool              // the answer of the next request that submits is lost, after it was done
+	NoFutureRelease bool              // the core does not list FUTURERELEASE among its submission extensions
+	MaxDelayed      int64             // maxDelayedSend in seconds; 0 is the core's 600, -1 none
+	NoMDN           bool              // the core does not offer MDN/send
+	MaxTags         int               // the labels an account may have; 0 is the core's 200
+	NoAccountTags   bool              // the labels are in the capabilities of the session and not of the account
+	Tags            []map[string]any  // the labels of the account (Tag/get); nil: the core has none
+	MDNPerDay       int               // the receipts of the account in a day; 0 is the core\'s 100
+	Receipts        []map[string]any  // the read receipts the fake queued
+	SkipThen        bool              // the core does not make the onSuccessUpdateEmail of a submission
+	then            any               // the answer of the Email/set that follows an EmailSubmission/set
+	MaxSet          int               // maxObjectsInSet of the session; 0 is the core's 500
+	MaxCalls        int               // maxCallsInRequest of the session; 0 is the core's 64: a longer request is refused whole
+	Blobs           map[string]string // the blobs of the account, by identifier
+	Downloads       []string          // what was asked of the download address
+	Events          string            // what the event source says when nothing changed, then closes
+	StateID         string            // the state of the account as the event source numbers it; "" is the first
+	SourcesFull     bool              // the event source answers 429
+	Sources         []string          // the queries of the event sources opened, with their Last-Event-ID
 	// Shared are the accounts that share with the account of tok-a, by identifier, as the session lists them (RFC 9670,
 	// 1.4): the core answers for them the methods it declares for a shared account, and accountNotFound to the rest.
 	Shared map[string]*fakeShare
+	// The contacts of the account (RFC 9610): its address books and its cards; nil Books: the core has none (see fakecontacts_test.go).
+	Books []map[string]any
+	Cards []map[string]any
+	// StaleSets is how many of the next ContactCard/set that ask for a state are refused as stateMismatch: the card changed since it was read.
+	StaleSets int
+	// Sharing: the core has JMAP sharing's own capability (a folder's shareWith, the domain's row); ShareStates is how many times the
+	// sharing of each type changed.
+	Sharing bool
+	// VCard: the core has the vCard files (ContactCard/parse and /export). ExportFull: its uploads are over their quota. SetFailsAt: the nth
+	// ContactCard/set is a failure of the server. DupWords: how the core says a uid is taken (the front reads the property, not the words).
+	MaxRequest        int  // maxSizeRequest of the session, when not 0
+	NoUploadURL       bool // the session gives no uploadUrl
+	VCard, ExportFull bool
+	SetFailsAt        int
+	DupWords          string
+	Exports           []map[string]any // what the front asked of ContactCard/export
+	StaleShares       int              // how many of the next sets of sharing that ask for a state find another has just shared: its row is there, the state moved
+	ShareStates       map[string]int
+	// Patches are the patches the front sent to ContactCard/set, in order: what it wrote of a card, and only that.
+	Patches []map[string]any
+	// Principals are the entries of the directory beyond the token's own and the shares': the directory the front reads for its
+	// « gal » address book.
+	Principals []map[string]any
+	// The calendars of the account (JMAP Calendars): its calendars and its events as JSCalendar objects; nil Calendars: the core has none
+	// (see fakecalendar_test.go). Prefs is the account's Preferences, nil: the core has none. Sets are what the front wrote of the
+	// calendars; Queries are the CalendarEvent/query it sent, in order.
+	Calendars, CalEvents, CalIdentities []map[string]any
+	StaleTimes                          int // the next so many CalendarEvent/set under an ifInState find the events changed since (stateMismatch)
+	Prefs                               map[string]any
+	Sets                                []map[string]any
+	Queries                             []map[string]any
+	OccurrenceCache                     []map[string]any
+	Copies                              []map[string]any // what the front asked of CalendarEvent/copy
+	QueryClamp                          int              // the most ids a CalendarEvent/query gives; 0 is the core's 1000
+	PrefsFail                           bool             // Preferences/get fails
 	// Methods answer the other calls: the arguments in, the answer out.
 	Methods map[string]func(args map[string]any) any
 }
 
 // fakeShare is an account that shares folders with the account of tok-a.
 type fakeShare struct {
-	Name      string // its address, as the GAL gives it
+	Name      string           // its address, as the GAL gives it
+	Books     []map[string]any // its address books, shared with the token's account; nil: it shares none
+	Cards     []map[string]any
+	Calendars []map[string]any // its calendars, shared with the token's account; nil: it shares none
+	CalEvents []map[string]any
 	Mailboxes []map[string]any
 	Emails    []map[string]any
 	Blobs     map[string]string
 }
 
 // sharedMethods are the methods the core declares for a shared account (README « Les comptes partagés »).
-var sharedMethods = map[string]bool{"Mailbox/get": true, "Mailbox/set": true, "Email/get": true, "Email/query": true, "Thread/get": true, "Identity/get": true}
+var sharedMethods = map[string]bool{"Mailbox/get": true, "Mailbox/set": true, "Email/get": true, "Email/query": true, "Email/set": true, "Thread/get": true, "Identity/get": true,
+	"Calendar/get": true, "Calendar/set": true, "CalendarEvent/get": true, "CalendarEvent/query": true, "CalendarEvent/set": true, "CalendarEvent/copy": true, "ParticipantIdentity/get": true,
+	"AddressBook/get": true, "ContactCard/get": true, "ContactCard/query": true, "ContactCard/set": true, "ContactCard/parse": true, "ContactCard/export": true}
 
 type seen struct {
 	Method, Path, IP, Auth string
@@ -96,9 +163,13 @@ func refuse(w http.ResponseWriter, status int, kind string) {
 }
 
 func (f *fakeCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/jmap/upload/") {
+		f.upload(w, r)
+		return
+	}
 	var body map[string]any
 	if r.Body != nil {
-		json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&body)
+		json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body) // the core takes a card of 128 KiB
 	}
 	ip := r.Header.Get("X-Real-IP")
 	f.mu.Lock()
@@ -180,24 +251,64 @@ func (f *fakeCore) session(w http.ResponseWriter, r *http.Request, reply func(an
 		return
 	}
 	accounts := map[string]any{"A1": map[string]any{"name": "a@example.org", "isPersonal": true, "isReadOnly": false,
-		"accountCapabilities": map[string]any{capMail: map[string]any{}, capQuota: map[string]any{}}}}
+		"accountCapabilities": f.accountCaps()}}
 	f.mu.Lock()
 	for id, sh := range f.Shared {
 		// The session lists the accounts that share a folder the token is subscribed to.
-		if !slices.ContainsFunc(sh.Mailboxes, func(b map[string]any) bool { return b["isSubscribed"] == true }) {
+		if sh.Books == nil && !slices.ContainsFunc(sh.Calendars, func(c map[string]any) bool { return c["isSubscribed"] == true }) &&
+			!slices.ContainsFunc(sh.Mailboxes, func(b map[string]any) bool { return b["isSubscribed"] == true }) {
 			continue
 		}
-		accounts[id] = map[string]any{"name": sh.Name, "isPersonal": false, "isReadOnly": false,
-			"accountCapabilities": map[string]any{capMail: map[string]any{}}}
+		caps := map[string]any{capMail: map[string]any{}}
+		if sh.Books != nil {
+			caps[capContacts] = map[string]any{}
+		}
+		if sh.Calendars != nil {
+			caps[capCalendars] = map[string]any{}
+		}
+		accounts[id] = map[string]any{"name": sh.Name, "isPersonal": false, "isReadOnly": false, "accountCapabilities": caps}
+	}
+	f.mu.Unlock()
+	caps := map[string]any{capCore: map[string]any{"maxObjectsInGet": f.maxGet(), "maxObjectsInSet": f.maxSet(), "maxCallsInRequest": f.maxCalls(), "maxSizeUpload": f.maxUpload()}, capMail: map[string]any{}, capQuota: map[string]any{}, capPrincipals: map[string]any{}}
+	f.mu.Lock()
+	if f.MaxRequest > 0 {
+		caps[capCore].(map[string]any)["maxSizeRequest"] = f.MaxRequest
+	}
+	if !f.NoMDN {
+		caps[capMDN] = map[string]any{}
+	}
+	sub := map[string]any{"maxDelayedSend": f.maxDelayed()}
+	if !f.NoFutureRelease { // the extension HOLDFOR is, with its longest interval and its latest date (RFC 4865)
+		sub["submissionExtensions"] = map[string]any{"FUTURERELEASE": []string{strconv.FormatInt(f.maxDelayed(), 10), "2030-01-02T03:04:05Z"}}
+	}
+	caps[capSubmission] = sub
+	if f.Tags != nil {
+		caps[capTags] = map[string]any{}
+	}
+	if f.Books != nil {
+		caps[capContacts] = map[string]any{}
+	}
+	if f.Calendars != nil {
+		caps[capCalendars] = map[string]any{}
+	}
+	if f.Prefs != nil {
+		caps[capPreferences] = map[string]any{}
+	}
+	if f.Sharing {
+		caps[capSharing] = map[string]any{}
+	}
+	if f.VCard {
+		caps[capVCard] = map[string]any{}
 	}
 	f.mu.Unlock()
 	reply(map[string]any{
 		"username":        "a@example.org",
 		"accounts":        accounts,
-		"primaryAccounts": map[string]string{capMail: "A1", capQuota: "A1"},
-		"capabilities":    map[string]any{capCore: map[string]any{"maxObjectsInGet": f.maxGet(), "maxCallsInRequest": f.maxCalls()}, capMail: map[string]any{}, capQuota: map[string]any{}, capPrincipals: map[string]any{}},
+		"primaryAccounts": f.primaryAccounts(),
+		"capabilities":    caps,
 		"apiUrl":          "https://mail.public.example/jmap/api",
 		"downloadUrl":     "https://mail.public.example/jmap/download/{accountId}/{blobId}/{name}?type={type}",
+		"uploadUrl":       map[bool]string{true: "", false: "https://mail.public.example/jmap/upload/{accountId}"}[f.NoUploadURL],
 		"eventSourceUrl":  "https://mail.public.example/jmap/eventsource?types={types}&closeafter={closeafter}&ping={ping}",
 	})
 }
@@ -221,6 +332,7 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 		json.NewEncoder(w).Encode(map[string]any{"type": "urn:ietf:params:jmap:error:limit", "limit": "maxCallsInRequest"})
 		return
 	}
+	f.cids = map[string]string{}
 	results := map[string]any{} // the answers so far by call identifier, for the back references (RFC 8620, 3.7)
 	calls, _ := body["methodCalls"].([]any)
 	for _, c := range calls {
@@ -243,9 +355,16 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 		restore := func() {}
 		if share != nil {
 			// The account's mail is the shared one's for this call.
-			ownBoxes, ownEmails, ownBlobs := f.Mailboxes, f.Emails, f.Blobs
-			f.Mailboxes, f.Emails, f.Blobs = share.Mailboxes, share.Emails, share.Blobs
-			restore = func() { f.Mailboxes, f.Emails, f.Blobs = ownBoxes, ownEmails, ownBlobs }
+			ownBoxes, ownEmails, ownBlobs, ownBooks, ownCards := f.Mailboxes, f.Emails, f.Blobs, f.Books, f.Cards
+			ownCals, ownEvents := f.Calendars, f.CalEvents
+			f.Mailboxes, f.Emails, f.Blobs, f.Books, f.Cards = share.Mailboxes, share.Emails, share.Blobs, share.Books, share.Cards
+			f.Calendars, f.CalEvents = share.Calendars, share.CalEvents
+			restore = func() {
+				share.Cards = f.Cards // what a write changed in the share stays there
+				share.Calendars, share.CalEvents = f.Calendars, f.CalEvents
+				f.Mailboxes, f.Emails, f.Blobs, f.Books, f.Cards = ownBoxes, ownEmails, ownBlobs, ownBooks, ownCards
+				f.Calendars, f.CalEvents = ownCals, ownEvents
+			}
 		}
 		// What the core refuses, as the core refuses it: a property it does not know, more ids than maxObjectsInGet.
 		if typ, text := f.refuses(name, args); typ != "" {
@@ -257,30 +376,56 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 		var res any
 		switch name {
 		case "Mailbox/get":
-			res = map[string]any{"accountId": args["accountId"], "state": "s", "list": f.Mailboxes, "notFound": []string{}}
+			boxes := f.Mailboxes
+			if args["ids"] != nil {
+				boxes = byIDs(f.Mailboxes, strs(args["ids"]))
+			}
+			res = map[string]any{"accountId": args["accountId"], "state": f.stateOf("Mailbox"), "list": boxes, "notFound": []string{}}
 		case "Principal/get":
-			// The directory: the token's own principal with its account, and the owners that share with it (subscribed
-			// to or not), each with its account.
-			list := []map[string]any{{"id": "P-A", "name": "Alice A", "email": "a@example.org", "accounts": map[string]any{"A1": map[string]any{}}}}
-			for id, sh := range f.Shared {
-				list = append(list, map[string]any{"id": "P-" + id, "name": sh.Name, "email": sh.Name, "accounts": map[string]any{id: map[string]any{}}})
+			// The directory: the token's own principal with its account, the owners that share with it (subscribed to or
+			// not), each with its account, and the entries the test adds; the ids asked, or all of them.
+			list := f.principalList()
+			if ids := strs(args["ids"]); args["ids"] != nil {
+				list = byIDs(list, ids)
 			}
-			res = map[string]any{"accountId": args["accountId"], "state": "s", "list": list, "notFound": []string{}}
+			res = map[string]any{"accountId": args["accountId"], "state": "s", "list": pickProps(list, strs(args["properties"])), "notFound": []string{}}
 		case "Mailbox/set":
-			updated, notUpdated := map[string]any{}, map[string]any{}
-			ups, _ := args["update"].(map[string]any)
-			for id, patch := range ups {
-				i := slices.IndexFunc(f.Mailboxes, func(b map[string]any) bool { return b["id"] == id })
-				if i < 0 {
-					notUpdated[id] = map[string]string{"type": "notFound"}
-					continue
-				}
-				for k, v := range patch.(map[string]any) {
-					f.Mailboxes[i][k] = v
-				}
-				updated[id] = nil
+			if isShareSet(args) {
+				res = f.shareSet("Mailbox", f.Mailboxes, args)
+			} else {
+				res = f.mailboxSet(args)
 			}
-			res = map[string]any{"accountId": args["accountId"], "oldState": "s", "newState": "s2", "updated": updated, "notUpdated": notUpdated}
+		case "EmailSubmission/set":
+			if f.NoSubmission {
+				restore()
+				out = append(out, []any{"error", map[string]string{"type": "unknownMethod"}, id})
+				continue
+			}
+			res, f.then = f.submissionSet(args)
+		case "Tag/set":
+			res = f.tagSet(args)
+		case "Tag/get":
+			res = map[string]any{"accountId": args["accountId"], "state": "s", "list": f.Tags, "notFound": []string{}}
+		case "MDN/send":
+			var then any
+			if res, then = f.mdnSend(args); res == nil {
+				restore()
+				out = append(out, []any{"error", map[string]string{"type": "invalidArguments"}, id})
+				continue
+			}
+			f.then = then
+		case "EmailSubmission/query", "EmailSubmission/get":
+			if f.NoSubmission {
+				restore()
+				out = append(out, []any{"error", map[string]string{"type": "unknownMethod"}, id})
+				results[id] = map[string]any{}
+				continue
+			}
+			if name == "EmailSubmission/get" {
+				res = f.submissionGet(args)
+			} else {
+				res = f.submissionQuery(args)
+			}
 		case "Quota/get":
 			res = map[string]any{"accountId": args["accountId"], "state": "s", "list": f.Quota, "notFound": []string{}}
 		case "Identity/get":
@@ -290,6 +435,10 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 				f.mu.Unlock()
 				res = m(args)
 				f.mu.Lock()
+			} else if r, ok := f.contactMethod(name, args); ok {
+				res = r
+			} else if r, ok := f.calendarMethod(name, args); ok {
+				res = r
 			} else if r, ok := f.mailMethod(name, args); ok {
 				res = r
 			} else {
@@ -304,6 +453,16 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 		_ = json.Unmarshal(b, &plain)
 		results[id] = plain
 		out = append(out, []any{name, res, id})
+		if f.then != nil {
+			out = append(out, []any{"Email/set", f.then, id})
+			f.then = nil
+		}
+		if name == "EmailSubmission/set" && f.LoseAnswer {
+			// The request was served and the answer never came back.
+			f.LoseAnswer = false
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 	}
 	reply(map[string]any{"methodResponses": out, "sessionState": "s"})
 }

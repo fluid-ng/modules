@@ -155,8 +155,8 @@ func TestConvertRefusals(t *testing.T) {
 		wantRetry string
 		words     string
 	}{
-		{http.StatusRequestEntityTooLarge, "", "", http.StatusRequestEntityTooLarge, "", "trop gros pour un aperçu"},
-		{http.StatusUnsupportedMediaType, "", "", http.StatusUnsupportedMediaType, "", "n’a pas d’aperçu"},
+		{http.StatusRequestEntityTooLarge, "", "", http.StatusConflict, "", "trop gros pour un aperçu"},
+		{http.StatusUnsupportedMediaType, "", "", http.StatusConflict, "", "n’a pas d’aperçu"},
 		{http.StatusServiceUnavailable, "7", "", http.StatusServiceUnavailable, "7", "réessayez dans un moment"},
 		{http.StatusServiceUnavailable, "99999", "", http.StatusServiceUnavailable, "", "réessayez dans un moment"},
 		{http.StatusServiceUnavailable, "bientôt", "", http.StatusServiceUnavailable, "", "réessayez dans un moment"},
@@ -202,7 +202,7 @@ func TestConvertUnreachableAndTooBig(t *testing.T) {
 	}
 	f := newFalseConvert(t)
 	_, h, _ = serverConvert(t, f.socket, func(s *demo.Store) mail.Store { return sizedAttachment{s, maxConvertInput + 1} })
-	if res, body := get(t, h, docxPreview, nil); res.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(body, "trop gros") {
+	if res, body := get(t, h, docxPreview, nil); res.StatusCode != http.StatusConflict || !strings.Contains(body, "trop gros") {
 		t.Errorf("trop gros : code %d, %q", res.StatusCode, body)
 	}
 	waitFor(t, func() bool { return f.count() == 1 })

@@ -149,6 +149,7 @@ func TestMessageReadsItsPartsAndItsHeaders(t *testing.T) {
 	f.Mailboxes = []map[string]any{box("u-inbox", "Inbox", nil, "inbox", 1, 1, 1)}
 	e := email("m1", "t1", "u-inbox", "2026-12-01T10:00:00Z")
 	e["cc"] = person("Carol", "carol@example.org")
+	e["bcc"] = person("Dave", "dave@example.org")
 	e["replyTo"] = person("List", "list@example.org")
 	e["headers"] = []map[string]any{{"name": "List-Id", "value": " News <news.example.org>"},
 		{"name": "Disposition-Notification-To", "value": "Bob B <bob@example.org>"}, {"name": "X-Other", "value": "x"}}
@@ -174,6 +175,9 @@ func TestMessageReadsItsPartsAndItsHeaders(t *testing.T) {
 	if m.Inline["logo@x"] != "3" || len(m.Attachments) != 2 || m.Attachments[0].Name != "doc.pdf" || m.Attachments[0].Ext != "PDF" ||
 		m.Attachments[0].Part != "4" || m.Attachments[1].Name == "" {
 		t.Errorf("inline %v attachments %+v", m.Inline, m.Attachments)
+	}
+	if len(m.ListBcc) != 1 || m.ListBcc[0].Email != "dave@example.org" {
+		t.Errorf("blind copy = %+v", m.ListBcc)
 	}
 	if m.Cc != "Carol" || len(m.ListCc) != 1 || m.ReplyTo.Email != "list@example.org" || m.ListID != "news.example.org" ||
 		len(m.ReceiptTo) != 1 || m.ReceiptTo[0].Email != "bob@example.org" || !m.Unread || !m.Charge {
@@ -469,5 +473,26 @@ func TestTheHTMLIsTheCoreDecodedAndNeverReadAgain(t *testing.T) {
 	}
 	if len(f.Downloads) != 0 {
 		t.Errorf("a blob was read to read a message: %v", f.Downloads)
+	}
+}
+
+// The calendar's page also asks for the events of the calendar, when the core offers them; the mail's page asks for the mail alone.
+func TestWaitForChangeAsksForTheCalendarOnItsPage(t *testing.T) {
+	for _, c := range []struct {
+		agenda, calendars bool
+		types             string
+	}{{false, true, "Email%2CMailbox%2CThread"}, {true, true, "Email%2CMailbox%2CThread%2CCalendarEvent%2CCalendar"}, {true, false, "Email%2CMailbox%2CThread"}} {
+		s, f, ctx := loggedIn(t)
+		if c.calendars {
+			withCalendars(f)
+		}
+		f.Events = "event: ping\ndata: {\"interval\":30}\n\n"
+		st := mail.WaitState{Agenda: c.agenda}
+		if _, err := s.WaitForChange(ctx, &st); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.Sources) == 0 || !strings.HasPrefix(f.Sources[0], "types="+c.types+"&") {
+			t.Errorf("%+v: %q", c, f.Sources)
+		}
 	}
 }

@@ -2,8 +2,8 @@
 
 // Package adminapi is the gateway's administration socket: the console asks there for the gestures of the administrator (open
 // or close a domain or an account, change a domain's policy, revoke grants' files, list), which internal/gateway/admin does
-// for the command line too. One POST per gesture, a JSON body read strictly, and the Zimbra token of a global administrator
-// in X-Admin-Token, proved before a byte of the body is decoded. Every gesture writes its lines to the gateway's audit log
+// for the command line too. One POST per gesture, a JSON body read strictly, and the Zimbra token of an administrator, global or
+// delegated, in X-Admin-Token, proved before a byte of the body is decoded. Every gesture writes its lines to the gateway's audit log
 // as the command line does: the intention before an act that opens, and no act when it cannot be written; the lines of the
 // result, and of each grant revoked, after.
 //
@@ -57,14 +57,17 @@ var (
 )
 
 // Identity is the administrator the token proved.
-type Identity struct{ ID, Name string }
+type Identity struct {
+	ID, Name  string
+	Delegated bool // a delegated administrator: judged object by object (Scope), never as a global one
+}
 
-// ErrNotAdmin is what a Verifier answers when the token is not a global administrator's administration token: a refusal. Any
+// ErrNotAdmin is what a Verifier answers when the token is neither a global nor a delegated administrator's administration token: a refusal. Any
 // other error is a failure to prove (the administration port does not answer, its certificate, a wrong admin_soap): the socket says
 // 503, and the supervision sees a failure, not a run of refused tokens.
 var ErrNotAdmin = errors.New("adminapi: the token is not a global administrator's")
 
-// Verifier proves that the token is a global administrator's administration token, and says whose.
+// Verifier proves that the token is an administrator's administration token, and says whose and of which kind.
 type Verifier func(ctx context.Context, token string) (Identity, error)
 
 // Config is what the handler needs.
@@ -78,6 +81,9 @@ type Config struct {
 	Log    *slog.Logger
 	// Alert is told what the supervision must see: a refused token. Nil: nothing.
 	Alert func(code, detail string)
+	// Scope reads, with the administrator's token, the rights a delegated administrator holds on one domain or one account. Nil: a
+	// delegated administrator is refused, as before.
+	Scope Scope
 	// Secret says the grants made from now on hold an MCP secret (the list says so to the console).
 	Secret bool
 }
@@ -110,6 +116,7 @@ type request struct {
 	token string // the administrator's, for the time of the gesture: serve clears it when the gesture ends
 	ctx   context.Context
 	trail *recorder
+	rc    *reach // a delegate's reach, read once for the request (delegate.go)
 }
 
 // finder is the Finder of the gestures: it reads the account with the administrator's token, in the context of the request.
@@ -154,6 +161,10 @@ func (h *handler) serve(gesture func(*request) (any, *Failure)) http.HandlerFunc
 				h.Alert("admin_port_unreachable", "administration socket: the administrator's token could not be proved, the administration port does not answer as expected")
 			}
 			h.answer(w, nil, fail(http.StatusServiceUnavailable, "verify_unavailable", "the token could not be proved"))
+			return
+		}
+		if who.Delegated && h.Scope == nil {
+			h.refuse(w, r, "not_global_admin", "the token is not a global administrator's administration token")
 			return
 		}
 		ctx, stop := context.WithTimeout(r.Context(), GestureTime)
@@ -211,7 +222,7 @@ type recorder struct {
 }
 
 func (t *recorder) record(e audit.Event) error {
-	e.Admin = &audit.Admin{ID: t.who.ID, Name: t.who.Name}
+	e.Admin = &audit.Admin{ID: t.who.ID, Name: t.who.Name, Delegated: t.who.Delegated}
 	return t.log.Record(e)
 }
 
@@ -307,6 +318,11 @@ func (h *handler) list(q *request) (any, *Failure) {
 	if ls.ListErr != nil {
 		out.Partial = ls.ListErr.Error()
 	}
+	if q.who.Delegated {
+		if f := h.narrow(q, &out); f != nil {
+			return nil, f
+		}
+	}
 	return out, nil
 }
 
@@ -338,7 +354,7 @@ func revoked(closures []grant.Closure) []WireRevoked {
 	out := []WireRevoked{}
 	for _, c := range closures {
 		for _, g := range c.Revoked {
-			out = append(out, WireRevoked{ID: g.ID, Account: g.Account, Address: g.Address, Name: g.Name, Why: string(c.Why)})
+			out = append(out, WireRevoked{ID: g.ID, Account: g.Account, Address: g.Address, Name: g.Name, Why: string(c.Why), Credential: admin.CredentialKind(g)})
 		}
 	}
 	return out
@@ -380,6 +396,14 @@ func (h *handler) door(q *request, verb string) (any, *Failure) {
 		}
 		b.Account, target = a, &audit.Target{Type: "account", Name: a}
 	}
+	var delegateFind admin.Finder
+	if q.who.Delegated {
+		var f *Failure
+		if f, delegateFind = h.authorizeDoor(q, verb, b.Domain, b.Account); f != nil {
+			h.refused(q, audit.ActionDoor, target, nil, f)
+			return nil, f
+		}
+	}
 	req := admin.DoorRequest{Verb: verb, Domain: b.Domain, Account: b.Account, Policy: grant.DefaultPolicy()}
 	if b.Shares != nil {
 		req.Policy.Shares = *b.Shares
@@ -398,6 +422,9 @@ func (h *handler) door(q *request, verb string) (any, *Failure) {
 	}
 	before, _ := h.Store.DoorFor("")
 	find := h.finder(q)
+	if delegateFind != nil {
+		find = delegateFind
+	}
 	detail := "closing"
 	var intention *audit.Event
 	switch {
@@ -447,7 +474,11 @@ func (h *handler) door(q *request, verb string) (any, *Failure) {
 		h.Log.Error("admin: audit log", "error", lerr.Error())
 	}
 	if err != nil {
-		return nil, doorFailure(err, oc)
+		f := doorFailure(err, oc)
+		if q.who.Delegated {
+			f = narrowFailure(f)
+		}
+		return nil, f
 	}
 	out := DoorAnswer{Early: notes(oc.Early), Late: notes(oc.Late), Revoked: revoked(oc.Closures), AuditErr: lerr != nil}
 	if oc.DoorRead {
@@ -456,6 +487,11 @@ func (h *handler) door(q *request, verb string) (any, *Failure) {
 	}
 	if oc.Unread != nil {
 		out.Unread = oc.Unread.Error()
+	}
+	if q.who.Delegated {
+		if f := h.narrowDoorAnswer(q, &out); f != nil {
+			return nil, f
+		}
 	}
 	return out, nil
 }
@@ -527,12 +563,18 @@ func (h *handler) revoke(q *request) (any, *Failure) {
 	if b.Credential != "" && (b.Account == "" || b.Credential != wire.CredentialMCP && b.Credential != wire.CredentialAppPassword) {
 		return nil, fail(http.StatusBadRequest, "bad_request", "credential goes with account, and is mcp or app_password")
 	}
+	if q.who.Delegated {
+		if f := h.authorizeRevoke(q, b); f != nil {
+			h.refused(q, audit.ActionRevoke, nil, &b, f)
+			return nil, f
+		}
+	}
 	o, err := admin.Revoke(h.Store, admin.RevokeRequest{ID: b.ID, Account: b.Account, Name: b.Name, Credential: b.Credential}, h.finder(q))
 	var lines []audit.Event
 	for _, g := range o.Revoked {
 		lines = append(lines, audit.Event{Action: audit.ActionRevoke, Account: &audit.Account{ID: g.Account, Address: g.Address},
 			Grant: &audit.Grant{ID: g.ID, Name: g.Name}, Result: audit.ResultOK,
-			Detail: "file removed; the credential \"" + g.AppPasswordName() + "\" (" + credentialKind(g) + ") stays in the account"})
+			Detail: "file removed; the credential \"" + g.AppPasswordName() + "\" (" + admin.CredentialKind(g) + ") stays in the account"})
 	}
 	if o.Unreadable != nil {
 		lines = append(lines, audit.Event{Action: audit.ActionRevoke, Grant: &audit.Grant{ID: b.ID}, Result: audit.ResultOK,
@@ -575,6 +617,11 @@ func (h *handler) revoke(q *request) (any, *Failure) {
 		case errors.Is(err, grant.ErrInvalid):
 			f.Status, f.Code = http.StatusBadRequest, "bad_request"
 		}
+		if q.who.Delegated {
+			if f = narrowFailure(f); f.Code == "no_grant" {
+				f = unknown()
+			}
+		}
 		return nil, f
 	}
 	out := RevokeAnswer{Revoked: revoked([]grant.Closure{{Revoked: o.Revoked}}), AuditErr: lerr != nil}
@@ -584,13 +631,8 @@ func (h *handler) revoke(q *request) (any, *Failure) {
 	for _, p := range o.Problems {
 		out.Left = append(out.Left, p.Error())
 	}
-	return out, nil
-}
-
-// credentialKind is what the grant holds in the account, for a line of the audit log.
-func credentialKind(g *grant.Grant) string {
-	if g.UsesSecret() {
-		return wire.CredentialMCP
+	if q.who.Delegated {
+		out.Unreadable, out.Left = "", nil
 	}
-	return wire.CredentialAppPassword
+	return out, nil
 }

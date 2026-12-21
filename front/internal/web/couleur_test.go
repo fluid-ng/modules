@@ -50,7 +50,7 @@ func TestColorSetting(t *testing.T) {
 		t.Error("carte : violet coché")
 	}
 	// The session's copy says it too: no second reading of the account.
-	if _, body := get(t, h, "/ng/d/2", map[string]string{"Cookie": cookieFront + "=1--e--0-vert-"}); !strings.Contains(body, ` data-couleur="vert"`) {
+	if _, body := get(t, h, "/ng/d/2", map[string]string{"Cookie": cookieFront + "=1--e--0-vert-1-"}); !strings.Contains(body, ` data-couleur="vert"`) {
 		t.Error("copie de la session")
 	}
 	// A color that is none is refused, the account untouched; blue is written, and the page is plain again.

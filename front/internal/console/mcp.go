@@ -42,6 +42,18 @@ var mcpDurations = []int{30, 60, 90, 365}
 // codeCountChanged is the console's own: the number of accesses a page announced is no longer the true one.
 const codeCountChanged = "count_changed"
 
+// gwProblemOf says it to this administrator: a delegated administrator whom the gateway does not recognise as one is told that this
+// gateway does not take delegated administrators (an older gateway, or one without the reading of rights), not to sign in again.
+func gwProblemOf(lg *i18n.Lang, se *session, err error) (int, *problem) {
+	if se != nil && se.who.Delegated && !se.who.Global {
+		switch gwadmin.CodeOf(err) {
+		case gwadmin.CodeNotGlobal, gwadmin.CodeNoToken:
+			return http.StatusForbidden, &problem{lg.T("This gateway does not take delegated administrators: ask a global administrator, or the operator to update it."), ""}
+		}
+	}
+	return gwProblem(lg, err)
+}
+
 // gwProblem says an error of the gateway in words, in the administrator's language.
 func gwProblem(lg *i18n.Lang, err error) (int, *problem) {
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -66,6 +78,14 @@ func gwProblem(lg *i18n.Lang, err error) (int, *problem) {
 		return http.StatusConflict, &problem{lg.T("The door is too large to close one more account one by one: close by domain."), ""}
 	case codeCountChanged:
 		return http.StatusConflict, &problem{lg.T("The number of accesses has changed since the page was shown: read it again and start over."), ""}
+	case gwadmin.CodeUnknown:
+		return http.StatusNotFound, &problem{lg.T("Unknown object: it does not exist, or it is outside your rights."), ""}
+	case gwadmin.CodeForbidden:
+		return http.StatusForbidden, &problem{lg.T("Your rights do not allow this gesture on this domain."), ""}
+	case gwadmin.CodeScopeDown:
+		return http.StatusServiceUnavailable, &problem{lg.T("The gateway could not read your rights with Zimbra: nothing was changed. Try again, or tell the operator."), ""}
+	case gwadmin.CodeTooMany:
+		return http.StatusRequestEntityTooLarge, &problem{lg.T("Too many objects to judge for your rights: reduce your reach, or ask a global administrator."), ""}
 	case gwadmin.CodeBadRequest:
 		return http.StatusBadRequest, &problem{lg.T("The gateway refused the request as malformed."), ""}
 	case gwadmin.ReasonUnreachable:
@@ -80,12 +100,16 @@ func (s *Server) noGateway(w http.ResponseWriter, r *http.Request, se *session) 
 		lg.T("The MCP gateway is not on this server, or its administration socket is not open to the console."), ""}})
 }
 
-// mcpGuard reserves a handler to the global administrators, and to a console that has the socket.
+// mcpAdmin tells whether the administrator may use the MCP pages: a global one, or a delegated one, whom the gateway then judges
+// object by object, with its own token, and who sees and does nothing outside its reach.
+func mcpAdmin(se *session) bool { return se.who.Global || se.who.Delegated }
+
+// mcpGuard reserves a handler to the administrators the gateway may judge, and to a console that has the socket.
 func (s *Server) mcpGuard(w http.ResponseWriter, r *http.Request, se *session) bool {
-	if !se.who.Global {
+	if !mcpAdmin(se) {
 		lg := lang(r)
 		s.render(w, r, se, http.StatusForbidden, errorTemplate, page{Section: "mcp", Title: lg.T("Access denied"),
-			Problem: &problem{lg.T("The MCP door is reserved to global administrators."), ""}})
+			Problem: &problem{lg.T("The MCP door is reserved to administrators."), ""}})
 		return false
 	}
 	if !s.gwThere() {
@@ -104,6 +128,11 @@ type mcpDomainRow struct {
 	Grants     int // the grants of its accounts
 	WithShares int // those that reach the shared folders: a policy without shares removes them
 	Held       int // those the ceiling now bounds or ends before their own end: a higher ceiling gives their days back
+	// What the administrator may do here: a global one everything; a delegated one what the gateway says (can), which it then
+	// judges again at each gesture.
+	Edit     bool // change the ceilings
+	CanClose bool // close the domain
+	Delegate bool // a delegated administrator: the page says what it lacks
 }
 
 type mcpAccountRow struct{ Address, ID string }
@@ -121,11 +150,17 @@ type mcpView struct {
 }
 
 // mcpCounts counts, by domain, the grants of a listing as the page tells them before a gesture.
-func mcpCounts(l wire.ListAnswer, now time.Time) map[string]*mcpDomainRow {
+func mcpCounts(l wire.ListAnswer, now time.Time, delegate bool) map[string]*mcpDomainRow {
 	rows := map[string]*mcpDomainRow{}
 	if l.Door != nil {
 		for _, d := range l.Door.Domains {
-			rows[d.Name] = &mcpDomainRow{Name: d.Name, Shares: d.Shares, MaxDays: d.MaxDays}
+			row := &mcpDomainRow{Name: d.Name, Shares: d.Shares, MaxDays: d.MaxDays, Edit: true, CanClose: true}
+			if delegate {
+				row.Delegate = true
+				row.Edit = d.Can != nil && d.Can.Set
+				row.CanClose = d.Can != nil && d.Can.Set && d.Can.List
+			}
+			rows[d.Name] = row
 		}
 	}
 	for _, g := range l.Grants {
@@ -162,7 +197,7 @@ func (s *Server) renderMCP(w http.ResponseWriter, r *http.Request, se *session, 
 	stopList()
 	t := &Target{Type: "mcp", Name: "door"}
 	if err != nil {
-		st, p := gwProblem(lg, err)
+		st, p := gwProblemOf(lg, se, err)
 		v.ReadError = p
 		if status == http.StatusOK {
 			status = st
@@ -170,7 +205,7 @@ func (s *Server) renderMCP(w http.ResponseWriter, r *http.Request, se *session, 
 		s.refusedReading(r, se, "mcp.read", t, err)
 	} else {
 		v.Read, v.DoorError = true, l.DoorErr
-		rows := mcpCounts(l, time.Now())
+		rows := mcpCounts(l, time.Now(), se.who.Delegated && !se.who.Global)
 		for _, name := range slices.Sorted(mapKeys(rows)) {
 			v.Domains = append(v.Domains, *rows[name])
 		}
@@ -238,6 +273,21 @@ func policyWords(lg *i18n.Lang, shares bool, days int) string {
 	return lg.Tf("%s, %d days at most", w, days)
 }
 
+// onlyAppPasswords tells whether every access a gesture removed rested on an application password: the message says so. With an MCP secret
+// among them, or what a gateway that does not say its kind leaves empty, it is read as before, an application password, except for a secret.
+func onlyAppPasswords(rs []wire.WireRevoked) bool {
+	return !slices.ContainsFunc(rs, func(r wire.WireRevoked) bool { return r.Credential == wire.CredentialMCP })
+}
+
+// staysInTheAccount says what remains in the account of the accesses a gesture removed: their application passwords, or, when an MCP
+// secret is among them, their credentials, which the user removes in their webmail.
+func staysInTheAccount(lg *i18n.Lang, rs []wire.WireRevoked) string {
+	if onlyAppPasswords(rs) {
+		return lg.T("Their \"MCP — …\" application passwords stay in the account: the user removes them in their webmail (connected applications).")
+	}
+	return lg.T("Their credentials (application password or MCP secret) stay in the account: the user removes them in their webmail (connected applications).")
+}
+
 // mcpOpenDomain opens a domain to the MCP, under its ceilings and the second confirmation: every account of the domain may then,
 // once its user has turned MCP on, give a tool read access to its mail.
 func (s *Server) mcpOpenDomain(w http.ResponseWriter, r *http.Request, se *session) {
@@ -262,7 +312,7 @@ func (s *Server) mcpOpenDomain(w http.ResponseWriter, r *http.Request, se *sessi
 	if !s.secondConfirmation(w, r, se, confirmable{Section: "mcp", Back: back, Fields: []string{"domain", "shares", "duration"}}, summary) {
 		return
 	}
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: "mcp.domain.open", Detail: "fluid-ng-gateway",
 		Target: &Target{Type: "domain", ID: d.ID, Name: d.Name}, Before: map[string]any{"shares": shares, "max_days": days}})
 	if err != nil {
@@ -276,7 +326,7 @@ func (s *Server) mcpOpenDomain(w http.ResponseWriter, r *http.Request, se *sessi
 	}
 	act.End(err, after)
 	if err != nil {
-		st, pb := gwProblem(lg, err)
+		st, pb := gwProblemOf(lg, se, err)
 		s.renderMCP(w, r, se, st, pb)
 		return
 	}
@@ -298,13 +348,13 @@ func (s *Server) mcpSetPolicy(w http.ResponseWriter, r *http.Request, se *sessio
 	shares := r.PostFormValue("shares") == "yes"
 	l, err := s.gw.List(ctx, s.gwCaller(se))
 	if err != nil {
-		st, pb := gwProblem(lg, err)
+		st, pb := gwProblemOf(lg, se, err)
 		s.renderMCP(w, r, se, st, pb)
 		return
 	}
-	row := mcpCounts(l, time.Now())[name]
+	row := mcpCounts(l, time.Now(), false)[name]
 	if row == nil {
-		st, pb := gwProblem(lg, &gwadmin.Error{Status: http.StatusConflict, Code: gwadmin.CodeNotOpen})
+		st, pb := gwProblemOf(lg, se, &gwadmin.Error{Status: http.StatusConflict, Code: gwadmin.CodeNotOpen})
 		s.renderMCP(w, r, se, st, pb)
 		return
 	}
@@ -334,7 +384,7 @@ func (s *Server) mcpSetPolicy(w http.ResponseWriter, r *http.Request, se *sessio
 			return
 		}
 	}
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: "mcp.domain.policy", Detail: "fluid-ng-gateway",
 		Target: &Target{Type: "domain", Name: name},
 		Before: map[string]any{"shares": row.Shares, "max_days": row.MaxDays, "accesses_with_shares": row.WithShares}})
@@ -349,13 +399,17 @@ func (s *Server) mcpSetPolicy(w http.ResponseWriter, r *http.Request, se *sessio
 	}
 	act.End(err, after)
 	if err != nil {
-		st, pb := gwProblem(lg, err)
+		st, pb := gwProblemOf(lg, se, err)
 		s.renderMCP(w, r, se, st, pb)
 		return
 	}
 	msg := lg.Tf("MCP ceilings of %s: %s.", name, policyWords(lg, shares, days))
 	if n := len(ans.Revoked); n > 0 {
-		msg += " " + lg.Nf(n, "%d access with shared folders removed: its application password stays in the account.", "%d accesses with shared folders removed: their application passwords stay in the accounts.")
+		if onlyAppPasswords(ans.Revoked) {
+			msg += " " + lg.Nf(n, "%d access with shared folders removed: its application password stays in the account.", "%d accesses with shared folders removed: their application passwords stay in the accounts.")
+		} else {
+			msg += " " + lg.Nf(n, "%d access with shared folders removed: its credential stays in the account.", "%d accesses with shared folders removed: their credentials stay in the accounts.")
+		}
 	}
 	s.done(w, r, se, msg, back)
 }
@@ -372,13 +426,13 @@ func (s *Server) mcpCloseDomain(w http.ResponseWriter, r *http.Request, se *sess
 	name := r.PathValue("domain")
 	l, err := s.gw.List(ctx, s.gwCaller(se))
 	if err != nil {
-		st, pb := gwProblem(lg, err)
+		st, pb := gwProblemOf(lg, se, err)
 		s.renderMCP(w, r, se, st, pb)
 		return
 	}
-	row := mcpCounts(l, time.Now())[name]
+	row := mcpCounts(l, time.Now(), false)[name]
 	if row == nil {
-		st, pb := gwProblem(lg, &gwadmin.Error{Status: http.StatusConflict, Code: gwadmin.CodeNotOpen})
+		st, pb := gwProblemOf(lg, se, &gwadmin.Error{Status: http.StatusConflict, Code: gwadmin.CodeNotOpen})
 		s.renderMCP(w, r, se, st, pb)
 		return
 	}
@@ -387,7 +441,7 @@ func (s *Server) mcpCloseDomain(w http.ResponseWriter, r *http.Request, se *sess
 			"Read the number again and start over.", name, lg.Nf(row.Grants, "%d access", "%d accesses")), ""})
 		return
 	}
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: "mcp.domain.close", Detail: "fluid-ng-gateway",
 		Target: &Target{Type: "domain", Name: name}, Before: map[string]any{"accesses": row.Grants}})
 	if err != nil {
@@ -401,13 +455,17 @@ func (s *Server) mcpCloseDomain(w http.ResponseWriter, r *http.Request, se *sess
 	}
 	act.End(err, after)
 	if err != nil {
-		st, pb := gwProblem(lg, err)
+		st, pb := gwProblemOf(lg, se, err)
 		s.renderMCP(w, r, se, st, pb)
 		return
 	}
 	msg := lg.Tf("MCP is closed for %s.", name)
 	if n := len(ans.Revoked); n > 0 {
-		msg += " " + lg.Nf(n, "%d access removed; its application password stays in the account, which the user removes in their webmail.", "%d accesses removed; their application passwords stay in the accounts, which the users remove in their webmail.")
+		if onlyAppPasswords(ans.Revoked) {
+			msg += " " + lg.Nf(n, "%d access removed; its application password stays in the account, which the user removes in their webmail.", "%d accesses removed; their application passwords stay in the accounts, which the users remove in their webmail.")
+		} else {
+			msg += " " + lg.Nf(n, "%d access removed; its credential stays in the account, which the user removes in their webmail.", "%d accesses removed; their credentials stay in the accounts, which the users remove in their webmail.")
+		}
 	}
 	msg += " " + lg.T("Opening the domain again gives no access back: each user turns MCP on again and creates theirs again.")
 	s.done(w, r, se, msg, s.prefix+"/mcp")
@@ -476,7 +534,7 @@ func (s *Server) renderMCPAccount(w http.ResponseWriter, r *http.Request, se *se
 	l, err := s.gw.List(lctx, s.gwCaller(se))
 	stopList()
 	if err != nil {
-		st, p := gwProblem(lg, err)
+		st, p := gwProblemOf(lg, se, err)
 		v.ReadError = p
 		if status == http.StatusOK {
 			status = st
@@ -485,7 +543,7 @@ func (s *Server) renderMCPAccount(w http.ResponseWriter, r *http.Request, se *se
 	} else {
 		v.DoorRead = l.Door != nil
 		v.Lacks = mcpLacks(lg, s.accountView(r, se, a), l.Credential)
-		if row := mcpCounts(l, time.Now())[v.Domain]; row != nil {
+		if row := mcpCounts(l, time.Now(), false)[v.Domain]; row != nil {
 			v.DomainOpen, v.Policy, v.PolicyText = true, *row, policyWords(lg, row.Shares, row.MaxDays)
 		}
 		if l.Door != nil {
@@ -516,7 +574,7 @@ func (s *Server) mcpAccountGesture(w http.ResponseWriter, r *http.Request, se *s
 		s.notFound(w, r, se, sectionDomains, err)
 		return
 	}
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: action, Detail: "fluid-ng-gateway", Target: &Target{Type: "account", ID: a.ID, Name: a.Name}, Before: before})
 	if err != nil {
 		s.auditDown(w, r, se, sectionDomains, err)
@@ -528,7 +586,7 @@ func (s *Server) mcpAccountGesture(w http.ResponseWriter, r *http.Request, se *s
 	}
 	act.End(err, after)
 	if err != nil {
-		st, pb := gwProblem(lg, err)
+		st, pb := gwProblemOf(lg, se, err)
 		s.renderMCPAccount(w, r, se, a.Name, st, pb)
 		return
 	}
@@ -544,7 +602,7 @@ func (s *Server) mcpCloseAccount(w http.ResponseWriter, r *http.Request, se *ses
 		}
 		msg := lg.Tf("MCP is closed for %s.", a.Name)
 		if n := len(ans.Revoked); n > 0 {
-			msg += " " + lg.Nf(n, "%d access removed.", "%d accesses removed.") + " " + lg.T("Their \"MCP — …\" application passwords stay in the account: the user removes them in their webmail (connected applications).")
+			msg += " " + lg.Nf(n, "%d access removed.", "%d accesses removed.") + " " + staysInTheAccount(lg, ans.Revoked)
 		}
 		return map[string]any{"accesses_removed": len(ans.Revoked)}, msg, nil
 	})
@@ -592,14 +650,14 @@ func (s *Server) mcpRevoke(w http.ResponseWriter, r *http.Request, se *session) 
 			return nil, "", err
 		}
 		msg := lg.Nf(len(ans.Revoked), "%d access removed from the account.", "%d accesses removed from the account.")
-		return map[string]any{"accesses_removed": len(ans.Revoked)}, msg + " " + lg.T("Their \"MCP — …\" application passwords stay in the account: the user removes them in their webmail (connected applications)."), nil
+		return map[string]any{"accesses_removed": len(ans.Revoked)}, msg + " " + staysInTheAccount(lg, ans.Revoked), nil
 	})
 }
 
 // mcpKind is the kind of credential the gateway gives its new accesses (wire.CredentialMCP or wire.CredentialAppPassword), or "" when
 // it is not known: the gateway is not there, the administrator is not a global one, or it did not answer in time.
 func (s *Server) mcpKind(r *http.Request, se *session) string {
-	if !se.who.Global || !s.gwThere() {
+	if !mcpAdmin(se) || !s.gwThere() {
 		return ""
 	}
 	ctx, stop := context.WithTimeout(r.Context(), mcpCountTime)

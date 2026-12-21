@@ -27,6 +27,7 @@ front -core /run/fluid-ng/web.sock
 | Liste d'un dossier | `Email/query` en fils, ou en messages, puis `Thread/get` : le décompte et le non lu d'un fil sont ceux de son dossier (corbeille et indésirables à part) |
 | Conversation, message | `Thread/get`, `Email/get` : les messages non lus et le dernier s'ouvrent, les autres restent repliés |
 | Recherche | la ligne du webmail traduite en filtre `Email/query` |
+| Écrire, envoyer, classer, marquer, supprimer | `Email/set`, `EmailSubmission/set` et `Mailbox/set` : un brouillon est écrit dans Brouillons, un envoi retenu se reprend, les accusés de lecture et la marque répondu/transféré suivent |
 | Pièce jointe, message original | le téléchargement de la Session |
 | Changements | la source d'événements du cœur (`closeafter=state`, un ping toutes les 30 s) |
 
@@ -57,10 +58,78 @@ entiers.
   `Tag/get` et les mots-clés ; l'importance se lit dans les en-têtes qu'il donne), les messages joints, l'invitation et le
   partage reçus. Un message d'invitation s'affiche comme un message ordinaire.
 
+### L'agenda
+
+Le front lit et écrit les agendas du compte et ceux qu'on partage avec lui, leurs évènements et les occurrences d'une série (JMAP Calendars du cœur).
+Le cœur étend 400 jours au plus, pour un agenda à la fois, et donne au plus `maxObjectsInGet` objets : le front interroge par agenda, par fenêtre
+de 360 jours et par page.
+
+- **Le fuseau horaire** est celui des préférences du cœur (réglable dans Réglages › Général), sinon celui de l'agenda par défaut, sinon celui du
+  **serveur du front**. Ce dernier se lit dans la variable `TZ` du service (un nom de la base, `Europe/Paris`), et vaut UTC quand elle manque : un
+  fuseau réglé seulement par le système (le lien `localtime`) n'est pas lu. Pour que les comptes sans fuseau lisent leur agenda à l'heure de Paris, il faut donc `Environment=TZ=Europe/Paris` dans
+  l'unité du front.
+- **Le premier jour de la semaine** vient de la langue et du pays de la personne (CLDR 49), sans réglage : lundi en français, dimanche en
+  anglais des États-Unis.
+- **L'écriture** n'envoie que ce que la personne a changé (un patch de l'évènement) ; une date d'une série se change ou se retire par
+  son identifiant propre, et le cœur la pose en exception de la série. Le déplacement vers l'agenda d'un autre compte copie l'évènement
+  là et détruit l'original. **Le cœur n'envoie pas encore les invitations** : les participants sont gardés dans l'évènement, sans en être
+  prévenus, et les pages le disent avant le geste (le formulaire, la confirmation d'une suppression).
+- **Répondre** à une invitation d'un évènement qui est dans l'agenda change la réponse du participant du compte, pour l'évènement ou pour une date ;
+  elle n'est envoyée à personne, et la page le dit (pas de mot ni de silence offerts). Un message qui porte un fichier d'agenda garde son fichier, avec
+  une ligne qui dit que répondre à l'invitation depuis le webmail n'est pas encore offert.
+- **Partager un agenda** donne à un compte ou à une liste, ou à tout le domaine, la lecture (libre/occupé et évènements) ou l'écriture ;
+  le droit de gérer n'est jamais donné.
+- Le rappel d'un évènement s'écrit et se lit (une alerte), mais il n'est pas délivré : la fenêtre des rappels n'est pas offerte.
+- Pas offerts, dits comme tels : les invitations reçues par courrier (y répondre depuis le message) et leur envoi, les disponibilités, les ressources, les
+  abonnements, les tâches, les heures de travail, les pièces jointes d'un évènement, les étiquettes d'un évènement, « hors du bureau »
+  (JSCalendar n'a pas ce mot).
+
+### Les contacts émis
+
+Le cœur ajoute lui-même, à chaque envoi, une carte par adresse nouvelle écrite par le compte, au carnet que nomment ses préférences (`autoAddEmailed` et
+`emailedAddressBookId`) ; le webmail ne fait que lire et écrire l'option. Ce carnet est le « 13 » de Classic, sauf s'il est le carnet par défaut, qui reste
+le « 7 ». L'option se lit active seulement si son carnet existe : le cœur l'oublie quand la personne le détruit, et rien ne s'ajoute plus. L'activer nomme
+le carnet des préférences, ou en crée un au nom de sa langue ; la désactiver garde le carnet et ce qu'il contient. Les complétions de l'annuaire et des
+partages ne sont pas offertes.
+
+### Les contacts en CSV
+
+Le cœur ne lit ni n'écrit de CSV : le webmail convertit lui-même, entre le fichier et les cartes qu'il lit et écrit déjà. Trois formats sont offerts, en
+lecture et en écriture : celui de Zimbra (`zimbra-csv`), Thunderbird et Outlook 2003 ; les autres noms de Classic ne sont pas proposés, plutôt qu'un
+fichier faux. Ce que la conversion garde :
+
+- Les en-têtes sont lus en français et en anglais, et écrits dans la langue du compte (le français, sinon l'anglais). Les tables sont dans
+  `internal/mail/csv_colonnes.txt` : celles du serveur Zimbra (Zimbra 10.1.21, GA 2444, relevées sur les exports en anglais et en français, qui sont dans
+  `internal/mail/testdata/csv`) et les colonnes qu'écrit Thunderbird 162.0 (`AddrBookUtils.sys.mjs`, `importMsgs.properties`, Mozilla, MPL-2.0 ; en français et en
+  anglais britannique, pas en anglais américain : un fichier de Thunderbird américain n'est reconnu que par les en-têtes qu'il a en commun). La table d'Outlook est celle
+  du serveur (avec « Country/Region » d'Outlook 2007 et suivants), pas vérifiée sur un fichier qu'Outlook a écrit ; sa colonne « Name » / « Nom », que le serveur découpe, est laissée de côté. Le format et la langue sont ceux de la table dont la première ligne porte le plus d'en-têtes connus, et il faut au moins une colonne de nom
+  (« Notes » ou « Email » ne suffisent pas). Un en-tête est comparé en NFC, sans casse, l'apostrophe typographique droite et les blancs ramenés à un.
+- Un en-tête qui vient deux fois dans un fichier (« Ville », « Nom », « Titre ») se reconnaît à son rang parmi les mêmes : le premier est le premier de la table, le
+  deuxième le deuxième. C'est juste pour un fichier entier ; pour un fichier coupé, le premier « Titre » est le préfixe de la personne (Outlook), et un fichier qui n'a que le groupe
+  professionnel voit sa « Ville » lue comme celle du domicile. C'est la règle de Classic (`ContactCSV.toContact` : chaque en-tête prend la première colonne de la table, de même nom, qui n'a pas encore servi).
+- Les colonnes laissées de côté sont dites après l'import : celles qu'une table connaît et que la fiche n'a pas (« Divers 1 »), et celles qu'aucune table ne connaît, par leurs
+  noms (dix au plus, soixante caractères chacun, sans caractère de contrôle ni de direction), avec leur nombre ; les noms ne voyagent pas dans l'adresse de la page, qui ne porte que le nombre et un identifiant, lu une fois, par le compte qui a fait l'import. Un fichier d'une seule colonne connue et de plus de dix colonnes inconnues est refusé (une colonne connue et dix inconnues sont lues).
+  Une ligne qui ne dit rien de connu est comptée parmi les refusées. Le séparateur est la virgule, ou le point-virgule des tableurs français (compté hors
+  des guillemets sur la première ligne : c'est un écart à Classic, qui ne le lit pas). Dix mille lignes au plus. Une rue de plusieurs lignes est écrite entière dans sa première colonne, comme le fait le serveur.
+- À l'export, Thunderbird est écrit avec la table du serveur, pas celle de Thunderbird 162 : le fichier doit repasser par Classic, qui lit celle-là. Thunderbird 162 écrit
+  ses propres mots, que le webmail lit sans les écrire. Comment Thunderbird apparie les en-têtes à son propre import n'a pas été relevé : un export en français peut demander de faire
+  l'appariement à la main dans Thunderbird.
+- Les cartes sont créées par le cœur, autant à la fois qu'une requête en tient ; une carte refusée est comptée, les autres restent, et la page dit les nombres comme
+  pour un fichier vCard. Une carte qui, seule, dépasse une requête est comptée refusée.
+- À l'export, le fichier est en UTF-8 avec une marque d'ordre des octets (un tableur ne lit pas les accents sans elle) et des fins de ligne CRLF ; les groupes ne
+  sont pas écrits, et un champ que le format n'a pas n'a pas de colonne. Ce n'est pas une sauvegarde : la vCard en est une.
+- Une cellule qui commence par `=`, `+`, `-`, `@`, une tabulation ou un retour chariot reçoit une apostrophe, pour qu'un tableur ne l'exécute pas comme
+  une formule ; un numéro de téléphone n'en reçoit pas. À l'import, l'apostrophe que le webmail a mise est retirée.
+
 ## Ce qui n'est pas encore offert
 
-Tout ce qui n'est pas dans le tableau (écrire et envoyer, classer, supprimer, l'agenda, les contacts, les fichiers, les
-réglages autres que ceux de la sécurité) répond « pas offert à ce compte » : la source dit non, la
+Le tableau du début dit ce que le webmail **lit**. Il écrit aussi, sur le cœur : les gestes sur les messages et les dossiers
+(classer, marquer, supprimer, déplacer), les brouillons (écrits dans le dossier Brouillons, un à la fois), l'envoi, avec les
+pièces jointes du message, les accusés de lecture, l'envoi retenu que le cœur tient (`HOLDFOR`) et qu'on reprend, la marque
+« répondu » ou « transféré », les étiquettes (lues, posées, créées, gérées), les contacts (lecture, écriture, vCard, CSV,
+carnets, annuaire), l'agenda (section suivante) et les partages donnés (carnets et dossiers, avec leurs droits, sans courrier).
+Tout ce qui reste (les réglages autres que ceux de la sécurité et ceux dits ci-dessus, les messages joints, l'invitation reçue,
+les fichiers de Zimbra) répond « pas offert à ce compte » : la source dit non, la
 page le dit, ce n'est pas une panne et rien n'est journalisé comme telle, sauf les lignes qui disent qu'un accès reste ouvert dans le compte (une application connectée qu'on n'a pas pu retirer). Ouvrir un message ne le marque pas lu : le cœur n'offre pas encore ce geste, le message reste non lu. Les partages auxquels le compte est abonné se lisent,
 comme ses propres dossiers (section suivante).
 

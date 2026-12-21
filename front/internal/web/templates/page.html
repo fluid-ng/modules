@@ -16,6 +16,7 @@
 <script src="{{p "/static/front.js"}}" defer></script>
 <script src="{{p "/static/redaction.js"}}" defer></script>
 <script src="{{p "/static/visionneuse.js"}}" defer></script>
+<script src="{{p "/static/plugins.js"}}" defer></script>
 </head>
 <body data-prefixe="{{p ""}}" data-csrf="{{.CSRF}}" data-compte="{{.TabAccount}}"{{if .Info.Priority}} data-priorite{{end}} hx-headers='{"X-CSRF-Token": "{{.CSRF}}", "X-Front-Compte": "{{.TabAccount}}"}'>
 <section id="rappels" class="rappels" hidden hx-get="{{p "/rappels"}}" hx-trigger="load, rappels from:body" hx-swap="outerHTML"></section>
@@ -31,6 +32,7 @@
     <a class="module{{if egal .Module "contacts"}} on{{end}}" href="{{p "/contacts"}}"{{if egal .Module "contacts"}} aria-current="page"{{end}} title="{{t "Contacts (G then 3)"}}" data-module-touche="3">{{t "Contacts"}}</a>
     <a class="module{{if egal .Module "fichiers"}} on{{end}}" href="{{p "/fichiers"}}"{{if egal .Module "fichiers"}} aria-current="page"{{end}} title="{{t "Files (G then 4)"}}" data-module-touche="4">{{t "Files"}}</a>
     <a class="module{{if egal .Module "taches"}} on{{end}}" href="{{p "/taches"}}"{{if egal .Module "taches"}} aria-current="page"{{end}} title="{{t "Tasks (G then 5)"}}" data-module-touche="5">{{t "Tasks"}}</a>
+    {{if hasplugins}}<button class="module" type="button" hx-get="{{p "/plugins/panneaux"}}" hx-target="#plugin-corps" hx-swap="innerHTML" data-plugin-ouvre>{{t "Plugins"}}</button>{{end}}
   </nav>
   <form class="recherche{{if and .Query (not .ShowsConversation)}} avec-croix{{end}}" role="search" action="{{p "/recherche"}}">
     {{icone "search"}}
@@ -142,6 +144,11 @@
       <p class="vis-etat" data-vis-etat role="status"></p>
     </div>
   </aside>
+  {{if hasplugins}}<aside id="plugin-panneau" class="visionneuse plugin-panneau" aria-label="{{t "Plugin"}}" tabindex="-1" data-erreur="{{t "The plugin is not available. Try again later."}}" hidden>
+    <header class="vis-tete"><div class="vis-titre"><span class="vis-nom">{{t "Plugin"}}</span></div>
+      <button class="ibtn" type="button" data-plugin-ferme aria-label="{{t "Close the plugin panel (Esc)"}}" title="{{t "Close (Esc)"}}">{{icone "close"}}</button></header>
+    <div class="vis-corps plugin-corps" id="plugin-corps" aria-live="polite"></div>
+  </aside>{{end}}
 {{template "fin" .}}{{end}}
 
 {{define "fin"}}</div>
@@ -160,6 +167,7 @@
     <input type="hidden" name="conv" id="palette-conv">
     <input type="hidden" name="fil" id="palette-fil">
     <input type="hidden" name="adresse" id="palette-adresse">
+    <input type="hidden" name="fichier" id="palette-fichier">
     <input type="hidden" name="nonlu" id="palette-nonlu">
     <input type="hidden" name="tag" id="palette-tag">
     <input type="hidden" name="liste" id="palette-liste">
@@ -318,6 +326,8 @@
   <a class="btn" href="{{$r}}&type=a" hx-get="{{$r}}&type=a" hx-target="#redaction-zone" data-touche="a">{{t "Reply all"}}<kbd>A</kbd></a>
   <a class="btn" href="{{$r}}&type=f" hx-get="{{$r}}&type=f" hx-target="#redaction-zone" data-touche="f">{{icone "forward"}}{{t "Forward"}}<kbd>F</kbd></a>
   {{end}}
+  {{$w := printf "%s/nouveau?type=copieconv&m=%s&d=%s" (p "") $conv $.Folder.ID}}
+  <a hidden href="{{$w}}" hx-get="{{$w}}" hx-target="#redaction-zone" data-touche="w" tabindex="-1" aria-hidden="true">{{t "Send again"}}</a>
   <span class="espace"></span>
   {{if not $.Folder.Share}}<button class="ibtn" type="button" hx-post="{{$action}}" hx-vals='{"op":"archive"}' hx-target="#lecture" data-touche="e" aria-label="{{t "Archive (E)"}}" title="{{t "Archive (E)"}}">{{icone "archive"}}</button>{{end}}
   {{template "suivi" (suivi $action .Flagged)}}
@@ -344,8 +354,8 @@
 <div class="accueil"><p>{{if .ByMessage}}{{t "Choose a message, or press"}} <kbd>J</kbd> {{t "to open the first message."}}{{else}}{{t "Choose a conversation, or press"}} <kbd>J</kbd> {{t "to open the first conversation."}}{{end}}</p></div>
 {{end}}{{end}}
 
-{{define "rapide"}}{{$cible := .Current.Last}}{{$archive := .QuickArchive}}{{if not $cible.Draft}}<form class="rapide" data-envoi="rapide" method="post" action="{{p "/redaction/rapide"}}"{{if $archive}} data-archivable{{end}}>
-    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="m" value="{{$cible.ID}}"><input type="hidden" name="type" value="r">
+{{define "rapide"}}{{$cible := .Current.Last}}{{$archive := .QuickArchive}}{{if not $cible.Draft}}<form class="rapide" data-envoi="rapide" method="post" action="{{p "/redaction/rapide"}}"{{if .QuickHeld}} data-retenu="{{.QuickHeld}}"{{end}}{{if $archive}} data-archivable{{end}}>
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="m" value="{{$cible.ID}}"><input type="hidden" name="type" value="r"><input type="hidden" name="jeton" value="" data-sending-id>
     <label for="rapide-texte">{{tf "Quick reply to %s" (noms ($cible.Recipients .Account))}}</label>
     <textarea id="rapide-texte" name="texte" rows="2" placeholder="{{t "Write a reply…"}}" writingsuggestions="true"></textarea>
     <div class="rapide-pied"><span class="discret">{{if $archive}}<kbd>⌘</kbd> <kbd>↵</kbd> {{t "to send, with"}} <kbd>⇧</kbd> {{t "to archive too"}}{{else}}<kbd>⌘</kbd> <kbd>↵</kbd> {{t "to send"}}{{end}}</span><span class="espace"></span>
@@ -398,7 +408,7 @@
 
 {{define "redaction"}}
 <div class="voile" data-action="fermer-redaction"></div>
-<form id="redaction" class="redaction" method="post" action="{{p "/redaction/envoyer"}}" aria-label="{{.Title}}" data-envoi="redaction"{{if .Unschedule}} data-annuler-programmation{{end}}{{with .Domain}} data-domaine="{{.}}"{{end}}{{if .ArchiveOffered}} data-archivable{{end}}>
+<form id="redaction" class="redaction" method="post" action="{{p "/redaction/envoyer"}}" aria-label="{{.Title}}" data-envoi="redaction"{{if .Held}} data-retenu="{{.Held}}"{{end}}{{if .Unschedule}} data-annuler-programmation{{end}}{{with .Domain}} data-domaine="{{.}}"{{end}}{{if .ArchiveOffered}} data-archivable{{end}}>
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <input type="hidden" name="id" value="{{.ID}}">
   <input type="hidden" name="jeton" value="{{.Token}}">
@@ -421,7 +431,7 @@
     <div class="rcps">{{range .To}}{{template "rcp" (rcp "a" .)}}{{end}}<input id="r-a" name="a-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
     <button class="lien-fin r-carnet-ouvrir" type="button" data-action="carnet-destinataires" aria-haspopup="dialog" aria-label="{{t "Choose from the address book"}}" title="{{t "Address book"}}">{{icone "user"}}</button>
     <button class="lien-fin" type="button" data-action="montrer" data-cible="cc"{{if .Cc}} hidden{{end}}>{{t "Cc"}}</button>
-    <button class="lien-fin" type="button" data-action="montrer" data-cible="cci">{{t "Bcc"}}</button>
+    <button class="lien-fin" type="button" data-action="montrer" data-cible="cci"{{if .Bcc}} hidden{{end}}>{{t "Bcc"}}</button>
     <div class="sugs" role="listbox" aria-label="{{t "Suggestions"}}" hidden></div>
   </div>
   {{if .Senders}}<div class="fld"><label for="r-de">{{t "From"}}</label><select id="r-de" class="r-de" name="de">{{range .Senders}}<option value="{{.Value}}" data-signature="{{.SignatureID}}"{{if egal .Value $.From}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>{{end}}
@@ -431,9 +441,9 @@
     <div class="rcps">{{range .Cc}}{{template "rcp" (rcp "cc" .)}}{{end}}<input id="r-cc" name="cc-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
     <div class="sugs" role="listbox" aria-label="{{t "Suggestions"}}" hidden></div>
   </div>
-  <div class="fld" data-champ="cci" hidden>
+  <div class="fld" data-champ="cci"{{if not .Bcc}} hidden{{end}}>
     <label for="r-cci">{{t "Bcc"}}</label>
-    <div class="rcps"><input id="r-cci" name="cci-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
+    <div class="rcps">{{range .Bcc}}{{template "rcp" (rcp "cci" .)}}{{end}}<input id="r-cci" name="cci-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
     <div class="sugs" role="listbox" aria-label="{{t "Suggestions"}}" hidden></div>
   </div>
   <div class="fld"><label for="r-objet">{{t "Subject"}}</label><input id="r-objet" class="r-objet" name="objet" value="{{.Subject}}" autocomplete="off"></div>
@@ -455,12 +465,12 @@
   {{template "redaction-outils" .}}
   <div class="r-pied">
     <div class="envoi">
-      {{if .SendArchive}}<button class="envoyer" type="submit" data-archiver>{{t "Send and archive"}}<kbd>⌘⇧↵</kbd></button>
-      {{else}}<button class="envoyer" type="submit">{{t "Send"}}<kbd>⌘↵</kbd></button>{{end}}
+      {{if .SendArchive}}<button class="envoyer" type="submit" data-archiver>{{t "Send and archive"}}<kbd class="r-touche"{{if not .Plain}} hidden{{end}}>⌘⇧↵</kbd></button>
+      {{else}}<button class="envoyer" type="submit">{{t "Send"}}<kbd class="r-touche"{{if not .Plain}} hidden{{end}}>⌘↵</kbd></button>{{end}}
       <button class="programmer" type="button" data-action="programmer" aria-label="{{if .ArchiveOffered}}{{t "Other ways to send"}}{{else}}{{t "Schedule sending"}}{{end}}" aria-expanded="false">{{icone "chevron"}}</button>
       <div class="menu-envoi" id="r-menu" hidden>
-        {{if .ArchiveOffered}}{{if .SendArchive}}<button type="button" data-envoyer="simple">{{t "Send"}}<kbd>⌘↵</kbd></button>
-        {{else}}<button type="button" data-envoyer="archiver" title="{{t "Send, then archive the original's conversation"}}">{{t "Send and archive"}}<kbd>⌘⇧↵</kbd></button>{{end}}
+        {{if .ArchiveOffered}}{{if .SendArchive}}<button type="button" data-envoyer="simple">{{t "Send"}}<kbd class="r-touche"{{if not .Plain}} hidden{{end}}>⌘↵</kbd></button>
+        {{else}}<button type="button" data-envoyer="archiver" title="{{t "Send, then archive the original's conversation"}}">{{t "Send and archive"}}<kbd class="r-touche"{{if not .Plain}} hidden{{end}}>⌘⇧↵</kbd></button>{{end}}
         <hr class="menu-sep">{{end}}
         <button type="button" data-quand="demain">{{t "Tomorrow at 8 am"}}</button>
         <button type="button" data-quand="lundi">{{t "Monday at 8 am"}}</button>
@@ -600,7 +610,7 @@
 {{define "accuse-envoye"}}<p class="confirme bandeau-accuse" role="status">{{tf "Read receipt sent to %s." .ReceiptAddresses}}</p>{{end}}
 
 {{define "contenu"}}
-{{with .Invitation}}{{template "invitation" (carte . $.Link $.From $.Email)}}{{end}}
+{{with .Invitation}}{{template "invitation" (carte . $.Link $.From $.Email)}}{{else}}{{if and unsent (hascalendar .Attachments)}}<p class="discret bandeau-invitation" role="note">{{t "This message carries a calendar file: answering an invitation from here is not offered yet. The file stays attached."}}</p>{{end}}{{end}}
 {{template "accuse" .}}
 {{with .Share}}{{template "avis-partage" (cartepartage . $.Link)}}{{end}}
 {{if .To}}<p class="secondaire msg-dest">{{t "To:"}} {{if .ListTo}}{{range $i, $a := .ListTo}}{{if $i}}, {{end}}{{template "adresse" $a}}{{end}}{{else}}{{.To}}{{end}}{{if .Cc}} · {{t "Cc:"}} {{if .ListCc}}{{range $i, $a := .ListCc}}{{if $i}}, {{end}}{{template "adresse" $a}}{{end}}{{else}}{{.Cc}}{{end}}{{end}}</p>{{end}}
@@ -628,14 +638,15 @@
 {{if .HTMLUnread}}<p class="discret msg-coupe" data-illisible>{{t "The content of this message could not be read: try again, or open “View the original”."}}</p>{{end}}
 <div class="msg-outils">
   {{- if not .Draft}}{{$r := printf "%s/nouveau?m=%s" (p "") .ID}}
-  <span class="msg-propre"><a class="lien-fin" href="{{$r}}&type=r" hx-get="{{$r}}&type=r" hx-target="#redaction-zone">{{t "Reply"}}</a><a class="lien-fin" href="{{$r}}&type=a" hx-get="{{$r}}&type=a" hx-target="#redaction-zone">{{t "Reply all"}}</a><a class="lien-fin" href="{{$r}}&type=f" hx-get="{{$r}}&type=f" hx-target="#redaction-zone">{{t "Forward"}}</a></span>{{end}}
+  <span class="msg-propre">{{if .InSent}}<a class="lien-fin" href="{{$r}}&type=copie" hx-get="{{$r}}&type=copie" hx-target="#redaction-zone">{{t "Send again"}}</a>{{end}}<a class="lien-fin" href="{{$r}}&type=r" hx-get="{{$r}}&type=r" hx-target="#redaction-zone">{{t "Reply"}}</a><a class="lien-fin" href="{{$r}}&type=a" hx-get="{{$r}}&type=a" hx-target="#redaction-zone">{{t "Reply all"}}</a><a class="lien-fin" href="{{$r}}&type=f" hx-get="{{$r}}&type=f" hx-target="#redaction-zone">{{t "Forward"}}</a></span>{{end}}
   <span class="msg-propre"><button class="lien-fin" type="button" hx-post="{{.Link}}/action" hx-vals='{"op":"!read"}' hx-target="#lecture">{{t "Mark unread"}}</button><button class="lien-fin" type="button" hx-post="{{.Link}}/action" hx-vals='{"op":"trash"}' hx-target="#lecture" aria-label="{{t "Delete this message"}}">{{t "Delete"}}</button></span>
   <a class="lien-fin" href="{{.Link}}/original" target="_blank" rel="noopener">{{t "View the original"}}</a><a class="lien-fin" href="{{.Link}}/imprimer" target="_blank" rel="noopener">{{t "Print"}}</a>
   {{- if not .Draft}}{{$r := printf "%s/nouveau?m=%s" (p "") .ID}}
   <span class="plus-msg"><button class="lien-fin" type="button" data-action="plus-msg" aria-expanded="false" aria-label="{{t "Other actions on this message"}}">{{t "More"}}</button><span class="plus-msg-menu" hidden>
-      <a class="lien-fin" href="{{$r}}&type=copie" hx-get="{{$r}}&type=copie" hx-target="#redaction-zone">{{t "Edit as new"}}</a>
+      {{if not .InSent}}<a class="lien-fin" href="{{$r}}&type=copie" hx-get="{{$r}}&type=copie" hx-target="#redaction-zone">{{t "Send again"}}</a>{{end}}
       <a class="lien-fin" href="{{$r}}&type=fpj" hx-get="{{$r}}&type=fpj" hx-target="#redaction-zone">{{t "Forward as an attachment"}}</a>
       <button class="lien-fin" type="button" data-rediriger="{{.Link}}/rediriger" data-objet="{{.Subject}}" data-de="{{if .From}}{{.From}} &lt;{{.Email}}&gt;{{else}}{{.Email}}{{end}}">{{t "Redirect…"}}</button>
+      {{if hasplugins}}<span class="plugin-menu" data-plugin-menu hx-get="{{p "/plugins/menu"}}?type=Email&amp;id={{.ID | urlquery}}" hx-trigger="plugins-menu once" hx-swap="outerHTML"></span>{{end}}
     </span></span>{{end}}
 </div>
 {{template "joints" .AttachedViews}}{{if .Attachments}}<div class="pjs">{{range .Attachments}}{{template "pj" (lignepj $.Link . (not $.Draft))}}{{end}}</div>
@@ -725,11 +736,11 @@
     <div class="rapide-pied"><span class="espace"></span><button class="btn" type="button" hx-get="{{lien "/partage/" .Folder.ID}}" hx-target="#partage-contenu" hx-swap="innerHTML">{{t "Correct"}}</button><button class="btn btn-accent" type="submit">{{t "Share outside"}}</button></div>
   </div>{{else}}
   <label for="partage-adresse">{{t "Share with"}}</label><input id="partage-adresse" name="adresse" type="email" required autocomplete="off" placeholder="{{t "address@domain"}}" value="{{.Input}}">
-  <label for="partage-droits">{{t "Rights"}}</label><select id="partage-droits" name="droits"><option value="r">{{t "Read|right"}}</option><option value="rwidx">{{t "Read and write"}}</option><option value="rwidxa">{{t "Manage"}}</option></select>
-  <div class="reponse-mot partage-mot">
+  <label for="partage-droits">{{t "Rights"}}</label><select id="partage-droits" name="droits">{{range .Offered}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
+  {{if not .Notifies}}<div class="reponse-mot partage-mot">
     <label for="partage-mot">{{t "A word in the notice"}} <span class="secondaire">{{t "(optional)"}}</span></label><textarea id="partage-mot" name="mot" rows="2" maxlength="2000" placeholder="{{t "Added to the mail that announces the share"}}"{{if .Silent}} disabled{{end}}>{{.Note}}</textarea>
     <label class="ligne-case"><input type="checkbox" name="silence" value="1" data-silence{{if .Silent}} checked{{end}}> {{t "Do not send a mail about this share"}}</label>
-  </div>
+  </div>{{end}}
   <div class="rapide-pied">{{if .Publishable}}<button class="btn btn-leger" type="button" hx-post="{{lien "/partage/" .Folder.ID}}/public" hx-target="#partage-contenu" hx-swap="innerHTML">{{t "Make public…"}}</button>{{end}}<span class="espace"></span><button class="btn" type="button" data-action="fermer-dialogue">{{t "Close"}}</button><button class="btn btn-accent" type="submit">{{t "Share"}}</button></div>
 {{end}}
 </form>{{end}}
@@ -808,6 +819,15 @@
     </fieldset>
     <p class="couleur-nom" aria-hidden="true">{{range $.Colors}}<span data-c="{{.Value}}">{{t .Name}}</span>{{end}}</p>
     <p class="secondaire">{{t "The color of the buttons and the markers. It applies to the account, on all its devices; the light or dark theme stays that of this browser."}}</p>
+    <button class="btn" type="submit">{{t "Save"}}</button>
+  </form>{{end}}
+  {{with .Front}}<form class="carte" id="touches" method="post" action="{{p "/reglages/touches"}}"><h2>{{t "Keyboard shortcuts"}}</h2>
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <fieldset><legend class="masque">{{t "Shortcuts of a single key"}}</legend>
+      <label class="ligne-case"><input type="radio" name="touches" value="on"{{if not .NoKeys}} checked{{end}}> {{t "Shortcuts of a single key: on"}}</label>
+      <label class="ligne-case"><input type="radio" name="touches" value="off"{{if .NoKeys}} checked{{end}}> {{t "Shortcuts of a single key: off"}}</label>
+    </fieldset>
+    <p class="secondaire">{{t "With them off, no letter, digit or sign typed alone does anything: only the combinations with Ctrl, ⌘ or Alt, and the keys that are not characters, work. It applies to the account, on all its devices."}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
@@ -1261,15 +1281,15 @@
           <form class="retrait" method="post" action="{{p "/reglages/partages"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="op" value="droits"><input type="hidden" name="dossier" value="{{$g.Folder.ID}}"><input type="hidden" name="zid" value="{{$g.Access.ID}}">
             <label for="droits-{{$i}}">{{t "Rights of"}} <strong>{{nomAcces $g.Access}}</strong> {{tf "on \"%s\"" $g.Folder.Name}}</label>
             <select id="droits-{{$i}}" name="droits">{{range $g.Rights}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-            <label class="ligne-case"><input type="checkbox" name="prevenir" value="1" checked> {{t "Notify with a message"}}</label>
-            <label for="droits-mot-{{$i}}">{{t "Word to add to the message (optional)"}}</label><textarea id="droits-mot-{{$i}}" name="mot" rows="2" maxlength="2000"></textarea>
+            {{if $g.Tell}}<label class="ligne-case"><input type="checkbox" name="prevenir" value="1" checked> {{t "Notify with a message"}}</label>
+            <label for="droits-mot-{{$i}}">{{t "Word to add to the message (optional)"}}</label><textarea id="droits-mot-{{$i}}" name="mot" rows="2" maxlength="2000"></textarea>{{end}}
             <button class="btn btn-accent" type="submit">{{t "Save"}}</button>
           </form></details>{{end}}
-        {{if $g.Access.Notifiable}}<form method="post" action="{{p "/reglages/partages"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="op" value="renvoyer"><input type="hidden" name="dossier" value="{{$g.Folder.ID}}"><input type="hidden" name="zid" value="{{$g.Access.ID}}"><button class="btn btn-leger" type="submit" title="{{t "Send the sharing message again"}}">{{t "Resend"}}</button></form>{{end}}
+        {{if $g.Tell}}<form method="post" action="{{p "/reglages/partages"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="op" value="renvoyer"><input type="hidden" name="dossier" value="{{$g.Folder.ID}}"><input type="hidden" name="zid" value="{{$g.Access.ID}}"><button class="btn btn-leger" type="submit" title="{{t "Send the sharing message again"}}">{{t "Resend"}}</button></form>{{end}}
         <details class="repli-retrait"><summary class="btn btn-leger">{{t "Remove"}}</summary>
           <form class="retrait" method="post" action="{{p "/reglages/partages"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="op" value="retirer"><input type="hidden" name="dossier" value="{{$g.Folder.ID}}"><input type="hidden" name="zid" value="{{$g.Access.ID}}">
             <p>{{t "Remove the access of"}} <strong>{{nomAcces $g.Access}}</strong> {{tf "to \"%s\"?" $g.Folder.Name}}</p>
-            {{if $g.Access.Notifiable}}<label class="ligne-case"><input type="checkbox" name="prevenir" value="1" checked> {{t "Notify with the server's message"}}</label>{{end}}
+            {{if $g.Tell}}<label class="ligne-case"><input type="checkbox" name="prevenir" value="1" checked> {{t "Notify with the server's message"}}</label>{{end}}
             <button class="btn btn-accent" type="submit">{{t "Remove the access"}}</button>
           </form></details></span></div>
     {{else}}<p class="secondaire">{{t "You share no folder. A folder is shared from its actions, in the left column."}}</p>{{end}}
@@ -1820,7 +1840,7 @@ div.pied-texte { margin-top: 10px; font-size: 13px; opacity: .75; }
 
 {{define "ligne-palette"}}
 {{if .Post}}<button class="it" type="button" role="option" hx-post="{{.Post}}" hx-vals="{{.Vals}}"{{if .WithoutTarget}} hx-swap="none"{{else}} hx-target="{{or .Target "#lecture"}}"{{end}}{{if .Announcement}} data-annonce="{{.Announcement}}"{{end}} data-ferme-palette{{if .Refine}} data-affiner="{{.Refine}}"{{end}}>
-{{else if .Action}}<button class="it" type="button" role="option" data-action="{{.Action}}"{{if .FolderID}} data-id="{{.FolderID}}" data-nom="{{.FolderName}}"{{end}}{{if .FolderCount}} data-nombre="{{.FolderCount}}"{{end}}{{if .ConversationID}} data-conv-cible="{{.ConversationID}}"{{end}}{{if .ListOnly}} data-liste="1"{{end}}{{if .Copy}} data-copier="{{.Copy}}"{{end}}>
+{{else if .Action}}<button class="it" type="button" role="option" data-action="{{.Action}}"{{if .FolderID}} data-id="{{.FolderID}}" data-nom="{{.FolderName}}"{{end}}{{if .FolderCount}} data-nombre="{{.FolderCount}}"{{end}}{{if .ConversationID}} data-conv-cible="{{.ConversationID}}"{{end}}{{if .ListOnly}} data-liste="1"{{end}}{{if .Copy}} data-copier="{{.Copy}}"{{end}}{{if .URL}} data-url="{{.URL}}"{{end}}>
 {{else if .Panel}}<a class="it" role="option" href="{{.Link}}" hx-get="{{.Link}}" hx-target="{{if .Target}}{{.Target}}{{else}}#redaction-zone{{end}}" data-ferme-palette>
 {{else}}<a class="it" role="option" href="{{.Link}}"{{if .Refine}} data-affiner="{{.Refine}}"{{end}}>{{end}}
   {{if .Initials}}<span class="av av-petit {{avatar .Avatar}}" aria-hidden="true">{{.Initials}}</span>{{else if .Color}}<span class="it-pastille" aria-hidden="true">{{template "pastille" .}}</span>{{else}}{{icone .Icon}}{{end}}

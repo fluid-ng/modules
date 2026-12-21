@@ -3,15 +3,19 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"html/template"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/aymerick/douceur/css"
 	"github.com/aymerick/douceur/parser"
@@ -300,9 +304,63 @@ func isCSSSpace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
 }
 
+// normalizeURL writes an address as a browser reads it, before the sanitizer, which refuses any
+// address with a raw space (RequireParseableURLs) where a browser follows it (URL Standard, basic URL
+// parser): spaces and C0 controls at either end go, tabs and line breaks go wherever they stand, and
+// in an http(s) address's path, query and fragment a space or a control becomes its %XX. A space in
+// the host is no browser's: the address stays as it is, and the sanitizer refuses it.
+func normalizeURL(v string) string {
+	v = strings.TrimFunc(v, func(r rune) bool { return r <= 0x20 })
+	v = strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || r == '\r' {
+			return -1
+		}
+		return r
+	}, v)
+	lower := strings.ToLower(v)
+	var rest string
+	switch {
+	case strings.HasPrefix(lower, "mailto:"):
+		// An opaque path keeps its spaces, a query has them as %20 (unsubscribe links: ?subject=Se désabonner).
+		path, query, hasQuery := strings.Cut(v, "?")
+		if !hasQuery {
+			return v
+		}
+		return path + "?" + encodeControls(query)
+	case strings.HasPrefix(lower, "http://"):
+		rest = v[len("http://"):]
+	case strings.HasPrefix(lower, "https://"):
+		rest = v[len("https://"):]
+	default:
+		return v
+	}
+	host := len(rest)
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		host = i
+	}
+	if strings.ContainsFunc(rest[:host], func(r rune) bool { return r <= 0x20 || r == 0x7f }) {
+		return v
+	}
+	return v[:len(v)-len(rest)+host] + encodeControls(rest[host:])
+}
+
+// encodeControls writes a space or a control character of an address's path, query or fragment as its %XX.
+func encodeControls(s string) string {
+	var b strings.Builder
+	for _, c := range []byte(s) {
+		if c <= 0x20 || c == 0x7f {
+			fmt.Fprintf(&b, "%%%02X", c)
+			continue
+		}
+		b.WriteByte(c)
+	}
+	return b.String()
+}
+
 // boundInlineStyles takes out the style attributes the budget does not cover, before the sanitizer
 // reads them, and the declarations a browser drops (validDeclarations). A
 // mail within the budget, and without such declarations, comes out untouched.
+// no such declaration and no such address, comes out untouched.
 func boundInlineStyles(text string) string {
 	var out strings.Builder
 	budget, offset, copied := maxCSSWork, 0, 0
@@ -318,11 +376,16 @@ func boundInlineStyles(text string) string {
 			kept := make([]html.Attribute, 0, len(t.Attr))
 			rewritten := false
 			for _, a := range t.Attr {
-				if a.Key == "style" {
+				switch a.Key {
+				case "style":
 					if budget -= cssWork(a.Val); budget < 0 {
 						continue
 					}
 					if v, changed := validDeclarations(a.Val); changed {
+						a.Val, rewritten = v, true
+					}
+				case "href", "src":
+					if v := normalizeURL(a.Val); v != a.Val {
 						a.Val, rewritten = v, true
 					}
 				}
@@ -797,19 +860,42 @@ func (s *Server) originalHTML(ctx context.Context, msg string, m *mail.Message) 
 	return strings.Join(bodies, "\n<hr>\n")
 }
 
-// readBody reads one HTML part, in UTF-8 whatever it was sent in. The Content-Type comes first, as
-// in a browser, then the document's own <meta>.
+// readBody reads one HTML part, in UTF-8 whatever it was sent in. The order is the HTML's own, as in a
+// browser: the Content-Type, then the document's <meta> in its first kibibyte, then the detection. A part
+// whose Content-Type says no charset, or US-ASCII (the default of a MIME text, RFC 2046, 4.1.2), and
+// whose first kibibyte has no <meta> charset, that has bytes above 127 and whose bytes form valid UTF-8,
+// is read as UTF-8: the browser would take it for windows-1252 and show « gÃ©rer », and US-ASCII is read
+// as its superset (valid UTF-8 above 127 is almost never anything else). A part that declares its
+// charset, in its header or in its <meta>, is not touched, nor is one that is all 7 bits (a 7-bit text can
+// be ISO-2022-JP, said by its <meta>) or invalid UTF-8: it is read as it always was, else as windows-1252.
+// Past maxOriginalBody, in bytes or decoded, the part is refused.
 func (s *Server) readBody(ctx context.Context, msg, part string) (string, error) {
 	p, err := s.store.AttachmentBlob(ctx, msg, part)
 	if err != nil {
 		return "", err
 	}
 	defer p.Body.Close()
-	decoded, err := charset.NewReader(p.Body, p.Type)
+	raw, err := io.ReadAll(io.LimitReader(p.Body, maxOriginalBody+1))
 	if err != nil {
 		return "", err
 	}
-	body, err := io.ReadAll(io.LimitReader(decoded, maxOriginalBody+1))
+	if len(raw) > maxOriginalBody {
+		return "", errors.New("body too large")
+	}
+	if cs := declaredCharset(p.Type); (cs == "" || cs == "us-ascii" || cs == "ascii") && !metaCharset(raw) && hasHighBit(raw) && utf8.Valid(raw) {
+		return string(raw), nil
+	}
+	ctype := p.Type
+	if cs := declaredCharset(ctype); cs == "us-ascii" || cs == "ascii" {
+		// US-ASCII says no more than a part with no charset: the <meta> then speaks, as for the shortcut above (htmlindex reads
+		// "us-ascii" as windows-1252, which would show « gÃ©rer » for a <meta charset="utf-8"> over UTF-8 bytes).
+		ctype = "text/html"
+	}
+	decoded, err := charset.NewReader(bytes.NewReader(raw), ctype)
+	if err != nil {
+		return "", err
+	}
+	body, err := io.ReadAll(io.LimitReader(decoded, maxOriginalBody+1)) // a byte of windows-1252 can take three once decoded
 	if err != nil {
 		return "", err
 	}
@@ -817,6 +903,36 @@ func (s *Server) readBody(ctx context.Context, msg, part string) (string, error)
 		return "", errors.New("body too large")
 	}
 	return string(body), nil
+}
+
+// metaCharsetRE finds a charset in a <meta>: <meta charset=…> or <meta http-equiv="Content-Type" content="…; charset=…">.
+var metaCharsetRE = regexp.MustCompile(`(?i)<meta[^>]*charset\s*=`)
+
+// metaCharset says whether the first kibibyte of the part (where a browser looks) holds a <meta> that gives a charset.
+func metaCharset(raw []byte) bool {
+	if len(raw) > 1024 {
+		raw = raw[:1024]
+	}
+	return metaCharsetRE.Match(raw)
+}
+
+// hasHighBit says whether a byte is above 127.
+func hasHighBit(b []byte) bool {
+	for _, c := range b {
+		if c >= 0x80 {
+			return true
+		}
+	}
+	return false
+}
+
+// declaredCharset is the charset a Content-Type says, in lower case; "" when it says none.
+func declaredCharset(contentType string) string {
+	_, params, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(params["charset"]))
 }
 
 var sourceCID = regexp.MustCompile(`src="cid:([^"]+)"`)

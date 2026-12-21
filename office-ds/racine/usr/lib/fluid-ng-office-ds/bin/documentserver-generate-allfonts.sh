@@ -1,12 +1,12 @@
 #!/bin/sh
-# Fluid-NG : usr/bin/documentserver-generate-allfonts d'ONLYOFFICE Document Server 10.0.0-169
-# (SHA-256 dans amont.json), adapté : chemins /usr/lib/fluid-ng-office-ds, propriétaire root, polices
-# regénérées de zéro, pas de redémarrage systemd (postinst s'en charge).
+# Fluid-NG: usr/bin/documentserver-generate-allfonts of ONLYOFFICE Document Server 10.0.0-169
+# (SHA-256 in amont.json), adapted: paths /usr/lib/fluid-ng-office-ds, owner root, fonts
+# regenerated from scratch, no systemd restart (postinst takes care of it).
 
-# Lancé par root (postinst), il exécute des binaires de l'arbre avec LD_LIBRARY_PATH sur
-# server/FileConverter/bin : ce qu'il produit reste à root, lisible par tous (umask 022).
-# Rien n'est rendu à l'utilisateur du service ;
-# la lecture accordée à docservice est dite à la fin du script.
+# Run by root (postinst), it executes binaries of the tree with LD_LIBRARY_PATH on
+# server/FileConverter/bin: what it produces stays root's, readable by all (umask 022).
+# Nothing is given back to the service's user; the read access that docservice needs
+# is given at the end of the script.
 [ "$(id -u)" -eq 0 ] || { echo "Root privileges required" >&2; exit 1; }
 umask 022
 
@@ -82,9 +82,9 @@ echo -n Generating js caches, please wait...
 
 echo Done
 
-# Rien n'est rendu ici à l'utilisateur du service.
-# Ce qui vient d'être produit reste à root mais doit être lisible par docservice : les
-# images de thèmes sortent en 0600 malgré l'umask. Lecture pour tous, aucune écriture ajoutée.
+# Nothing is given back to the service's user here.
+# What has just been produced stays root's but must be readable by docservice: the
+# theme images come out 0600 despite the umask. Read for all, no write added.
 chmod -R a+rX "$DIR/sdkjs" "$DIR/server/FileConverter/bin" "$DIR/fonts"
 
 #Remove gzipped files

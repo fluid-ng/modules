@@ -19,16 +19,41 @@
       .then(function (config) { editor.refreshFile(config); })
       .catch(function () { location.reload(); });
   }
+  // « Save Copy as… » and « Rename… » show in the editor only if the page declares them. Both ask the front, which acts: the
+  // address Document Server gives for the copy is never fetched from here, and the front reads it only from Document Server.
+  function ask(url, body) {
+    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': frame.dataset.csrf },
+      body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.ok = r.ok; return j; }); })
+      .catch(function () { return { ok: false }; });
+  }
+  function say(text) { if (editor && editor.showMessage) editor.showMessage(text); }
+  function saveAs(e) {
+    var d = (e && e.data) || {};
+    ask(frame.dataset.copy, { title: d.title, fileType: d.fileType, url: d.url }).then(function (j) {
+      if (j.ok) say(frame.dataset.saved.replace('%s', j.nom));
+      else say(j.erreur || frame.dataset.failed);
+    });
+  }
+  function rename(e) {
+    ask(frame.dataset.rename, { title: typeof e.data === 'string' ? e.data : (e.data && e.data.title) }).then(function (j) {
+      if (!j.ok) { say(j.erreur || frame.dataset.failed); return; }
+      title = j.nom;
+      document.title = title;
+    });
+  }
+  var title = frame.dataset.name;
   function open() {
     var config = JSON.parse(frame.dataset.config);
-    var title = document.title;
     config.width = '100%';
     config.height = '100%';
     config.events = {
       onDocumentStateChange: function (e) { document.title = title + (e.data ? ' *' : ''); },
       onRequestRefreshFile: refresh,
+      onRequestRename: rename,
       onError: function (e) { if (window.console) window.console.log('document editor', e && e.data); }
     };
+    if (frame.dataset.copy) config.events.onRequestSaveAs = saveAs;
     try {
       editor = new window.DocsAPI.DocEditor('onlyoffice', config);
     } catch (e) {

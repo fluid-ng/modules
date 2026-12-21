@@ -12,7 +12,7 @@ import (
 )
 
 // maxContactPhoto bounds a photo sent for a record: Zimbra's own bound by default
-// (zimbraFileUploadMaxSize, 10 MB). The server scales it down to show it.
+// (zimbraFileUploadMaxSize, 10 MB). The server scales it down to show it, or the front reduces it (mail.ContactImages).
 const maxContactPhoto = 10 << 20
 
 // photoTypes are what a record's photo may be, as Classic's dialog offers them
@@ -30,7 +30,7 @@ func photoType(head []byte) (string, bool) {
 	return t, ok
 }
 
-// contactPhoto shows a record's photo, scaled down by the server, or a directory entry's. It is
+// contactPhoto shows a record's photo, as the server keeps it, or a directory entry's. It is
 // served from the interface's origin: only a PNG, JPEG or GIF image, told by its bytes here, goes
 // out, under that type and sandboxed; a photo of another kind, set elsewhere, is not shown.
 func (s *Server) contactPhoto(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +106,17 @@ func (s *Server) uploadContactPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.Group {
 		s.refuse(w, r, lang(r).T("A group has no photo."))
+		return
+	}
+	// A source that keeps the photo in the record itself takes the image, which it reduces: nothing is uploaded to it.
+	if s.photoSetter != nil {
+		if err := s.photoSetter.SetContactImage(ctx, c.ID, body); errors.As(err, &tooLarge) {
+			s.refuseWith(w, r, http.StatusRequestEntityTooLarge, lang(r).T("A photo of 10 MB at most."))
+		} else if err != nil {
+			s.failure(w, r, err)
+		} else {
+			s.cardTagged(w, r, addressBook, c.ID)
+		}
 		return
 	}
 	upload, err := s.store.Upload(ctx, "photo"+photoTypes[t], t, body)

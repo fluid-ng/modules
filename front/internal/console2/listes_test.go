@@ -176,8 +176,7 @@ func TestTheAliasesAndTheMembersOfAListAreAddedAndRemoved(t *testing.T) {
 // Deleting a list says what it takes away first, then asks the proof, and goes back to the list's domain, read from the
 // service and never from the form.
 func TestDeletingAListSaysWhatItTakesThenAsksTheProof(t *testing.T) {
-	rg, tok := signed(t)
-	rg.core.Factor["root@example.test"] = "123456"
+	rg, tok := signedWithFactor(t)
 	rg.admin.Answers["list"] = listDoc("staff@example.test", "[]", 12, 3, "false")
 	resp, page := rg.get("/admin/listes/l1/supprimer")
 	if resp.StatusCode != 200 || !strings.Contains(page, "its 12 members") || !strings.Contains(page, "the 3 shares given to it") ||

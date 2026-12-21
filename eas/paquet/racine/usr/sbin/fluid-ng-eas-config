@@ -1,33 +1,33 @@
 #!/bin/bash -p
-# fluid-ng-eas-config install|status|remove : le contrat entre le module et l'installeur Fluid-NG.
-# Sans interaction, rejouable. remove sert aussi de coupure d'urgence.
+# fluid-ng-eas-config install|status|remove: the contract between the module and the Fluid-NG installer.
+# Non-interactive, replayable. remove also serves as the emergency cut.
 #
-#   install [--zimbra URL] [--zimbra-ca FICHIER]   pose la route, active et démarre le service
-#   status                                         dit l'état, une ligne par point
-#   remove                                         arrête le service et retire la route
+#   install [--zimbra URL] [--zimbra-ca FILE]     puts the route in place, enables and starts the service
+#   status                                         tells the state, one line per point
+#   remove                                         stops the service and removes the route
 #
-# Sans --zimbra-ca, la CA vient de la configuration en place, puis de ca.pem s'il existe.
-# --zimbra-ca "" veut dire : aucune, seulement les autorités du système.
+# Without --zimbra-ca, the CA comes from the configuration in place, then from ca.pem if it exists.
+# --zimbra-ca "" means: none, only the system authorities.
 #
-# Codes de sortie :
-#   0  fait, ou (status) module actif et sain
-#   1  échec, ou (status) module dans un état partiel
-#   2  usage, ou valeur refusée
-#   3  prérequis absent, ou (status) module inactif
-#   4  install : nginx refuse, route et configuration d'avant remises
-#      remove : service arrêté et route retirée, mais nginx n'a pas été rechargé
-#   5  install : le service ne répond pas, route et configuration d'avant remises
+# Exit codes:
+#   0  done, or (status) module active and healthy
+#   1  failure, or (status) module in a partial state
+#   2  usage, or value refused
+#   3  prerequisite missing, or (status) module inactive
+#   4  install: nginx refuses, previous route and configuration put back
+#      remove: service stopped and route removed, but nginx was not reloaded
+#   5  install: the service does not answer, previous route and configuration put back
 #
-# Ce script tourne en root et tout ce qu'il touche doit rester hors de portée de zimbra :
-#  - rien sous /opt/zimbra. zmfixperms rend /opt/zimbra/conf à zimbra, et -extended fait de même
-#    pour /opt/zimbra/[c-hj-ot-z]* : un script ou une route y seraient à lui ;
-#  - tout passage par zimbra va par en_zimbra, car son profil s'exécute : il peut bloquer, et il ne
-#    doit pas hériter du terminal de root ;
-#  - nginx -t ne tourne que sous zimbra : lancé en root, il redonne ses répertoires temporaires à
-#    nobody, et tout POST de plus de 8 Ko tombe ensuite, pour tout le serveur ;
-#  - nginx atteint le service par le socket de fluid-ng-eas.socket, tenu par systemd et ouvert au seul
-#    groupe zimbra : nginx y envoie les mots de passe des téléphones, aucun autre compte ne doit
-#    pouvoir prendre ce point d'écoute.
+# This script runs as root and everything it touches must stay out of zimbra's reach:
+#  - nothing under /opt/zimbra. zmfixperms gives /opt/zimbra/conf back to zimbra, and -extended does the same
+#    for /opt/zimbra/[c-hj-ot-z]*: a script or a route there would be his;
+#  - everything that goes through zimbra goes through en_zimbra, because its profile runs: it can block, and it must not
+#    inherit root's terminal;
+#  - nginx -t runs only as zimbra: run as root, it gives its temporary directories back to
+#    nobody, and every POST over 8 KB then fails, for the whole server;
+#  - nginx reaches the service through the socket of fluid-ng-eas.socket, held by systemd and open to the zimbra
+#    group only: nginx sends the phones' passwords there, no other account must be able to
+#    take that listening point.
 set -u
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 unset TMPDIR BASH_ENV ENV CDPATH
@@ -37,16 +37,16 @@ MODELE=/usr/lib/fluid-ng-eas/fluid-ng-eas.https.conf
 ETC_FLUID_NG=/etc/fluid-ng
 FLUID_NG_D=$ETC_FLUID_NG/nginx.d
 ROUTE=$FLUID_NG_D/fluid-ng-eas.https.conf
-# La route d'avant le renommage en Fluid-NG : elle part dans le même geste que la pose de la neuve, jamais deux
-# routes pour un module (le proxy lit les deux répertoires).
+# The route from before the renaming to Fluid-NG: it goes in the same gesture as the new one is put in place, never two
+# routes for one module (the proxy reads both directories).
 FORMER_ROUTE=/etc/zcs-ng/nginx.d/zcs-ng-eas.https.conf
 CONF_DIR=/etc/fluid-ng-eas
 CONF=$CONF_DIR/fluid-ng-eas.conf
 UNITE=fluid-ng-eas.service
 UNITE_SOCKET=fluid-ng-eas.socket
 SOCKET=/run/fluid-ng-eas/eas.sock
-# Seconde écoute, pour la console d'administration : optionnelle, au groupe de la console. Activée
-# seulement si ce groupe existe, et jamais au prix de l'écoute de nginx (voir configurer_socket_admin).
+# Second listener, for the administration console: optional, in the console's group. Enabled
+# only if that group exists, and never at the cost of nginx's listener (see configurer_socket_admin).
 UNITE_SOCKET_ADMIN=fluid-ng-eas-admin.socket
 SOCKET_ADMIN=/run/fluid-ng-eas/admin.sock
 GROUPE_ADMIN=fluid-ng-admin
@@ -70,24 +70,24 @@ etre_root() {
   fi
 }
 
-# Le verrou reste ici : un processus laissé par ce profil le tiendrait sinon pour toujours. Pour la
-# même raison, ne pas lire sa sortie par un tube : ce processus la garderait ouverte, délai ou non.
+# The lock stays here: a process left behind by this profile would otherwise hold it forever. For the
+# same reason, do not read its output through a pipe: that process would keep it open, timeout or not.
 en_zimbra() {
   timeout -k 5 "$DELAI_ZIMBRA" su - zimbra -c "$1" </dev/null 9>&-
 }
 
-# Valeur d'une clé de la configuration en place, sans exécuter le fichier.
+# Value of a key of the configuration in place, without running the file.
 lire_conf() {
   [ -f "$CONF" ] || return 0
   sed -n "s/^$1=//p" "$CONF" | head -n 1
 }
 
-# $1 : fichier qui reçoit la sortie de nginx -t, /dev/null par défaut (remove n'écrit nulle part).
+# $1: file that receives the output of nginx -t, /dev/null by default (remove writes nowhere).
 nginx_valide() {
   en_zimbra "$NGINX -t -q -c $NGINX_CONF" >"${1:-/dev/null}" 2>&1
 }
 
-# Dit pourquoi nginx refuse. La sortie vient du compte zimbra : bornée, sans caractère de contrôle.
+# Says why nginx refuses. The output comes from the zimbra account: bounded, without control characters.
 expliquer_refus() {
   head -c 2048 "$1" | LC_ALL=C tr -cd '\11\12\40-\176' >&2
   if grep -q 'fluidng_client_addr' "$1"; then
@@ -107,14 +107,14 @@ recharger_nginx() {
   en_zimbra "$ZMPROXYCTL reload" >/dev/null 2>&1
 }
 
-# Sous l'utilisateur du service, pas en root : la réponse vient du service, et un défaut de celui-ci
-# ne doit pas devenir celui de root. Ce compte possède le socket, il peut s'y connecter.
+# As the service's user, not as root: the answer comes from the service, and a fault of the service
+# must not become root's. This account owns the socket, it can connect to it.
 sain() {
   timeout -k 2 5 setpriv --reuid="$UTILISATEUR" --regid="$UTILISATEUR" --clear-groups --no-new-privs \
     "$BINAIRE" -health "unix:$SOCKET" </dev/null >/dev/null 2>&1 9>&-
 }
 
-# Le socket démarrerait un service arrêté : on ne l'interroge que si le service tourne.
+# The socket would start a stopped service: it is queried only if the service is running.
 service_repond() {
   systemctl is-active --quiet "$UNITE" && sain
 }
@@ -128,10 +128,10 @@ attendre_sante() {
   return 1
 }
 
-# L'écoute de la console est optionnelle : elle n'existe que si le groupe du module console
-# (fluid-ng-admin) est présent. Son échec ne doit JAMAIS faire échouer l'installation d'EAS ; elle
-# n'entre pas dans le code de sortie. À appeler le service arrêté : systemd refuse de prendre une
-# écoute dont le service tourne déjà.
+# The console's listener is optional: it exists only if the group of the console module
+# (fluid-ng-admin) is present. Its failure must NEVER make the installation of EAS fail; it
+# does not enter the exit code. To be called with the service stopped: systemd refuses to take
+# a listener whose service is already running.
 configurer_socket_admin() {
   if getent group "$GROUPE_ADMIN" >/dev/null 2>&1; then
     if systemctl enable "$UNITE_SOCKET_ADMIN" >/dev/null 2>&1 && systemctl start "$UNITE_SOCKET_ADMIN"; then
@@ -141,7 +141,7 @@ configurer_socket_admin() {
       erreur "console: its listener did not start (journalctl -u $UNITE_SOCKET_ADMIN); console interface off, EAS stays active"
     fi
   else
-    # Groupe absent : console non installée. On laisse l'écoute éteinte et désactivée, proprement.
+    # Group missing: console not installed. The listener is left off and disabled, cleanly.
     systemctl disable "$UNITE_SOCKET_ADMIN" >/dev/null 2>&1
     systemctl stop "$UNITE_SOCKET_ADMIN" >/dev/null 2>&1
     # Up to zcsng12, the service pulled this socket in (Sockets=), and without the group it failed each time the
@@ -153,13 +153,13 @@ configurer_socket_admin() {
   fi
 }
 
-# (Re)met le service sur ses écoutes. systemd refuse de prendre une écoute dont le service tourne déjà
-# (« Socket service fluid-ng-eas.service already active, refusing ») : c'est le cas du service TCP de
-# zcsng4 et avant à la mise à jour, ou d'un service lancé à la main, et c'est aussi ce qui impose de
-# poser l'écoute console pendant que le service est arrêté. On arrête donc le service, on pose l'écoute
-# de nginx puis, si son groupe existe, celle de la console, et le service repart en recevant les deux
-# descripteurs d'un coup. La coupure ne dure que le temps de la bascule. L'écoute console est
-# optionnelle : son absence n'empêche rien.
+# Puts the service back on its listeners. systemd refuses to take a listener whose service is already running
+# ("Socket service fluid-ng-eas.service already active, refusing"): that is the case of the TCP service of
+# zcsng4 and before at update time, or of a service started by hand, and it is also what requires
+# putting the console listener in place while the service is stopped. So the service is stopped, nginx's listener is
+# put in place then, if its group exists, the console's, and the service restarts receiving both
+# descriptors at once. The cut lasts only for the switch. The console listener is
+# optional: its absence prevents nothing.
 basculer_service() {
   if systemctl is-active --quiet "$UNITE"; then
     systemctl stop "$UNITE" || return 1
@@ -172,8 +172,8 @@ basculer_service() {
 adresse_valide() { [[ $1 =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]]; }
 chemin_valide() { [[ $1 =~ ^/[A-Za-z0-9._/-]+$ ]]; }
 
-# Remet la route, la configuration et l'état du service et de son socket d'avant. Le binaire et les
-# unités restent ceux du paquet installé.
+# Puts back the route, the configuration and the state of the service and of its socket as they were. The binary and the
+# units stay those of the installed package.
 restaurer() {
   local bon=oui
   if [ -f "$AVANT/route" ]; then
@@ -198,9 +198,9 @@ restaurer() {
     erreur "restore incomplete: see fluid-ng-eas-config status"
     exit 1
   fi
-  # Après une mise à jour, la route d'avant est celle de l'ancien paquet : elle peut viser un point
-  # d'écoute que le service installé n'ouvre plus (127.0.0.1:7096 avant zcsng5). Le dire plutôt que
-  # laisser croire qu'ActiveSync marche comme avant.
+  # After an update, the previous route is the old package's: it may aim at a listening point
+  # that the installed service no longer opens (127.0.0.1:7096 before zcsng5). Say so rather than
+  # make people believe that ActiveSync works as before.
   if [ -f "$AVANT/route" ] && ! cmp -s "$AVANT/route" "$MODELE"; then
     erreur "the route put back comes from the previous version of the package and may no longer reach the service: fix the cause, then run fluid-ng-eas-config install"
   fi
@@ -217,7 +217,7 @@ installer() {
     esac
   done
 
-  # Répertoire partagé, lu par nginx : root seul y écrit, parents compris (leçon ZS-176).
+  # Shared directory, read by nginx: only root writes there, parents included (lesson ZS-176).
   if [ ! -d "$FLUID_NG_D" ]; then
     erreur "$FLUID_NG_D absent: the Fluid-NG zimbra-proxy is needed"
     exit 3
@@ -231,7 +231,7 @@ installer() {
     erreur "$NGINX_CONF absent: proxy not configured, run zmsetup first"
     exit 3
   fi
-  # Le socket est au groupe zimbra, celui de nginx.
+  # The socket belongs to the zimbra group, nginx's.
   if ! getent group zimbra >/dev/null; then
     erreur "zimbra group absent: Zimbra must be installed"
     exit 3
@@ -253,7 +253,7 @@ installer() {
     erreur "unknown Zimbra address: --zimbra https://…"
     exit 2
   fi
-  # Ces valeurs finissent dans un fichier d'environnement, et l'une vient du compte zimbra.
+  # These values end up in an environment file, and one comes from the zimbra account.
   if ! adresse_valide "$zimbra"; then
     erreur "address refused: https://host[:port] only, passwords go through it"
     exit 2
@@ -269,10 +269,10 @@ installer() {
     fi
   fi
 
-  # L'AuthRequest part sur le port d'authentification MTA de Zimbra (zimbraMtaAuthPort, 7073 par
-  # défaut), par la boucle locale ; ce port doit être filtré par le pare-feu. Le certificat y est celui
-  # du serveur, vérifié sous son nom (le binaire s'en charge).
-  # Un administrateur qui a changé le port pose EAS_ZIMBRA_AUTH dans la configuration.
+  # The AuthRequest goes to Zimbra's MTA authentication port (zimbraMtaAuthPort, 7073 by
+  # default), over the loopback; this port must be filtered by the firewall. The certificate there is the
+  # server's, checked under its name (the binary takes care of it).
+  # An administrator who changed the port sets EAS_ZIMBRA_AUTH in the configuration.
   auth=$(lire_conf EAS_ZIMBRA_AUTH)
   [ -n "$auth" ] || auth="https://127.0.0.1:7073"
   if ! adresse_valide "$auth"; then
@@ -288,7 +288,7 @@ installer() {
 
   AVANT=$(mktemp -d) || exit 1
   trap 'rm -rf "$AVANT"' EXIT
-  # Rien n'est touché tant que l'état d'avant n'est pas sauvé.
+  # Nothing is touched until the previous state is saved.
   if [ -f "$ROUTE" ]; then cp -p "$ROUTE" "$AVANT/route" || exit 1; fi
   if [ -f "$FORMER_ROUTE" ]; then cp -p "$FORMER_ROUTE" "$AVANT/route-ancienne" || exit 1; fi
   if [ -f "$CONF" ]; then cp -p "$CONF" "$AVANT/conf" || exit 1; fi
@@ -308,7 +308,7 @@ installer() {
     exit 1
   fi
 
-  # Avant restaurer, qui sort en 1 si la restauration échoue : la cause du refus reste dite.
+  # Before restoring, which exits 1 if the restore fails: the cause of the refusal is still said.
   if ! nginx_valide "$AVANT/nginx-t"; then
     expliquer_refus "$AVANT/nginx-t"
     restaurer
@@ -316,8 +316,8 @@ installer() {
     exit 4
   fi
 
-  # Les écoutes d'abord, le service ensuite : la bascule arrête le service, pose l'écoute de nginx et,
-  # si son groupe existe, celle de la console, puis relance le service, qui reçoit les deux descripteurs.
+  # The listeners first, the service next: the switch stops the service, puts nginx's listener in place and,
+  # if its group exists, the console's, then restarts the service, which receives both descriptors.
   systemctl daemon-reload
   if ! systemctl enable "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1 || ! basculer_service \
     || ! attendre_sante; then
@@ -334,18 +334,18 @@ installer() {
   dire "active, on $SOCKET"
 }
 
-# Coupure d'urgence. Couper d'abord : rien de ce qui suit ne doit pouvoir l'empêcher, ni le verrou,
-# ni un profil zimbra qui bloque, ni /tmp plein. Disable à part : s'il échoue, l'arrêt est acquis.
-# Retirer un location ne peut pas invalider nginx : un refus vient d'ailleurs, et la route ne revient
-# pas, sinon une mise à jour rallumerait un module coupé.
+# Emergency cut. Cut first: nothing that follows must be able to prevent it, neither the lock,
+# nor a zimbra profile that blocks, nor a full /tmp. Disable apart: if it fails, the stop is done.
+# Removing a location cannot invalidate nginx: a refusal comes from elsewhere, and the route does not come
+# back, otherwise an update would turn a cut module back on.
 retirer() {
   etre_root
   local code=0
-  # Les deux écoutes avec le service : laissée seule, chacune relancerait le service à la première
-  # connexion. Celle de la console comprise, pour que la coupure d'urgence la coupe aussi.
+  # Both listeners with the service: left alone, each would restart the service at the first
+  # connection. The console's included, so that the emergency cut cuts it too.
   timeout -k 5 40 systemctl stop "$UNITE_SOCKET_ADMIN" "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
 
-  # Un install en cours peut relancer le service : on l'attend, puis on coupe de nouveau.
+  # An install in progress may restart the service: wait for it, then cut again.
   # Silence the open only: "exec 9>... 2>/dev/null" would keep stderr closed until the end.
   { exec 9>"$VERROU"; } 2>/dev/null
   flock -w 30 9 2>/dev/null || erreur "lock not obtained, going on"
@@ -377,8 +377,8 @@ etat() {
   local route=no socket=no service=no sante=no console=no
   if [ -f "$ROUTE" ]; then route=yes; fi
   if systemctl is-active --quiet "$UNITE_SOCKET"; then socket=yes; fi
-  # L'écoute console est optionnelle : informative, hors du verdict ci-dessous. La console la lit pour
-  # savoir si son interface est joignable.
+  # The console listener is optional: informative, outside the verdict below. The console reads it to
+  # know whether its interface is reachable.
   if systemctl is-active --quiet "$UNITE_SOCKET_ADMIN"; then console=yes; fi
   if systemctl is-active --quiet "$UNITE"; then service=yes; fi
   if [ "$service" = yes ] && sain; then sante=yes; fi

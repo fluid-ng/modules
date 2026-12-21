@@ -16,12 +16,12 @@ case "$1" in
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload
     fi
-    # Le module a changé de nom : le migrateur refait ce que l'ancien nom laissait (extensions, liens
-    # d'activation, unités sous le nom neuf). Rien à faire sur une première installation.
+    # The module has changed its name: the migrator redoes what the old name left (extensions, activation
+    # links, units under the new name). Nothing to do on a first installation.
     /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-office
-    # $2 vide ne dit pas « première installation » : pour dpkg, le paquet neuf est toujours neuf, même quand le
-    # module tournait sous l'ancien nom. Le migrateur le sait : suite répond 0 s'il l'a déplacé, 1 pour une
-    # première installation, 3 s'il ne peut pas savoir (alors l'installation échoue).
+    # An empty $2 does not say « first installation »: for dpkg, the new package is always new, even when the
+    # module ran under the old name. The migrator knows: suite answers 0 if it moved it, 1 for a first
+    # installation, 3 if it cannot know (the installation then fails).
     # Upgrade of an active module: the marker says it was active. A module switched off by « remove » must
     # not come back on its own.
     voie=0
@@ -30,11 +30,11 @@ case "$1" in
       0)
         if [ -e /etc/fluid-ng-office/enabled ]; then
           /usr/sbin/fluid-ng-office-config install \
-            || echo "fluid-ng-office : mise à jour non appliquée, à relancer : fluid-ng-office-config install" >&2
+            || echo "fluid-ng-office: update not applied, to rerun: fluid-ng-office-config install" >&2
         fi
         ;;
-      1) ;; # première installation : rien n'est activé, c'est fluid-ng-office-config install qui le fait
-      *) exit 1 ;; # suite a refusé (3) ou n'a pas su : sa sortie dit pourquoi
+      1) ;; # first installation: nothing is enabled, fluid-ng-office-config install does that
+      *) exit 1 ;; # suite refused (3) or could not tell: its output says why
     esac
     ;;
 esac

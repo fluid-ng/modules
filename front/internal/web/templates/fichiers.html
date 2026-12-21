@@ -99,7 +99,8 @@
   {{- else if $v.Editable}}<button class="btn" type="button" data-action="fichier-version" data-url="{{$lien}}/version?ver={{.Version}}"{{if $v.LockThirdParty}} disabled{{end}} aria-label="{{t "New version"}}" title="{{t "New version"}}">{{icone "up"}}<span class="lib lib-repli">{{t "New version"}}</span></button>{{end}}
   <span class="espace"></span>
   {{if not $v.InTrash}}<a class="ibtn" href="{{p "/nouveau"}}?lien-fichier={{urlquery .ID}}" hx-get="{{p "/nouveau"}}?lien-fichier={{urlquery .ID}}" hx-target="#redaction-zone" aria-label="{{t "Send the link"}}" title="{{t "Send the link to the file, without attaching it"}}">{{icone "link"}}</a>{{end}}
-  {{if $v.Editable}}<button class="ibtn" type="button" data-action="fichier-renommer" data-url="{{$lien}}/renommer" data-nom="{{.Name}}" aria-label="{{t "Rename"}}" title="{{t "Rename"}}">{{icone "pen"}}</button>{{end}}
+  {{if $v.Editable}}<button class="btn" type="button" data-action="fichier-renommer" data-url="{{$lien}}/renommer" data-nom="{{.Name}}" aria-label="{{t "Rename"}}" title="{{t "Rename"}}">{{icone "pen"}}<span class="lib lib-repli">{{t "Rename"}}</span></button>{{end}}
+  {{if $v.CanCopy}}<button class="btn" type="button" hx-post="{{$lien}}/action" hx-vals='{"op":"copy"}' hx-target="#lecture" aria-label="{{t "Duplicate"}}" title="{{t "Duplicate this file: a copy beside it"}}">{{icone "clip"}}<span class="lib lib-repli">{{t "Duplicate"}}</span></button>{{end}}
   {{if $v.Editable}}<button class="ibtn" type="button" data-palette="etiqueter-element" data-adresse="{{$lien}}/action" data-touche="l" aria-label="{{t "Label (L)"}}" title="{{t "Label (L)"}}">{{icone "tagicon"}}</button>{{end}}
   {{if $v.CanRemove}}<button class="ibtn" type="button" data-action="fichier-deplacer" data-url="{{$lien}}/action" data-dossier-fichier="{{$v.Opened.ID}}" aria-label="{{t "Move"}}" title="{{t "Move"}}">{{icone "folder"}}</button>{{end}}
   {{/* Classic's « Extraire » locks the file to this account, then downloads it; « Annuler
@@ -169,7 +170,7 @@
 <script src="{{.Prefix}}/static/editor.js" defer></script>
 </head>
 <body class="page-editor">
-<div class="editor-frame" data-script="{{.ScriptURL}}" data-config="{{printf "%s" .Config}}" data-refresh="{{.Refresh}}"><div id="onlyoffice"></div></div>
+<div class="editor-frame" data-script="{{.ScriptURL}}" data-config="{{printf "%s" .Config}}" data-refresh="{{.Refresh}}" data-rename="{{.Rename}}"{{with .Copy}} data-copy="{{.}}"{{end}} data-csrf="{{.CSRF}}" data-name="{{.Title}}" data-saved="{{t "Copy saved as %s."}}" data-failed="{{t "This could not be done."}}"><div id="onlyoffice"></div></div>
 <p id="editor-error" class="editor-error" role="alert" hidden>{{t "The document editor could not load. Close this tab, then try again in a moment."}}</p>
 </body>
 </html>

@@ -25,6 +25,7 @@ type Store struct {
 	unoffered
 	c    *Client
 	sess sessions
+	send sendLocks // the sendings of one composition in flight, one at a time (see Send)
 }
 
 // NewStore is the source that reads the core by c.
@@ -120,9 +121,6 @@ func (s *Store) LoginCode(ctx context.Context, _, provisional, code string, _ bo
 	t, err := a.session()
 	return t, mail.Device{}, err
 }
-
-// Timezone is the front's own: the core keeps no time zone for the account yet (the preferences come with W2).
-func (s *Store) Timezone(context.Context) *time.Location { return time.Local }
 
 // Ping asks whether the core answers: a request the exchange answers once the core is ready (503 before), and
 // that has no token, so no effect.

@@ -79,6 +79,20 @@ func tfWords(lg *i18n.Lang, v string) string {
 	return ""
 }
 
+// say writes the setting in words from its own value and its class's: yes or no when the account has one, else what it inherits. A setting
+// whose own value changes says it again, or the summary and the message of a change repeat the old one.
+func (v *tfSettingView) say(lg *i18n.Lang) {
+	v.ClassWords = tfWords(lg, v.Class)
+	switch {
+	case v.Own != "":
+		v.Words = tfWords(lg, v.Own)
+	case v.ClassWords != "":
+		v.Words = lg.Tf("inherited from the class (%s)", v.ClassWords)
+	default:
+		v.Words = lg.T("inherited from the class")
+	}
+}
+
 func newTFSettings(lg *i18n.Lang, a *admin.Account, rg admin.Rights, cos []admin.COS, domainDefault string, domainRead bool) []tfSettingView {
 	var out []tfSettingView
 	for _, s := range tfSettings {
@@ -92,15 +106,7 @@ func newTFSettings(lg *i18n.Lang, a *admin.Account, rg admin.Rights, cos []admin
 				v.Class = "TRUE"
 			}
 		}
-		v.ClassWords = tfWords(lg, v.Class)
-		switch {
-		case v.Own != "":
-			v.Words = tfWords(lg, v.Own)
-		case v.ClassWords != "":
-			v.Words = lg.Tf("inherited from the class (%s)", v.ClassWords)
-		default:
-			v.Words = lg.T("inherited from the class")
-		}
+		v.say(lg)
 		out = append(out, v)
 	}
 	return out
@@ -132,7 +138,7 @@ var mcpCountTime = 3 * time.Second
 // accesses now. live is those that serve now. ok is false when the gateway is not there, the administrator is not a global one, or the count
 // is not known.
 func (s *Server) mcpTokensOf(r *http.Request, se *session, a *admin.Account) (total, live, secrets int, ok bool) {
-	if !se.who.Global || !s.gwThere() {
+	if !mcpAdmin(se) || !s.gwThere() {
 		return 0, 0, 0, false
 	}
 	// A gateway that does not answer holds nothing back: the count is then not known, and the page says what it can without it.
@@ -195,6 +201,7 @@ func (s *Server) setTwoFactorSetting(w http.ResponseWriter, r *http.Request, se 
 	}
 	next := cur
 	next.Own = want
+	next.say(lg)
 	changes := admin.Attrs{cur.Attr: nil}
 	if want != "" {
 		changes[cur.Attr] = []string{want}
@@ -224,7 +231,7 @@ func (s *Server) setTwoFactorSetting(w http.ResponseWriter, r *http.Request, se 
 			switch {
 			case !s.gwThere():
 				side = mcpAbsent
-			case !se.who.Global:
+			case !mcpAdmin(se):
 				side = mcpNotGlobal
 			default:
 				var known bool
@@ -249,7 +256,9 @@ func (s *Server) setTwoFactorSetting(w http.ResponseWriter, r *http.Request, se 
 				if mcpN > 0 {
 					summary += " " + lg.Tf("This revokes the MCP accesses of the account (%s) at once, then prevents new connections by application password (mail software, devices); sessions already open last a while.", lg.Nf(mcpN, "%d access", "%d accesses"))
 				} else {
-					if mcpSecrets > 0 {
+					if se.who.Delegated && !se.who.Global && mcpSecrets == 0 {
+						summary += " " + lg.T("No MCP access that your rights let you see is to be revoked. Closing prevents new connections by application password (mail software, devices); sessions already open last a while.")
+					} else if mcpSecrets > 0 {
 						summary += " " + lg.T("The account has no MCP access by application password to revoke. Closing prevents new connections by application password (mail software, devices); sessions already open last a while.")
 					} else {
 						summary += " " + lg.T("The account has no MCP access to revoke. Closing prevents new connections by application password (mail software, devices); sessions already open last a while.")

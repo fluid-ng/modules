@@ -5,6 +5,7 @@ package web
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -25,10 +26,17 @@ type scriptedStore struct {
 	changes  []bool
 	gives    string // session handed out
 	received string // session asked for
+	agenda   bool   // the page said it shows the calendar
+	first    string // session asked for by the first wait (the loop goes on with the one it was given)
+	waits    int
 }
 
 func (s *scriptedStore) WaitForChange(ctx context.Context, state *mail.WaitState) (bool, error) {
 	s.received = state.Session
+	s.agenda = state.Agenda
+	if s.waits++; s.waits == 1 {
+		s.first = state.Session
+	}
 	state.Session = s.gives
 	if len(s.changes) == 0 {
 		<-ctx.Done()
@@ -165,5 +173,39 @@ func TestFilesState(t *testing.T) {
 	}
 	if res, _ = get(t, h, "/ng/fichiers/d/16/etat?ouvert=inconnu&ver=1", nil); res.StatusCode != http.StatusOK {
 		t.Errorf("a file that left: %d", res.StatusCode)
+	}
+}
+
+// The page of the calendar says so, and the source then follows the calendar too; the page of the mail says nothing and gets the mail alone.
+func TestEventsFollowTheCalendarOnItsPageOnly(t *testing.T) {
+	for url, want := range map[string]bool{"/ng/evenements": false, "/ng/evenements?page=agenda": true, "/ng/evenements?page=mail": false, "/ng/evenements?page=": false} {
+		store := &scriptedStore{Store: demo.New(time.Now()), changes: []bool{false}, answers: []error{nil}}
+		readEventsFrom(t, store, url, 3)
+		if store.agenda != want {
+			t.Errorf("%s: agenda %v", url, store.agenda)
+		}
+	}
+}
+
+// The state of an account that shares calendars names each account: past some seven of them it was beyond what a page could give back. Twenty
+// accounts go through; what is no state of a source still does not.
+func TestEventsReuseTheStateOfManySharedAccounts(t *testing.T) {
+	var parts []string
+	for i := 0; i < 20; i++ {
+		parts = append(parts, fmt.Sprintf("CalendarEvent:0123456789ab-0123-4567-89ab-%012d:n-%d-f-%016d", i, i, i))
+	}
+	id := "Email:s12,Mailbox:s12,Thread:s12," + strings.Join(parts, ",")
+	if len(id) <= 512 || len(id) > 4096 {
+		t.Fatalf("a state of %d characters is no test", len(id))
+	}
+	store := &scriptedStore{Store: demo.New(time.Now()), changes: []bool{false}, answers: []error{nil}}
+	readEventsFrom(t, store, "/ng/evenements?page=agenda&session="+url.QueryEscape(id), 3)
+	if store.first != id {
+		t.Errorf("a state of %d characters was not taken: %q", len(id), store.first)
+	}
+	store = &scriptedStore{Store: demo.New(time.Now()), changes: []bool{false}, answers: []error{nil}}
+	readEventsFrom(t, store, "/ng/evenements?session="+url.QueryEscape(strings.Repeat("a", 4097)), 3)
+	if store.first != "" {
+		t.Errorf("a state beyond the bound must be ignored: %d characters", len(store.first))
 	}
 }

@@ -5,6 +5,8 @@ package web
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -109,5 +111,59 @@ func TestTimezoneSettingFailing(t *testing.T) {
 	}
 	if res, _ := settingsPost(t, h, "fuseau", url.Values{"fuseau": {"Europe/Paris"}}); res.StatusCode < 400 {
 		t.Errorf("écriture sans lecture : %d", res.StatusCode)
+	}
+}
+
+// A store whose account has no time zone of its own (every account made at the core): the card shows the one the pages are read in, selected, and
+// saving it untouched writes that one: never the first of the list.
+type noZoneStore struct {
+	*demo.Store
+	written []string
+}
+
+func (n *noZoneStore) TimezoneID(context.Context) (string, error) { return "", nil }
+func (n *noZoneStore) Timezone(context.Context) *time.Location {
+	z, _ := time.LoadLocation("Europe/Paris")
+	return z
+}
+func (n *noZoneStore) WriteTimezone(_ context.Context, id string) error {
+	n.written = append(n.written, id)
+	return nil
+}
+
+func TestTimezoneCardOfAnAccountWithoutAZone(t *testing.T) {
+	src := &noZoneStore{Store: demo.New(time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC))}
+	s, err := New(src, "/ng", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	_, page := get(t, h, "/ng/reglages/general", nil)
+	if !strings.Contains(page, `<option value="Europe/Paris" selected>`) || strings.Contains(page, `<option value="Etc/GMT+12" selected>`) {
+		t.Error("the zone in use is not the one selected")
+	}
+	if res, _ := settingsPost(t, h, "fuseau", url.Values{"fuseau": {"Europe/Paris"}}); res.StatusCode != http.StatusSeeOther || len(src.written) != 1 || src.written[0] != "Europe/Paris" {
+		t.Errorf("saving the displayed value: %d %v", res.StatusCode, src.written)
+	}
+}
+
+// A source that has no tasks nor files (the core) does not hide the calendars: a folder is looked for in the sources the account has, and the
+// page of its sharing opens.
+type noTasksDemo struct{ *demo.Store }
+
+func (noTasksDemo) ListsTasks(context.Context) ([]mail.Folder, error) { return nil, mail.ErrNotOffered }
+func (noTasksDemo) FoldersFiles(context.Context) ([]mail.Folder, error) {
+	return nil, mail.ErrNotOffered
+}
+
+func TestAFolderIsFoundWhereTheSourceHasNoTasks(t *testing.T) {
+	s, h, _ := tasksAtTime(t, func(d *demo.Store) mail.Store { return noTasksDemo{d} })
+	calendars, _ := s.Calendars(t.Context())
+	if len(calendars) == 0 {
+		t.Fatal("the demo has no calendar")
+	}
+	res, body := get(t, h, "/ng/partage/"+calendars[0].ID, map[string]string{"HX-Request": "true"})
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, `hx-post="/ng/partage/`+calendars[0].ID+`"`) {
+		t.Errorf("the sharing of a calendar: %d %.200s", res.StatusCode, body)
 	}
 }

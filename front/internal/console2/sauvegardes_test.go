@@ -50,8 +50,7 @@ func TestThePageOfTheBackupsSaysWhatTheCoreSays(t *testing.T) {
 
 // The retention goes as days, with a fresh proof; the page says what the core says holds.
 func TestTheRetentionIsSetWithTheProof(t *testing.T) {
-	rg, tok := signed(t)
-	rg.core.Factor["root@example.test"] = "123456"
+	rg, tok := signedWithFactor(t)
 	rg.admin.Answers["settings"] = settingsOf(storeOneTier)
 	rg.admin.Refuse["backup-retention"] = Refusal{Status: 403, Code: "reauth"}
 	resp, _ := rg.post("/admin/reglages/sauvegardes/retention", tok, url.Values{"jours": {" 45 "}})

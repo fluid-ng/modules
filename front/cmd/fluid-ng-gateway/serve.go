@@ -267,7 +267,7 @@ func serveSockets(ctx context.Context, cfg *config, socks sockets, log *slog.Log
 		if err != nil {
 			return err
 		}
-		ah := adminapi.Handler(adminapi.Config{Store: store, Verify: access.Verify, Lookup: access.Lookup, Audit: trail, Log: log,
+		ah := adminapi.Handler(adminapi.Config{Store: store, Verify: access.Verify, Lookup: access.Lookup, Scope: access, Audit: trail, Log: log,
 			Alert: alertTo(trail, log), Secret: cfg.issuerCredential() == grant.CredentialSecret})
 		servers = append(servers, served{"admin", al, httpServer(ah, log)})
 	}

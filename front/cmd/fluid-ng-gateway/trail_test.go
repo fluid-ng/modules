@@ -429,14 +429,14 @@ func TestTrailRevoke(t *testing.T) {
 		want []string
 	}{
 		{[]string{"--id", one.ID}, []string{`{"autorisation":{"id":"` + one.ID + `","nom":"Un"},"cible":null,"compte":{"id":"acct-1","adresse":"boite@example.org"},` +
-			`"detail":"file removed; \"MCP — Un\" stays in the account","resultat":"ok"}`}},
+			`"detail":"file removed; \"MCP — Un\" (app_password) stays in the account","resultat":"ok"}`}},
 		{[]string{"--id", one.ID}, []string{`{"autorisation":{"id":"` + one.ID + `"},"cible":null,"compte":null,` +
 			`"detail":"revocation stopped: no grant \"` + one.ID + `\"","resultat":"erreur"}`}},
 		{[]string{"--account", "Boite@example.org", "--name", "Trois"}, []string{`{"autorisation":{"nom":"Trois"},"cible":null,` +
 			`"compte":{"adresse":"boite@example.org"},"detail":"no grant removed","resultat":"ok"}`}},
 		{[]string{"--account", "pas une adresse"}, nil},
 		{[]string{"--all"}, []string{`{"autorisation":{"id":"` + two.ID + `","nom":"Deux"},"cible":null,"compte":{"id":"acct-1","adresse":"boite@example.org"},` +
-			`"detail":"file removed; \"MCP — Deux\" stays in the account","resultat":"ok"}`}},
+			`"detail":"file removed; \"MCP — Deux\" (app_password) stays in the account","resultat":"ok"}`}},
 		{[]string{"--all"}, []string{`{"autorisation":null,"cible":{"type":"grants","nom":"all"},"compte":null,` +
 			`"detail":"no grant removed","resultat":"ok"}`}},
 		{[]string{"--account", "boite@example.org"}, []string{`{"autorisation":null,"cible":null,"compte":{"adresse":"boite@example.org"},` +

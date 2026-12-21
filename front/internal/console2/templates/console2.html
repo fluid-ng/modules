@@ -100,14 +100,25 @@
 
 {{define "preuve"}}{{template "debut" .}}
 <div class="entete"><h1>{{.Title}}</h1></div>
-<p>{{.L.T .Data.Label}}</p>
+<p>{{.Data.Label}}</p>
 <form method="post" action="{{p "/preuve"}}" class="champs">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <label>{{.L.T "Password"}}<input type="password" name="motdepasse" autocomplete="current-password" autofocus required></label>
-  <label>{{.L.T "Code"}}<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+  {{if .Data.Code}}<label>{{.L.T "Code"}}<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" required></label>{{end}}
   <button type="submit" class="principal-btn">{{.L.T "Continue"}}</button>
 </form>
 {{template "fin" .}}{{end}}
+
+{{define "alertes-comptes"}}{{if not .Data.NoAlerts}}<section id="alertes-comptes">
+  <h2>{{.L.T "Accounts with an alert"}}</h2>
+  {{with .Data.AlertsErr}}<div class="message erreur" role="alert">{{.}}</div>{{end}}
+  {{if .Data.AccountAlerts}}<table class="liste">
+    <thead><tr><th>{{.L.T "Account"}}</th><th>{{.L.T "Alert"}}</th><th>{{.L.T "Since"}}</th><th>{{.L.T "Lock until"}}</th></tr></thead>
+    <tbody>{{range .Data.AccountAlerts}}<tr><td><a href="{{p "/comptes/"}}{{seg .Account}}">{{if .Address}}{{.Address}}{{else}}{{.Account}}{{end}}</a></td><td>{{.What}}{{with .Prefixes}} <span class="secondaire">{{.}}</span>{{end}}</td><td>{{with .FirstAt}}{{when .}}{{end}}</td><td>{{with .Until}}{{when .}}{{end}}</td></tr>{{end}}</tbody>
+  </table>{{else}}{{if not .Data.AlertsErr}}<p>{{.L.T "No account with an alert."}}</p>{{end}}{{end}}
+  {{if .Data.AlertsMore}}<p class="secondaire">{{.L.T "There are more than 200."}}</p>{{end}}
+  {{if .Data.AlertsPartial}}<p class="secondaire">{{.L.T "The list is incomplete: read again in a moment."}}</p>{{end}}
+</section>{{end}}{{end}}
 
 {{define "accueil"}}{{template "debut" .}}
 <div class="entete"><h1>{{.Title}}</h1></div>
@@ -117,9 +128,15 @@
   <ul>{{range .Data.Domains}}<li><a href="{{p "/domaines/"}}{{seg .ID}}">{{.Name}}</a></li>{{else}}<li>{{.L.T "No domain."}}</li>{{end}}</ul>
   {{with .Data.DomainsErr}}<div class="message erreur" role="alert">{{.}}</div>{{end}}
 </section>
+{{template "alertes-comptes" .}}
 {{else}}
 {{with .Data.StatusError}}<div class="message erreur" role="alert">{{.}}</div>{{end}}
+{{template "alertes-comptes" .}}
 {{with .Data.Status}}
+<section id="alertes">
+  <h2>{{$.L.T "Alerts in progress"}}</h2>
+  {{if $.Data.Alerts}}<ul>{{range $.Data.Alerts}}<li>{{.What}}{{with .Since}} <span class="secondaire">{{$.L.T "since"}} {{when .}}</span>{{end}}</li>{{end}}</ul>{{else}}<p>{{$.L.T "No alert in progress."}}</p>{{end}}
+</section>
 <section>
   <h2>{{$.L.T "Server"}}</h2>
   <p>{{if .Serving.OK}}{{$.L.T "The core is serving."}}{{else}}{{$.L.T "The core is not serving."}} {{.Serving.Reason}}{{end}}
@@ -609,7 +626,7 @@
 {{define "confirmer"}}{{template "debut" .}}
 <div class="entete"><h1>{{.Title}}</h1></div>
 <p>{{.Data.Intro}}</p>
-<p>{{.L.T "You will be asked for your password and a code again."}}</p>
+<p>{{if .Factor}}{{.L.T "You will be asked for your password and a code again."}}{{else}}{{.L.T "You will be asked for your password again."}}{{end}}</p>
 <form method="post" action="{{.Data.Action}}" class="en-ligne">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{range .Data.Fields}}<input type="hidden" name="{{.Key}}" value="{{.Value}}">{{end}}

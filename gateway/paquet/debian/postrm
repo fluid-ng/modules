@@ -4,7 +4,7 @@
 # The audit log stays, even then: it is append-only, and no audit line is ever removed by a package.
 set -e
 
-# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+# An aborted installation or update touches nothing: the previous state, the old package's, stays.
 case "$1" in
   abort-install|abort-upgrade) exit 0 ;;
 esac

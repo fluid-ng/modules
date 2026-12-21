@@ -1,28 +1,28 @@
 #!/bin/bash -p
 # fluid-ng-admin-journal preparer|avant-rotation|apres-rotation|fin-rotation[-acme]
 #
-# Tient le journal d'audit de la console en ajout seul (chattr +a). En root seulement : l'unité
-# l'appelle avant chaque démarrage (ExecStartPre=+), fluid-ng-admin-config install avant de poser quoi
-# que ce soit, et logrotate autour de chaque rotation.
+# Keeps the console's audit log append-only (chattr +a). As root only: the unit
+# calls it before each start (ExecStartPre=+), fluid-ng-admin-config install before putting anything
+# in place, and logrotate around each rotation.
 #
-# Chaque verbe a sa forme -acme, pour le journal de l'agent Let's Encrypt : mêmes règles, avec
-# /var/log/fluid-ng/admin-acme, acme.jsonl, le groupe fluid-ng-acme et l'unité fluid-ng-admin-acme.service.
+# Each verb has its -acme form, for the Let's Encrypt agent's log: same rules, with
+# /var/log/fluid-ng/admin-acme, acme.jsonl, the fluid-ng-acme group and the fluid-ng-admin-acme.service unit.
 #
-# Ce que voit le service, qui tourne sous fluid-ng-admin sans aucune capacité :
-#   /var/log/fluid-ng/admin               root:fluid-ng-admin 0750  il n'y crée, ne renomme ni n'efface rien
-#   /var/log/fluid-ng/admin/audit.jsonl   root:fluid-ng-admin 0660  +a : il ne peut qu'y ajouter
-#   /var/log/fluid-ng/admin/audit.jsonl-AAAAMMJJ-s  root:fluid-ng-admin 0440  +a : lecture seule, pour
-#                                       reprendre la chaîne après une rotation faite console arrêtée
-# Un fichier en ajout seul ne se tronque, ne se réécrit, ne se renomme ni ne s'efface, même par root,
-# tant que root n'a pas retiré l'attribut : il faut CAP_LINUX_IMMUTABLE pour cela.
+# What the service sees, which runs as fluid-ng-admin with no capability:
+#   /var/log/fluid-ng/admin               root:fluid-ng-admin 0750  it creates, renames or erases nothing there
+#   /var/log/fluid-ng/admin/audit.jsonl   root:fluid-ng-admin 0660  +a: it can only append to it
+#   /var/log/fluid-ng/admin/audit.jsonl-YYYYMMDD-s  root:fluid-ng-admin 0440  +a: read-only, to
+#                                       resume the chain after a rotation done with the console stopped
+# An append-only file cannot be truncated, rewritten, renamed or erased, even by root,
+# until root has removed the attribute: CAP_LINUX_IMMUTABLE is needed for that.
 #
-# Ordre de logrotate (3.19, logrotate.c) : firstaction, suppression des fichiers en surnombre,
-# prerotate, renommage et création, postrotate, suppression du plus ancien, lastaction. D'où :
-#   firstaction  avant-rotation   retire +a, pour que logrotate puisse renommer et effacer
-#   postrotate   apres-rotation   remet +a sur le nouveau fichier, puis SIGHUP à la console
-#   lastaction   fin-rotation     remet +a et 0440 sur les fichiers tournés qui restent
-# Entre les deux, quelques millisecondes une fois par mois, le fichier courant n'est pas en ajout
-# seul : la copie de chaque ligne dans journald couvre cet intervalle.
+# Order of logrotate (3.19, logrotate.c): firstaction, removal of the surplus files,
+# prerotate, rename and creation, postrotate, removal of the oldest, lastaction. Hence:
+#   firstaction  avant-rotation   removes +a, so that logrotate can rename and erase
+#   postrotate   apres-rotation   puts +a back on the new file, then SIGHUP to the console
+#   lastaction   fin-rotation     puts +a and 0440 back on the rotated files that remain
+# In between, a few milliseconds once a month, the current file is not append-only:
+# the copy of each line into journald covers that interval.
 set -u
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 unset TMPDIR BASH_ENV ENV CDPATH
@@ -31,23 +31,23 @@ umask 077
 PARENT=/var/log/fluid-ng
 REP=$PARENT/admin
 JOURNAL=$REP/audit.jsonl
-# Le journal d'avant le renommage : tant qu'il existe et que le neuf n'existe pas, rien ne naît à côté (une chaîne
-# neuve couperait la chaîne en deux, et le déplacement refuserait ensuite le répertoire neuf).
+# The log from before the rename: as long as it exists and the new one does not, nothing is born beside it (a new chain
+# would cut the chain in two, and the move would then refuse the new directory).
 FORMER_JOURNAL=/var/log/zcs-ng/admin/audit.jsonl
 GROUPE=fluid-ng-admin
 UNITE=fluid-ng-admin.service
 
 erreur() { echo "fluid-ng-admin-journal : $*" >&2; }
 
-# Attribut « a » de chattr : le premier champ de lsattr, avant le nom.
+# Attribute "a" of chattr: the first field of lsattr, before the name.
 ajout_seul() {
   local attributs
   attributs=$(lsattr -d "$1" 2>/dev/null) || return 1
   [[ ${attributs%% *} == *a* ]]
 }
 
-# fixer <fichier> <mode> : root:$GROUPE, ce mode, puis +a. Un fichier en ajout seul refuse
-# chown et chmod : l'attribut est retiré le temps de corriger, s'il le faut.
+# fixer <file> <mode>: root:$GROUPE, this mode, then +a. An append-only file refuses
+# chown and chmod: the attribute is removed for the time of the correction, if need be.
 fixer() {
   local f=$1 mode=$2
   if [ -L "$f" ] || [ ! -f "$f" ]; then
@@ -101,8 +101,8 @@ avant_rotation() {
   return 0
 }
 
-# Le service (la console, ou l'agent) rouvre son journal sur SIGHUP et y écrit aussitôt une ligne
-# journal.raccord : un fichier non vide dit qu'il ne tient plus l'ancien.
+# The service (the console, or the agent) reopens its log on SIGHUP and at once writes a
+# journal.raccord line to it: a non-empty file says it no longer holds the old one.
 apres_rotation() {
   local i
   fixer "$JOURNAL" 0660 || return 1

@@ -1,6 +1,6 @@
 """Checks a built fluid-ng-migrer, independently of the builder.
 
-Usage : python3 -I migrer/verifier.py <fluid-ng-migrer.deb>
+Usage: python3 -I migrer/verifier.py <fluid-ng-migrer.deb>
 
 Checks:
 - control: fluid-ng-migrer, Architecture: all, Multi-Arch: foreign, and no relation to another package (Depends,
@@ -43,11 +43,11 @@ def check_syntax(text, errors, notes):
         f.write_text(text, encoding="utf-8")
         for tool in ("sh", "dash"):
             if not shutil.which(tool):
-                notes.append(f"{tool} absent : le script n'est pas relu par lui")
+                notes.append(f"{tool} missing: the script is not checked by it")
                 continue
             r = subprocess.run([tool, "-n", str(f)], capture_output=True, text=True)
             if r.returncode:
-                errors.append(f"{SCRIPT} : {tool} -n : {(r.stderr or r.stdout).strip()[:300]}")
+                errors.append(f"{SCRIPT}: {tool} -n: {(r.stderr or r.stdout).strip()[:300]}")
 
 
 def main():
@@ -57,17 +57,17 @@ def main():
     errors, notes = [], []
     ctl = control_members(path)
     if sorted(ctl) != ["control", "md5sums"]:
-        errors.append(f"control.tar : control et md5sums seuls attendus, vu {sorted(ctl)}")
+        errors.append(f"control.tar: only control and md5sums expected, seen {sorted(ctl)}")
     fields = dict(l.split(": ", 1) for l in ctl["control"][0].splitlines() if ": " in l and not l.startswith(" "))
     for key, want in (("Package", "fluid-ng-migrer"), ("Architecture", "all"), ("Multi-Arch", "foreign")):
         if fields.get(key) != want:
             errors.append(f"{key}: {fields.get(key)}, attendu {want}")
     for key in RELATIONS:
         if key in fields:
-            errors.append(f"{key}: {fields[key]} : le migrateur ne dépend de rien")
+            errors.append(f"{key}: {fields[key]}: the migrator depends on nothing")
     for m in ("control", "md5sums"):
         if m in ctl and ctl[m][1] & 0o7777 != 0o644:
-            errors.append(f"{m} : mode {oct(ctl[m][1])}, attendu 0o644")
+            errors.append(f"{m}: mode {oct(ctl[m][1])}, expected 0o644")
     declared = {l[34:]: l[:32] for l in ctl["md5sums"][0].splitlines() if l}
 
     name_d, raw_d = deb.lire_membre(path, "data.tar")
@@ -76,20 +76,20 @@ def main():
         for m in t:
             n = m.name.removeprefix("./").rstrip("/") or "."
             if m.uname != "root" or m.gname != "root" or m.uid or m.gid:
-                errors.append(f"propriétaire {m.uname}:{m.gname} ({m.uid}:{m.gid}) : {n}")
+                errors.append(f"owner {m.uname}:{m.gname} ({m.uid}:{m.gid}): {n}")
             parent = n.rsplit("/", 1)[0] if "/" in n else "."
             if n != "." and parent not in dirs:
-                errors.append(f"parent non émis avant : {n}")
+                errors.append(f"parent not written before: {n}")
             if m.isdir():
                 dirs.add(n)
                 if m.mode & 0o7777 != 0o755:
-                    errors.append(f"mode {oct(m.mode)}, attendu 0o755 : {n}/")
+                    errors.append(f"mode {oct(m.mode)}, expected 0o755: {n}/")
                 continue
             if not m.isfile():
-                errors.append(f"type inattendu : {n}")
+                errors.append(f"unexpected type: {n}")
                 continue
             if m.mode & 0o7777 != MODES.get(n, 0o644):
-                errors.append(f"mode {oct(m.mode)}, attendu {oct(MODES.get(n, 0o644))} : {n}")
+                errors.append(f"mode {oct(m.mode)}, expected {oct(MODES.get(n, 0o644))}: {n}")
             content = t.extractfile(m).read()
             seen[n] = hashlib.md5(content).hexdigest()
             if n == SCRIPT:
@@ -97,26 +97,26 @@ def main():
             elif n == COPYRIGHT:
                 licence = content.decode("utf-8", "replace")
     if sorted(seen) != sorted(MODES) or dirs != DIRS:
-        errors.append(f"contenu : {SCRIPT}, {COPYRIGHT} et leurs parents seuls attendus ; "
-                      f"vu {sorted(dirs | set(seen))}")
-    if "Licence : AGPL-3.0-or-later" not in licence or "GNU AFFERO GENERAL PUBLIC LICENSE" not in licence:
-        errors.append(f"{COPYRIGHT} : la licence AGPL-3.0-or-later et son texte attendus")
+        errors.append(f"content: only {SCRIPT}, {COPYRIGHT} and their parents expected; "
+                      f"seen {sorted(dirs | set(seen))}")
+    if "License: AGPL-3.0-or-later" not in licence or "GNU AFFERO GENERAL PUBLIC LICENSE" not in licence:
+        errors.append(f"{COPYRIGHT}: the AGPL-3.0-or-later license and its text expected")
     if seen != declared:
         bad = sorted(n for n in set(seen) | set(declared) if seen.get(n) != declared.get(n))
-        errors.append(f"md5sums non conforme : {bad[:5]}")
+        errors.append(f"md5sums do not match: {bad[:5]}")
     if not text.startswith("#!/bin/sh\n# SPDX-License-Identifier: AGPL-3.0-or-later\n"):
-        errors.append(f"{SCRIPT} : #!/bin/sh puis la ligne SPDX attendus")
+        errors.append(f"{SCRIPT}: #!/bin/sh then the SPDX line expected")
     if "\r" in text:
-        errors.append(f"{SCRIPT} : retour chariot")
+        errors.append(f"{SCRIPT}: carriage return")
     check_syntax(text, errors, notes)
 
-    print("control :\n  " + ctl["control"][0].strip().replace("\n", "\n  "))
-    print(f"\nfichiers : {len(seen)}")
+    print("control:\n  " + ctl["control"][0].strip().replace("\n", "\n  "))
+    print(f"\nfiles: {len(seen)}")
     for n in sorted(seen):
         print("  + " + n)
     for n in notes:
         print("  · " + n)
-    print("\nRÉSULTAT : " + ("conforme" if not errors else f"{len(errors)} anomalie(s)"))
+    print("\nRESULT: " + ("pass" if not errors else f"fail, {len(errors)} fault(s)"))
     for e in errors[:30]:
         print("  ! " + e)
     sys.exit(1 if errors else 0)

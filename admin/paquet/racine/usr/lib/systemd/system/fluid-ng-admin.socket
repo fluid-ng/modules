@@ -1,8 +1,8 @@
-# fluid-ng-admin : point d'écoute de la console, tenu par systemd. nginx tourne sous zimbra : lui seul
-# s'y connecte, avec le service et root. Le socket reste à systemd pendant un arrêt, une relance ou
-# après un plantage, et son répertoire est à root : aucun autre compte local ne peut prendre sa place
-# pour recevoir les mots de passe des administrateurs que nginx transmet. Aucun port TCP : la console
-# n'écoute que là. Ni activé ni démarré par le paquet : voir fluid-ng-admin-config.
+# fluid-ng-admin: the console's listening point, held by systemd. nginx runs as zimbra: it alone
+# connects to it, with the service and root. The socket stays with systemd during a stop, a restart or
+# after a crash, and its directory belongs to root: no other local account can take its place
+# to receive the administrators' passwords that nginx passes on. No TCP port: the console
+# listens only there. Neither enabled nor started by the package: see fluid-ng-admin-config.
 [Unit]
 Description=fluid-ng-admin: listening point for nginx
 ConditionPathExists=/etc/fluid-ng-admin/fluid-ng-admin.conf

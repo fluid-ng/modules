@@ -1,8 +1,8 @@
 #!/bin/sh
-# fluid-ng-office-ds : avant la pose des fichiers. Le module a changé de nom : si l'ancien paquet est là, le migrateur
-# déplace son réglage, son état, son cache et celui du relais sous les noms neufs (un lien de l'ancien vers le neuf),
-# et note ce qu'il a trouvé. Un refus arrête l'installation avant de dépaqueter, l'ancien paquet reste ; il dit quoi
-# faire. Sur une première installation, il ne fait qu'écrire sa mémoire.
+# fluid-ng-office-ds: before the files are put in place. The module has changed its name: if the old package is there, the migrator
+# moves its setting, its state, its cache and the relay's under the new names (a link from the old to the new),
+# and notes what it found. A refusal stops the installation before unpacking, the old package stays; it says what to
+# do. On a first installation, it only writes its memory.
 set -e
 
 case "$1" in

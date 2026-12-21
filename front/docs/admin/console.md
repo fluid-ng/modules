@@ -418,6 +418,33 @@ au seul groupe de la console et que nginx ne publie pas. Sans ce socket, les deu
 - **Les refus** se disent par leur raison : un droit qui manque, le domaine sans l'option, un appareil inconnu,
   fluid-ng-eas qui ne peut pas vérifier le droit, ou qui ne répond pas (`fluid-ng-eas-config status` : `console=oui`).
 
+## La porte MCP et l'administrateur de domaine
+
+La page MCP est ouverte à l'administrateur global et à l'administrateur délégué. Un délégué n'agit que sur son périmètre : la
+passerelle juge chaque domaine, chaque compte et chaque accès avec **son propre jeton**, et ne rend rien de ce qui est hors de ses droits. Un
+objet hors périmètre répond comme un objet qui n'existe pas (« Objet inconnu »).
+
+Les droits que Zimbra doit lui avoir donnés :
+
+| Le délégué veut | Droit exigé |
+|---|---|
+| voir son domaine dans la page | `getDomain` sur le domaine (ou `domainAdminRights`, qui donne la lecture de tous ses attributs) |
+| ouvrir le domaine, le fermer, régler partages et durée | `modifyDomain` sur le domaine : il donne **tous** les attributs du domaine |
+| fermer le domaine | `modifyDomain`, et le droit de **lister** ses comptes (`listAccount`, sur les comptes du domaine) |
+| fermer les mots de passe d'application d'un compte, fermer ou rouvrir ce compte à MCP, retirer ses accès | le droit de poser `zimbraFeatureAppSpecificPasswordsEnabled` sur le compte, sans contrainte |
+
+Le délégué standard (`domainAdminRights`) voit son domaine et peut lister ses comptes, mais il ne peut pas modifier le domaine ni poser cet
+attribut : sans les deux octrois (`modifyDomain` sur le domaine, la pose de l'attribut sur ses comptes), il ne voit que la ligne de son
+domaine. Les droits donnés à un rôle (un groupe d'administration) dont le délégué est membre comptent : c'est ainsi que la console fait ses délégués.
+Ce qui ne donne rien, ce sont les droits dont la **cible** est une liste de distribution ou un groupe, et non le domaine ou ses comptes. Un domaine de plus de 5 000 comptes, ou un délégué qui tient plus de 300 objets, reçoit « Trop d'objets à juger » : réduire
+son périmètre, ou faire le geste en tant qu'administrateur global.
+
+Fermer un domaine révoque les accès de ses comptes d'aujourd'hui, même renommés depuis, et la passerelle ne le fait pour un délégué qu'en lisant
+la liste de ses comptes jusqu'au bout. Un compte du domaine qu'un refus de listage lui cache n'est pas couvert par sa fermeture ; il l'est par
+celle de l'administrateur global.
+
+Le journal de la passerelle et celui de la console disent qu'un geste est celui d'un administrateur délégué (`delegue`), refus compris.
+
 ## Chercher un compte dans l'annuaire
 
 - **Où** : le champ « Chercher un compte » du menu de gauche, ou `/recherche?q=…`. Il cherche par adresse, nom

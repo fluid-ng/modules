@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/fluid-ng/modules/front/internal/fakeexec"
 )
 
 // The vouching keeps the module; the uid of its user finds it, and its granted scopes are those
@@ -54,7 +56,7 @@ func TestRegistryRefuses(t *testing.T) {
 			}
 		},
 		"its binary changed": func(w *world) {
-			if err := os.WriteFile(w.in.binary, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			if err := fakeexec.WriteFile(w.in.binary, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 				w.t.Fatal(err)
 			}
 		},

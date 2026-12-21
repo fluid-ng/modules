@@ -1,5 +1,5 @@
 #!/bin/sh
-# fluid-ng-admin : avant suppression. Une mise à jour ne coupe rien : postinst relance le service.
+# fluid-ng-admin: before removal. An upgrade cuts nothing: postinst restarts the service.
 set -e
 
 case "$1" in

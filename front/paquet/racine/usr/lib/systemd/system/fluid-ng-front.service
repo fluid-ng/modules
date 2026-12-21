@@ -1,13 +1,13 @@
-# fluid-ng-front : le webmail, derrière le nginx de Zimbra, sous /ng/. Il n'écoute pas lui-même : il
-# prend le socket de fluid-ng-front.socket, et ne croit X-Forwarded-For que de qui l'atteint par lui.
-# Il ne joint que la boucle locale, ici, et les adresses de Zimbra que fluid-ng-front-config install
-# écrit dans un complément de l'unité (IPAddressAllow) ; une connexion refusée par ce pare-feu est
-# dite au journal. Ses réglages viennent de fluid-ng-front.conf, que install écrit à partir de
-# options.conf, vérifié : aucune valeur non vérifiée n'arrive au service.
-# S'il est actif, il reçoit aussi fluid-ng-front-sante.socket, pour la console d'administration, où il
-# ne sert que sa santé. Ni activée ni démarrée par le paquet : voir fluid-ng-front-config.
-# Les applications connectées passent par le socket que fluid-ng-gateway ouvre au webmail
-# (-gateway), quand install l'a trouvé.
+# fluid-ng-front: the webmail, behind Zimbra's nginx, under /ng/. It does not listen itself: it
+# takes the socket of fluid-ng-front.socket, and trusts X-Forwarded-For only from whoever reaches it through it.
+# It reaches only the local loopback, here, and the Zimbra addresses that fluid-ng-front-config install
+# writes in a unit supplement (IPAddressAllow); a connection refused by this firewall is
+# reported in the log. Its settings come from fluid-ng-front.conf, which install writes from
+# options.conf, verified: no unverified value reaches the service.
+# If it is active, it also receives fluid-ng-front-sante.socket, for the administration console, where it
+# serves only its health. Neither enabled nor started by the package: see fluid-ng-front-config.
+# The connected applications go through the socket that fluid-ng-gateway opens to the webmail
+# (-gateway), when install found it.
 [Unit]
 Description=fluid-ng-front: webmail for Zimbra
 Requires=fluid-ng-front.socket
@@ -25,9 +25,9 @@ UMask=0077
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=20s
-# Une pièce jointe, une archive importée ou un zip passent en flux, mais la lecture d'un message et
-# la rédaction tiennent en mémoire : on borne celle-ci, et le noyau tue ce service plutôt que
-# mailboxd, le plus gros processus, s'il en manque.
+# An attachment, an imported archive or a zip pass as a stream, but reading a message and
+# composing are held in memory: it is bounded, and the kernel kills this service rather than
+# mailboxd, the biggest process, if memory runs short.
 MemoryHigh=1536M
 MemoryMax=2G
 TasksMax=512

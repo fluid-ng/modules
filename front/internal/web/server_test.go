@@ -661,10 +661,42 @@ func TestBodyIsTheOriginal(t *testing.T) {
 	}
 }
 
+// A part with no charset, or with US-ASCII, in its header and in its <meta>, whose bytes are valid UTF-8, is read as UTF-8 (« gérer », not
+// « gÃ©rer »); a part that declares another charset, in its header or in its <meta> (the HTML's order: header, <meta>, detection), or whose bytes
+// are not UTF-8, is read as before.
+func TestBodyWithoutCharsetInUTF8(t *testing.T) {
+	for name, c := range map[string]struct{ ctype, body, want, not string }{
+		"none":                 {"text/html", "<p>g\u00e9rer \u2014 d\u00e9j\u00e0</p>", "gérer — déjà", "gÃ©rer"},
+		"empty type":           {"", "<p>g\u00e9rer</p>", "gérer", "gÃ©rer"},
+		"us-ascii":             {"text/html; charset=us-ascii", "<p>g\u00e9rer</p>", "gérer", "gÃ©rer"},
+		"upper case":           {"text/html; charset=\"US-ASCII\"", "<p>g\u00e9rer</p>", "gérer", "gÃ©rer"},
+		"late high byte":       {"text/html", "<p>" + strings.Repeat("a", 2000) + " g\u00e9rer</p>", "gérer", "gÃ©rer"},
+		"meta 8 bits":          {"text/html", "<meta charset=\"windows-1252\"><p>g\u00e9rer</p>", "gÃ©rer", "<p>gérer"},
+		"meta http-equiv":      {"text/html", "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=windows-1252\"><p>g\u00e9rer</p>", "gÃ©rer", "<p>gérer"},
+		"meta upper case":      {"text/html", "<META CHARSET=windows-1252><p>g\u00e9rer</p>", "gÃ©rer", "<p>gérer"},
+		"us-ascii, meta utf-8": {"text/html; charset=us-ascii", "<meta charset=\"utf-8\"><p>g\u00e9rer</p>", "gérer", "gÃ©rer"},
+		"meta us-ascii":        {"text/html; charset=us-ascii", "<meta charset=\"windows-1252\"><p>g\u00e9rer</p>", "gÃ©rer", "<p>gérer"},
+		"meta utf-8":           {"text/html", "<meta charset=\"utf-8\"><p>g\u00e9rer</p>", "gérer", "gÃ©rer"},
+		"meta late":            {"text/html", "<p>" + strings.Repeat("a", 1100) + "</p><meta charset=\"windows-1252\"><p>g\u00e9rer</p>", "gérer", "gÃ©rer"},
+		"iso-2022-jp":          {"text/html", "<meta charset=\"iso-2022-jp\"><p>\x1b$B$3$s$K$A$O\x1b(B</p>", "こんにちは", "\x1b"},
+		"not utf-8":            {"text/html", "<p>caf\xe9</p>", "café", "\ufffd"},
+		"declared latin1":      {"text/html; charset=iso-8859-1", "<p>g\u00e9rer</p>", "gÃ©rer", "<p>gérer"},
+		"declared utf-8":       {"text/html; charset=utf-8", "<p>g\u00e9rer</p>", "gérer", "gÃ©rer"},
+	} {
+		store := &originalStore{Store: demo.New(time.Now()), ctype: c.ctype, body: []byte(c.body)}
+		body := bodyFrom(t, store)
+		if !strings.Contains(body, c.want) || strings.Contains(body, c.not) {
+			t.Errorf("%s: %.600s", name, body)
+		}
+	}
+}
+
 func TestBodyFallsBackOnTheFilteredVersion(t *testing.T) {
 	for name, store := range map[string]*originalStore{
 		"unreadable": {Store: demo.New(time.Now()), err: errors.New("no")},
 		"too large":  {Store: demo.New(time.Now()), ctype: "text/html; charset=utf-8", body: make([]byte, maxOriginalBody+1)},
+		// a byte of windows-1252 takes three once decoded: the bound is on the text, and a copy of it is not made
+		"too large decoded": {Store: demo.New(time.Now()), ctype: "text/html; charset=windows-1252", body: bytes.Repeat([]byte{0x80}, 3<<20)},
 	} {
 		if body := bodyFrom(t, store); !strings.Contains(body, "filtered") {
 			t.Errorf("%s: %.300s", name, body)

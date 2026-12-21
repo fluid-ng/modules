@@ -395,13 +395,22 @@ func TestTranslatePrefix(t *testing.T) {
 		"de:x agricol -pj:pdf":           "from:x agricol* -attachment:pdf",
 		"crédit NOT agricol":             "crédit* NOT agricol", // excluded by NOT, as by a minus
 		"crédit not agricol agricole":    "crédit* not agricol agricole*",
-		"crédit - agricol":               "crédit* - agricol",     // a minus standing alone
-		"(agricol OR crédit)":            "(agricol* OR crédit*)", // the parentheses stay around
-		"((agricol) OR (de:x))":          "((agricol*) OR (de:x))",
-		"agricol)":                       "agricol*)",
-		"()":                             "()",
-		"invoice for the client":         "invoice* for the client*", // the stop words stay as typed
-		"theme for form":                 "theme* for form*",
+		"NOT (agricol OR crédit)":        "NOT (agricol OR crédit)", // the whole group is excluded, its last word too
+		"facture NOT (agricol OR (crédit banque)) tarif": "facture* NOT (agricol OR (crédit banque)) tarif*",
+		"NOT (agricol) crédit":                           "NOT (agricol) crédit*", // a group of one word closes at once
+		"- (agricol OR crédit) tarif":                    "- (agricol OR crédit) tarif*",
+		"NOT (agricol NOT banque) tarif":                 "NOT (agricol NOT banque) tarif*", // a NOT inside the group does not reach what follows it
+		"NOT (agricol - banque) tarif":                   "NOT (agricol - banque) tarif*",
+		"-(agricol OR crédit) tarif":                     "-(agricol OR crédit) tarif*", // the minus stuck to the parenthesis
+		"-(agricol) crédit":                              "-(agricol) crédit*",
+		"--(agricol OR crédit) tarif":                    "--(agricol OR crédit) tarif*",
+		"crédit - agricol":                               "crédit* - agricol",     // a minus standing alone
+		"(agricol OR crédit)":                            "(agricol* OR crédit*)", // the parentheses stay around
+		"((agricol) OR (de:x))":                          "((agricol*) OR (de:x))",
+		"agricol)":                                       "agricol*)",
+		"()":                                             "()",
+		"invoice for the client":                         "invoice* for the client*", // the stop words stay as typed
+		"theme for form":                                 "theme* for form*",
 	} {
 		if got := translate(q); got != want {
 			t.Errorf("translate(%q) = %q, want %q", q, got, want)

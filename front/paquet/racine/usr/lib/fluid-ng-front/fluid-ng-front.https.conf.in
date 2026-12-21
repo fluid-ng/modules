@@ -1,25 +1,25 @@
-# fluid-ng-front : route du webmail, déposée dans /etc/fluid-ng/nginx.d par « fluid-ng-front-config install »
-# depuis /usr/lib/fluid-ng-front/fluid-ng-front.https.conf.in. Rien en clair : pas de .http.conf.
+# fluid-ng-front: webmail route, put in /etc/fluid-ng/nginx.d by "fluid-ng-front-config install"
+# from /usr/lib/fluid-ng-front/fluid-ng-front.https.conf.in. Nothing in clear: no .http.conf.
 location = /ng {
     return 301 /ng/;
 }
-# ^~ : ce préfixe passe devant les location par expression régulière des gabarits de Zimbra.
+# ^~: this prefix comes before the regular-expression locations of Zimbra's templates.
 location ^~ /ng/ {
-    # Socket de fluid-ng-front.socket : seul le groupe zimbra, celui de nginx, peut s'y connecter.
+    # Socket of fluid-ng-front.socket: only the zimbra group, nginx's, can connect to it.
     proxy_pass              http://unix:/run/fluid-ng-front/front.sock:;
     proxy_http_version      1.1;
     proxy_set_header        Connection "";
     proxy_set_header        Host $host;
-    # Une seule adresse, calculée par le zimbra-proxy de Fluid-NG : le pair, ou la dernière
-    # adresse du X-Forwarded-For d'un répartiteur déclaré. Ce qu'écrit le client n'y entre pas.
+    # A single address, computed by Fluid-NG's zimbra-proxy: the peer, or the last
+    # address of the X-Forwarded-For of a declared balancer. What the client writes does not enter.
     proxy_set_header        X-Forwarded-For $fluidng_client_addr;
     proxy_set_header        X-Forwarded-Proto https;
-    # /ng/evenements est un flux qui attend les changements de la boîte : rien en tampon, et du temps.
+    # /ng/evenements is a stream that waits for changes in the mailbox: nothing buffered, and time.
     proxy_buffering         off;
     proxy_read_timeout      3600s;
     proxy_send_timeout      3600s;
-    # L'import d'une archive (Réglages › Importer/Exporter), à la taille que le front accepte
-    # (FRONT_IMPORT_MAX), passé en flux plutôt que gardé sur le disque de nginx.
+    # The import of an archive (Settings › Import/Export), at the size the front accepts
+    # (FRONT_IMPORT_MAX), passed as a stream rather than kept on nginx's disk.
     client_max_body_size    @IMPORT_MAX@m;
     proxy_request_buffering off;
 }

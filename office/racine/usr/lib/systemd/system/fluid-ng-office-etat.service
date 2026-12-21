@@ -2,7 +2,7 @@
 # fluid-ng-office-etat.timer. As root: it signs the probe with the copy of the JWT secret and gives the state to
 # group fluid-ng-admin. Neither enabled nor started by the package: fluid-ng-office-config install enables it.
 [Unit]
-Description=fluid-ng-office : écriture de l'état pour la console
+Description=fluid-ng-office: writes the state for the console
 
 [Service]
 Type=oneshot

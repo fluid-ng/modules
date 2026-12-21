@@ -28,7 +28,7 @@ go run ./cmd/front -zimbra https://mail.exemple.fr \
 go run ./cmd/front -zimbra https://mail.exemple.fr -convert /run/fluid-ng-convert/front.sock # aperçu des documents de bureau, avant Document Server
 go run ./cmd/front -zimbra https://mail.exemple.fr -passerelle /run/fluid-ng-gateway/front.sock # Réglages › Sécurité : applications connectées à la boîte
 go run ./cmd/front -zimbra https://mail.exemple.fr \
-  -clients web=mail.exemple.fr,imap=mail.exemple.fr,smtp=mail.exemple.fr,eas=mail.exemple.fr # profils des iPhone, iPad et Mac (Réglages › Sécurité)
+  -clients web=mail.exemple.fr,imap=mail.exemple.fr,smtp=mail.exemple.fr,eas=mail.exemple.fr,dav=mail.exemple.fr # profils des iPhone, iPad et Mac (Réglages › Sécurité)
 go run ./cmd/front -zimbra https://mail.exemple.fr -proxy 10.0.0.1   # derrière un proxy de confiance
 go run ./cmd/front -zimbra https://mail.exemple.fr -images-proxy     # images distantes servies par le front
 go run ./cmd/front -zimbra https://mail.exemple.fr -zimbra-ca ca.pem # autorité de Zimbra, en plus de celles du système
@@ -137,7 +137,7 @@ mailboxd par l'API SOAP en JSON. HTTPS est obligatoire, sauf vers la machine ell
 | `N` / `P` | message suivant ou précédent du fil, `↵` pour le déplier, `;` pour tout déplier ou replier |
 | `C` | nouveau message |
 | `R` / `A` / `F` | répondre, répondre à tous, transférer |
-| `⌘↵` | envoyer (annulable pendant 10 s) |
+| `⌘↵` | envoyer, dans un message en texte brut (annulable pendant 10 s) |
 | `E` / `#` / `S` / `U` | archiver, supprimer, suivre, marquer lu ou non lu |
 | `T` | créer une tâche depuis le mail ouvert |
 | `L` / `V` | étiqueter, déplacer |

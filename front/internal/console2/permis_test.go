@@ -3,6 +3,8 @@
 package console2
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,6 +18,9 @@ import (
 // The recipe is not in this Go module: admin/ sits next to front/ at the root of the repository, hence the ../../../ in the path.
 func TestEveryCommandHasItsListOfWhatItMayLink(t *testing.T) {
 	src, err := os.ReadFile("../../../admin/paquet/construire.py")
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("la recette du paquet n'est pas dans cet arbre : l'essai saute")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

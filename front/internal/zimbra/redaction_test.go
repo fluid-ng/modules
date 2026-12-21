@@ -181,12 +181,14 @@ func TestMessageForReply(t *testing.T) {
 			map[string]any{"a": "reply@x.fr", "t": "r"},
 			map[string]any{"a": "a@x.fr", "t": "t"},
 			map[string]any{"a": "c@x.fr", "t": "c"},
+			map[string]any{"a": "b@x.fr", "t": "b"},
 		}}}})})
 	m, err := s.Message(ctxSession, "801")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.ReplyTo.Email != "reply@x.fr" || m.MessageID != "<id@x>" || m.Subject != "Contrat" || len(m.ListTo) != 1 || len(m.ListCc) != 1 {
+	if m.ReplyTo.Email != "reply@x.fr" || m.MessageID != "<id@x>" || m.Subject != "Contrat" || len(m.ListTo) != 1 || len(m.ListCc) != 1 ||
+		len(m.ListBcc) != 1 || m.ListBcc[0].Email != "b@x.fr" {
 		t.Errorf("%+v", m)
 	}
 }

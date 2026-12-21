@@ -141,7 +141,7 @@ func (s *Server) clearTwoFactor(w http.ResponseWriter, r *http.Request, se *sess
 		return
 	}
 	// The intention says the state and which data exist, never a value.
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: "account.second_factor.reset", SOAP: []string{"ClearTwoFactorAuthData"},
 		Target: &Target{Type: "account", ID: a.ID, Name: a.Name}, Before: twoFactorState(a.Attrs)})
 	if err != nil {
@@ -247,7 +247,7 @@ func (s *Server) addTwoFactorRights(w http.ResponseWriter, r *http.Request, se *
 	for _, right := range gap.Missing {
 		g := admin.Grant{TargetType: t.Type, Target: t.Name, GranteeType: gap.GranteeType, Grantee: gap.Grantee, Right: right}
 		what := map[string]any{"beneficiaire": g.Grantee, "type": g.GranteeType, "droit": g.Right}
-		act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+		act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 			IP: se.ip, Agent: agent(r), Action: "right.grant", SOAP: []string{"GrantRight"}, Target: &Target{Type: t.Type, Name: t.Name}, After: what})
 		if err != nil {
 			s.auditDown(w, r, se, t.Section, err)

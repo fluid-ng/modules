@@ -27,7 +27,7 @@
       <button class="ibtn" type="button" data-lot-fiches="groupe" aria-label="{{t "Add the selection to a group"}}" title="{{t "Add the selection to a group"}}">{{icone "user"}}</button>
       {{if .Editable}}<button class="ibtn" type="button" data-lot-fiches="etiqueter" aria-label="{{t "Label the selection"}}" title="{{t "Label the selection"}}">{{icone "tagicon"}}</button>
       <button class="ibtn" type="button" data-lot-fiches="deplacer" aria-label="{{t "Move the selection"}}" title="{{t "Move the selection"}}">{{icone "folder"}}</button>
-      <button class="ibtn" type="button" data-lot-fiches="trash" aria-label="{{t "Delete the selection (#)"}}" title="{{t "Delete the selection (#)"}}">{{icone "trash"}}</button>{{end}}
+      <button class="ibtn" type="button" data-lot-fiches="{{if .Trashless}}destroy{{else}}trash{{end}}" aria-label="{{t "Delete the selection (#)"}}" title="{{t "Delete the selection (#)"}}">{{icone "trash"}}</button>{{end}}
     </div>{{end}}
     <ul id="lignes" class="lignes" role="list" data-suivi>{{template "lignes-contacts" .}}</ul>
   </section>
@@ -83,13 +83,14 @@
   <button class="ibtn" type="button" data-palette="etiqueter-element" data-adresse="{{$lien}}/action" data-touche="l" aria-label="{{t "Label (L)"}}" title="{{t "Label (L)"}}">{{icone "tagicon"}}</button>
   {{if not .Group}}<button class="ibtn" type="button" data-palette="groupes" data-id="{{$v.AddressBook.ID}}" data-adresse="{{$lien}}" aria-label="{{t "Add to a group"}}" title="{{t "Add to a group"}}">{{icone "user"}}</button>{{end}}
   <button class="ibtn" type="button" data-action="contact-deplacer" data-url="{{$lien}}/action" data-carnet="{{$v.AddressBook.ID}}" aria-label="{{t "Move to another address book"}}" title="{{t "Move to another address book"}}">{{icone "folder"}}</button>
-  <button class="ibtn" type="button" hx-post="{{$lien}}/action" hx-vals='{"op":"trash"}' hx-swap="none" data-touche="#" aria-label="{{t "Delete (#)"}}" title="{{t "Delete (#)"}}">{{icone "trash"}}</button>{{end}}
+  {{if $v.Trashless}}<button class="ibtn" type="button" data-action="contact-detruire" data-url="{{$lien}}/action" data-nom="{{contactLabel .}}" data-touche="#" aria-label="{{t "Delete (#)"}}" title="{{t "Delete (#)"}}">{{icone "trash"}}</button>
+  {{else}}<button class="ibtn" type="button" hx-post="{{$lien}}/action" hx-vals='{"op":"trash"}' hx-swap="none" data-touche="#" aria-label="{{t "Delete (#)"}}" title="{{t "Delete (#)"}}">{{icone "trash"}}</button>{{end}}{{end}}
   {{if $v.InTrash}}<button class="btn" type="button" hx-post="{{$lien}}/action" hx-vals='{"op":"move","cible":"7"}' hx-swap="none">{{t "Restore"}}</button>
   <button class="btn btn-danger" type="button" data-action="contact-detruire" data-url="{{$lien}}/action" data-nom="{{contactLabel .}}">{{t "Delete"}}</button>{{end}}
 </div>
 <div class="fiche">
   <div class="fiche-tete">{{if .Photo}}<img class="av av-grand av-photo" src="{{$lien}}/photo" alt="">{{else}}<span class="av av-grand {{avatar (or .Email (contactLabel .))}}" aria-hidden="true">{{if .Group}}{{icone "user"}}{{else}}{{.Initials}}{{end}}</span>{{end}}
-    <div><h2>{{contactLabel .}}</h2>{{if .Role}}<p class="secondaire">{{.Role}}</p>{{end}}{{if .Group}}<p class="secondaire">{{tf "Group of %d member(s)" (len .Members)}}</p>{{end}}
+    <div><h2>{{contactLabel .}}</h2>{{if .Role}}<p class="secondaire">{{.Role}}</p>{{end}}{{if .Group}}<p class="secondaire">{{tf "Group of %d member(s)" (len .Members)}}</p>{{with .MembersWithoutAddress}}<p class="secondaire">{{tf "%d member(s) without an address: a message to the group does not reach them." .}}</p>{{end}}{{end}}
       {{if and $v.Editable (not .Group)}}<p class="photo-actions"><button class="lien-fin" type="button" data-photo-choisir>{{if .Photo}}{{t "Change the photo"}}{{else}}{{t "Add a photo"}}{{end}}</button><input type="file" accept="image/png,image/jpeg,image/gif" data-photo-contact="{{$lien}}/photo" hidden aria-label="{{t "Photo of the contact"}}">{{if .Photo}}<button class="lien-fin" type="button" hx-post="{{$lien}}/photo/retirer" hx-target="#lecture">{{t "Remove the photo"}}</button>{{end}}</p>{{end}}
       {{if or .Tags $v.Editable}}{{$act := ""}}{{if $v.Editable}}{{$act = printf "%s/action" $lien}}{{end}}{{template "etiquettes-element" (etiquette $act .Tags)}}{{end}}</div></div>
   <dl class="fiche-champs">

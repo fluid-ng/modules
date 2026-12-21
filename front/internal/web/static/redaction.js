@@ -26,9 +26,24 @@
 
   // Every request that writes goes through front.js (fetch, in front.js): the account of the page, the
   // renewal of the token after a refusal. Here, only what is the composer's.
-  function post(url, data) {
-    return fetch(url, { method: 'POST', body: data, credentials: 'same-origin',
+  function post(url, data, keepalive) {
+    return fetch(url, { method: 'POST', body: data, credentials: 'same-origin', keepalive: !!keepalive,
       headers: { 'X-CSRF-Token': csrf(), 'X-Front': '1' } });
+  }
+  // A request that must not die with the page (keepalive) is bounded by the browser to 64 KiB for all that are in flight (Fetch,
+  // 4.5), counted in octets: UTF-8 for a text, and the multipart's own envelope for each field. Only what fits with room to spare
+  // goes so; the rest goes as it did.
+  var KEEPALIVE_MAX = 40000;
+  function fitsKeepalive(data) {
+    var n = 0, enc = new TextEncoder();
+    data.forEach(function (v, k) { n += 200 + enc.encode(k).length + (typeof v === 'string' ? enc.encode(v).length : 1e6); });
+    return n < KEEPALIVE_MAX;
+  }
+  // randomToken names a sending, for the server to know the one it has made already.
+  function randomToken() {
+    var b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    return Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
   }
 
   // The copy of what a refused sending or draft held, kept in this tab with the account that wrote it:
@@ -196,6 +211,8 @@
       closeLink(form, false);
       closeTable(form, false);
       form.querySelector('#r-outils').hidden = toPlain;
+      // The keys that send are named in plain text only: in HTML the frame does not give them to the page in every browser.
+      Array.prototype.forEach.call(form.querySelectorAll('kbd.r-touche'), function (k) { k.hidden = !toPlain; });
       if (!toPlain) rove(form.querySelector('#r-outils'));
       if (toPlain) { raw.focus(); raw.setSelectionRange(0, 0); } else whenReady(form, function () { focusEditor(form); });
       reportChange();
@@ -272,7 +289,7 @@
     fetch(prefix + '/redaction/liste?adresse=' + encodeURIComponent(email), { credentials: 'same-origin' })
       .then(function (r) {
         return r.text().then(function (t) {
-          if (!r.ok) throw new Error(r.status === 422 ? t.trim() : T('The list could not be expanded. Try again.'));
+          if (!r.ok) throw new Error(r.status === 400 || r.status === 404 || r.status === 409 ? t.trim() : T('The list could not be expanded. Try again.'));
           return JSON.parse(t);
         });
       })
@@ -356,8 +373,19 @@
   }
   // Dropped files join the draft only at closing: an upload identifier is only
   // good once, and Zimbra then renumbers the parts.
-  // Resolves to false when the draft could not be written: what is open must then stay open.
+  // One save at a time: a second POST sent while the first is out carries the same old identifier, and the server makes two
+  // drafts of it, one of them orphaned. The next save waits for the one in flight, and reads the identifier it brings back.
+  var saving = null;
   function save(withAttachments) {
+    if (saving) return saving.then(function () { return save(withAttachments); });
+    var p = write(withAttachments);
+    saving = p;
+    var done = function (ok) { if (saving === p) saving = null; return ok; };
+    p.then(done, done);
+    return p;
+  }
+  // Resolves to false when the draft could not be written: what is open must then stay open.
+  function write(withAttachments) {
     var form = panel();
     if (!form || !modified || !hasContent(form)) return Promise.resolve(true);
     clearTimeout(timerDraft);
@@ -434,21 +462,70 @@
     if (!window.htmx || !l || l.dataset.dossier === 'recherche' || /\/nouveau$/.test(location.pathname)) return;
     window.htmx.ajax('GET', location.pathname + location.search + (location.search ? '&' : '?') + 'maj=1', { target: '#lecture', headers: { 'HX-Target': 'lecture' } });
   }
+  // offerUndo says that the message is sent and can be taken back for a while, and takes the form away when that is over.
+  function offerUndo(e, token, delay) {
+    var over = setTimeout(function () {
+      if (isPanel(e.form) && e.form.isConnected) removePanel(); else refresh();
+    }, delay);
+    announce(T('Message sent.'), T('Undo'), function () {
+      clearTimeout(over);
+      var data = new FormData();
+      data.set('undo', token);
+      post(prefix + '/redaction/annuler', data).then(function (r) {
+        if (!r.ok) {
+          return r.text().then(function (t) { throw t; }, function () { throw ''; }).catch(function (t) {
+            announce(String(t || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) || T('The message has already left: it can no longer be taken back.'));
+            if (isPanel(e.form) && e.form.isConnected) removePanel(); else refresh();
+          });
+        }
+        return r.json().then(function (j) {
+          // Back in the drafts: the form is the writer's again, and names that draft.
+          var id = e.form.isConnected && e.form.querySelector('[name="id"]');
+          if (!id && e.form.isConnected && j && j.id) { // a quick reply has none: it takes the draft it is back in, to replace it when sent again
+            id = document.createElement('input');
+            id.type = 'hidden';
+            id.name = 'id';
+            e.form.appendChild(id);
+          }
+          if (id && j && j.id) id.value = j.id;
+          if (isPanel(e.form) && e.form.isConnected) { e.form.hidden = false; showOverlay(true); }
+          else if (e.texte && e.form.isConnected) { var q = e.form.querySelector('textarea'); if (q && !q.value) q.value = e.texte; }
+        });
+      }).catch(function () {
+        announce(T('Cannot connect. Try again.'));
+        if (isPanel(e.form) && e.form.isConnected) removePanel(); else refresh();
+      });
+    }, delay);
+  }
   function partir() {
     var e = sendingPending;
     if (!e) return;
     sendingPending = null;
     clearTimeout(e.minuteur);
-    post(e.url, e.donnees).then(function (r) {
+    // Held by the server, it goes at once: a tab closed before the answer must not cut it. A browser that refuses the keepalive (its
+    // quota is shared) is asked again without: the server knows a composition it has sent, by its token, and sends it once.
+    var keep = e.held && fitsKeepalive(e.donnees);
+    post(e.url, e.donnees, keep).catch(function (err) {
+      if (keep && err instanceof TypeError) return post(e.url, e.donnees, false);
+      throw err;
+    }).then(function (r) {
       // A session that ended: the answer is the login page, never a sending.
       if (r.redirected || r.status === 401) throw { status: 401, why: '' };
       if (!r.ok) {
         // The server says why in a few words: its answer is kept with the code.
-        return r.text().then(function (t) { throw { status: r.status, why: t }; }, function () { throw { status: r.status, why: '' }; });
+        // A refused message keeps its text in a draft of its own: the header names it.
+        var kept = r.headers.get('X-Draft') || '';
+        return r.text().then(function (t) { throw { status: r.status, why: t, draft: kept }; }, function () { throw { status: r.status, why: '', draft: kept }; });
       }
       // Sent, the archiving failed: the message is gone all the same, the conversation stays.
       if (r.headers.get('X-Front-Archive') === 'echec') announce(T('Message sent, but the conversation was not archived.'));
       clearCopy();
+      // Held by the server: it can be taken back until the delay ends, and the form stays, hidden, until then.
+      var undo = r.headers.get('X-Undo');
+      if (e.held) {
+        if (undo) { offerUndo(e, undo, (parseInt(r.headers.get('X-Undo-Delay'), 10) || 0) * 1000); return; }
+        announce(T('Message sent.'));
+      }
       if (isPanel(e.form) && e.form.isConnected) removePanel(); else refresh();
     }).catch(function (err) {
       keepCopy(e.form);
@@ -459,6 +536,11 @@
         return;
       }
       // « In your drafts » only when a draft was written: otherwise the text is only in what is open.
+      if (err && err.draft) {
+        var own = e.form.isConnected && e.form.querySelector('[name="id"]');
+        if (own) own.value = err.draft;
+        e.brouillon = true;
+      }
       if (err && err.status) {
         var detail = String(err.why || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
         announce(e.brouillon ? Tf('The message did not go: %s (error %d). It stays in your drafts.', detail, err.status)
@@ -477,10 +559,19 @@
   }
   // archive: « Envoyer et archiver », the conversation answered archived with the sending, at the end
   // of the delay; Annuler undoes both, nothing has left.
-  function defer(form, url, data, archive) {
+  // extra: what the failure tells the writer (brouillon: a draft was written; texte: the text of a quick reply, which leaves the field).
+  function defer(form, url, data, archive, extra) {
     if (sendingPending) partir(); // only one at a time: the previous one must not be lost
     if (archive) data.set('archiver', '1');
-    sendingPending = { url: url, donnees: data, form: form, minuteur: setTimeout(partir, SEND_DELAY) };
+    // The server holds the message, when it can and nothing has to follow the sending: it goes at once, and the undo is the server's.
+    if (form.dataset.retenu && !archive && !data.get('proposition')) {
+      data.set('retenu', '1');
+      sendingPending = Object.assign({ url: url, donnees: data, form: form, held: true }, extra);
+      if (isPanel(form)) { form.hidden = true; showOverlay(false); }
+      partir();
+      return;
+    }
+    sendingPending = Object.assign({ url: url, donnees: data, form: form, minuteur: setTimeout(partir, SEND_DELAY) }, extra);
     if (isPanel(form)) { form.hidden = true; showOverlay(false); }
     announce(archive ? T('Message sent, conversation archived.') : T('Message sent.'), T('Undo'), function () {
       var e = sendingPending;
@@ -505,18 +596,19 @@
     save(false).then(function (ok) {
       modified = false;
       var id = form.querySelector('[name="id"]');
-      defer(form, prefix + '/redaction/envoyer', new FormData(form), archive);
       // Whether the message is in the drafts is known now, not when the sending fails.
-      sendingPending.brouillon = !!(ok && id && id.value);
+      defer(form, prefix + '/redaction/envoyer', new FormData(form), archive, { brouillon: !!(ok && id && id.value) });
     });
   }
   function sendQuick(form, archive) {
     var t = form.querySelector('textarea');
     var text = t.value.trim();
     if (!text) return;
+    // A sending asked twice must be made once: the form names this one.
+    var sending = form.querySelector('[data-sending-id]');
+    if (sending) sending.value = randomToken();
     var data = new FormData(form);
-    defer(form, prefix + '/redaction/rapide', data, archive);
-    sendingPending.texte = t.value;
+    defer(form, prefix + '/redaction/rapide', data, archive, { texte: t.value });
     t.value = '';
   }
   window.addEventListener('pagehide', function () {

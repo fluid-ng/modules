@@ -110,7 +110,10 @@ type session struct {
 	// Signed in.
 	token string
 	who   Identity
-	flash string
+	// factor says whether this sign-in went through a second factor: the code was asked, or the factor was set up. Where it
+	// did not, the core lets the password alone prove the administrator again, and the proof page does not ask a code.
+	factor bool
+	flash  string
 
 	// pending is the gesture that waits for the proof again: one per session, for a short while. It stays here, in
 	// the server's memory, and is never written into a page: the proof page carries nothing of it.
@@ -163,6 +166,11 @@ func (s *Server) funcs(l *i18n.Lang) template.FuncMap {
 		"when": func(v *string) string {
 			if v == nil {
 				return ""
+			}
+			// The core writes the time it read from its base, to the microsecond: the screen gives the second. A date that is not
+			// RFC 3339 is shown as it came.
+			if t, err := time.Parse(time.RFC3339, *v); err == nil {
+				return t.UTC().Format("2006-01-02 15:04:05")
 			}
 			return strings.Replace(strings.TrimSuffix(*v, "Z"), "T", " ", 1)
 		},
@@ -474,6 +482,7 @@ type view struct {
 	Section  string
 	Who      Identity
 	Delegate bool // the caller administers some domains and not the server: the menu is shorter
+	Factor   bool // the session's sign-in went through a second factor: a proof again asks its code too
 	Flash    string
 	Error    string
 	Refresh  int // seconds after which the page reads itself again, 0: it does not
@@ -490,7 +499,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, se *session, sta
 	}
 	if se != nil {
 		s.mu.Lock()
-		p.CSRF, p.Who = se.csrf, se.who
+		p.CSRF, p.Who, p.Factor = se.csrf, se.who, se.factor
 		p.Flash, se.flash = se.flash, ""
 		s.mu.Unlock()
 		// A message that starts with "!" is a problem, already in the language of the page.

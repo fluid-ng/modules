@@ -1,14 +1,14 @@
-"""Construit fluid-ng-eas à partir d'un arbre de fluid-ng-front.
+"""Builds fluid-ng-eas from a fluid-ng-front tree.
 
-Usage : python3 -I eas/paquet/construire.py <arbre fluid-ng-front> <répertoire_sortie>
+Usage: python3 -I eas/paquet/construire.py <fluid-ng-front tree> <output_directory>
 
-L'arbre doit être propre et au commit de source.json, et la chaîne Go celle de source.json : deux
-constructions doivent donner les mêmes octets. Le binaire est comparé à sha256_binaire, puis rangé
-sous usr/lib/fluid-ng-eas avec racine/ et debian/. Sortie : le .deb, un rapport JSON et une SBOM.
-Date des fichiers : source_date_epoch de source.json, qui vaut le %ct du commit épinglé (obligatoire ; avec
-.git, égale au %ct de HEAD ; SOURCE_DATE_EPOCH, s'il est posé, doit lui être égale). Sans .git (arbre livré
-sans historique), l'arbre n'est pas comparé au commit : seules les sommes de source.json gardent le
-contenu. Voir outils/deb.py.
+The tree must be clean and at the commit of source.json, and the Go toolchain that of source.json: two
+builds must give the same bytes. The binary is compared to sha256_binaire, then stored
+under usr/lib/fluid-ng-eas with racine/ and debian/. Output: the .deb, a JSON report and an SBOM.
+File date: source_date_epoch of source.json, which is the %ct of the pinned commit (mandatory; with
+.git, equal to the %ct of HEAD; SOURCE_DATE_EPOCH, if set, must equal it). Without .git (tree delivered
+without history), the tree is not compared to the commit: only the sums of source.json guard the
+content. See outils/deb.py.
 """
 import hashlib
 import io
@@ -32,12 +32,12 @@ BINAIRE = "usr/lib/fluid-ng-eas/fluid-ng-eas"
 COPYRIGHT = "usr/share/doc/fluid-ng-eas/copyright"
 TIERS = "usr/share/doc/fluid-ng-eas/THIRD_PARTY.md"
 PREFIXES_ADMIS = ("usr/lib/fluid-ng-eas/", "usr/sbin/fluid-ng-eas-config", "usr/share/doc/fluid-ng-eas/", "usr/lib/systemd/system/")
-LICENCES = (("internal/eas/LICENSE.SOGo", "Logique d'EAS : réécriture d'après ActiveSync/ de SOGo"),
-            ("internal/eas/wbxml/LICENSE", "WBXML : hstern/go-activesync"))
+LICENCES = (("internal/eas/LICENSE.SOGo", "EAS logic: rewritten after SOGo's ActiveSync/"),
+            ("internal/eas/wbxml/LICENSE", "WBXML: hstern/go-activesync"))
 
 
-# Sans réseau (docs/fabrication.md) : les modules viennent de vendor/ dans l'arbre, et la chaîne est
-# celle du poste. Une directive toolchain ou un module manquant arrêtent la construction.
+# No network (docs/fabrication.md): the modules come from vendor/ in the tree, and the toolchain is
+# the host's. A toolchain directive or a missing module stops the build.
 HORS_LIGNE = {"GOTOOLCHAIN": "local", "GOPROXY": "off", "GOFLAGS": "-mod=vendor"}
 
 
@@ -50,7 +50,7 @@ def controler_arbre(arbre):
     deb.controler_commit(arbre, SOURCE)
     go = sortie_de(arbre, "go", "env", "GOVERSION")
     if go != SOURCE["go"]:
-        raise SystemExit(f"chaîne {go}, attendue {SOURCE['go']} (source.json)")
+        raise SystemExit(f"toolchain {go}, expected {SOURCE['go']} (source.json)")
 
 
 def construire_binaire(arbre, sortie):
@@ -58,12 +58,12 @@ def construire_binaire(arbre, sortie):
               CGO_ENABLED="0", GOOS="linux", GOARCH="amd64")
     empreinte = deb.sha256(sortie)
     if empreinte != SOURCE["sha256_binaire"]:
-        raise SystemExit(f"binaire : SHA-256 {empreinte}, attendu {SOURCE['sha256_binaire']} (source.json)")
+        raise SystemExit(f"binary: SHA-256 {empreinte}, expected {SOURCE['sha256_binaire']} (source.json)")
     return empreinte
 
 
 def sbom(arbre, binaire, version):
-    """CycloneDX minimale : les modules réellement liés dans le binaire."""
+    """Minimal CycloneDX: the modules actually linked into the binary."""
     composants = [{"type": "library", "name": "go", "version": SOURCE["go"].removeprefix("go"), "purl": f"pkg:golang/stdlib@{SOURCE['go']}"}]
     for ligne in sortie_de(arbre, "go", "version", "-m", str(binaire)).splitlines():
         champs = ligne.split()
@@ -75,14 +75,14 @@ def sbom(arbre, binaire, version):
 
 
 def copyright_texte(arbre):
-    blocs = [f"fluid-ng-eas : {SOURCE['depot']}, commit {SOURCE['commit']}.\n"]
+    blocs = [f"fluid-ng-eas: {SOURCE['depot']}, commit {SOURCE['commit']}.\n"]
     for chemin, titre in LICENCES:
         blocs.append(f"{titre} ({chemin})\n\n" + (arbre / chemin).read_text(encoding="utf-8"))
     return ("\n" + "-" * 72 + "\n\n").join(blocs).encode()
 
 
 class Archive:
-    """data.tar en écriture : parents émis avant leur contenu, racine comprise, md5sums tenu à jour."""
+    """data.tar being written: parents emitted before their content, root included, md5sums kept up to date."""
 
     def __init__(self, tar, mtime):
         self.tar, self.mtime = tar, mtime
@@ -149,7 +149,7 @@ def main():
 
         hors_perimetre = [n for n in archive.md5sums if not n.startswith(PREFIXES_ADMIS)]
         if hors_perimetre:
-            raise SystemExit(f"fichiers hors périmètre : {hors_perimetre[:5]}")
+            raise SystemExit(f"files outside the allowed paths: {hors_perimetre[:5]}")
 
         controle = (ICI / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=SOURCE["mainteneur"], depot=SOURCE["depot"], commit=SOURCE["commit"],

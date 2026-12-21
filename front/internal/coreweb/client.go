@@ -184,3 +184,58 @@ func (c *Client) open(ctx context.Context, path, token string, headers map[strin
 	}
 	return resp, nil
 }
+
+// upload sends the body to the upload address of the session as it is, without reading it whole, and gives the core's answer:
+// 201 and the blob (RFC 8620, 6.1), or a problem (RFC 7807) the caller reads by its status and its type.
+func (c *Client) upload(ctx context.Context, path, token, contentType string, body io.Reader) (blobID string, size int64, err error) {
+	ip := mail.ClientIP(ctx)
+	if ip == "" {
+		return "", 0, ErrNoClientIP
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://core"+path, body)
+	if err != nil {
+		return "", 0, err
+	}
+	req.Header.Set("X-Real-IP", ip)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", contentType)
+	resp, err := httpsec.Do(c.http, req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", 0, ctx.Err()
+		}
+		return "", 0, i18n.Errorf("%w (%s)", mail.ErrUnreached, err.Error())
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	if err != nil {
+		return "", 0, i18n.Errorf("%w (%s)", mail.ErrUnreached, err.Error())
+	}
+	if resp.StatusCode != http.StatusCreated {
+		var p struct {
+			Type  string `json:"type"`
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(data, &p)
+		return "", 0, &UploadRefusal{Status: resp.StatusCode, Type: p.Type, Kind: p.Error}
+	}
+	var out struct {
+		BlobID string `json:"blobId"`
+		Size   int64  `json:"size"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil || out.BlobID == "" {
+		return "", 0, ErrBadAnswer
+	}
+	return out.BlobID, out.Size, nil
+}
+
+// UploadRefusal is an upload the core did not take: its status, the type of its problem (RFC 7807), or its error kind when it is
+// the core's own refusal of a token.
+type UploadRefusal struct {
+	Status     int
+	Type, Kind string
+}
+
+func (e *UploadRefusal) Error() string {
+	return fmt.Sprintf("core: upload refused (%d %s%s)", e.Status, e.Type, e.Kind)
+}

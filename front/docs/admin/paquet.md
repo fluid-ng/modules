@@ -6,10 +6,10 @@ même forme, même outil de configuration, mêmes leçons. Le pourquoi de la con
 
 ## Ce qui est livré
 
-`admin/paquet/` de ce dépôt, recopiée telle quelle dans `paquets/fluid-ng-admin/` de Fluid-NG à chaque version, `source.json` à part :
-`construire.py` prend `racine/` et `debian/` dans la copie de Fluid-NG, et `ci.sh` échoue d'abord si elle diffère de
-celle de l'arbre construit, en contenu ou en droits d'exécution. `construire.py` et `verifier.py` s'appuient sur
-`outils/deb.py` de Fluid-NG (`../../outils`), comme ceux d'EAS.
+La recette du paquet (`construire.py`, `ci.sh`, `verifier.py`, `racine/`, `debian/`, `source.json`) est dans `admin/paquet/` de ce dépôt, produite à chaque version de la GA : on ne la modifie pas ici.
+`construire.py` prend `racine/` et `debian/` dans la recette, et `ci.sh` échoue d'abord si elle diffère de celle de l'arbre construit, en contenu ou en droits d'exécution ;
+`construire.py` et `verifier.py` s'appuient sur `outils/deb.py` (`../../outils`), comme ceux d'EAS.
+La liste de ce que chaque binaire de `cmd/` peut lier (`PERMIS`, dans `construire.py`) et les bornes des unités de l'agent ACME sont gardées par des essais qui lisent la recette, à `admin/paquet/` de ce dépôt.
 
 | Fichier | Rôle |
 |---|---|

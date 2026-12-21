@@ -87,12 +87,12 @@ func TestTextEditorKeepsWindowsLineEnds(t *testing.T) {
 
 func TestTextEditorRefusals(t *testing.T) {
 	_, h := serverAccount(t)
-	if res, _ := get(t, h, "/ng/fichiers/d/16/f/f3/texte", nil); res.StatusCode != http.StatusUnprocessableEntity {
+	if res, _ := get(t, h, "/ng/fichiers/d/16/f/f3/texte", nil); res.StatusCode != http.StatusConflict {
 		t.Errorf("an Office document: %d", res.StatusCode)
 	}
 	_, body := uploadTest(t, h, "/ng/fichiers/d/16/deposer", "caf\xe9\n", headerFileName, "latin.txt")
 	latin := "/ng/fichiers/d/16/f/" + between(body, `"id":"`, `"`) + "/texte"
-	if res, body := get(t, h, latin, nil); res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "UTF-8") {
+	if res, body := get(t, h, latin, nil); res.StatusCode != http.StatusConflict || !strings.Contains(body, "UTF-8") {
 		t.Errorf("not UTF-8: %d", res.StatusCode)
 	}
 	if res, _ := sendForm(t, h, latin, url.Values{"texte": {"x"}, "ver": {"1"}}); res.StatusCode != http.StatusOK {
@@ -105,7 +105,7 @@ func TestTextEditorRefusals(t *testing.T) {
 		t.Errorf("a folder the file is not in: %d", res.StatusCode)
 	}
 	sendForm(t, h, "/ng/fichiers/d/16/f/f1/action", url.Values{"op": {"trash"}})
-	if res, _ := get(t, h, "/ng/fichiers/d/3/f/f1/texte", nil); res.StatusCode != http.StatusUnprocessableEntity {
+	if res, _ := get(t, h, "/ng/fichiers/d/3/f/f1/texte", nil); res.StatusCode != http.StatusForbidden {
 		t.Errorf("in the trash: %d", res.StatusCode)
 	}
 }

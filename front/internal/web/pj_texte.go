@@ -50,7 +50,7 @@ func (s *Server) textAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	text := mail.TextOfFile(raw)
 	if strings.ContainsRune(text, 0) {
-		http.Error(w, lang(r).T("This part has no preview: it is not text."), http.StatusUnsupportedMediaType)
+		http.Error(w, lang(r).T("This part has no preview: it is not text."), http.StatusConflict) // not 415: a GET has no content (RFC 9110, 15.5.16)
 		return
 	}
 	h.Set("Content-Type", "text/plain; charset=utf-8") // nosniff: security, for every answer

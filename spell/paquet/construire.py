@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Construit fluid-ng-spell, le correcteur, à partir d'un arbre de fluid-ng-front.
+"""Builds fluid-ng-spell, the spell checker, from a fluid-ng-front tree.
 
-Usage : python3 -I spell/paquet/construire.py <arbre fluid-ng-front> <répertoire_sortie>
+Usage: python3 -I spell/paquet/construire.py <fluid-ng-front tree> <output_directory>
 
-L'arbre doit être propre et au commit de source.json, et la chaîne Go celle de source.json : deux
-constructions doivent donner les mêmes octets. Le binaire est comparé à sha256_binaire, puis rangé
-sous usr/lib/fluid-ng-spell avec racine/ et debian/. Sortie : le .deb, un rapport JSON et une SBOM.
-Date des fichiers : source_date_epoch de source.json, qui vaut le %ct du commit épinglé (obligatoire ; avec
-.git, égale au %ct de HEAD ; SOURCE_DATE_EPOCH, s'il est posé, doit lui être égale). Sans .git (arbre livré
-sans historique), l'arbre n'est pas comparé au commit : seules les sommes de source.json gardent le
-contenu. Voir outils/deb.py.
+The tree must be clean and at the commit of source.json, and the Go toolchain that of source.json: two
+builds must give the same bytes. The binary is compared to sha256_binaire, then placed
+under usr/lib/fluid-ng-spell with racine/ and debian/. Output: the .deb, a JSON report and an SBOM.
+Date of the files: source_date_epoch of source.json, which is the %ct of the pinned commit (mandatory; with
+.git, equal to the %ct of HEAD; SOURCE_DATE_EPOCH, if set, must be equal to it). Without .git (tree delivered
+without history), the tree is not compared to the commit: only the sums of source.json guard the
+content. See outils/deb.py.
 
-Il s'appuie sur outils/deb.py, à la racine de ce dépôt. Dans l'arbre, la commande s'appelle comme le paquet, cmd/fluid-ng-spell, comme celle de la
-passerelle, cmd/fluid-ng-gateway.
+Like fluid-ng-eas and fluid-ng-admin, it relies on outils/deb.py of zcs-ng: this directory goes in
+paquets/ of zcs-ng. In the tree, the command is named like the package, cmd/fluid-ng-spell, like the
+gateway's.
 """
 import hashlib
 import io
@@ -38,9 +39,9 @@ PREFIXES_ADMIS = ("usr/lib/fluid-ng-spell/", "usr/sbin/fluid-ng-spell-config", "
 
 
 def hors_ligne(arbre, cache):
-    """Sans réseau (docs/fabrication.md) : la chaîne du poste, et les modules de vendor/ s'il existe.
-    Sinon, un cache de modules vide : le correcteur ne lie que la bibliothèque standard, et un module
-    requis arrêterait la construction au lieu d'être pris dans le cache du poste."""
+    """Without network (docs/fabrication.md): the machine's toolchain, and the modules of vendor/ if it exists.
+    Otherwise, an empty module cache: the spell checker links only the standard library, and a required
+    module would stop the build instead of being taken from the machine's cache."""
     env = {"GOTOOLCHAIN": "local", "GOPROXY": "off"}
     if (arbre / "vendor" / "modules.txt").is_file():
         return env | {"GOFLAGS": "-mod=vendor"}
@@ -56,7 +57,7 @@ def controler_arbre(arbre, env):
     deb.controler_commit(arbre, SOURCE, env)
     go = sortie_de(arbre, env, "go", "env", "GOVERSION")
     if go != SOURCE["go"]:
-        raise SystemExit(f"chaîne {go}, attendue {SOURCE['go']} (source.json)")
+        raise SystemExit(f"toolchain {go}, expected {SOURCE['go']} (source.json)")
 
 
 def construire_binaire(arbre, env, sortie):
@@ -64,12 +65,12 @@ def construire_binaire(arbre, env, sortie):
               CGO_ENABLED="0", GOOS="linux", GOARCH="amd64")
     empreinte = deb.sha256(sortie)
     if empreinte != SOURCE["sha256_binaire"]:
-        raise SystemExit(f"binaire : SHA-256 {empreinte}, attendu {SOURCE['sha256_binaire']} (source.json)")
+        raise SystemExit(f"binary: SHA-256 {empreinte}, expected {SOURCE['sha256_binaire']} (source.json)")
     return empreinte
 
 
 def sbom(arbre, env, binaire, version):
-    """CycloneDX minimale : les modules réellement liés dans le binaire."""
+    """Minimal CycloneDX: the modules actually linked into the binary."""
     composants = [{"type": "library", "name": "go", "version": SOURCE["go"].removeprefix("go"), "purl": f"pkg:golang/stdlib@{SOURCE['go']}"}]
     for ligne in sortie_de(arbre, env, "go", "version", "-m", str(binaire)).splitlines():
         champs = ligne.split()
@@ -81,14 +82,14 @@ def sbom(arbre, env, binaire, version):
 
 
 def copyright_texte(arbre):
-    return (f"fluid-ng-spell : {SOURCE['depot']}, commit {SOURCE['commit']}.\n"
-            "Licence : AGPL-3.0-or-later, texte ci-dessous. Le binaire lie la bibliothèque standard de Go\n"
-            "(BSD-3-Clause), et aucun autre module. Le moteur, aspell, vient du paquet zimbra-aspell.\n\n"
+    return (f"fluid-ng-spell: {SOURCE['depot']}, commit {SOURCE['commit']}.\n"
+            "License: AGPL-3.0-or-later, text below. The binary links the Go standard library\n"
+            "(BSD-3-Clause), and no other module. The engine, aspell, comes from the zimbra-aspell package.\n\n"
             + "-" * 72 + "\n\n").encode() + (arbre / "LICENSE").read_bytes()
 
 
 class Archive:
-    """data.tar en écriture : parents émis avant leur contenu, racine comprise, md5sums tenu à jour."""
+    """data.tar being written: parents emitted before their content, root included, md5sums kept up to date."""
 
     def __init__(self, tar, mtime):
         self.tar, self.mtime = tar, mtime
@@ -145,7 +146,7 @@ def main():
         mtime = deb.date_sources(arbre, SOURCE, env)
         empreinte = construire_binaire(arbre, env, tmp / "fluid-ng-spell")
         nomenclature = sbom(arbre, env, tmp / "fluid-ng-spell", version)
-        # Le cache de modules de go est en lecture seule : le rendre effaçable pour le nettoyage.
+        # Go's module cache is read-only: make it erasable for the cleanup.
         for p in (tmp / "modules").rglob("*"):
             p.chmod(0o700 if p.is_dir() else 0o600)
         data_zst, control_xz = tmp / "data.tar.zst", tmp / "control.tar.xz"
@@ -159,7 +160,7 @@ def main():
 
         hors_perimetre = [n for n in archive.md5sums if not n.startswith(PREFIXES_ADMIS)]
         if hors_perimetre:
-            raise SystemExit(f"fichiers hors périmètre : {hors_perimetre[:5]}")
+            raise SystemExit(f"files out of scope: {hors_perimetre[:5]}")
 
         controle = (ICI / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=SOURCE["mainteneur"], depot=SOURCE["depot"], commit=SOURCE["commit"],

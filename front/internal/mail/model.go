@@ -162,6 +162,48 @@ var ErrExistsAlready = i18n.New("this name already exists")
 // ErrNameRefused: the server does not accept this name.
 var ErrNameRefused = i18n.New("name refused")
 
+type attachmentKey struct{}
+
+// WithMessageFile marks a context: the upload it carries is a file of a message being written. The others are not offered yet.
+func WithMessageFile(ctx context.Context) context.Context {
+	return context.WithValue(ctx, attachmentKey{}, true)
+}
+
+// IsMessageFile says whether an upload is a file of a message.
+func IsMessageFile(ctx context.Context) bool { v, _ := ctx.Value(attachmentKey{}).(bool); return v }
+
+// Said is an error whose words are the front's own, shown as they are, in the reader's language: what was asked is refused, and
+// why, which is not a failure of the server. It is the error it wraps for errors.Is.
+type Said struct{ Err error }
+
+// Say makes an error of the front's own words a Said.
+func Say(err error) error { return &Said{err} }
+
+func (e *Said) Error() string { return e.Err.Error() }
+func (e *Said) Unwrap() error { return e.Err }
+
+// UndoSender is a source that holds a message it sends for a delay, so that the writer takes it back: the sending is then the
+// source's, not the browser's. UndoWindow is the delay it gives, zero for none (the browser holds the message then).
+// SendHeld sends the message held for that long and gives what takes it back; CancelSend takes it back while it is held, and gives
+// the draft it returns to, or says that it has left.
+type UndoSender interface {
+	UndoWindow(ctx context.Context) time.Duration
+	SendHeld(ctx context.Context, r *Compose, hold time.Duration) (string, error)
+	CancelSend(ctx context.Context, token string) (string, error)
+}
+
+// SendRefused is a message the server did not take to send, the text of which is kept: Draft is the draft that holds it, in
+// the account's drafts (empty when none was written). Err is what the person is told; Said, that it is a sentence of the
+// front's own, to show as it is, and not a failure of the server.
+type SendRefused struct {
+	Err   error
+	Draft string
+	Said  bool
+}
+
+func (e *SendRefused) Error() string { return e.Err.Error() }
+func (e *SendRefused) Unwrap() error { return e.Err }
+
 // Auth opens and closes sessions, for a source that requires them (Zimbra; the demo has none).
 type Auth interface {
 	// Login returns a session token, to be presented afterwards in the context (WithToken).
@@ -264,15 +306,18 @@ func NewestFirst(ctx context.Context) bool {
 
 // Folder is a folder or a label of the sidebar.
 type Folder struct {
-	ID     string
-	Name   string
-	Icon   string // inbox, flag, draft, sent, archive, junk, trash, folder, tag
-	Color  string // palette name (ColorsClassic), never a CSS value; for a free color, the closest one
-	RGB    string // a free color, #rrggbb, read from the server: shown as is, never set by the front
-	Unread int
-	Count  int // mail: the messages it holds, subfolders apart
-	IsTag  bool
-	Depth  int // personal folders: 0 at the root, 1 for a subfolder...
+	ID string
+	// CanShare: the source can share it, whatever its identifier is (the core's are not numbers). The front shares folders with a
+	// number as an identifier otherwise.
+	CanShare bool
+	Name     string
+	Icon     string // inbox, flag, draft, sent, archive, junk, trash, folder, tag
+	Color    string // palette name (ColorsClassic), never a CSS value; for a free color, the closest one
+	RGB      string // a free color, #rrggbb, read from the server: shown as is, never set by the front
+	Unread   int
+	Count    int // mail: the messages it holds, subfolders apart
+	IsTag    bool
+	Depth    int // personal folders: 0 at the root, 1 for a subfolder...
 
 	Short string // personal folders: the name alone, without the displayed path
 	Path  string // path as the server knows it, for a sorting rule
@@ -701,46 +746,50 @@ type Conversation struct {
 // Message is a message of a thread. Collapsed, it has only enough to display its line (sender,
 // date, snippet); Charge says that its body, recipients and attachments are there.
 type Message struct {
-	ID          string
-	ConvID      string // its conversation, read with the whole message; Zimbra's is negative for a mail alone
-	FolderID    string
-	Subject     string
-	MessageID   string // Message-ID header, to attach a reply to the thread
-	ListID      string // what List-Id names, for a filter that follows a mailing list
-	From        string
-	Email       string
-	Initials    string
-	Snippet     string
-	Date        time.Time
-	Unread      bool
-	Flagged     bool       // this message's own follow-up flag
-	Importance  Importance // flags « ! » or « ? » (priorite.go)
-	Tags        []Tag      // this message's own labels, shown in the list by message
-	Draft       bool
-	Scheduled   time.Time // a draft the server sends at that time (autoSendTime); zero: it is not scheduled
-	Charge      bool
-	To          string
-	Cc          string
-	ReplyTo     Address   // Reply-To, failing that the sender
-	ListTo      []Address // destinataires, tels quels
-	ListCc      []Address
-	Paragraphs  []string          // plain-text body, one element per paragraph
-	Quoted      []string          // plain text: the quoted part, collapsed on display
-	Blocks      []Block           // plain text, in order: text, quotes (a reply stays under its quote), foot; empty: Paragraphs and Quoted
-	HTML        string            // raw HTML body as the source gives it; never displayed without sanitization
-	HTMLParts   []string          // part numbers of the HTML bodies, to read them as they were sent
-	HTMLCut     bool              // HTML was read longer than the front keeps: it stops before its end
-	HTMLUnread  bool              // an HTML body to read as it was sent could not be: it is missing
-	PersonaID   string            // the persona a draft was written under
-	Inline      map[string]string // body images: Content-ID → part number
-	Trusted     bool              // its images are displayed right away: trusted sender, or always (ImagePolicy)
-	FromMe      bool              // the account sent it (flag s)
-	ReceiptTo   []Address         // where the sender asks a read receipt to go (Disposition-Notification-To)
-	ReceiptDone bool              // the receipt went, or was declined: the server will not be asked again (\Notified)
-	Receipt     string            // what the reading pane does about it: see the web package
-	Invitation  *Event            // this message is an invitation
-	Share       *ShareReceived    // this message announces a share that the server confirms
-	Attachments []Attachment
+	ID         string
+	ConvID     string // its conversation, read with the whole message; Zimbra's is negative for a mail alone
+	FolderID   string
+	Subject    string
+	MessageID  string // Message-ID header, to attach a reply to the thread
+	ListID     string // what List-Id names, for a filter that follows a mailing list
+	From       string
+	Email      string
+	Initials   string
+	Snippet    string
+	Date       time.Time
+	Unread     bool
+	Flagged    bool       // this message's own follow-up flag
+	Importance Importance // flags « ! » or « ? » (priorite.go)
+	Tags       []Tag      // this message's own labels, shown in the list by message
+	Draft      bool
+	Scheduled  time.Time // a draft the server sends at that time (autoSendTime); zero: it is not scheduled
+	Charge     bool
+	To         string
+	Cc         string
+	ReplyTo    Address   // Reply-To, failing that the sender
+	ListTo     []Address // destinataires, tels quels
+	ListCc     []Address
+	ListBcc    []Address         // the blind copies the source gives, of a message of the account's own or of one that kept some
+	Paragraphs []string          // plain-text body, one element per paragraph
+	Quoted     []string          // plain text: the quoted part, collapsed on display
+	Blocks     []Block           // plain text, in order: text, quotes (a reply stays under its quote), foot; empty: Paragraphs and Quoted
+	HTML       string            // raw HTML body as the source gives it; never displayed without sanitization
+	HTMLParts  []string          // part numbers of the HTML bodies, to read them as they were sent
+	HTMLCut    bool              // HTML was read longer than the front keeps: it stops before its end
+	HTMLUnread bool              // an HTML body to read as it was sent could not be: it is missing
+	PersonaID  string            // the persona a draft was written under
+	Inline     map[string]string // body images: Content-ID → part number
+	Trusted    bool              // its images are displayed right away: trusted sender, or always (ImagePolicy)
+	FromMe     bool              // the account sent it (flag s)
+	// A draft's: what it answers (OriginType r) or forwards (w), by the message's identifier, and the Message-ID it answers. The
+	// store gives them when it opens a draft alone, not in a list.
+	Origin, OriginType, InReplyTo string
+	ReceiptTo                     []Address      // where the sender asks a read receipt to go (Disposition-Notification-To)
+	ReceiptDone                   bool           // the receipt went, or was declined: the server will not be asked again (\Notified)
+	Receipt                       string         // what the reading pane does about it: see the web package
+	Invitation                    *Event         // this message is an invitation
+	Share                         *ShareReceived // this message announces a share that the server confirms
+	Attachments                   []Attachment
 	// Attached are the messages attached to this one, as the reading shows them: the reading loads them
 	// (AttachedMessage), never Message.
 	Attached []Attached
@@ -926,6 +975,9 @@ const MarkReadMax = 3600
 // FolderInbox is the inbox.
 const FolderInbox = "2"
 
+// InSent says whether the message stands in the Sent folder.
+func (m Message) InSent() bool { return m.FolderID == FolderSent }
+
 // FolderSent is the folder of sent mail.
 const FolderSent = "5"
 
@@ -1030,6 +1082,7 @@ func utf16Len(s string) int {
 // WaitState is where a WaitForChange loop stands.
 type WaitState struct {
 	Session  string // server session that collects the changes
+	Agenda   bool   // the page shows the calendar: a source that can says when events change too (its own types, besides the mail's)
 	Sequence int    // last change acknowledged
 	// What the last wait brought besides the change itself: the unread messages that came in
 	// (outside the junk, the trash, the sent and the drafts), and the inbox's unread count when it

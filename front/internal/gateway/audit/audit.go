@@ -156,6 +156,8 @@ type Admin struct {
 	ID       string `json:"id"`
 	Name     string `json:"nom"`
 	SudoUser string `json:"sudo_user_declare,omitempty"`
+	// Delegated says the administrator is a delegated one, not a global one: its gestures are judged object by object.
+	Delegated bool `json:"delegue,omitempty"`
 }
 
 // Target is what an act is about, as the console names it: a domain or an account of the door, or

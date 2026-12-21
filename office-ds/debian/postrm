@@ -1,10 +1,10 @@
 #!/bin/sh
-# fluid-ng-office-ds : après suppression. Ce que postinst a généré dans l'arbre (polices, thèmes, api.js)
-# n'appartient pas au paquet : retiré avec lui. La purge efface aussi le réglage, les secrets, le
-# certificat du relais et l'état ; les utilisateurs système restent.
+# fluid-ng-office-ds: after removal. What postinst generated in the tree (fonts, themes, api.js)
+# does not belong to the package: removed with it. Purge also erases the setting, the secrets, the
+# relay's certificate and the state; the system users stay.
 set -e
 
-# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+# An aborted installation or update touches nothing: the previous state, the old package's, stays.
 case "$1" in
   abort-install|abort-upgrade) exit 0 ;;
 esac

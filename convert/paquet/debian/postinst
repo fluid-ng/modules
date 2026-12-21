@@ -1,7 +1,7 @@
 #!/bin/sh
-# fluid-ng-convert : postinstallation. Une première installation n'active rien : c'est
-# « fluid-ng-convert-config install » qui démarre le service et branche l'indexation. Une mise à jour
-# d'un module actif relance le service avec le nouveau binaire.
+# fluid-ng-convert: post-installation. A first installation turns nothing on: it is
+# "fluid-ng-convert-config install" that starts the service and plugs in the indexing. An update
+# of an active module restarts the service with the new binary.
 set -e
 
 case "$1" in
@@ -15,9 +15,9 @@ case "$1" in
       useradd --system $groupe --no-create-home --home-dir /nonexistent \
         --shell /usr/sbin/nologin fluid-ng-convert
     fi
-    # /var/lib/fluid-ng-convert : l'état que lit la console (fluid-ng-admin). Groupe fluid-ng-admin s'il existe déjà,
-    # sinon fluid-ng-convert-config install le lui rendra (console posée après). setgid : les fichiers
-    # qu'on y écrit héritent du groupe.
+    # /var/lib/fluid-ng-convert: the state the console (fluid-ng-admin) reads. Group fluid-ng-admin if it already exists,
+    # otherwise fluid-ng-convert-config install will give it to it (console installed afterwards). setgid: the files
+    # written there inherit the group.
     grp=fluid-ng-convert
     if getent group fluid-ng-admin >/dev/null 2>&1; then
       grp=fluid-ng-admin
@@ -26,14 +26,14 @@ case "$1" in
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload
     fi
-    # Le module a changé de nom : le migrateur refait ce que l'ancien nom laissait (extensions, liens
-    # d'activation, unités sous le nom neuf). Rien à faire sur une première installation.
+    # The module has changed its name: the migrator redoes what the old name left (extensions, activation
+    # links, units under the new name). Nothing to do on a first installation.
     /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-convert
-    # $2 vide ne dit pas « première installation » : pour dpkg, le paquet neuf est toujours neuf, même quand le
-    # module tournait sous l'ancien nom. Le migrateur le sait : suite répond 0 s'il l'a déplacé, 1 pour une
-    # première installation, 3 s'il ne peut pas savoir (alors l'installation échoue).
-    # Mise à jour d'un module actif : le marqueur dit qu'il l'était. On relance pour prendre le
-    # nouveau binaire ; un module coupé par « remove » ne doit pas revenir tout seul.
+    # An empty $2 does not mean "first installation": for dpkg, the new package is always new, even when the
+    # module ran under the old name. The migrator knows: suite answers 0 if it moved it, 1 for a
+    # first installation, 3 if it cannot know (then the installation fails).
+    # Update of an active module: the marker says it was. It is restarted to take the
+    # new binary; a module cut by "remove" must not come back by itself.
     voie=0
     [ -n "${2:-}" ] || /usr/lib/fluid-ng/fluid-ng-migrer suite fluid-ng-convert || voie=$?
     case $voie in
@@ -43,8 +43,8 @@ case "$1" in
             || echo "fluid-ng-convert: update not applied, run again: fluid-ng-convert-config install" >&2
         fi
         ;;
-      1) ;; # première installation : rien n'est activé, c'est fluid-ng-convert-config install qui le fait
-      *) exit 1 ;; # suite a refusé (3) ou n'a pas su : sa sortie dit pourquoi
+      1) ;; # first installation: nothing is turned on, fluid-ng-convert-config install does it
+      *) exit 1 ;; # suite refused (3) or could not tell: its output says why
     esac
     ;;
 esac

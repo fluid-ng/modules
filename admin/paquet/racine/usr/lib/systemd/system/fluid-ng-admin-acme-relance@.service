@@ -1,18 +1,18 @@
-# fluid-ng-admin-acme-relance@ : une instance par connexion sur relance.sock. Elle fait recharger (le
-# proxy, puis le MTA par `sudo -n /opt/zimbra/common/sbin/postfix reload`, V12) ou redemarrer (LDAP,
-# puis mailboxd, en lisant l'état de chaque démon après son étape) sous zimbra, répond sur la
-# connexion, puis sort.
+# fluid-ng-admin-acme-relance@: one instance per connection on relance.sock. It makes the proxy reload
+# (then the MTA by `sudo -n /opt/zimbra/common/sbin/postfix reload`, V12) or restart (LDAP,
+# then mailboxd, reading each daemon's state after its step) as zimbra, answers on the
+# connection, then exits.
 #
-# Les démons relancés doivent survivre à l'instance : KillMode=process. Ils vivent ensuite dans le
-# groupe de contrôle de l'instance, qui reste chargée et inactive, et l'arrêt de Zimbra les arrête à
-# l'arrêt de la machine (V13). Aucune option qui crée un espace de noms : un démon relancé en
-# hériterait (V6). Aucune qui pose NoNewPrivileges : sudo casserait. Son garde-fou est son interface :
-# deux gestes sans aucune entrée, et un socket ouvert au seul agent (docs/admin/certificats.md, § 3.3).
+# The restarted daemons must outlive the instance: KillMode=process. They then live in the
+# instance's control group, which stays loaded and inactive, and Zimbra's stop stops them when
+# the machine stops (V13). No option that creates a namespace: a restarted daemon would
+# inherit it (V6). None that sets NoNewPrivileges: sudo would break. Its safeguard is its interface:
+# two operations with no input at all, and a socket open to the agent alone (docs/admin/certificats.md, § 3.3).
 [Unit]
 Description=fluid-ng-admin-acme: one renewal under zimbra
 ConditionPathExists=/opt/zimbra/bin/zmcontrol
-# Une instance finie, même en échec, est déchargée dès que ses démons l'ont quittée : les instances
-# ne s'empilent pas.
+# A finished instance, even failed, is unloaded as soon as its daemons have left it: the instances
+# do not pile up.
 CollectMode=inactive-or-failed
 
 [Service]
@@ -23,13 +23,13 @@ ExecStart=/usr/lib/fluid-ng-admin/fluid-ng-admin-acme-gestes -set renewal
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
-# Les chemins Perl du shell de connexion de zimbra. Sans eux, amavisd ne repartait pas sous zmmtactl
-# (V6). La relance ne lance plus zmmtactl, mais garde l'environnement éprouvé.
+# The Perl paths of zimbra's login shell. Without them, amavisd did not restart under zmmtactl
+# (V6). The restart no longer runs zmmtactl, but keeps the proven environment.
 Environment=PERLLIB=/opt/zimbra/common/lib/perl5/x86_64-linux-gnu-thread-multi:/opt/zimbra/common/lib/perl5
 Environment=PERL5LIB=/opt/zimbra/common/lib/perl5/x86_64-linux-gnu-thread-multi:/opt/zimbra/common/lib/perl5
 UMask=0027
 KillMode=process
-# Arrêtée, la relance arrête l'outil en cours, puis lit encore l'état des démons, 30 s au plus.
+# When stopped, the restart stops the tool in progress, then still reads the daemons' state, 30 s at most.
 TimeoutStopSec=45s
-# Le geste le plus long : 600 s, puis 30 s pour lire l'état. Au-delà, c'est une faute du binaire.
+# The longest operation: 600 s, then 30 s to read the state. Beyond that, it is a fault of the binary.
 RuntimeMaxSec=700s

@@ -16,18 +16,19 @@ const every = `[
 	{"type":"heading","text":"Résumé du fil"},
 	{"type":"text","text":"Le **devis** de [Fibre SA](msg_AAAA) arrive *lundi*.\n\n- un\n- deux\n\n> cité\n\n` +
 	"```go\\nx := 1\\n```" + `"},
-	{"type":"list","items":[{"type":"text","text":"un"},{"type":"link","target":"thr_B-_9","label":"le fil"},
+	{"type":"list","items":[{"type":"text","text":"un"},{"type":"link","target":"B-_9","label":"le fil"},
 		{"type":"badge","text":"urgent"},{"type":"list","items":[{"type":"text","text":"dedans"}]}]},
 	{"type":"link","target":"msg_AAAA","label":"Le message"},
 	{"type":"badge","text":"à traiter","tone":"warning"},
-	{"type":"button","label":"Classer","path":"/classer"},
-	{"type":"form","path":"/envoyer","submit":"Envoyer","fields":[
+	{"type":"button","label":"Classer","action":"/classer"},
+	{"type":"form","action":"/envoyer","submit":"Envoyer","fields":[
 		{"name":"motif","label":"Motif","kind":"select","options":[
 			{"value":"a","label":"A"},{"value":"b","label":"B"}]},
 		{"name":"note","label":"Note","kind":"textarea","value":"ligne 1\nligne 2","required":true},
 		{"name":"copie","label":"Copie","kind":"checkbox"}]},
 	{"type":"table","columns":["Date","Montant"],"rows":[["12-12","40 €"],["13-12",""]]},
-	{"type":"proposal","id":"AAAAAAAAAAAAAAAAAAAAAA","text":"Répondre au fournisseur"},
+	{"type":"proposal","text":"Bonjour,\nMerci, c'est noté.\n"},
+	{"type":"url","url":"https://kanban.example.com/carte/12","label":"Voir la carte"},
 	{"type":"chat","role":"assistant","text":"Voici le **résumé**."}
 ]`
 
@@ -40,10 +41,10 @@ func TestEveryType(t *testing.T) {
 	for _, b := range got {
 		types = append(types, b.Type)
 	}
-	if strings.Join(types, " ") != "heading text list link badge button form table proposal chat" {
+	if strings.Join(types, " ") != "heading text list link badge button form table proposal url chat" {
 		t.Fatalf("types: %v", types)
 	}
-	if l := got[2]; len(l.Items) != 4 || l.Items[1].Target != "thr_B-_9" || len(l.Items[3].Items) != 1 {
+	if l := got[2]; len(l.Items) != 4 || l.Items[1].Target != "B-_9" || len(l.Items[3].Items) != 1 {
 		t.Fatalf("the list: %+v", l)
 	}
 	if f := got[6]; len(f.Fields) != 3 || len(f.Fields[0].Options) != 2 || !f.Fields[1].Required ||
@@ -94,7 +95,7 @@ func many(n int, block string) string {
 }
 
 func formOf(f string) string {
-	return `[{"type":"form","path":"/f","submit":"OK","fields":[` + f + `]}]`
+	return `[{"type":"form","action":"/f","submit":"OK","fields":[` + f + `]}]`
 }
 
 // selectOf is a form whose one field is a select of those values.
@@ -140,7 +141,7 @@ func TestHostile(t *testing.T) {
 		{"a heading in a list", `[{"type":"list","items":[{"type":"text","text":"a"}]}]`,
 			`[{"type":"list","items":[{"type":"heading","text":"a"}]}]`},
 		{"a button in a list", `[{"type":"list","items":[{"type":"badge","text":"a"}]}]`,
-			`[{"type":"list","items":[{"type":"button","label":"a","path":"/a"}]}]`},
+			`[{"type":"list","items":[{"type":"button","label":"a","action":"/a"}]}]`},
 		{"an empty list", `[{"type":"list","items":[{"type":"text","text":"a"}]}]`, `[{"type":"list","items":[]}]`},
 		{"51 items", `[{"type":"list","items":` + many(50, `{"type":"text","text":"a"}`) + `}]`,
 			`[{"type":"list","items":` + many(51, `{"type":"text","text":"a"}`) + `}]`},
@@ -148,52 +149,61 @@ func TestHostile(t *testing.T) {
 			answer("type", "badge", "text", "a", "tone", "red")},
 		{"a chat's role", answer("type", "chat", "role", "user", "text", "a"),
 			answer("type", "chat", "role", "system", "text", "a")},
-		{"a short proposal", answer("type", "proposal", "id", strings.Repeat("A", 16), "text", "a"),
-			answer("type", "proposal", "id", strings.Repeat("A", 15), "text", "a")},
-		{"a long proposal", answer("type", "proposal", "id", strings.Repeat("A", 64), "text", "a"),
-			answer("type", "proposal", "id", strings.Repeat("A", 65), "text", "a")},
-		{"a proposal with a space", answer("type", "proposal", "id", strings.Repeat("A", 20), "text", "a"),
-			answer("type", "proposal", "id", strings.Repeat("A", 10)+" "+strings.Repeat("A", 9), "text", "a")},
+		{"a proposal's text", answer("type", "proposal", "text", "a\nb"), answer("type", "proposal", "text", "a"+bell+"b")},
+		{"a long proposal", answer("type", "proposal", "text", strings.Repeat("a", MaxMarkdown)),
+			answer("type", "proposal", "text", strings.Repeat("a", MaxMarkdown+1))},
+		{"a proposal with an identifier", answer("type", "proposal", "text", "a"),
+			answer("type", "proposal", "id", strings.Repeat("A", 20), "text", "a")},
+		{"a blank proposal", answer("type", "proposal", "text", "a"), answer("type", "proposal", "text", " \n")},
 		// A link's target.
-		{"a folder", answer("type", "link", "target", "thr_A", "label", "a"),
-			answer("type", "link", "target", "fld_A", "label", "a")},
-		{"a contact", answer("type", "link", "target", "msg_A", "label", "a"),
-			answer("type", "link", "target", "ctc_A", "label", "a")},
-		{"a prefix alone", answer("type", "link", "target", "msg_A", "label", "a"),
-			answer("type", "link", "target", "msg_", "label", "a")},
-		{"padding", answer("type", "link", "target", "msg_AA", "label", "a"),
-			answer("type", "link", "target", "msg_AA=", "label", "a")},
-		{"an address", answer("type", "link", "target", "msg_A", "label", "a"),
+		{"an identifier", answer("type", "link", "target", "Ma1_-z", "label", "a"),
+			answer("type", "link", "target", "Ma1.z", "label", "a")},
+		{"an empty target", answer("type", "link", "target", "A", "label", "a"), answer("type", "link", "target", "", "label", "a")},
+		{"padding", answer("type", "link", "target", "AA", "label", "a"), answer("type", "link", "target", "AA=", "label", "a")},
+		{"a colon", answer("type", "link", "target", "A", "label", "a"), answer("type", "link", "target", "a:b", "label", "a")},
+		{"an address", answer("type", "link", "target", "A", "label", "a"),
 			answer("type", "link", "target", "https://evil.example/", "label", "a")},
-		{"a script", answer("type", "link", "target", "msg_A", "label", "a"),
+		{"a script", answer("type", "link", "target", "A", "label", "a"),
 			answer("type", "link", "target", "javascript:alert(1)", "label", "a")},
-		{"upper case", answer("type", "link", "target", "msg_A", "label", "a"),
-			answer("type", "link", "target", "MSG_A", "label", "a")},
-		{"too long", answer("type", "link", "target", "msg_"+strings.Repeat("A", 300), "label", "a"),
-			answer("type", "link", "target", "msg_"+strings.Repeat("A", 1000), "label", "a")},
-		// A path.
-		{"relative", answer("type", "button", "label", "a", "path", "/valider"),
-			answer("type", "button", "label", "a", "path", "valider")},
-		{"the root", answer("type", "button", "label", "a", "path", "/a/b"),
-			answer("type", "button", "label", "a", "path", "/")},
-		{"dot dot", answer("type", "button", "label", "a", "path", "/b"),
-			answer("type", "button", "label", "a", "path", "/a/../b")},
-		{"another host", answer("type", "button", "label", "a", "path", "/evil.example/x"),
-			answer("type", "button", "label", "a", "path", "//evil.example/x")},
-		{"a scheme", answer("type", "button", "label", "a", "path", "/x"),
-			answer("type", "button", "label", "a", "path", "https://evil.example/x")},
-		{"a query", answer("type", "button", "label", "a", "path", "/a"),
-			answer("type", "button", "label", "a", "path", "/a?b=c")},
-		{"a fragment", answer("type", "button", "label", "a", "path", "/a"),
-			answer("type", "button", "label", "a", "path", "/a#b")},
-		{"an escape", answer("type", "button", "label", "a", "path", "/a."),
-			answer("type", "button", "label", "a", "path", "/a%2e")},
-		{"a backslash", answer("type", "button", "label", "a", "path", "/a/b"),
-			answer("type", "button", "label", "a", "path", `/a\b`)},
-		{"a space", answer("type", "button", "label", "a", "path", "/a_b"),
-			answer("type", "button", "label", "a", "path", "/a b")},
-		{"a trailing slash", answer("type", "button", "label", "a", "path", "/a"),
-			answer("type", "button", "label", "a", "path", "/a/")},
+		{"a space", answer("type", "link", "target", "A", "label", "a"), answer("type", "link", "target", "A B", "label", "a")},
+		{"255 characters", answer("type", "link", "target", strings.Repeat("A", 255), "label", "a"),
+			answer("type", "link", "target", strings.Repeat("A", 256), "label", "a")},
+		// An outside link: HTTPS, a host, nobody's name nor password.
+		{"an https address", answer("type", "url", "url", "https://kanban.example.com/a?b=c#d", "label", "a"),
+			answer("type", "url", "url", "http://kanban.example.com/", "label", "a")},
+		{"javascript", answer("type", "url", "url", "https://a.example/", "label", "a"),
+			answer("type", "url", "url", "javascript:alert(1)", "label", "a")},
+		{"data", answer("type", "url", "url", "https://a.example/", "label", "a"),
+			answer("type", "url", "url", "data:text/html,<b>evil</b>", "label", "a")},
+		{"no scheme", answer("type", "url", "url", "https://a.example/", "label", "a"), answer("type", "url", "url", "//a.example/", "label", "a")},
+		{"capital scheme", answer("type", "url", "url", "https://a.example/", "label", "a"),
+			answer("type", "url", "url", "HTTPS://a.example/", "label", "a")},
+		{"a user name", answer("type", "url", "url", "https://a.example/@x", "label", "a"),
+			answer("type", "url", "url", "https://banque.example@pirate.example/", "label", "a")},
+		{"a password", answer("type", "url", "url", "https://a.example/", "label", "a"),
+			answer("type", "url", "url", "https://u:p@a.example/", "label", "a")},
+		{"no host", answer("type", "url", "url", "https://a.example/", "label", "a"), answer("type", "url", "url", "https:///x", "label", "a")},
+		{"a space", answer("type", "url", "url", "https://a.example/a%20b", "label", "a"),
+			answer("type", "url", "url", "https://a.example/a b", "label", "a")},
+		{"a backslash", answer("type", "url", "url", "https://a.example/a", "label", "a"),
+			answer("type", "url", "url", "https://a.example\\@pirate.example/", "label", "a")},
+		{"a bidi control", answer("type", "url", "url", "https://a.example/a", "label", "a"),
+			answer("type", "url", "url", "https://a.example/"+rlo, "label", "a")},
+		{"a long address", answer("type", "url", "url", "https://a.example/"+strings.Repeat("a", MaxURL-19), "label", "a"),
+			answer("type", "url", "url", "https://a.example/"+strings.Repeat("a", MaxURL), "label", "a")},
+		{"a port out of range", answer("type", "url", "url", "https://a.example:8443/", "label", "a"),
+			answer("type", "url", "url", "https://a.example:99999/", "label", "a")},
+		{"a label", answer("type", "url", "url", "https://a.example/", "label", "a"), answer("type", "url", "url", "https://a.example/")},
+		// An action: 1 to 256 printable ASCII characters.
+		{"a path", answer("type", "button", "label", "a", "action", "/valider"), answer("type", "button", "label", "a", "action", "")},
+		{"a name", answer("type", "button", "label", "a", "action", "create_task.v2-x"), answer("type", "button", "label", "a", "action", "a b")},
+		{"a tab", answer("type", "button", "label", "a", "action", "a"), answer("type", "button", "label", "a", "action", "a\tb")},
+		{"not ASCII", answer("type", "button", "label", "a", "action", "a"), answer("type", "button", "label", "a", "action", "é")},
+		{"a control", answer("type", "button", "label", "a", "action", "a"), answer("type", "button", "label", "a", "action", "a"+bell)},
+		{"256 characters", answer("type", "button", "label", "a", "action", strings.Repeat("a", 256)),
+			answer("type", "button", "label", "a", "action", strings.Repeat("a", 257))},
+		{"an action for a form", formOf(`{"name":"a","label":"A","kind":"text"}`),
+			`[{"type":"form","action":"a b","submit":"OK","fields":[{"name":"a","label":"A","kind":"text"}]}]`},
 		// A form.
 		{"a field's kind", formOf(`{"name":"a","label":"A","kind":"text"}`),
 			formOf(`{"name":"a","label":"A","kind":"file"}`)},
@@ -238,7 +248,8 @@ func TestHostile(t *testing.T) {
 		{"a link by reference", mdOf("[x][r]\n\n[r]: msg_AAAA"), mdOf("[x][r]\n\n[r]: javascript:alert(1)")},
 		{"an entity", mdOf("[x](msg_AAAA)"), mdOf("[x](&#106;avascript:alert(1))")},
 		{"a link's title", mdOf("[x](msg_AAAA)"), mdOf(`[x](msg_AAAA "evil")`)},
-		{"a link to a folder", mdOf("[x](msg_AAAA)"), mdOf("[x](fld_AAAA)")},
+		{"a link with a colon", mdOf("[x](msg_AAAA)"), mdOf("[x](a:b)")},
+		{"an outside address in a text", mdOf("[x](msg_AAAA)"), mdOf("[x](https://kanban.example.com/)")},
 		{"an address in brackets", mdOf("voir https://evil.example"), mdOf("<https://evil.example>")},
 		{"a mail address in brackets", mdOf("écrire à a@evil.example"), mdOf("<a@evil.example>")},
 		{"a heading", mdOf("titre"), mdOf("# titre")},
@@ -310,4 +321,38 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("written back, %s: %v", again, err)
 		}
 	})
+}
+
+// The host a url block is drawn with: ASCII (an international name in its A-label form, which a reader cannot take for another), with the port
+// when it is not 443, nothing of a user name.
+func TestHost(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://kanban.example.com/carte/12": "kanban.example.com",
+		"https://Kanban.Example.COM/":         "kanban.example.com",
+		"https://kanban.example.com:443/":     "kanban.example.com",
+		"https://kanban.example.com:8443/a?b": "kanban.example.com:8443",
+		"https://bücher.example/":             "xn--bcher-kva.example",
+		"https://аррӏе.example/":              "xn--80ak6aa92e.example",
+	} {
+		if got, ok := Host(in); !ok || got != want {
+			t.Errorf("%s: %q %v, want %q", in, got, ok, want)
+		}
+	}
+	// A host a browser reads as an IPv4 address (WHATWG): its last label is a number.
+	for _, in := range []string{"https://2130706433/", "https://0x7f.1/", "https://127.1/", "https://a.0x1/", "https://a.123/", "https://a.0X/", "https://a.123./"} {
+		if got, ok := Host(in); ok {
+			t.Errorf("%q is a number: %q", in, got)
+		}
+	}
+	for _, in := range []string{"https://a.1b/", "https://a.example123/", "https://a.0xg/", "https://1a.example/", "https://a.xn--bcher-kva/"} {
+		if _, ok := Host(in); !ok {
+			t.Errorf("%q is a name", in)
+		}
+	}
+	for _, in := range []string{"https://a.example:/", "https://[2001:db8::1]/", "https://192.0.2.1/", "https://a.example:x/", "http://a.example/", "https://", "https://@a.example/", "ftp://a.example/",
+		"https://a.example/\x00", "https://a.example\\x@b.example/"} {
+		if got, ok := Host(in); ok {
+			t.Errorf("%q is taken: %q", in, got)
+		}
+	}
 }

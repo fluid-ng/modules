@@ -82,6 +82,7 @@ type Result struct {
 	RGB           string // with Color: a label's free color, shown as is
 	Refine        string // what ⇥ writes in the field
 	Copy          string // what the « copier » action puts in the clipboard
+	URL           string // where a client-side action goes (data-url)
 
 	FolderID, FolderName string // folder targeted by an action on folders
 	FolderCount          int    // its mails, for the confirmation that empties it
@@ -227,7 +228,9 @@ func (s *Server) palette(w http.ResponseWriter, r *http.Request) {
 		actions = append([]Result{{Title: []Segment{{Text: l.T("New task")}}, Link: s.prefix + "/taches/l/" + mail.TaskList + "/nouvelle", Icon: "tache", Keys: []string{"C"}, Panel: true, Target: "#lecture"}}, actions...)
 	case "fichiers":
 		actions[0].Keys = nil
-		actions = append([]Result{{Title: []Segment{{Text: l.T("Drop files")}}, Action: "fichiers-choisir", Icon: "up", Keys: []string{"C"}}}, actions...)
+		// What can be done with the file open comes right after what creates.
+		actions = slices.Concat([]Result{{Title: []Segment{{Text: l.T("Drop files")}}, Action: "fichiers-choisir", Icon: "up", Keys: []string{"C"}}},
+			s.actionsFile(ctx, cmp.Or(folderCurrent, mail.FolderFiles), r.URL.Query().Get("fichier")), actions)
 	case "contacts":
 		actions[0].Keys = nil
 		actions = append([]Result{{Title: []Segment{{Text: l.T("New contact")}}, Link: s.prefix + "/contacts/c/" + mail.AddressBookContacts + "/nouveau", Icon: "user", Keys: []string{"C"}}}, actions...)
@@ -366,6 +369,17 @@ func (s *Server) actionsConversation(ctx context.Context, folder, conv string, l
 	}
 	// A selection has no single mail to take a task or an event from.
 	if !strings.Contains(conv, ",") {
+		// The message again, as a new draft with all it carried; first in Sent, where it is wanted.
+		again := Result{Title: []Segment{{Text: l.T("Send again")}}, Icon: "forward", Panel: true,
+			Link: s.prefix + "/nouveau?" + url.Values{"type": {"copie"}, "m": {conv}}.Encode()}
+		if !mail.ByMessage(ctx) {
+			again.Link = s.prefix + "/nouveau?" + url.Values{"type": {"copieconv"}, "m": {conv}, "d": {folder}}.Encode()
+		}
+		if folder == mail.FolderSent {
+			actions = append([]Result{again}, actions...)
+		} else {
+			actions = append(actions, again)
+		}
 		if !mail.ByMessage(ctx) {
 			// Each of its messages, whole, in a new one (Classic's FORWARD_CONV).
 			actions = append(actions, Result{Title: []Segment{{Text: l.T("Forward the conversation")}}, Icon: "forward", Panel: true,
@@ -1053,4 +1067,28 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	}
 	s.loadInfo(ctx, &v)
 	s.render(w, r, "page", v)
+}
+
+// actionsFile are the palette's actions on the file open or chosen in Files: to rename it, and to copy it beside itself. Neither is
+// offered for a file the account cannot write in, nor one in the trash; the handlers refuse them all the same.
+func (s *Server) actionsFile(ctx context.Context, folder, id string) []Result {
+	if id == "" || strings.Contains(id, ",") {
+		return nil
+	}
+	f, err := s.store.File(ctx, id)
+	if err != nil {
+		return nil
+	}
+	if ok, err := s.canWriteIn(ctx, f); err != nil || !ok {
+		return nil
+	}
+	if _, err := s.filingFolder(ctx, f); err != nil {
+		return nil
+	}
+	l := i18n.From(ctx)
+	base := s.prefix + "/fichiers/d/" + url.PathEscape(folder) + "/f/" + url.PathEscape(f.ID)
+	return []Result{
+		{Title: []Segment{{Text: l.T("Rename this file")}}, Icon: "pen", Action: "file-rename", FolderID: f.ID, FolderName: f.Name, URL: base + "/renommer"},
+		{Title: []Segment{{Text: l.T("Duplicate this file")}}, Icon: "clip", Post: base + "/action", Vals: `{"op":"copy"}`},
+	}
 }

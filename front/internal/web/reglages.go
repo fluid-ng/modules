@@ -402,7 +402,7 @@ var messagesSettings = map[string]string{"confirme": i18n.Mark("Confirmed. Do th
 	"persona": i18n.Mark("Persona saved."), "compte-externe": i18n.Mark("External account saved."), "compte-externe-supprime": i18n.Mark("External account deleted: its folder and its messages stay."),
 	"compte-externe-supprime-corbeille":     i18n.Mark("External account deleted, and its folder moved to the trash."),
 	"compte-externe-supprime-dossier-reste": i18n.Mark("External account deleted, but its folder could not go to the trash."),
-	"releve":                                i18n.Mark("Collection started: the messages arrive in the account's folder."), "persona-supprime": i18n.Mark("Persona deleted."), "absence": i18n.Mark("Automatic reply saved."), "regle": i18n.Mark("Rule saved."), "regle-supprimee": i18n.Mark("Rule deleted."), "confiance": i18n.Mark("Address removed."), "monter": i18n.Mark("Share added to your list."), "redaction": i18n.Mark("Composing saved."), "liste": i18n.Mark("Grouping of the list saved."), "rapide": i18n.Mark("Quick reply saved."), "archivage": i18n.Mark("Archiving saved."), "accuses": i18n.Mark("Read receipts saved."), "avis": i18n.Mark("New mail notices saved."), "contacts": i18n.Mark("Contacts saved."), "recherche": i18n.Mark("Folders to search saved."), "avis-courriel": i18n.Mark("Notice by message saved."), "apres": i18n.Mark("Choice after a deletion saved."), "envoi": i18n.Mark("Sending saved."), "ordre": i18n.Mark("Order of the conversations saved."), "copie-delegue": i18n.Mark("Copy of the sendings for another saved."), "place-signature": i18n.Mark("Place of the signature saved."), "images": i18n.Mark("Remote images saved."), "citation": i18n.Mark("Quotation saved."), "acces": i18n.Mark("Access of the other clients saved."), "lecture": i18n.Mark("Reading saved."), "agenda": i18n.Mark("Calendar saved."), "mini-calendrier": i18n.Mark("Mini-calendar saved."), "couleur": i18n.Mark("Colour saved."), "autorisations": i18n.Mark("Permissions saved."), "invitations": i18n.Mark("Invitations saved."), "libre-occupe": i18n.Mark("Busy hours saved."), "fuseau": i18n.Mark("Time zone saved."), "langue": i18n.Mark("Language saved."), "bloques": i18n.Mark("List saved."), "transfert": i18n.Mark("Forwarding saved."), "transfert-admin": i18n.Mark("Forwarding was turned off by the administrator. The address still saved will be removed by them. Your messages are kept here again."),
+	"releve":                                i18n.Mark("Collection started: the messages arrive in the account's folder."), "persona-supprime": i18n.Mark("Persona deleted."), "absence": i18n.Mark("Automatic reply saved."), "regle": i18n.Mark("Rule saved."), "regle-supprimee": i18n.Mark("Rule deleted."), "confiance": i18n.Mark("Address removed."), "monter": i18n.Mark("Share added to your list."), "redaction": i18n.Mark("Composing saved."), "liste": i18n.Mark("Grouping of the list saved."), "rapide": i18n.Mark("Quick reply saved."), "archivage": i18n.Mark("Archiving saved."), "accuses": i18n.Mark("Read receipts saved."), "avis": i18n.Mark("New mail notices saved."), "contacts": i18n.Mark("Contacts saved."), "recherche": i18n.Mark("Folders to search saved."), "avis-courriel": i18n.Mark("Notice by message saved."), "apres": i18n.Mark("Choice after a deletion saved."), "envoi": i18n.Mark("Sending saved."), "ordre": i18n.Mark("Order of the conversations saved."), "copie-delegue": i18n.Mark("Copy of the sendings for another saved."), "place-signature": i18n.Mark("Place of the signature saved."), "images": i18n.Mark("Remote images saved."), "citation": i18n.Mark("Quotation saved."), "acces": i18n.Mark("Access of the other clients saved."), "lecture": i18n.Mark("Reading saved."), "agenda": i18n.Mark("Calendar saved."), "mini-calendrier": i18n.Mark("Mini-calendar saved."), "touches": i18n.Mark("Shortcuts saved."), "couleur": i18n.Mark("Colour saved."), "autorisations": i18n.Mark("Permissions saved."), "invitations": i18n.Mark("Invitations saved."), "libre-occupe": i18n.Mark("Busy hours saved."), "fuseau": i18n.Mark("Time zone saved."), "langue": i18n.Mark("Language saved."), "bloques": i18n.Mark("List saved."), "transfert": i18n.Mark("Forwarding saved."), "transfert-admin": i18n.Mark("Forwarding was turned off by the administrator. The address still saved will be removed by them. Your messages are kept here again."),
 	"delegue": i18n.Mark("Delegation saved. A message tells the person."), "delegue-retire": i18n.Mark("Right removed. A message tells the person."),
 	"delegue-sans-avis":        i18n.Mark("Delegation saved, but the message that was to tell the person could not be sent."),
 	"delegue-retire-sans-avis": i18n.Mark("Right removed, but the message that was to tell the person could not be sent."),
@@ -580,7 +580,7 @@ func (s *Server) viewSettings(w http.ResponseWriter, r *http.Request, section st
 		} else if n.Offered || n.Enabled { // on, but no longer offered: the card stops it, nothing else
 			v.MailNotice = &n
 		}
-		if id, e := s.store.TimezoneID(ctx); e == nil {
+		if id, e := s.zoneInUse(ctx); e == nil {
 			v.Timezones = timezoneChoices(lang(r), id, s.now())
 			v.TimezoneNow = s.now().In(s.store.Timezone(ctx)).Format("15:04")
 		} else {
@@ -881,6 +881,17 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 		if err = s.store.WriteColor(ctx, color); err == nil {
 			s.dropFront(w, r)
 		}
+	case "touches":
+		// The front's own, kept by the account; the session's copy goes, the next page reads it.
+		keys := r.PostFormValue("touches")
+		if keys != "on" && keys != "off" {
+			http.Error(w, lang(r).T("unknown setting"), http.StatusBadRequest)
+			return
+		}
+		if err = s.store.WriteKeys(ctx, keys == "off"); err == nil {
+			s.dropFront(w, r)
+			s.tellKeys(w, r, keys == "off") // at once: the page the browser goes back to is a settings page, which reads nothing of the account
+		}
 	case "mini-calendrier":
 		// The front's own, kept by the account; the session's copy goes, the next page reads it.
 		if err = s.store.WriteMiniCalendar(ctx, r.PostFormValue("mini") == "1"); err == nil {
@@ -980,7 +991,7 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 	case "fuseau":
 		// Only what the list offers: the zone the account has, or one the server knows.
 		id := r.PostFormValue("fuseau")
-		current, e := s.store.TimezoneID(ctx)
+		current, e := s.zoneInUse(ctx)
 		if e != nil {
 			err = e
 			break
@@ -1026,7 +1037,7 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := map[string]string{"monter": "partages", "redaction": "general", "liste": "general", "accuses": "general", "avis": "general", "avis-courriel": "general",
-		"lecture": "general", "apres": "general", "envoi": "general", "ordre": "general", "rapide": "general", "couleur": "general", "archivage": "general", "images": "general", "citation": "general", "acces": "general", "place-signature": "signatures", "fuseau": "general", "langue": "general", "recherche": "general", "mini-calendrier": "agenda"}[section]
+		"lecture": "general", "apres": "general", "envoi": "general", "ordre": "general", "rapide": "general", "couleur": "general", "touches": "general", "archivage": "general", "images": "general", "citation": "general", "acces": "general", "place-signature": "signatures", "fuseau": "general", "langue": "general", "recherche": "general", "mini-calendrier": "agenda"}[section]
 	http.Redirect(w, r, s.prefix+"/reglages/"+cmp.Or(page, section)+"?ok="+url.QueryEscape(section), http.StatusSeeOther)
 }
 
@@ -1199,6 +1210,9 @@ func (s *Server) folderRequest(w http.ResponseWriter, r *http.Request) (mail.Fol
 func (s *Server) findFolder(ctx context.Context, id string) (mail.Folder, error) {
 	for _, read := range []func(context.Context) ([]mail.Folder, error){s.store.Folders, s.store.AddressBooks, s.store.ListsTasks, s.store.FoldersFiles, s.store.Calendars} {
 		folders, err := read(ctx)
+		if errors.Is(err, mail.ErrNotOffered) {
+			continue // a source the account does not have (the core has no tasks nor files yet): the others are still looked into
+		}
 		if err != nil {
 			return mail.Folder{}, err
 		}

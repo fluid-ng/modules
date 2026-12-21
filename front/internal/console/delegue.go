@@ -794,7 +794,7 @@ func (s *Server) runDelegate(w http.ResponseWriter, r *http.Request, se *session
 func (s *Server) runStep(r *http.Request, se *session, st *delegateStep, in delegateInput, acc **admin.Account, roleIDs map[string]string, password string) error {
 	ctx := r.Context()
 	intent := func(action, soap string, t *Target, before, after map[string]any) (*Act, error) {
-		act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+		act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 			IP: se.ip, Agent: agent(r), Action: action, SOAP: []string{soap}, Target: t, Before: before, After: after})
 		if err != nil {
 			return nil, errAuditDown{err}

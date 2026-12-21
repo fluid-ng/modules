@@ -372,7 +372,8 @@
     var b = e.target.closest && e.target.closest('[data-action="ev-supprimer"]');
     if (!b) return;
     dialog.close();
-    window.frontConfirmer(b.dataset.o ? Tf('"%s" will be removed on this date.', b.dataset.nom) : b.dataset.prevenir ? Tf('"%s" will be deleted, and its attendees told.', b.dataset.nom) : Tf('"%s" will be deleted.', b.dataset.nom), T('Delete'), b.dataset.url, b.dataset.o);
+    var unsent = b.dataset.sansPrevenir ? ' ' + T('Its attendees will not be told: invitations are not sent from here yet.') : '';
+    window.frontConfirmer((b.dataset.o ? Tf('"%s" will be removed on this date.', b.dataset.nom) : b.dataset.prevenir ? Tf('"%s" will be deleted, and its attendees told.', b.dataset.nom) : Tf('"%s" will be deleted.', b.dataset.nom)) + unsent, T('Delete'), b.dataset.url, b.dataset.o);
   });
 
   // Month and « jour » band: dragging from one cell to another chooses several whole days.

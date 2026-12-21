@@ -31,9 +31,9 @@
 #   5  install: the service, or nginx's route to it, does not answer; state put back as before
 #
 # This script runs as root, and nothing it touches may come within zimbra's reach:
-#  - nothing under /opt/zimbra. zmfixperms gives /opt/zimbra/conf back to zimbra, and -extended does
+#  - nothing under /opt/zimbra. zmfixperms makes zimbra the owner of /opt/zimbra/conf, and -extended does
 #    the same for /opt/zimbra/[c-hj-ot-z]*: a script or a route there would be zimbra's;
-#  - every passage through zimbra goes by as_zimbra, since its profile runs: it can hang, and it must
+#  - every call as zimbra goes through as_zimbra, since its profile runs: it can hang, and it must
 #    not inherit root's terminal;
 #  - nginx -t runs as zimbra only: run as root, it gives its temporary directories to nobody, and
 #    every POST over 8 KB then fails, for the whole server;
@@ -59,16 +59,16 @@ ETC_FLUID_NG=/etc/fluid-ng
 FLUID_NG_D=$ETC_FLUID_NG/nginx.d
 ROUTE=$FLUID_NG_D/fluid-ng-gateway.https.conf
 GLOBAL=$FLUID_NG_D/fluid-ng-gateway.global.conf
-# The route and its zone from before the renaming, in the former directory: they go in the same gesture that
-# lays the new ones, never two routes for a module. The audit log of before is the one whose chain must go on:
+# The route and its zone from before the renaming, in the former directory: they go in the same step that
+# installs the new ones, never two routes for a module. The audit log of before is the one whose chain must go on:
 # install never makes a new one beside it (it asks for the move first).
 FORMER_D=/etc/zcs-ng/nginx.d
 FORMER_ROUTE=$FORMER_D/zcs-ng-gateway.https.conf
 FORMER_GLOBAL=$FORMER_D/zcs-ng-gateway.global.conf
 FORMER_AUDIT=/var/log/zcs-ng/gateway/audit.jsonl
 ROTATION=/etc/logrotate.d/fluid-ng-gateway
-# La rotation d'avant le renommage : ses scripts appellent l'outil d'avant, que le paquet vide efface. Elle part
-# dans le même geste que la pose de la neuve, jamais deux rotations du même journal.
+# The rotation from before the renaming: its scripts call the old tool, which the empty package erases. It goes
+# in the same gesture as the new one is put in place, never two rotations of the same log.
 FORMER_ROTATION=/etc/logrotate.d/zcs-ng-gateway
 CONF_DIR=/etc/fluid-ng-gateway
 CONF=$CONF_DIR/gateway.json
@@ -83,7 +83,7 @@ SOCKET=/run/fluid-ng-gateway/mcp.sock
 UNIT_FRONT=fluid-ng-gateway-front.socket
 FRONT_SOCKET=/run/fluid-ng-gateway/front.sock
 FRONT_USER=fluid-ng-front
-# The console's endpoint: administration gestures, by a global administrator's own token, which the service proves to
+# The console's endpoint: administration actions, by a global administrator's own token, which the service proves to
 # mailboxd's administration port (admin_soap).
 UNIT_ADMIN=fluid-ng-gateway-admin.socket
 ADMIN_SOCKET=/run/fluid-ng-gateway/admin.sock

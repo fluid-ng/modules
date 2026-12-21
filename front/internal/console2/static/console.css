@@ -108,6 +108,8 @@ label.case { display: flex; align-items: center; gap: 8px; color: var(--text); f
 input[type="text"], input[type="password"], input[type="search"], input[type="number"], select, textarea {
   height: 36px; border: 1px solid var(--border); border-radius: var(--rayon); background: var(--surface); color: var(--text);
   padding: 0 10px; font: inherit; width: 100%; }
+/* A list (a select with rows to show) is as high as its rows: the height of a select of one line does not reach it. */
+select[size]:not([size="1"]), select[multiple] { height: auto; padding: 4px 6px; }
 textarea { height: auto; min-height: 64px; padding: 8px 10px; resize: vertical; font-family: var(--mono); font-size: 13px; }
 input:disabled, select:disabled { background: var(--hover); color: var(--text3); }
 input[type=checkbox]:disabled { opacity: .35; cursor: not-allowed; }

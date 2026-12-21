@@ -31,7 +31,13 @@ type GivenView struct {
 	Kind   string
 	Access mail.Access
 	lang   *i18n.Lang // the language of the page; English when nil
+	// offered are the rights the source gives; none says the three. notifies: the source tells the grantee itself.
+	offered  []string
+	notifies bool
 }
+
+// Tell says whether a message can go to the grantee, from this source: a source that tells the grantee itself sends none.
+func (v GivenView) Tell() bool { return v.Access.Notifiable() && !v.notifies }
 
 // Editable says whether the share dialog can change it: an account or a list, as in Classic,
 // which edits neither the public, nor all, nor a guest.
@@ -43,7 +49,11 @@ func (v GivenView) Editable() bool {
 // under the name of what they allow.
 func (v GivenView) Rights() []Choice {
 	var out []Choice
-	for _, d := range []string{mail.ReadRight, mail.WriteRight, mail.ManageRight} {
+	offered := v.offered
+	if len(offered) == 0 {
+		offered = []string{mail.ReadRight, mail.WriteRight, mail.ManageRight}
+	}
+	for _, d := range offered {
 		out = append(out, Choice{Value: d, Label: v.lang.T(mail.RightsKey(d)), Selected: mail.RightsKey(d) == mail.RightsKey(v.Access.Rights)})
 	}
 	return out
@@ -75,6 +85,9 @@ func (s *Server) sharesGiven(ctx context.Context) ([]GivenView, error) {
 	seen := map[string]bool{}
 	for _, read := range []func(context.Context) ([]mail.Folder, error){s.store.Folders, s.store.AddressBooks, s.store.ListsTasks, s.store.FoldersFiles, s.store.Calendars} {
 		folders, err := read(ctx)
+		if errors.Is(err, mail.ErrNotOffered) {
+			continue // a source that shares without serving tasks, files or calendars: nothing of them is shared
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -85,7 +98,8 @@ func (s *Server) sharesGiven(ctx context.Context) ([]GivenView, error) {
 			seen[f.ID] = true
 			for _, a := range given[f.ID] {
 				a.Expires = a.Expires.In(s.store.Timezone(ctx))
-				out = append(out, GivenView{Folder: f, Kind: i18n.From(ctx).T(kindOfView(f.View)), Access: a, lang: i18n.From(ctx)})
+				out = append(out, GivenView{Folder: f, Kind: i18n.From(ctx).T(kindOfView(f.View)), Access: a, lang: i18n.From(ctx),
+					offered: s.offeredRights(ctx), notifies: s.notifiesItself()})
 			}
 		}
 	}
@@ -119,7 +133,7 @@ func (s *Server) writeGiven(w http.ResponseWriter, r *http.Request) {
 	}
 	// tell sends the message the box asks for, and says what became of it.
 	tell := func(action, done string) string {
-		if r.PostFormValue("prevenir") == "" || !a.Notifiable() {
+		if r.PostFormValue("prevenir") == "" || !a.Notifiable() || s.notifiesItself() {
 			return done
 		}
 		if err := s.store.NotifyShare(ctx, folder, a.Name, action, note); err != nil {
@@ -159,7 +173,7 @@ func (s *Server) writeGiven(w http.ResponseWriter, r *http.Request) {
 		}
 		ok = tell(mail.ShareRevoke, "partage-retire")
 	case "renvoyer":
-		if !a.Notifiable() {
+		if !a.Notifiable() || s.notifiesItself() {
 			s.refuseSetting(w, r, "partages", lang(r).T("No message can go to this share."), func(*SettingsView) {})
 			return
 		}

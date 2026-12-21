@@ -195,7 +195,7 @@
       });
       return;
     }
-    announce(code === 404 ? T('This item no longer exists.') : code === 422 || code === 403 ? text : T('The server could not answer. Try again in a moment.'));
+    announce(code === 404 ? T('This item no longer exists.') : code === 422 || code === 403 || code === 409 ? text : T('The server could not answer. Try again in a moment.'));
   });
   document.addEventListener('htmx:afterRequest', function (e) {
     var a = e.detail.elt && e.detail.elt.dataset && e.detail.elt.dataset.annonce;
@@ -392,6 +392,9 @@
       openItPalette('', 'groupes', list.dataset.carnet, null, url.slice(0, -'/action'.length));
     } else if (verb === 'trash') {
       window.htmx.ajax('POST', url, { swap: 'none', source: document.body, values: { op: 'trash' } });
+    } else if (verb === 'destroy') {
+      // A source without a trash of contacts: the records are destroyed, after a question.
+      dialogFolder('contacts-detruire', '', ids.length, url);
     }
   }
   // The selection of tasks (taches.html): their action address takes them all, separated by
@@ -443,6 +446,7 @@
     if (!selection().length) return false;
     if (document.querySelector('.liste[data-fiches]')) {
       var verb = { '#': 'trash', r: 'ecrire' }[key];
+      if (verb === 'trash' && document.querySelector('[data-lot-fiches="destroy"]')) verb = 'destroy';
       if (verb && (verb !== 'trash' || document.querySelector('[data-lot-fiches="trash"]'))) onRecords(verb);
       return !!verb;
     }
@@ -1022,7 +1026,7 @@
     });
   });
 
-  // A message's other actions: modify as new, forward as attachment, redirect. One menu open at a
+  // A message's other actions: send again, forward as attachment, redirect. One menu open at a
   // time; a choice, a click elsewhere or Escape closes it.
   function closeMessageMenus(except) {
     document.querySelectorAll('[data-action="plus-msg"][aria-expanded="true"]').forEach(function (b) {
@@ -1389,9 +1393,15 @@
   });
   function canFollow() { return !pressed && !document.hidden && !document.querySelector('dialog[open]'); }
   var followed = '';
+  var missed = false; // a change came while a dialog was open: the page reads itself again when it closes
   function followPage() {
     var zone = document.querySelector('[data-suivi]');
-    if (!zone || !canFollow()) return;
+    if (!zone) return;
+    if (!canFollow()) {
+      if (document.querySelector('dialog[open]')) missed = true;
+      return;
+    }
+    missed = false;
     fetch(location.href, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
       return r.ok && !r.redirected ? r.text() : '';
     }).then(function (html) {
@@ -1403,6 +1413,8 @@
     }).catch(function () { /* the next change will do */ });
   }
   document.addEventListener('front:change', followPage);
+  // A dialog's close does not bubble: seen in capture. What it kept from the page comes in then, saved or not.
+  document.addEventListener('close', function () { if (missed) followPage(); }, true);
 
   // The server says when the mailbox changes. Changes come in bursts: one refresh is enough.
   // A visible tab with a list listens. A hidden one shows nothing new anyway (see surveiller), and
@@ -1417,13 +1429,19 @@
   function listenForChanges() {
     if (refreshPace || stream || !window.EventSource) return;
     if (!leader && (document.hidden || !document.querySelector('.liste, [data-suivi]'))) return;
+    // The page of the calendar also asks for the events of the calendar; the state the server gives back is of those types, so it is kept apart.
+    var agenda = !!document.querySelector('.agenda[data-vue]');
+    var key = agenda ? 'front.session.agenda' : 'front.session';
     var saved = null;
-    try { saved = sessionStorage.getItem('front.session'); } catch (e) { /* a new one will do */ }
-    var source = new EventSource(prefix + '/evenements' + (saved ? '?session=' + encodeURIComponent(saved) : ''));
+    try { saved = sessionStorage.getItem(key); } catch (e) { /* a new one will do */ }
+    var args = [];
+    if (saved) args.push('session=' + encodeURIComponent(saved));
+    if (agenda) args.push('page=agenda');
+    var source = new EventSource(prefix + '/evenements' + (args.length ? '?' + args.join('&') : ''));
     stream = source;
     var pending = null;
     source.addEventListener('session', function (e) {
-      try { sessionStorage.setItem('front.session', e.data); } catch (err) { /* a new one will do */ }
+      try { sessionStorage.setItem(key, e.data); } catch (err) { /* a new one will do */ }
     });
     source.addEventListener('change', function () {
       // Hidden, or without a list, the tab that tells of new mail only listens for it.
@@ -1698,6 +1716,9 @@
     if (!mode && list) document.getElementById('palette-dossier').value = list.dataset.dossier || list.dataset.dossierFichiers || '';
     if (target) document.getElementById('palette-dossier').value = target;
     document.getElementById('palette-adresse').value = address || '';
+    // In Files: the file open, or the one ticked alone, is what « Rename this file » and « Duplicate this file » are about.
+    var openedFile = document.querySelector('#lecture .fiche-fichier[data-id]');
+    document.getElementById('palette-fichier').value = openedFile ? openedFile.dataset.id : (list && list.dataset.fichiers !== undefined && picked.length === 1 ? picked[0] : '');
     paletteRow = row || null;
     if (row) {
       document.getElementById('palette-liste').value = '1';
@@ -1844,8 +1865,8 @@
       if (records) dialogFolder('groupe-nouveau', '', '', records + '/nouveau-groupe');
       return;
     }
-    var renameFile = e.target.closest('[data-action="fichier-renommer"]');
-    if (renameFile) { dialogFolder('fichier-renommer', '', renameFile.dataset.nom, renameFile.dataset.url); return; }
+    var renameFile = e.target.closest('[data-action="fichier-renommer"], [data-action="file-rename"]');
+    if (renameFile) { if (palette && palette.open) palette.close(); dialogFolder('fichier-renommer', '', renameFile.dataset.nom, renameFile.dataset.url); return; }
     var newDoc = e.target.closest('[data-action="fichiers-document"]');
     if (newDoc) { dialogFolder(newDoc.dataset.dialogue || 'fichiers-document', newDoc.dataset.id, '', prefix + '/fichiers/d/' + encodeURIComponent(newDoc.dataset.id) + '/creer?genre=' + newDoc.dataset.genre); return; }
     var dos = e.target.closest('[data-action^="dossier"], [data-action^="etiquette"], [data-action="carnet"], [data-action="agenda"], [data-action="taches-liste"], [data-action="fichiers-dossier"]');
@@ -2139,6 +2160,7 @@
     'dossier-vider': { op: 'empty', bouton: T('Empty|action'), danger: true, say: function (n) { return Tf('All the content of "%s" will be deleted permanently. This cannot be undone.', n); } },
     'dossier-vider-mails': { op: 'empty', bouton: T('Empty|action'), danger: true, compte: true },
     'fichier-detruire': { op: 'delete', bouton: T('Delete permanently'), danger: true, say: function (n) { return Tf('"%s" will be deleted permanently, with all its versions. This cannot be undone.', n); } },
+    'contacts-detruire': { op: 'delete', bouton: T('Delete permanently'), danger: true, say: function (n) { return Tf('The %d selected records will be deleted permanently. This cannot be undone.', n); } },
     'contact-detruire': { op: 'delete', bouton: T('Delete permanently'), danger: true, say: function (n) { return Tf('"%s" will be deleted permanently. This cannot be undone.', n); } },
     'etiquette-supprimer': { bouton: T('Delete'), danger: true, base: '/etiquettes', suite: '/supprimer', say: function (n) { return Tf('The label "%s" will be removed from all its messages. The messages stay.', n); } }
   };
@@ -2474,6 +2496,10 @@
     }
     // Nothing acts behind an open dialog; Escape and Enter belong to the dialog itself.
     if (input || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('dialog[open]') || (compose && !compose.hidden)) return;
+    // The account turned the shortcuts of a single key off (WCAG 2.1.4), which the server says in a cookie: no letter, digit or sign typed
+    // alone does anything. The space bar (it scrolls what is read), the keys that are not characters (arrows, Escape, Delete…) and
+    // the combinations above stay.
+    if (e.key.length === 1 && e.key !== ' ' && /(?:^|; )front_touches=off(?:;|$)/.test(document.cookie)) return;
     // G then a letter: go to a folder. G then L: choose a label. G then a digit: a module, in the
     // order of the bar; G then R: the settings.
     if (waitingG) {

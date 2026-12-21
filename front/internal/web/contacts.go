@@ -132,6 +132,14 @@ func (v ContactsView) Selectable() bool {
 	return v.AddressBook.ID != mail.AddressBookDirectory && !v.InTrash() && !v.AddressBook.Trash
 }
 
+// Trashless says whether the source has no trash of contacts: a record is destroyed there, after a question, and not moved to it.
+func (v ContactsView) Trashless() bool { return !hasContactTrash(v.AddressBooks) }
+
+// hasContactTrash says whether the address books are those of a source that has a trash of contacts.
+func hasContactTrash(books []mail.Folder) bool {
+	return slices.ContainsFunc(books, func(b mail.Folder) bool { return b.ID == mail.AddressBookTrash })
+}
+
 // InTrash says whether the open address book is the trash.
 func (v ContactsView) InTrash() bool { return v.AddressBook.ID == mail.AddressBookTrash }
 
@@ -213,10 +221,48 @@ func (s *Server) addressBook(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("ok") == "cree" {
 			v.Done = lang(r).T("Address book created.")
 		}
-		if n := r.URL.Query().Get("importes"); n == "0" {
-			v.Done = lang(r).T("This file holds no contact.")
-		} else if wholeOf(n) > 0 {
-			v.Done = lang(r).Nf(wholeOf(n), "%d contact imported.", "%d contacts imported.")
+		q := r.URL.Query()
+		n, there, refused, old, untried := wholeOf(q.Get("importes")), wholeOf(q.Get("existants")), wholeOf(q.Get("refuses")), wholeOf(q.Get("version")), wholeOf(q.Get("sans-essai"))
+		l := lang(r)
+		var done []string
+		switch {
+		case n > 0:
+			done = append(done, l.Nf(n, "%d contact imported.", "%d contacts imported."))
+		case q.Get("importes") == "0" && there+refused+old+untried == 0:
+			done = append(done, l.T("This file holds no contact."))
+		}
+		if there > 0 {
+			done = append(done, l.Nf(there, "%d card is already in the account.", "%d cards are already in the account."))
+		}
+		if refused > 0 {
+			done = append(done, l.Nf(refused, "%d card could not be imported.", "%d cards could not be imported."))
+		}
+		if old > 0 {
+			done = append(done, l.Nf(old, "%d card in a vCard version that is not read: export the file in 3.0 or 4.0.", "%d cards in a vCard version that is not read: export the file in 3.0 or 4.0."))
+		}
+		if untried > 0 {
+			done = append(done, l.Nf(untried, "%d card was not tried: too many were refused one by one.", "%d cards were not tried: too many were refused one by one."))
+		}
+		if ig := wholeOf(q.Get("ignored")); ig > 0 {
+			// The columns of a CSV file that were not taken, by their names as the file wrote them: text, ten at most, each bounded (a link can carry
+			// any text: it is only drawn, never taken for more).
+			var names []string
+			for _, n := range s.asides.take(s.accountKey(mail.Token(r.Context())), q.Get("ignoredref"), s.now()) {
+				if rs := []rune(n); len(names) < 10 && len(rs) > 0 && len(rs) <= 60 && !strings.ContainsAny(n, "\r\n\x00") {
+					names = append(names, n)
+				}
+			}
+			msg := l.Nf(ig, "%d column of the file is not imported.", "%d columns of the file are not imported.")
+			if len(names) > 0 {
+				msg += " " + strings.Join(names, ", ") + "."
+			}
+			done = append(done, msg)
+		}
+		if q.Get("interrompu") != "" {
+			done = append(done, l.T("The import stopped on an error."))
+		}
+		if len(done) > 0 {
+			v.Done = strings.Join(done, " ")
 		}
 		s.renderContacts(w, r, v)
 	}
@@ -270,11 +316,9 @@ func (s *Server) formContact(w http.ResponseWriter, r *http.Request) {
 func textMembers(l []mail.Member) string {
 	var b strings.Builder
 	for _, m := range l {
-		switch {
-		case m.Email != "":
+		// A member with no address is not a line of this text (it would not be an address): it is not shown, and stays.
+		if m.Email != "" {
 			b.WriteString(mail.WriteAddress(m.Name, m.Email) + "\n")
-		default:
-			b.WriteString(m.Name + "\n")
 		}
 	}
 	return b.String()
@@ -422,6 +466,19 @@ func (s *Server) saveContact(w http.ResponseWriter, r *http.Request) {
 		s.renderContacts(w, r, v)
 		return
 	}
+	// The members of a group that have no address are not in the form's text: they stay as they are.
+	if id != "" && c.Group {
+		was, err := s.store.Contact(r.Context(), v.AddressBook.ID, id)
+		if err != nil {
+			s.failure(w, r, err)
+			return
+		}
+		for _, m := range was.Members {
+			if m.Email == "" {
+				c.Members = append(c.Members, m)
+			}
+		}
+	}
 	var err error
 	if id == "" {
 		id, err = s.store.CreateContact(r.Context(), c)
@@ -455,7 +512,7 @@ func (s *Server) actContact(w http.ResponseWriter, r *http.Request) {
 	case op == mail.ContactMove && target == "":
 		s.refuse(w, r, lang(r).T("Choose an address book."))
 		return
-	case op == mail.ContactDestroy && addressBook != mail.AddressBookTrash:
+	case op == mail.ContactDestroy && addressBook != mail.AddressBookTrash && s.contactTrash(r):
 		s.refuse(w, r, lang(r).T("A record goes through the trash first."))
 		return
 	case op != mail.ContactTrash && op != mail.ContactMove && op != mail.ContactDestroy && !labels:
@@ -471,7 +528,7 @@ func (s *Server) actContact(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.store.ActContact(r.Context(), id, op, target); err != nil {
+	if err := s.store.ActContact(mail.WithBook(r.Context(), addressBook), id, op, target); err != nil {
 		s.failure(w, r, err)
 		return
 	}
@@ -481,6 +538,13 @@ func (s *Server) actContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.goTo(w, r, s.prefix+"/contacts/c/"+url.PathEscape(addressBook))
+}
+
+// contactTrash says whether the source has a trash of contacts: where it has one a record goes through it before it is destroyed.
+// If the address books cannot be read, it has one: nothing is destroyed on a doubt.
+func (s *Server) contactTrash(r *http.Request) bool {
+	books, err := s.store.AddressBooks(r.Context())
+	return err != nil || hasContactTrash(books)
 }
 
 // maxSelectedContacts bounds the records a selection acts on at once, as Classic's list acts on
@@ -576,6 +640,16 @@ func (s *Server) importAddressBook(w http.ResponseWriter, r *http.Request) {
 	text := mail.TextOfFile(rawSource)
 	cards := mail.SplitVCard(text)
 	if len(cards) == 0 && isCSV(head.Filename, head.Header.Get("Content-Type")) {
+		if s.csvFile != nil {
+			res, err := s.csvFile.ImportCSVRecords(r.Context(), addressBook, text)
+			if errors.Is(err, mail.ErrUnreadable) {
+				s.log.Info("import CSV", "err", err)
+				s.refuse(w, r, lang(r).T("This CSV file holds no contact in a format that is read: its first line must name the columns."))
+				return
+			}
+			s.importDone(w, r, addressBook, res, err, "CSV")
+			return
+		}
 		n, err := s.store.ImportCSV(r.Context(), addressBook, text)
 		switch {
 		case errors.Is(err, mail.ErrUnreadable):
@@ -592,6 +666,13 @@ func (s *Server) importAddressBook(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, lang(r).T("This file holds neither a vCard nor contacts in CSV format."))
 		return
 	}
+	if s.vcardFile != nil {
+		// A source that imports the file whole says what became of its cards: made, already there, refused. If it fails on the way, what
+		// was done is said, as the import is not atomic.
+		res, err := s.vcardFile.ImportVCards(r.Context(), addressBook, text)
+		s.importDone(w, r, addressBook, res, err, "vCard")
+		return
+	}
 	for _, c := range cards {
 		if err := s.store.ImportVCard(r.Context(), addressBook, c); err != nil {
 			if errors.Is(err, mail.ErrSession) || errors.Is(err, mail.ErrRefused) {
@@ -602,4 +683,33 @@ func (s *Server) importAddressBook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Redirect(w, r, fmt.Sprintf("%s/contacts/c/%s?importes=%d", s.prefix, url.PathEscape(addressBook), len(cards)), http.StatusSeeOther)
+}
+
+// importDone says what became of a file a source imported whole: the page of the address book with the counts. If it failed on the way, what was
+// done is said, as the import is not atomic.
+func (s *Server) importDone(w http.ResponseWriter, r *http.Request, addressBook string, res mail.ImportResult, err error, what string) {
+	to := fmt.Sprintf("%s/contacts/c/%s?importes=%d&existants=%d&refuses=%d&version=%d&sans-essai=%d", s.prefix, url.PathEscape(addressBook), res.Created, res.Existing, res.Refused, res.Version, res.Untried)
+	if res.Ignored > 0 {
+		to += fmt.Sprintf("&ignored=%d", res.Ignored)
+		var names []string
+		for _, n := range res.IgnoredNames {
+			if n != "" {
+				names = append(names, n)
+			}
+		}
+		// The names are text from a file: the address carries a number and an id that reads them once, for this account (a link made by somebody else
+		// would otherwise say what its author wrote).
+		if id := s.asides.put(s.accountKey(mail.Token(r.Context())), names, s.now()); id != "" {
+			to += "&ignoredref=" + id
+		}
+	}
+	switch {
+	case err != nil && (res.Created+res.Existing+res.Refused+res.Version+res.Untried == 0 || errors.Is(err, mail.ErrSession)):
+		s.failure(w, r, err)
+	case err != nil:
+		s.log.Warn("import "+what, "err", err)
+		http.Redirect(w, r, to+"&interrompu=1", http.StatusSeeOther)
+	default:
+		http.Redirect(w, r, to, http.StatusSeeOther)
+	}
 }

@@ -1,11 +1,11 @@
 #!/bin/sh
-# fluid-ng-office-ds : lance x2t, le convertisseur de l'éditeur, en victime désignée du tueur OOM du noyau.
+# fluid-ng-office-ds: runs x2t, the publisher's converter, as the designated victim of the kernel's OOM killer.
 #
-# docservice garde les éditions ouvertes en mémoire (Community, depuis la 9.4) et lance un x2t par
-# conversion (ouverture, sauvegarde, aperçu). Quand la mémoire manque (MemoryMax de l'unité, ou la machine
-# entière), le noyau tue le processus au plus fort score : ce peut être docservice, et toutes les éditions
-# ouvertes tombent avec lui. Ici x2t prend le score le plus haut : seule la conversion en cours échoue.
-# Monter son propre score ne demande aucun privilège. FileConverter.converter.x2tPath
-# (fluid-ng-office-ds.json) mène ici ; OOMPolicy=continue dans l'unité garde le service debout.
+# docservice keeps open edits in memory (Community, since 9.4) and runs one x2t per
+# conversion (open, save, preview). When memory runs short (the unit's MemoryMax, or the whole
+# machine), the kernel kills the process with the highest score: it may be docservice, and all open
+# edits fall with it. Here x2t takes the highest score: only the conversion in progress fails.
+# Raising one's own score requires no privilege. FileConverter.converter.x2tPath
+# (fluid-ng-office-ds.json) leads here; OOMPolicy=continue in the unit keeps the service up.
 { echo 1000 >/proc/self/oom_score_adj; } 2>/dev/null || :
 exec /usr/lib/fluid-ng-office-ds/documentserver/server/FileConverter/bin/x2t "$@"

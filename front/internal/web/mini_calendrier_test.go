@@ -54,7 +54,7 @@ func TestMiniCalendarSetting(t *testing.T) {
 			kept = c.Value
 		}
 	}
-	if kept != "1--e--1--" {
+	if kept != "1--e--1--1-" {
 		t.Errorf("copie gardée : %q", kept)
 	}
 	// The session's copy says it too.

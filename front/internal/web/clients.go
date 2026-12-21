@@ -77,15 +77,15 @@ func (e Endpoint) TLS() string {
 }
 
 // Clients are the server's public names, for the settings shown and for the profiles: the front's
-// own (which the QR code carries), IMAP and SMTP always, ActiveSync when the server has it.
+// own (which the QR code carries), IMAP and SMTP always, ActiveSync and the calendar and contacts (CalDAV and CardDAV) when the server has them.
 type Clients struct {
-	Web, IMAP, SMTP, EAS Endpoint // EAS.Host empty: no ActiveSync
+	Web, IMAP, SMTP, EAS, DAV Endpoint // EAS.Host empty: no ActiveSync; DAV.Host empty: no CalDAV and CardDAV
 }
 
 // clientPorts are the ports a name takes when it gives none.
-var clientPorts = map[string]int{"web": 443, "imap": 993, "smtp": 587, "eas": 443}
+var clientPorts = map[string]int{"web": 443, "imap": 993, "smtp": 587, "eas": 443, "dav": 443}
 
-// ParseClients reads -clients: web=…,imap=…,smtp=…[,eas=…], each a name with or without its port.
+// ParseClients reads -clients: web=…,imap=…,smtp=…[,eas=…][,dav=…], each a name with or without its port.
 // The empty string is no setting at all.
 func ParseClients(spec string) (*Clients, error) {
 	if strings.TrimSpace(spec) == "" {
@@ -99,7 +99,7 @@ func ParseClients(spec string) (*Clients, error) {
 		case !ok:
 			return nil, fmt.Errorf("%q: key=name[:port] expected", item)
 		case !known:
-			return nil, fmt.Errorf("%q: unknown key (web, imap, smtp, eas)", key)
+			return nil, fmt.Errorf("%q: unknown key (web, imap, smtp, eas, dav)", key)
 		}
 		if _, twice := seen[key]; twice {
 			return nil, fmt.Errorf("%q: given twice", key)
@@ -115,7 +115,7 @@ func ParseClients(spec string) (*Clients, error) {
 			return nil, fmt.Errorf("%q is missing: web, imap and smtp are required", key)
 		}
 	}
-	return &Clients{Web: seen["web"], IMAP: seen["imap"], SMTP: seen["smtp"], EAS: seen["eas"]}, nil
+	return &Clients{Web: seen["web"], IMAP: seen["imap"], SMTP: seen["smtp"], EAS: seen["eas"], DAV: seen["dav"]}, nil
 }
 
 func parseEndpoint(value string, implied int) (Endpoint, error) {
@@ -162,7 +162,7 @@ func VerifyClients(ctx context.Context, spec, addr string, roots *x509.CertPool)
 		return errors.New("no name to check")
 	}
 	seen := map[string]bool{}
-	for _, e := range []Endpoint{c.Web, c.IMAP, c.SMTP, c.EAS} {
+	for _, e := range []Endpoint{c.Web, c.IMAP, c.SMTP, c.EAS, c.DAV} {
 		if e.Host == "" || seen[e.Host] {
 			continue
 		}
@@ -500,6 +500,9 @@ func mobileconfig(l *i18n.Lang, t profileTicket, password string, c Clients) []b
 		`<plist version="1.0">` + "\n<dict>\n<key>PayloadContent</key>\n<array>\n<dict>\n")
 	accountID, accountUUID := profileID(t.Account, t.Name, "compte")
 	what := l.T("IMAP and SMTP")
+	if !t.EAS && c.DAV.Host != "" {
+		what = l.T("IMAP, SMTP, CalDAV and CardDAV")
+	}
 	if t.EAS {
 		what = "ActiveSync"
 		p.str("PayloadType", "com.apple.eas.account")
@@ -533,6 +536,27 @@ func mobileconfig(l *i18n.Lang, t profileTicket, password string, c Clients) []b
 		p.boolean("OutgoingMailServerUseSSL", true)
 		p.str("OutgoingMailServerUsername", t.Account)
 		p.str("OutgoingPassword", password)
+		if c.DAV.Host != "" {
+			// The calendar and the contacts come by CalDAV and CardDAV, with the same application password; an account of the profile each.
+			for _, d := range []struct{ typ, key, id, name string }{
+				{"com.apple.caldav.account", "CalDAV", "caldav", l.Tf("Calendar — %s", t.Account)},
+				{"com.apple.carddav.account", "CardDAV", "carddav", l.Tf("Contacts — %s", t.Account)},
+			} {
+				davID, davUUID := profileID(t.Account, t.Name, d.id)
+				p.raw("</dict>\n<dict>\n")
+				p.str("PayloadType", d.typ)
+				p.integer("PayloadVersion", 1)
+				p.str("PayloadIdentifier", davID)
+				p.str("PayloadUUID", davUUID)
+				p.str("PayloadDisplayName", d.name)
+				p.str(d.key+"AccountDescription", d.name)
+				p.str(d.key+"HostName", c.DAV.Host)
+				p.integer(d.key+"Port", c.DAV.Port)
+				p.boolean(d.key+"UseSSL", true)
+				p.str(d.key+"Username", t.Account)
+				p.str(d.key+"Password", password)
+			}
+		}
 	}
 	p.raw("</dict>\n</array>\n")
 	id, uuid := profileID(t.Account, t.Name, "profil")

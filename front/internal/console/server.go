@@ -32,6 +32,7 @@ import (
 	"github.com/fluid-ng/modules/front/internal/admin"
 	"github.com/fluid-ng/modules/front/internal/easadmin"
 	"github.com/fluid-ng/modules/front/internal/gwadmin"
+	"github.com/fluid-ng/modules/front/internal/httpauth"
 	"github.com/fluid-ng/modules/front/internal/httpsec"
 	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/marque"
@@ -297,7 +298,7 @@ func (s *Server) Handler() http.Handler {
 // headers: the console shows personal data and acts with an administrator's rights. Nothing is
 // cached, nothing runs that the console did not serve, nothing frames it.
 func (s *Server) headers(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return httpauth.Challenge("console", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "+
 			"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
@@ -310,7 +311,7 @@ func (s *Server) headers(next http.Handler) http.Handler {
 			h.Set("Cache-Control", "no-store")
 		}
 		next.ServeHTTP(w, r)
-	})
+	}))
 }
 
 // --- Sessions ---
@@ -884,7 +885,7 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 		if err := s.dir.Logout(r.Context(), se.token); err != nil {
 			s.log.Warn("server-side sign-out failed", "err", err)
 		}
-		_ = s.audit.Record(Event{ID: randomID(), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+		_ = s.audit.Record(Event{ID: randomID(), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 			IP: se.ip, Action: "sign_out", Result: "ok"})
 	}
 	s.setCookie(w, r, cookieSession, "", -1)
@@ -1025,7 +1026,7 @@ func (s *Server) notFound(w http.ResponseWriter, r *http.Request, se *session, s
 // --- Audit helpers ---
 
 func (s *Server) begin(r *http.Request, se *session, action string, soap []string, t *Target, before admin.Attrs) (*Act, error) {
-	return s.audit.Begin(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name},
+	return s.audit.Begin(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated},
 		Session: sessionHash(se.id), IP: se.ip, Agent: agent(r), Action: action, SOAP: soap, Target: t, Before: masked(before)})
 }
 
@@ -1043,7 +1044,7 @@ func (s *Server) readRecord(r *http.Request, se *session, action string, t *Targ
 
 // readRecordDetail is readRecord with what was read, when the target alone does not say it.
 func (s *Server) readRecordDetail(r *http.Request, se *session, action string, t *Target, detail string) {
-	if err := s.audit.Record(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name},
+	if err := s.audit.Record(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated},
 		Session: sessionHash(se.id), IP: se.ip, Action: action, Target: t, Result: "ok", Detail: detail}); err != nil {
 		s.log.Error("audit journal", "err", err)
 	}

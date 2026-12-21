@@ -50,6 +50,14 @@ func (s *Store) WriteMiniCalendar(_ context.Context, on bool) error {
 	return nil
 }
 
+// WriteKeys keeps whether the shortcuts of a single key are off, the rest as it was.
+func (s *Store) WriteKeys(_ context.Context, off bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.front.NoKeys = off
+	return nil
+}
+
 // WriteColor keeps the accent color, the rest as it was.
 func (s *Store) WriteColor(_ context.Context, color string) error {
 	if !mail.ColorKnown(color) {

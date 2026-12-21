@@ -18,16 +18,16 @@ sub b64url {
     return $s;
 }
 
-@ARGV == 2 or die "usage : jeton <fichier du secret> <corps JSON>\n";
+@ARGV == 2 or die "usage: jeton <secret file> <JSON body>\n";
 my ($secret_file, $body) = @ARGV;
 # the body is ours (a fixed command), checked only to stay one line of printable ASCII
-$body =~ /\A([\x20-\x7e]+)\z/ or die "corps refusé\n";
+$body =~ /\A([\x20-\x7e]+)\z/ or die "body refused\n";
 $body = $1;
 
-open(my $fh, '<', $secret_file) or die "secret illisible\n";
+open(my $fh, '<', $secret_file) or die "secret unreadable\n";
 my $secret = <$fh>;
 close($fh);
-defined $secret or die "secret vide\n";
+defined $secret or die "secret empty\n";
 $secret =~ s/\r?\n\z//;
 length($secret) >= 32 or die "secret trop court\n";
 

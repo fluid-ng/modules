@@ -305,6 +305,14 @@ type Calendar interface {
 	ImportCalendar(ctx context.Context, id string, ics []byte) (taken, total int, err error)
 }
 
+// InvitationsUnsent is implemented by a source that does not send the invitations of the events it writes (the core, until it sends
+// them): the pages say, before the gesture, that the attendees are not told.
+type InvitationsUnsent interface{ InvitationsUnsent() bool }
+
+// NoAway is implemented by a source that has no word for « away » among the ways an event shows the account (the core: JSCalendar has free and
+// busy, and tentative): the form does not offer it.
+type NoAway interface{ NoAway() bool }
+
 // VerbValid says whether a reply to an invitation is recognized.
 func VerbValid(v string) bool { return v == "ACCEPT" || v == "TENTATIVE" || v == "DECLINE" }
 

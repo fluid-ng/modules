@@ -1,6 +1,6 @@
 #!/bin/sh
-# fluid-ng-office-ds : postinstallation. Une première installation n'active rien : c'est
-# « fluid-ng-office-ds-config install » qui écrit le réglage du site et démarre le service.
+# fluid-ng-office-ds: post-installation. A first installation turns nothing on: it is
+# "fluid-ng-office-ds-config install" that writes the site setting and starts the service.
 set -e
 
 BASE=/usr/lib/fluid-ng-office-ds
@@ -18,34 +18,34 @@ creer_utilisateur() {
 
 case "$1" in
   configure)
-    # docservice ouvre des documents venus de l'extérieur ; le relais ne voit que son certificat
+    # docservice opens documents that come from outside; the relay sees only its certificate
     creer_utilisateur fluid-ng-office-ds
     creer_utilisateur fluid-ng-office-relais
 
-    # Polices, thèmes, caches js et api.js, en root : l'arbre reste à root, lisible par tous, et rien
-    # de ce que lance root n'y est modifiable par le service.
-    echo "fluid-ng-office-ds : génération des polices (quelques minutes)"
+    # Fonts, themes, js caches and api.js, as root: the tree stays root's, readable by all, and nothing
+    # that root runs there can be modified by the service.
+    echo "fluid-ng-office-ds: generating the fonts (a few minutes)"
     "$BASE/bin/documentserver-generate-allfonts.sh" true >/dev/null
     "$BASE/bin/documentserver-flush-cache.sh"
 
-    # Mise à jour : le cache des conversions de la version d'avant ne vaut plus (comme l'amont, Bug
-    # 60628). Les éditions que le serveur de courrier n'a pas reprises (forgotten) restent.
+    # Update: the conversion cache of the previous version is no longer valid (like upstream, Bug
+    # 60628). The edits that the mail server has not taken back (forgotten) stay.
     rm -rf /var/lib/fluid-ng-office-ds/cache/files/data
 
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload
     fi
-    # Le module a changé de nom : le migrateur refait les liens d'activation sous les noms neufs et relance ce que
-    # l'installeur a trouvé en marche. Rien à faire sur une première installation. Un refus fait échouer le paquet.
+    # The module has changed its name: the migrator redoes the activation links under the new names and restarts what
+    # the installer found running. Nothing to do on a first installation. A refusal makes the package fail.
     /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-office-ds
     if [ -d /run/systemd/system ]; then
-      # Un module actif repart avec la nouvelle version ; un module coupé par « remove » reste coupé.
+      # An active module restarts with the new version; a module cut by "remove" stays cut.
       if [ -e /etc/fluid-ng-office-ds/enabled ]; then
         systemctl start fluid-ng-office-ds.service \
-          || echo "fluid-ng-office-ds : le service n'a pas redémarré (journalctl -u fluid-ng-office-ds)" >&2
+          || echo "fluid-ng-office-ds: the service did not restart (journalctl -u fluid-ng-office-ds)" >&2
         if [ -e /etc/fluid-ng-office-ds/relais-clients.conf ]; then
           systemctl start fluid-ng-office-ds-relais.service \
-            || echo "fluid-ng-office-ds : le relais n'a pas redémarré (journalctl -u fluid-ng-office-ds-relais)" >&2
+            || echo "fluid-ng-office-ds: the relay did not restart (journalctl -u fluid-ng-office-ds-relais)" >&2
         fi
       fi
     fi

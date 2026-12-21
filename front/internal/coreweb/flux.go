@@ -39,9 +39,13 @@ func (s *Store) WaitForChange(ctx context.Context, state *mail.WaitState) (bool,
 	if state == nil {
 		state = &mail.WaitState{}
 	}
+	types := "Email,Mailbox,Thread"
+	if state.Agenda && j.calendarsOffered() {
+		types += ",CalendarEvent,Calendar" // the events of the calendar, for the page that shows them
+	}
 	if state.Session == "" {
 		// An id the core does not know: it answers with the state as it is, and closes (closeafter=state).
-		ev, id, err := s.stream(ctx, j, t, "none")
+		ev, id, err := s.stream(ctx, j, t, "none", types)
 		if err != nil {
 			return false, err
 		}
@@ -50,7 +54,7 @@ func (s *Store) WaitForChange(ctx context.Context, state *mail.WaitState) (bool,
 		}
 		state.Session = id
 	}
-	ev, id, err := s.stream(ctx, j, t, state.Session)
+	ev, id, err := s.stream(ctx, j, t, state.Session, types)
 	if err != nil {
 		return false, err
 	}
@@ -65,8 +69,8 @@ func (s *Store) WaitForChange(ctx context.Context, state *mail.WaitState) (bool,
 
 // stream opens the event source with the last id the client saw, and gives the first event that comes: its name and its
 // id. A ping has none.
-func (s *Store) stream(ctx context.Context, j *jmapSession, t, last string) (event, id string, err error) {
-	r := strings.NewReplacer("{types}", url.QueryEscape("Email,Mailbox,Thread"), "{closeafter}", "state", "{ping}", "30")
+func (s *Store) stream(ctx context.Context, j *jmapSession, t, last, types string) (event, id string, err error) {
+	r := strings.NewReplacer("{types}", url.QueryEscape(types), "{closeafter}", "state", "{ping}", "30")
 	resp, err := s.c.open(ctx, pathOf(r.Replace(j.EventSourceURL)), t, map[string]string{"Last-Event-ID": last})
 	if err != nil {
 		var ref *Refusal

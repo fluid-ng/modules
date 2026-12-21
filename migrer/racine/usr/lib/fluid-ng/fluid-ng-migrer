@@ -4,21 +4,21 @@
 # back. One script for every module, so that no module grows its own variant.
 #
 #   fluid-ng-migrer global                        the installer, access closed, before apt
-#   fluid-ng-migrer avant <paquet> <élément>...   the preinst of each fluid-ng-* package
-#   fluid-ng-migrer apres <paquet>                its postinst (configure); the installer again, in the window
-#   fluid-ng-migrer suite <paquet>                its postinst: did the module exist under its old names?
-#   fluid-ng-migrer retour <paquet>               the way back of avant and apres, module by module
+#   fluid-ng-migrer avant <package> <element>...  the preinst of each fluid-ng-* package
+#   fluid-ng-migrer apres <package>               its postinst (configure); the installer again, in the window
+#   fluid-ng-migrer suite <package>               its postinst: did the module exist under its old names?
+#   fluid-ng-migrer retour <package>              the way back of avant and apres, module by module
 #   fluid-ng-migrer retour global                 then the way back of global
 #   fluid-ng-migrer etat global                   what global would do; changes nothing
-#   fluid-ng-migrer etat <paquet> <élément>...    what avant would do; changes nothing
+#   fluid-ng-migrer etat <package> <element>...   what avant would do; changes nothing
 #
-# <paquet> is the new package's name (fluid-ng-front). The elements give the OLD names; each new name is the old one
+# <package> is the new package's name (fluid-ng-front). The elements give the OLD names; each new name is the old one
 # with zcs-ng made fluid-ng and zcsng made fluidng:
 #   --unite U               a unit of the module (zcs-ng-front.socket, zcs-ng-admin-acme-gestes@.service)
 #   --chemin P              a file or directory of the module (/etc/zcs-ng-front, /var/lib/zcs-ng-eas)
 #   --chemin-ajout-seul P   a directory whose files are append-only (the console's audit logs): the directory is
 #                           renamed, so each file keeps its inode, its attribute and its content; checking the chain
-#                           before and after is the module's own gesture, around this call
+#                           before and after is the module's own step, around this call
 #   --extension E           a mailbox extension (/opt/zimbra/lib/ext/zcs-ng-2fa): a directory of links to the jar
 #                           of its package, which apres makes again (below), never moved
 #   --renommer F            a file named after the module, under one of its --chemin
@@ -44,15 +44,15 @@
 # Left alone: zcs-ng-maintenance.service, which keeps access closed, and zcs-ng-pare-feu.service. Both are the
 # installer's and run as root; the installer renames them itself.
 #
-# avant refuses, changing nothing, while global is not done (« lancez l'installeur »): a package half unpacked, its
+# avant refuses, changing nothing, while global is not done ("run the installer"): a package half unpacked, its
 # accounts or its group missing, is what it prevents. Then, for its module:
 #  - moves the administrator's drop-ins (<unit>.d under /etc/systemd/system) to the new unit name, and says so;
 #    their files keep their names, but for those the package declares --renommer;
 #  - moves each path: on the same file system, a rename that keeps the inode; a link from the old name to the new one
-#    stays while the transition lasts; owners, modes and contents are compared before and after. A mark in its
-#    memory precedes each step a stop could cut (« lier » until the link is made, « revoir » until the digests
+#    stays while the transition lasts; owners, modes and contents are compared before and after. A marker in its
+#    memory precedes each step a stop could cut ("lier" until the link is made, "revoir" until the digests
 #    agree): run again, it makes the link, and takes the digest again, twice, before it lets the path go;
-#  - then renames each --renommer file in its moved directory, the line « renomme aller <file> » written in its memory
+#  - then renames each --renommer file in its moved directory, the line "renomme aller <file>" written in its memory
 #    before the rename; retour gives it its old name back before it moves the path back. A file found under
 #    neither name is nothing to do, and the journal says so;
 #  - checks the form of each extension, so that apres has nothing to refuse once the new package is unpacked.
@@ -78,7 +78,7 @@
 #  kept its old name has its links aimed at the old jar again.
 #  Root writes under /opt/zimbra/lib/ext only if the chain /opt → lib/ext is root's and closed to others;
 #  otherwise zimbra, who owns it, does (as zcs-ng-2fa-config). Refused, changing nothing: an extension that holds
-#  anything but links, a new target missing, a new directory that holds something else, a directory the gesture
+#  anything but links, a new target missing, a new directory that holds something else, a directory the step
 #  touches that is not its author's (zimbra's under a lib/ext of zimbra's, as zcs-ng-convert-config makes its own
 #  at root:root; or root's and closed to others when root writes).
 # suite <paquet> says whether avant found the module under its old names (exit 0) or not (1): for dpkg, the new
@@ -116,17 +116,17 @@ TMP=
 SYSTEMD=non
 [ -d /run/systemd/system ] && SYSTEMD=oui
 
-dit() { printf '%s : %s\n' "$NOM" "$*"; }
-erreur() { printf '%s : %s\n' "$NOM" "$*" >&2; }
+dit() { printf '%s: %s\n' "$NOM" "$*"; }
+erreur() { printf '%s: %s\n' "$NOM" "$*" >&2; }
 journal() {
   [ -e "$JOURNAL" ] || (umask 077 && : >> "$JOURNAL") 2> /dev/null
-  printf '%s %s %s : %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$NOM" "$CIBLE" "$*" >> "$JOURNAL" 2> /dev/null || :
+  printf '%s %s %s: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$NOM" "$CIBLE" "$*" >> "$JOURNAL" 2> /dev/null || :
 }
-refus() { erreur "refus : $*"; journal "refus : $*"; REFUS=1; }
-echec() { erreur "ÉCHEC : $*"; journal "échec : $*"; exit 2; }
+refus() { erreur "refused: $*"; journal "refused: $*"; REFUS=1; }
+echec() { erreur "FAIL: $*"; journal "fail: $*"; exit 2; }
 usage() {
-  erreur "usage : $NOM global | avant <paquet> <élément>... | apres <paquet> | suite <paquet>" \
-    "| retour global|<paquet> | etat global | etat <paquet> <élément>... ($*)"
+  erreur "usage: $NOM global | avant <package> <element>... | apres <package> | suite <package>" \
+    "| retour global|<package> | etat global | etat <package> <element>... ($*)"
   exit 64
 }
 
@@ -149,7 +149,7 @@ uid_de() { awk -F: -v n="$1" '$1 == n { print $3; exit }' /etc/passwd; }
 gid_de() { awk -F: -v n="$1" '$1 == n { print $3; exit }' /etc/group; }
 noms() { awk -F: -v p="$1" 'index($1, p) == 1 { print $1 }' "$2"; }
 
-# procs <uid>: « pid name unit » of each process whose real, effective, saved or file-system uid is <uid>; the unit is
+# procs <uid>: "pid name unit" of each process whose real, effective, saved or file-system uid is <uid>; the unit is
 # the last part of its cgroup (cgroup v2, or the name=systemd hierarchy of v1).
 procs() {
   set +f
@@ -187,10 +187,10 @@ arreter() {
   _s=$(ensuite "$@")
   if [ -n "$_p" ]; then systemctl stop -- $_p || echec "systemctl stop $_p"; fi
   if [ -n "$_s" ]; then systemctl stop -- $_s || echec "systemctl stop $_s"; fi
-  for _u; do ! actif "$_u" || echec "$_u ne s'arrête pas"; done
-  [ -z "$_p" ] || dit "arrêtées d'abord (sockets, minuteries, chemins) : $(echo $_p)"
-  [ -z "$_s" ] || dit "arrêtées ensuite : $(echo $_s)"
-  journal "arrêtées : $(echo $_p) puis $(echo $_s)"
+  for _u; do ! actif "$_u" || echec "$_u does not stop"; done
+  [ -z "$_p" ] || dit "stopped first (sockets, timers, paths): $(echo $_p)"
+  [ -z "$_s" ] || dit "stopped next: $(echo $_s)"
+  journal "stopped: $(echo $_p) then $(echo $_s)"
 }
 # encore <pattern>: the units under that pattern still running, the installer's left out. A timer or a socket may
 # start its service between a listing and its own stop: what is left is stopped too, once they are all stopped.
@@ -200,7 +200,7 @@ encore() {
   done
 }
 recharger() { [ $SYSTEMD = oui ] || return 0; systemctl daemon-reload || echec "systemctl daemon-reload"; }
-# liens <prefix>: « link target » for each symbolic link named <prefix>* in /etc/systemd/system (masks, linked units)
+# liens <prefix>: "link target" for each symbolic link named <prefix>* in /etc/systemd/system (masks, linked units)
 # and in its *.wants, *.requires and *.upholds directories.
 liens() {
   find "$SYSD" -mindepth 1 -maxdepth 2 -type l -name "$1*" 2> /dev/null | while read -r _l; do
@@ -228,26 +228,26 @@ dropins() {
   esac
 }
 
-# --- memory: one file per target, « key value » lines
+# --- memory: one file per target, "key value" lines
 memoire() { printf '%s/%s\n' "$MEMOIRE" "$1"; }
 lire() { [ -f "$1" ] && awk -v k="$2" '$1 == k { $1 = ""; sub(/^ /, ""); print }' "$1"; }
 etat_de() { lire "$1" etat | tail -n 1; }
 # ecrire <memory> <state>: the state, then each line of $TMP/lignes (sorted, without repeats).
 ecrire() {
-  mkdir -p -- "$MEMOIRE" || echec "$MEMOIRE non créé"
+  mkdir -p -- "$MEMOIRE" || echec "$MEMOIRE not created"
   { printf 'etat %s\n' "$2" && sort -u "$TMP/lignes"; } > "$1.nouveau" && mv -f -- "$1.nouveau" "$1" ||
-    echec "mémoire $1 non écrite"
+    echec "memory $1 not written"
 }
 # changer_etat <memory> <state>: the same lines, under a new state.
 changer_etat() {
   grep -v '^etat ' -- "$1" > "$TMP/lignes"
   ecrire "$1" "$2"
 }
-# The marks of a move that a stop may cut, in the module's memory: « lier <sens> <old> » until the link from the old
-# name is made, « revoir <sens> <old> <digest before> » until the digests before and after agree.
-# marque <memory> <kind> <sens> <old>: the mark, if there is one.
+# The markers of a move that a stop may cut, in the module's memory: "lier <sens> <old>" until the link from the old
+# name is made, "revoir <sens> <old> <digest before>" until the digests before and after agree.
+# marque <memory> <kind> <sens> <old>: the marker, if there is one.
 marque() { [ -f "$1" ] && awk -v k="$2" -v s="$3" -v p="$4" '$1 == k && $2 == s && $3 == p { print; exit }' "$1"; }
-# marquer <memory> <kind> <sens> <old> [digest]: in place of any mark of that kind for that path.
+# marquer <memory> <kind> <sens> <old> [digest]: in place of any marker of that kind for that path.
 marquer() {
   _mf=$1
   shift
@@ -298,12 +298,12 @@ unite_valide() {
 etat_aller() {
   RAISON=
   if [ -L "$2" ]; then
-    ETAT=conflit RAISON="$2 est un lien"
+    ETAT=conflit RAISON="$2 is a link"
   elif [ -L "$1" ]; then
     # The link the migrer made, to the new name, whether that one is there or gone (a purge of the new package took
     # it away): done. The new package makes the new name again, and the link is whole once more.
     if [ "$(readlink -- "$1")" = "$2" ]; then ETAT=fait; else
-      ETAT=conflit RAISON="$1 est un lien vers $(readlink -- "$1")"
+      ETAT=conflit RAISON="$1 is a link to $(readlink -- "$1")"
     fi
   elif [ ! -e "$1" ]; then
     if [ -e "$2" ]; then ETAT=fait; else ETAT=absent; fi
@@ -312,24 +312,24 @@ etat_aller() {
   elif [ -d "$1" ] && [ -d "$2" ] && [ -z "$(ls -A -- "$2")" ]; then
     ETAT=remplacer
   else
-    ETAT=conflit RAISON="$2 existe déjà et n'est pas un répertoire vide : rien n'est écrasé"
+    ETAT=conflit RAISON="$2 already exists and is not an empty directory: nothing is overwritten"
   fi
 }
 # etat_retour <old> <new>: the same, the other way: ETAT = absent | fait | revenir | conflit.
 etat_retour() {
   RAISON=
   if [ -L "$2" ]; then
-    ETAT=conflit RAISON="$2 est un lien"
+    ETAT=conflit RAISON="$2 is a link"
   elif [ -L "$1" ]; then
     # The same rule as the way there: the link to the new name, whose new name is gone (a purge took it away), has
     # nothing to give back: done.
     if [ "$(readlink -- "$1")" = "$2" ]; then
       if [ -e "$2" ]; then ETAT=revenir; else ETAT=fait; fi
     else
-      ETAT=conflit RAISON="$1 est un lien vers $(readlink -- "$1")"
+      ETAT=conflit RAISON="$1 is a link to $(readlink -- "$1")"
     fi
   elif [ -e "$1" ]; then
-    if [ -e "$2" ]; then ETAT=conflit RAISON="$1 et $2 existent tous deux"; else ETAT=fait; fi
+    if [ -e "$2" ]; then ETAT=conflit RAISON="$1 and $2 both exist"; else ETAT=fait; fi
   elif [ -e "$2" ]; then
     ETAT=revenir
   else
@@ -350,7 +350,7 @@ existant() {
 # attributes answers nothing; any other error of lsattr is given, and refused as well.
 bloquants() {
   if ! command -v lsattr > /dev/null; then
-    echo "lsattr absent : attributs illisibles"
+    echo "lsattr missing: attributes unreadable"
     return
   fi
   if [ "$2" = oui ]; then
@@ -359,25 +359,25 @@ bloquants() {
     lsattr -d -- "$1" 2> "$TMP/lsattr"
   fi | awk '$1 ~ /[ai]/ { sub(/^[^ ]+ /, ""); print }'
   grep -v -e 'Inappropriate ioctl' -e 'Operation not supported' -e 'Function not implemented' "$TMP/lsattr" |
-    sed 's/^/lsattr : /'
+    sed 's/^/lsattr: /'
 }
 # verifier_deplacement <from> <to> <files may be append-only: oui|non>: refuses what a rename cannot do whole.
 verifier_deplacement() {
   if mountpoint -q -- "$1" 2> /dev/null; then
-    refus "$1 est un point de montage : à déplacer à la main"
+    refus "$1 is a mount point: move it by hand"
     return
   fi
   [ "$(stat -c %d -- "$1")" = "$(volume "$(dirname -- "$2")")" ] ||
-    refus "$1 et $(dirname -- "$2") ne sont pas sur le même système de fichiers : un mv copierait"
+    refus "$1 and $(dirname -- "$2") are not on the same file system: mv would copy"
   _b=$(bloquants "$(dirname -- "$1")" non; bloquants "$(existant "$(dirname -- "$2")")" non)
-  [ -z "$_b" ] || refus "répertoire parent en ajout seul ou immuable : $(echo $_b)"
+  [ -z "$_b" ] || refus "parent directory append-only or immutable: $(echo $_b)"
   if [ "$3" = oui ]; then
-    [ -d "$1" ] || refus "$1 : --chemin-ajout-seul attend un répertoire"
+    [ -d "$1" ] || refus "$1: --chemin-ajout-seul expects a directory"
     _b=$(bloquants "$1" non)
   else
     _b=$(bloquants "$1" oui)
   fi
-  [ -z "$_b" ] || refus "$1 : en ajout seul ou immuable : $(echo $_b) ; le geste de ce journal passe d'abord"
+  [ -z "$_b" ] || refus "$1: append-only or immutable: $(echo $_b); handle this log first"
 }
 # manifeste <path> <attributes: oui|non>: one digest of the names, types, owners, modes, sizes, link targets and
 # contents under the path (and of their attributes).
@@ -403,28 +403,28 @@ creer_parent() {
   creer_parent "$(dirname -- "$1")" "$(dirname -- "$2")" || return 1
   mkdir -- "$1" || return 1
   if [ -d "$2" ]; then chown --reference="$2" -- "$1" && chmod --reference="$2" -- "$1" || return 1; fi
-  dit "répertoire créé : $1"
+  dit "directory created: $1"
 }
-# deplacer <from> <to> <link from the old name: oui|non> <attributes: oui|non>, in the direction $SENS; its marks go
+# deplacer <from> <to> <link from the old name: oui|non> <attributes: oui|non>, in the direction $SENS; its markers go
 # in $MEM_MOD, under the old path.
 deplacer() {
   if [ "$SENS" = aller ]; then _cle=$1; else _cle=$2; fi
-  _m1=$(manifeste "$1" "$4") || echec "$1 : relevé impossible"
+  _m1=$(manifeste "$1" "$4") || echec "$1: cannot take its digest"
   _nb=$(find "$1" -xdev | wc -l)
   marquer "$MEM_MOD" revoir "$SENS" "$_cle" "$_m1"
   [ "$3" = non ] || marquer "$MEM_MOD" lier "$SENS" "$_cle"
-  creer_parent "$(dirname -- "$2")" "$(dirname -- "$1")" || echec "$(dirname -- "$2") non créé"
+  creer_parent "$(dirname -- "$2")" "$(dirname -- "$1")" || echec "$(dirname -- "$2") not created"
   mv -T -- "$1" "$2" || echec "mv $1 $2"
-  if [ "$3" = oui ]; then ln -s -- "$2" "$1" || echec "lien $1 vers $2"; fi
+  if [ "$3" = oui ]; then ln -s -- "$2" "$1" || echec "link $1 to $2"; fi
   demarquer "$MEM_MOD" lier "$_cle"
-  _m2=$(manifeste "$2" "$4") || echec "$2 : relevé impossible"
-  [ "$_m1" = "$_m2" ] || echec "$2 : propriétaires, modes ou contenus changés pendant le déplacement (relevé $_m1" \
-    "avant, $_m2 après) ; arrêtez ce qui y écrit, puis relancez : le relevé sera refait"
+  _m2=$(manifeste "$2" "$4") || echec "$2: cannot take its digest"
+  [ "$_m1" = "$_m2" ] || echec "$2: owners, modes or contents changed during the move (digest $_m1" \
+    "before, $_m2 after); stop what writes there, then run again: the digest will be taken again"
   demarquer "$MEM_MOD" revoir "$_cle"
-  dit "$1 → $2 ($(echo $_nb) entrées, relevé $_m1)"
-  journal "déplacé : $1 → $2 ($(echo $_nb) entrées, relevé $_m1)"
+  dit "$1 → $2 ($(echo $_nb) entries, digest $_m1)"
+  journal "moved: $1 → $2 ($(echo $_nb) entries, digest $_m1)"
 }
-# reprendre <kind> <old> <new>: finishes a move that a stop cut short, after its marks in the direction $SENS.
+# reprendre <kind> <old> <new>: finishes a move that a stop cut short, after its markers in the direction $SENS.
 # The digest from before the move cannot come back once something wrote during it: the path is let go when two
 # digests, two seconds apart, agree, and both digests are said.
 reprendre() {
@@ -432,22 +432,22 @@ reprendre() {
   _att=non
   [ "$1" != chemin-ajout-seul ] || _att=oui
   if [ -n "$(marque "$MEM_MOD" lier "$SENS" "$2")" ]; then
-    [ -L "$2" ] || ln -s -- "$3" "$2" || echec "lien $2 vers $3"
+    [ -L "$2" ] || ln -s -- "$3" "$2" || echec "link $2 to $3"
     demarquer "$MEM_MOD" lier "$2"
-    dit "lien posé à la reprise : $2 → $3"
-    journal "lien posé à la reprise : $2 → $3"
+    dit "link made on resume: $2 → $3"
+    journal "link made on resume: $2 → $3"
   fi
   _rv=$(marque "$MEM_MOD" revoir "$SENS" "$2")
   [ -n "$_rv" ] || return 0
-  _r1=$(manifeste "$_ici" "$_att") || echec "$_ici : relevé impossible"
+  _r1=$(manifeste "$_ici" "$_att") || echec "$_ici: cannot take its digest"
   sleep 2
-  _r2=$(manifeste "$_ici" "$_att") || echec "$_ici : relevé impossible"
+  _r2=$(manifeste "$_ici" "$_att") || echec "$_ici: cannot take its digest"
   [ "$_r1" = "$_r2" ] ||
-    echec "$_ici change encore (relevés $_r1 puis $_r2, à deux secondes) : arrêtez ce qui y écrit, puis relancez"
+    echec "$_ici still changes (digests $_r1 then $_r2, two seconds apart): stop what writes there, then run again"
   demarquer "$MEM_MOD" revoir "$2"
-  dit "relevé refait : $_ici ne change plus ($_r2) ; avant le déplacement, il était ${_rv##* } : ce qui y a" \
-    "écrit pendant le déplacement est à connaître"
-  journal "relevé refait : $_ici (${_rv##* } avant le déplacement, $_r2 stable à la reprise)"
+  dit "digest taken again: $_ici no longer changes ($_r2); before the move, it was ${_rv##* }: find out what" \
+    "wrote there during the move"
+  journal "digest taken again: $_ici (${_rv##* } before the move, $_r2 stable on resume)"
 }
 
 # --- the full-upgrade window
@@ -493,7 +493,7 @@ ext_a_auteur() {
     [ -n "$(find "$1" -maxdepth 0 -user zimbra -perm -700)" ]
   fi
 }
-# The gestures under lib/ext, run as their author with the paths as arguments, never inside the command.
+# The actions under lib/ext, run as their author with the paths as arguments, never inside the command.
 # Make the new directory (under a passing name, then renamed whole if it is not there yet), then let the old go.
 EXT_REFAIRE='set -e; umask 022; o=$1; n=$2; shift 2
 if [ ! -d "$n" ]; then
@@ -508,7 +508,7 @@ rmdir -- "$o"'
 # Aim each link of the directory at its new target, by a rename over it.
 EXT_VISER='set -e; o=$1; shift
 while [ $# -ge 2 ]; do ln -s -- "$2" "$o/$1.migrer"; mv -Tf -- "$o/$1.migrer" "$o/$1"; shift 2; done'
-# ext_faire <gesture> <argument>...
+# ext_faire <action> <argument>...
 ext_faire() {
   _xs=$1
   shift
@@ -519,50 +519,50 @@ ext_faire() {
   esac
 }
 # prevoir_extension <aller|retour> <old directory> <targets needed: oui|non>: one line in $TMP/extensions, or a
-# refusal: « refaire <from> <to> <name> <target>... » in the window; « viser <dir> <name> <target>... » out of it,
-# on the way there, when a link is not aimed at its new target yet; « laisser <dir> » out of it otherwise. On the way
-# back, an extension that never left its old name (« viser » out of the window) is aimed again at the old targets,
-# in the window or out of it: « viser <dir> <name> <target>... ».
+# refusal: "refaire <from> <to> <name> <target>..." in the window; "viser <dir> <name> <target>..." out of it,
+# on the way there, when a link is not aimed at its new target yet; "laisser <dir>" out of it otherwise. On the way
+# back, an extension that never left its old name ("viser" out of the window) is aimed again at the old targets,
+# in the window or out of it: "viser <dir> <name> <target>...".
 prevoir_extension() {
   if [ "$1" = aller ]; then _xd=$2 _xa=$(neuf "$2"); else _xd=$(neuf "$2") _xa=$2; fi
   for _xq in "$_xd" "$_xa"; do
-    if [ -L "$_xq" ] || { [ -e "$_xq" ] && [ ! -d "$_xq" ]; }; then refus "$_xq n'est pas un répertoire"; return; fi
+    if [ -L "$_xq" ] || { [ -e "$_xq" ] && [ ! -d "$_xq" ]; }; then refus "$_xq is not a directory"; return; fi
   done
   _xs=non
   if [ "$1" = retour ] && [ ! -d "$_xd" ] && [ -d "$_xa" ]; then _xd=$_xa _xs=oui; fi
   [ -d "$_xd" ] || return 0
   if [ -n "$(find "$_xd" -mindepth 1 -maxdepth 1 \( ! -type l -o -name '*[!A-Za-z0-9._@+-]*' \) -print -quit)" ]
   then
-    refus "$_xd ne contient pas que des liens : une extension de zcs-ng n'a que des liens vers le jar de son" \
-      "paquet ; à refaire par son -config"
+    refus "$_xd holds more than links: a zcs-ng extension has only links to the jar of its" \
+      "package; make it again with its -config"
     return
   fi
   _xp= _xv= _xc=
   for _xe in $(find "$_xd" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort); do
     _xt=$(readlink -- "$_xd/$_xe")
-    case $_xt in /*) ;; *) refus "$_xd/$_xe : lien relatif ($_xt)"; return ;; esac
-    case $_xt in *[!A-Za-z0-9._@+/-]*) refus "$_xd/$_xe : cible hors de l'alphabet permis"; return ;; esac
+    case $_xt in /*) ;; *) refus "$_xd/$_xe: relative link ($_xt)"; return ;; esac
+    case $_xt in *[!A-Za-z0-9._@+/-]*) refus "$_xd/$_xe: target outside the allowed alphabet"; return ;; esac
     if [ "$1" = aller ]; then
       _xt2=$(neuf "$_xt") _xe2=$(neuf "$_xe")
     else
       _xt2=$(ancien "$_xt") _xe2=$(ancien "$_xe")
     fi
     if [ "$3" = oui ] && { [ ! -f "$_xt2" ] || [ -L "$_xt2" ]; }; then
-      refus "$_xt2 manque : le paquet neuf livre son jar sous le nom neuf de l'ancien ($_xt)"
+      refus "$_xt2 is missing: the new package ships its jar under the new name of the old one ($_xt)"
       return
     fi
     [ "$_xt" = "$_xt2" ] || _xv="$_xv $_xe $_xt2"
     [ $_xs = non ] || continue
     _xc="$_xc $_xt2"
     if [ -d "$_xa" ] && [ -n "$(find "$_xa" -mindepth 1 -maxdepth 1 -lname "$_xt2" -print -quit)" ]; then continue; fi
-    if [ -e "$_xa/$_xe2" ] || [ -L "$_xa/$_xe2" ]; then refus "$_xa/$_xe2 existe déjà : rien n'est écrasé"; return; fi
+    if [ -e "$_xa/$_xe2" ] || [ -L "$_xa/$_xe2" ]; then refus "$_xa/$_xe2 already exists: nothing is overwritten"; return; fi
     _xp="$_xp $_xe2 $_xt2"
   done
   if [ $_xs = non ] && [ -d "$_xa" ]; then
     find "$_xa" -mindepth 1 -maxdepth 1 -printf '%l\n' > "$TMP/ext-neuf"
     while read -r _xt; do
       [ -n "$_xt" ] && dans "$_xt" "$_xc" && continue
-      refus "$_xa contient autre chose que les liens de $_xd : rien n'est écrasé"
+      refus "$_xa holds something other than the links of $_xd: nothing is overwritten"
       return
     done < "$TMP/ext-neuf"
   fi
@@ -580,19 +580,19 @@ prevoir_extension() {
     echo "laisser $_xd" >> "$TMP/extensions"
     return
   fi
-  # The author writes in each directory the gesture touches, or nothing is done, from avant on (e2).
+  # The author writes in each directory the action touches, or nothing is done, from avant on (e2).
   _xu=$(ext_auteur)
-  if [ -z "$_xu" ]; then refus "$LIBEXT : ni root ni zimbra n'y écrit sans risque (chaîne /opt → lib/ext)"; return; fi
+  if [ -z "$_xu" ]; then refus "$LIBEXT: neither root nor zimbra can write there safely (chain /opt → lib/ext)"; return; fi
   for _xq; do
     { [ -d "$_xq" ] && [ ! -L "$_xq" ]; } || continue
     ext_a_auteur "$_xq" "$_xu" && continue
     _xi=$(stat -c '%U:%G %a' -- "$_xq")
     if [ "$_xu" = zimbra ]; then
-      refus "$_xq est à $_xi, et $LIBEXT à zimbra : zimbra, qui fait les gestes, n'y écrit pas ; rendez-le à" \
-        "zimbra (chown zimbra:zimbra $_xq ; chmod 0755 $_xq), comme zmfixperms -extended le fait de lib, puis relancez"
+      refus "$_xq is $_xi, and $LIBEXT is zimbra's: zimbra, which performs the actions, cannot write there; make" \
+        "zimbra its owner (chown zimbra:zimbra $_xq; chmod 0755 $_xq), as zmfixperms -extended does for lib, then run again"
     else
-      refus "$_xq est à $_xi : root, qui fait les gestes, n'agit pas dans un répertoire qu'un autre peut écrire ;" \
-        "rendez-le à root (chown root:root $_xq ; chmod 0755 $_xq), puis relancez"
+      refus "$_xq is $_xi: root, which performs the actions, does not act in a directory that another user can write;" \
+        "make root its owner (chown root:root $_xq; chmod 0755 $_xq), then run again"
     fi
     return
   done
@@ -603,42 +603,42 @@ faire_extensions() {
     case $_xk in
       refaire)
         ext_faire "$EXT_REFAIRE" "$_xd" $_xr ||
-          echec "extension $_xd non refaite sous ${_xr%% *} ; mailboxd arrêté, relancez $VERBE"
-        dit "extension refaite : $_xd → ${_xr%% *} (liens :$(paires ${_xr#* })) ; l'ancien répertoire est ôté," \
-          "sans lien : mailboxd la chargerait deux fois"
-        journal "extension refaite : $_xd → ${_xr%% *}"
+          echec "extension $_xd not made again under ${_xr%% *}; with mailboxd stopped, run $VERBE again"
+        dit "extension made again: $_xd → ${_xr%% *} (links:$(paires ${_xr#* })); the old directory is removed," \
+          "with no link: mailboxd would load it twice"
+        journal "extension made again: $_xd → ${_xr%% *}"
         FAIT=oui
         ;;
       viser)
-        if [ "$SENS" = aller ]; then _xj="le jar neuf"; else _xj="l'ancien jar"; fi
-        ext_faire "$EXT_VISER" "$_xd" $_xr || echec "liens de $_xd non visés vers $_xj"
+        if [ "$SENS" = aller ]; then _xj="the new jar"; else _xj="the old jar"; fi
+        ext_faire "$EXT_VISER" "$_xd" $_xr || echec "links of $_xd not aimed at $_xj"
         if [ "$SENS" = aller ]; then
-          dit "extension laissée sous son nom : $_xd ; hors de la fenêtre de la route complète, mailboxd la charge" \
-            "sous ce nom ; ses liens visent le jar neuf (liens :$(paires $_xr)), le paquet vide n'en laisse aucun" \
-            "mort ; l'installeur la refait sous le nom neuf, mailboxd arrêté"
+          dit "extension left under its name: $_xd; out of the full route's window, mailboxd loads it" \
+            "under that name; its links aim at the new jar (links:$(paires $_xr)), the empty package leaves none of" \
+            "them dead; the installer makes it again under the new name, with mailboxd stopped"
         else
-          dit "extension restée sous son ancien nom : $_xd ; ses liens visent de nouveau l'ancien jar" \
-            "(liens :$(paires $_xr)), que l'ancien paquet remis apporte"
+          dit "extension kept under its old name: $_xd; its links aim at the old jar again" \
+            "(links:$(paires $_xr)), which the old package brings once put back"
         fi
-        journal "extension sous son ancien nom, liens visés vers $_xj : $_xd"
+        journal "extension under its old name, links aimed at $_xj: $_xd"
         FAIT=oui
         ;;
       laisser)
         if [ "$SENS" = aller ]; then
-          dit "extension laissée sous son nom : $_xd ; hors de la fenêtre, mailboxd la charge sous ce nom"
+          dit "extension left under its name: $_xd; out of the window, mailboxd loads it under that name"
         else
-          dit "extension laissée sous le nom neuf : $_xd ; hors de la fenêtre, mailboxd la charge sous ce nom ; le" \
-            "retour de l'installeur la refait, mailboxd arrêté"
+          dit "extension left under the new name: $_xd; out of the window, mailboxd loads it under that name; the" \
+            "installer's way back makes it again, with mailboxd stopped"
         fi
-        journal "extension laissée : $_xd"
+        journal "extension left: $_xd"
         ;;
     esac
   done < "$TMP/extensions"
 }
-# paires <name> <target>...: « name → target, … » for the output.
+# paires <name> <target>...: "name → target, …" for the output.
 paires() { while [ $# -ge 2 ]; do printf ' %s → %s' "$1" "$2"; shift 2; done; }
 
-# --- rotation files (logrotate) that name an account: rewritten in the same gesture as the accounts, for a rotation
+# --- rotation files (logrotate) that name an account: rewritten in the same step as the accounts, for a rotation
 # between global and the new -config would stop on a name that is gone (create 0660 root zcs-ng-admin). The new
 # -config then puts its own file under its new name and takes the old one away. Only the create and su lines
 # change, and in them only the words that begin with the prefix; the file is replaced whole, its owner and mode kept,
@@ -659,9 +659,9 @@ reecrire_rotation() {
   _re="/^[[:space:]]*(create|su)[[:space:]]/ s/([[:space:]])$2([A-Za-z0-9._-]+)/\\1$3\\2/g"
   { sed -E "$_re" -- "$1" > "$1.migrer~" &&
     chown --reference="$1" -- "$1.migrer~" && chmod --reference="$1" -- "$1.migrer~" &&
-    mv -f -- "$1.migrer~" "$1"; } || echec "$1 non réécrit"
-  dit "rotation réécrite : $1 ($2… → $3…, lignes create et su)"
-  journal "rotation réécrite : $1 ($2… → $3…)"
+    mv -f -- "$1.migrer~" "$1"; } || echec "$1 not rewritten"
+  dit "logrotate file rewritten: $1 ($2… → $3…, create and su lines)"
+  journal "logrotate file rewritten: $1 ($2… → $3…)"
 }
 
 # --- global
@@ -670,37 +670,37 @@ prevoir_global() {
   GROUPES=$(noms zcs-ng- /etc/group)
   ROT_A=$(rotations zcs-ng-)
   for _c in $UTILISATEURS; do
-    nom_valide "$_c" || refus "utilisateur au nom inattendu : $_c"
-    [ -z "$(uid_de "$(neuf "$_c")")" ] || refus "les utilisateurs $_c et $(neuf "$_c") existent tous deux"
+    nom_valide "$_c" || refus "user with an unexpected name: $_c"
+    [ -z "$(uid_de "$(neuf "$_c")")" ] || refus "users $_c and $(neuf "$_c") both exist"
   done
   for _g in $GROUPES; do
-    nom_valide "$_g" || refus "groupe au nom inattendu : $_g"
-    [ -z "$(gid_de "$(neuf "$_g")")" ] || refus "les groupes $_g et $(neuf "$_g") existent tous deux"
+    nom_valide "$_g" || refus "group with an unexpected name: $_g"
+    [ -z "$(gid_de "$(neuf "$_g")")" ] || refus "groups $_g and $(neuf "$_g") both exist"
   done
   ACTIVES=
   for _u in $(chargees 'zcs-ng-*'); do
-    nom_valide "$_u" || { refus "unité au nom inattendu : $_u"; continue; }
+    nom_valide "$_u" || { refus "unit with an unexpected name: $_u"; continue; }
     dans "$_u" "$DE_L_INSTALLEUR" && continue
     actif "$_u" && ACTIVES="$ACTIVES $_u"
   done
   liens zcs-ng- > "$TMP/liens"
   LIENS=
   while read -r _l _t; do
-    nom_valide "${_l##*/}" || { refus "lien au nom inattendu : $_l"; continue; }
+    nom_valide "${_l##*/}" || { refus "link with an unexpected name: $_l"; continue; }
     dans "${_l##*/}" "$DE_L_INSTALLEUR" && continue
     LIENS="$LIENS $_l"
   done < "$TMP/liens"
   find "$SYSD" -mindepth 1 -maxdepth 1 -type f -name 'zcs-ng-*' > "$TMP/copies" 2> /dev/null
   while read -r _f; do
     dans "${_f##*/}" "$DE_L_INSTALLEUR" ||
-      refus "$_f : copie entière de l'unité par l'administrateur ; la reprendre sous le nom $(neuf "${_f##*/}")" \
-        "et l'ôter, puis relancer l'installeur"
+      refus "$_f: a whole copy of the unit by the administrator; carry it over under the name $(neuf "${_f##*/}")" \
+        "and remove it, then run the installer again"
   done < "$TMP/copies"
   for _c in $UTILISATEURS; do
     procs "$(uid_de "$_c")" > "$TMP/procs"
     while read -r _p _n _x; do
       case $_x in zcs-ng-*) dans "$_x" "$DE_L_INSTALLEUR" || continue ;; esac
-      refus "processus $_p ($_n) de $_c hors d'une unité zcs-ng-* ($_x) : à arrêter d'abord"
+      refus "process $_p ($_n) of $_c outside of a zcs-ng-* unit ($_x): stop it first"
     done < "$TMP/procs"
   done
 }
@@ -711,7 +711,7 @@ faire_global() {
   if [ -z "$(echo $UTILISATEURS $GROUPES $ACTIVES $LIENS $ROT_A)" ]; then
     [ -f "$_m" ] || { : > "$TMP/lignes" && ecrire "$_m" fait; }
     [ "$(etat_de "$_m")" = fait ] || changer_etat "$_m" fait
-    dit "rien à faire : aucun compte ni aucune unité zcs-ng-* en service"
+    dit "nothing to do: no zcs-ng-* account or unit in service"
     exit 0
   fi
   {
@@ -723,41 +723,41 @@ faire_global() {
     for _f in $ROT_A; do echo "rotation $_f"; done
   } > "$TMP/lignes"
   ecrire "$_m" en-cours
-  journal "global : utilisateurs [$(echo $UTILISATEURS)], groupes [$(echo $GROUPES)], en marche [$(echo $ACTIVES)]"
+  journal "global: users [$(echo $UTILISATEURS)], groups [$(echo $GROUPES)], running [$(echo $ACTIVES)]"
   arreter $ACTIVES
   arreter $(encore 'zcs-ng-*')
   for _l in $LIENS; do
-    rm -f -- "$_l" || echec "lien $_l non ôté"
-    dit "lien ôté : $_l"
+    rm -f -- "$_l" || echec "link $_l not removed"
+    dit "link removed: $_l"
   done
-  [ -z "$LIENS" ] || journal "liens ôtés : $(echo $LIENS)"
+  [ -z "$LIENS" ] || journal "links removed: $(echo $LIENS)"
   recharger
   for _c in $UTILISATEURS; do
     procs "$(uid_de "$_c")" > "$TMP/procs"
-    [ ! -s "$TMP/procs" ] || echec "$_c tient encore des processus après l'arrêt : $(tr '\n' ';' < "$TMP/procs")"
+    [ ! -s "$TMP/procs" ] || echec "$_c still holds processes after the stop: $(tr '\n' ';' < "$TMP/procs")"
   done
   for _c in $UTILISATEURS; do
     _i=$(uid_de "$_c")
     usermod -l "$(neuf "$_c")" "$_c" || echec "usermod -l $(neuf "$_c") $_c"
-    [ "$(uid_de "$(neuf "$_c")")" = "$_i" ] || echec "$(neuf "$_c") n'a plus l'uid $_i"
-    dit "utilisateur $_c → $(neuf "$_c") (uid $_i gardé)"
-    journal "utilisateur $_c → $(neuf "$_c") (uid $_i)"
+    [ "$(uid_de "$(neuf "$_c")")" = "$_i" ] || echec "$(neuf "$_c") no longer has uid $_i"
+    dit "user $_c → $(neuf "$_c") (uid $_i kept)"
+    journal "user $_c → $(neuf "$_c") (uid $_i)"
   done
   for _g in $GROUPES; do
     _i=$(gid_de "$_g")
     groupmod -n "$(neuf "$_g")" "$_g" || echec "groupmod -n $(neuf "$_g") $_g"
-    [ "$(gid_de "$(neuf "$_g")")" = "$_i" ] || echec "$(neuf "$_g") n'a plus le gid $_i"
-    dit "groupe $_g → $(neuf "$_g") (gid $_i gardé)"
-    journal "groupe $_g → $(neuf "$_g") (gid $_i)"
+    [ "$(gid_de "$(neuf "$_g")")" = "$_i" ] || echec "$(neuf "$_g") no longer has gid $_i"
+    dit "group $_g → $(neuf "$_g") (gid $_i kept)"
+    journal "group $_g → $(neuf "$_g") (gid $_i)"
   done
   for _f in $ROT_A; do reecrire_rotation "$_f" zcs-ng- fluid-ng-; done
   changer_etat "$_m" fait
-  dit "global fait"
+  dit "global done"
   exit 0
 }
 faire_retour_global() {
   _m=$(memoire global)
-  if [ ! -f "$_m" ] || [ "$(etat_de "$_m")" = retour ]; then dit "rien à faire"; exit 0; fi
+  if [ ! -f "$_m" ] || [ "$(etat_de "$_m")" = retour ]; then dit "nothing to do"; exit 0; fi
   lire "$_m" compte > "$TMP/comptes"
   lire "$_m" groupe > "$TMP/groupes"
   UTILISATEURS=
@@ -765,19 +765,19 @@ faire_retour_global() {
   while read -r _c _i; do
     _n=$(neuf "$_c")
     if [ -n "$(uid_de "$_n")" ] && [ -z "$(uid_de "$_c")" ]; then
-      [ "$(uid_de "$_n")" = "$_i" ] || refus "$_n a l'uid $(uid_de "$_n"), pas $_i"
+      [ "$(uid_de "$_n")" = "$_i" ] || refus "$_n has uid $(uid_de "$_n"), not $_i"
       UTILISATEURS="$UTILISATEURS $_c"
     elif [ -n "$(uid_de "$_n")" ]; then
-      refus "les utilisateurs $_c et $_n existent tous deux"
+      refus "users $_c and $_n both exist"
     fi
   done < "$TMP/comptes"
   while read -r _g _i; do
     _n=$(neuf "$_g")
     if [ -n "$(gid_de "$_n")" ] && [ -z "$(gid_de "$_g")" ]; then
-      [ "$(gid_de "$_n")" = "$_i" ] || refus "$_n a le gid $(gid_de "$_n"), pas $_i"
+      [ "$(gid_de "$_n")" = "$_i" ] || refus "$_n has gid $(gid_de "$_n"), not $_i"
       GROUPES="$GROUPES $_g"
     elif [ -n "$(gid_de "$_n")" ]; then
-      refus "les groupes $_g et $_n existent tous deux"
+      refus "groups $_g and $_n both exist"
     fi
   done < "$TMP/groupes"
   ACTIVES=
@@ -788,7 +788,7 @@ faire_retour_global() {
     procs "$(uid_de "$(neuf "$_c")")" > "$TMP/procs"
     while read -r _p _n _x; do
       case $_x in fluid-ng-*) dans "$_x" "$DE_L_INSTALLEUR" || continue ;; esac
-      refus "processus $_p ($_n) de $(neuf "$_c") hors d'une unité fluid-ng-* ($_x) : à arrêter d'abord"
+      refus "process $_p ($_n) of $(neuf "$_c") outside of a fluid-ng-* unit ($_x): stop it first"
     done < "$TMP/procs"
   done
   [ $REFUS = 0 ] || exit 1
@@ -797,17 +797,17 @@ faire_retour_global() {
   arreter $(encore 'fluid-ng-*')
   for _c in $UTILISATEURS; do
     procs "$(uid_de "$(neuf "$_c")")" > "$TMP/procs"
-    [ ! -s "$TMP/procs" ] || echec "$(neuf "$_c") tient encore des processus : $(tr '\n' ';' < "$TMP/procs")"
+    [ ! -s "$TMP/procs" ] || echec "$(neuf "$_c") still holds processes: $(tr '\n' ';' < "$TMP/procs")"
   done
   for _c in $UTILISATEURS; do
     usermod -l "$_c" "$(neuf "$_c")" || echec "usermod -l $_c $(neuf "$_c")"
-    dit "utilisateur $(neuf "$_c") → $_c"
-    journal "retour : utilisateur $(neuf "$_c") → $_c"
+    dit "user $(neuf "$_c") → $_c"
+    journal "way back: user $(neuf "$_c") → $_c"
   done
   for _g in $GROUPES; do
     groupmod -n "$_g" "$(neuf "$_g")" || echec "groupmod -n $_g $(neuf "$_g")"
-    dit "groupe $(neuf "$_g") → $_g"
-    journal "retour : groupe $(neuf "$_g") → $_g"
+    dit "group $(neuf "$_g") → $_g"
+    journal "way back: group $(neuf "$_g") → $_g"
   done
   # the files global rewrote that are still there (the new -config may have put its own under the new name)
   for _f in $(lire "$_m" rotation); do
@@ -817,11 +817,11 @@ faire_retour_global() {
   lire "$_m" lien > "$TMP/liens"
   while read -r _l _t; do
     if [ -L "$(neuf "$_l")" ] && [ "$(readlink -- "$(neuf "$_l")")" = "$(neuf "$_t")" ]; then
-      rm -f -- "$(neuf "$_l")" || echec "lien $(neuf "$_l") non ôté"
+      rm -f -- "$(neuf "$_l")" || echec "link $(neuf "$_l") not removed"
     fi
     if [ ! -L "$_l" ]; then
-      mkdir -p -- "${_l%/*}" && ln -s -- "$_t" "$_l" || echec "lien $_l non remis"
-      dit "lien remis : $_l → $_t"
+      mkdir -p -- "${_l%/*}" && ln -s -- "$_t" "$_l" || echec "link $_l not put back"
+      dit "link put back: $_l → $_t"
     fi
   done < "$TMP/liens"
   recharger
@@ -832,11 +832,11 @@ faire_retour_global() {
   done
   for _u in $(d_abord $_r) $(ensuite $_r); do
     if [ $SYSTEMD = oui ] && ! systemctl start -- "$_u" 2> /dev/null; then
-      dit "$_u : pas relancée (son paquet n'est peut-être pas encore remis) ; à relancer ensuite"
+      dit "$_u: not restarted (its package may not be back yet); restart it afterwards"
     fi
   done
   changer_etat "$_m" retour
-  dit "retour global fait"
+  dit "global way back done"
   exit 0
 }
 
@@ -856,23 +856,23 @@ lire_elements() {
   EXTENSIONS=
   RENOMMER=
   while [ $# -gt 0 ]; do
-    [ $# -ge 2 ] || usage "$1 sans valeur"
+    [ $# -ge 2 ] || usage "$1 without a value"
     case $1 in
-      --unite) unite_valide "$2" || usage "unité : $2"; UNITES="$UNITES $2" ;;
-      --chemin) chemin_valide "$2" || usage "chemin : $2"; CHEMINS="$CHEMINS $2" ;;
-      --chemin-ajout-seul) chemin_valide "$2" || usage "chemin : $2"; CHEMINS_AS="$CHEMINS_AS $2" ;;
-      --extension) extension_valide "$2" || usage "extension : $2"; EXTENSIONS="$EXTENSIONS $2" ;;
+      --unite) unite_valide "$2" || usage "unit: $2"; UNITES="$UNITES $2" ;;
+      --chemin) chemin_valide "$2" || usage "path: $2"; CHEMINS="$CHEMINS $2" ;;
+      --chemin-ajout-seul) chemin_valide "$2" || usage "path: $2"; CHEMINS_AS="$CHEMINS_AS $2" ;;
+      --extension) extension_valide "$2" || usage "extension: $2"; EXTENSIONS="$EXTENSIONS $2" ;;
       --renommer)
-        chemin_valide "$2" || dropin_valide "$2" || usage "fichier : $2"
-        case ${2##*/} in *zcs-ng* | *zcsng*) ;; *) usage "fichier sans zcs-ng dans son nom : $2" ;; esac
+        chemin_valide "$2" || dropin_valide "$2" || usage "file: $2"
+        case ${2##*/} in *zcs-ng* | *zcsng*) ;; *) usage "file without zcs-ng in its name: $2" ;; esac
         RENOMMER="$RENOMMER $2"
         ;;
-      *) usage "élément inconnu : $1" ;;
+      *) usage "unknown element: $1" ;;
     esac
     shift 2
   done
   for _x in $RENOMMER; do
-    chemin_de "$_x" > /dev/null || usage "--renommer $_x : sous aucun --chemin, ni dans le drop-in d'une --unite"
+    chemin_de "$_x" > /dev/null || usage "--renommer $_x: under no --chemin, and in no drop-in of a --unite"
   done
 }
 elements() {
@@ -882,7 +882,7 @@ elements() {
   for _x in $EXTENSIONS; do printf ' --extension %s' "$_x"; done
   for _x in $RENOMMER; do printf ' --renommer %s' "$_x"; done
 }
-# prevoir_module <aller|retour>: $TMP/a-faire gets « kind state old new » lines, $TMP/extensions the extensions' (the
+# prevoir_module <aller|retour>: $TMP/a-faire gets "kind state old new" lines, $TMP/extensions the extensions' (the
 # new targets are not checked here: before the new package is unpacked, they are not there yet), $TMP/fichiers and
 # $TMP/absents the files to rename (prevoir_fichier); refusals are said. On the way there, SUITE says whether the
 # module exists under its old names.
@@ -893,8 +893,8 @@ prevoir_module() {
   : > "$TMP/fichiers"
   : > "$TMP/absents"
   if [ "$1" = aller ]; then
-    global_fait || refus "les comptes et les unités zcs-ng-* ne sont pas encore renommés et arrêtés : lancez" \
-      "l'installeur (route complète) ; il le fait d'un coup, accès fermé, avant de poser les paquets fluid-ng-*"
+    global_fait || refus "the zcs-ng-* accounts and units are not renamed and stopped yet: run" \
+      "the installer (full route); it does that at once, access closed, before it installs the fluid-ng-* packages"
   fi
   for _u in $UNITES; do
     if [ "$1" = aller ]; then
@@ -917,7 +917,7 @@ prevoir_module() {
     while read -r _l _t; do if du_module "${_l##*/}" "$_u"; then SUITE=oui; fi; done < "$TMP/liens-g"
   done
 }
-# prevoir <aller|retour> <kind> <old> <new>. A move that a stop cut short, its marks left, is taken up again.
+# prevoir <aller|retour> <kind> <old> <new>. A move that a stop cut short, its markers left, is taken up again.
 prevoir() {
   if [ "$1" = aller ]; then etat_aller "$3" "$4"; else etat_retour "$3" "$4"; fi
   if [ "$ETAT" = fait ] && [ "$2" != dropin ] &&
@@ -940,7 +940,7 @@ prevoir() {
 }
 # prevoir_fichier <aller|retour> <file>: a --renommer file, in its directory (a --chemin, or a drop-in directory)
 # where that one is now (old or new name). Only the base name changes: zcs-ng-x.conf → fluid-ng-x.conf.
-# $TMP/fichiers gets « state file from to », under the names they have once the directory has moved (aller), or
+# $TMP/fichiers gets "state file from to", under the names they have once the directory has moved (aller), or
 # before it moves back (retour):
 #   renommer   (aller) the old name present, the new one absent;
 #   revenir    (retour) the rename noted in the memory, the new name present, the old one absent;
@@ -971,12 +971,12 @@ prevoir_fichier() {
     fi
   fi
   if [ -L "$_de" ] || [ ! -f "$_de" ]; then
-    refus "$_de n'est pas un fichier ordinaire : à renommer à la main"
+    refus "$_de is not a regular file: rename it by hand"
   elif [ -e "$_a" ] || [ -L "$_a" ]; then
-    refus "$_a existe déjà : $_de n'y est pas renommé, rien n'est écrasé"
+    refus "$_a already exists: $_de is not renamed to it, nothing is overwritten"
   else
     _b=$(bloquants "$_de" non; bloquants "$(dirname -- "$_de")" non)
-    if [ -n "$_b" ]; then refus "$_de : en ajout seul ou immuable, ou son répertoire : $(echo $_b)"; return 0; fi
+    if [ -n "$_b" ]; then refus "$_de: append-only or immutable, or its directory: $(echo $_b)"; return 0; fi
     if [ "$1" = aller ]; then
       echo "renommer $2 $_n/$_r $_n/$_rn" >> "$TMP/fichiers"
     else
@@ -985,21 +985,21 @@ prevoir_fichier() {
   fi
 }
 # renommer_fichiers: $TMP/fichiers, in the direction $SENS: on the way there once the paths and the drop-ins have
-# moved, on the way back before they move back. The memory says « renomme aller <file> » from before the rename
+# moved, on the way back before they move back. The memory says "renomme aller <file>" from before the rename
 # until retour has undone it; mv -n, and the old name gone after it, or it stops: nothing is overwritten.
 renommer_fichiers() {
   while read -r _s _f _de _a; do
     if [ "$_s" = oublier ]; then
       demarquer "$MEM_MOD" renomme "$_f"
-      journal "retour : $_de absent, rien à remettre sous $_a"
+      journal "way back: $_de absent, nothing to put back under $_a"
       continue
     fi
     [ "$_s" != renommer ] || marquer "$MEM_MOD" renomme aller "$_f"
     mv -n -T -- "$_de" "$_a" || echec "mv $_de $_a"
-    [ ! -e "$_de" ] && [ ! -L "$_de" ] || echec "$_a existe déjà : $_de n'y est pas renommé, rien n'est écrasé"
+    [ ! -e "$_de" ] && [ ! -L "$_de" ] || echec "$_a already exists: $_de is not renamed to it, nothing is overwritten"
     [ "$_s" = renommer ] || demarquer "$MEM_MOD" renomme "$_f"
-    dit "fichier renommé : $_de → $_a"
-    journal "renommé : $_de → $_a"
+    dit "file renamed: $_de → $_a"
+    journal "renamed: $_de → $_a"
   done < "$TMP/fichiers"
 }
 faire_avant() {
@@ -1015,10 +1015,10 @@ faire_avant() {
   [ $SUITE = non ] || echo "suite oui" >> "$TMP/lignes"
   _e=$(etat_de "$_m")
   case $_e in fait | relance) ;; *) _e=fait ;; esac
-  while read -r _f; do journal "à renommer absent sous ses deux noms : $_f ; rien à faire"; done < "$TMP/absents"
+  while read -r _f; do journal "file to rename, absent under both names: $_f; nothing to do"; done < "$TMP/absents"
   if [ ! -s "$TMP/a-faire" ] && [ ! -s "$TMP/fichiers" ]; then
     ecrire "$_m" "$_e"
-    dit "rien à faire pour $CIBLE"
+    dit "nothing to do for $CIBLE"
     exit 0
   fi
   ecrire "$_m" en-cours
@@ -1026,12 +1026,12 @@ faire_avant() {
   while read -r _k _s _de _a; do
     case $_k in
       dropin)
-        [ "$_s" != remplacer ] || rmdir -- "$_a" || echec "$_a non ôté"
+        [ "$_s" != remplacer ] || rmdir -- "$_a" || echec "$_a not removed"
         mv -T -- "$_de" "$_a" || echec "mv $_de $_a"
-        dit "drop-in de l'administrateur suivi : $_de → $_a"
-        journal "drop-in : $_de → $_a"
+        dit "administrator's drop-in moved: $_de → $_a"
+        journal "drop-in: $_de → $_a"
         for _f in $(grep -rl -e zcs-ng -e zcsng -- "$_a" 2> /dev/null); do
-          dit "à relire : $_f cite encore zcs-ng (l'ancien chemin reste un lien pendant la transition)"
+          dit "to review: $_f still names zcs-ng (the old path stays a link during the transition)"
         done
         _rel=oui
         ;;
@@ -1040,7 +1040,7 @@ faire_avant() {
           reprendre "$_k" "$_de" "$_a"
           continue
         fi
-        [ "$_s" != remplacer ] || { rmdir -- "$_a" && dit "répertoire vide ôté : $_a"; } || echec "$_a non ôté"
+        [ "$_s" != remplacer ] || { rmdir -- "$_a" && dit "empty directory removed: $_a"; } || echec "$_a not removed"
         deplacer "$_de" "$_a" oui "$([ "$_k" = chemin-ajout-seul ] && echo oui || echo non)"
         ;;
     esac
@@ -1048,18 +1048,18 @@ faire_avant() {
   renommer_fichiers
   [ $_rel = non ] || recharger
   changer_etat "$_m" "$_e"
-  dit "$CIBLE : fait"
+  dit "$CIBLE: done"
   exit 0
 }
 # apres: the extensions first (refused before anything changes), then links and units, once only.
 faire_apres() {
   _m=$(memoire "$CIBLE")
   _g=$(memoire global)
-  [ -f "$_m" ] || { dit "rien à faire pour $CIBLE"; exit 0; }
+  [ -f "$_m" ] || { dit "nothing to do for $CIBLE"; exit 0; }
   _etat=$(etat_de "$_m")
   case $_etat in
     fait | relance) ;;
-    *) erreur "refus : avant n'a pas abouti pour $CIBLE ($_etat)"; exit 1 ;;
+    *) erreur "refused: avant did not finish for $CIBLE ($_etat)"; exit 1 ;;
   esac
   lire_elements $(lire "$_m" elements)
   SENS=aller
@@ -1069,7 +1069,7 @@ faire_apres() {
   FAIT=non
   faire_extensions
   if [ "$_etat" = relance ]; then
-    [ $FAIT = oui ] || dit "rien à faire pour $CIBLE"
+    [ $FAIT = oui ] || dit "nothing to do for $CIBLE"
     exit 0
   fi
   _unites=$(lire "$_m" unite)
@@ -1079,9 +1079,9 @@ faire_apres() {
       du_module "${_l##*/}" "$_u" || continue
       _nl=$(neuf "$_l")
       [ ! -L "$_nl" ] || continue
-      mkdir -p -- "${_nl%/*}" && ln -s -- "$(neuf "$_t")" "$_nl" || echec "lien $_nl non fait"
-      dit "lien refait : $_nl → $(neuf "$_t")"
-      journal "lien refait : $_nl"
+      mkdir -p -- "${_nl%/*}" && ln -s -- "$(neuf "$_t")" "$_nl" || echec "link $_nl not made"
+      dit "link made again: $_nl → $(neuf "$_t")"
+      journal "link made again: $_nl"
     done
   done < "$TMP/liens"
   recharger
@@ -1093,12 +1093,12 @@ faire_apres() {
   _rc=0
   if [ $SYSTEMD = oui ] && [ -n "$_r" ]; then
     for _u in $(d_abord $_r) $(ensuite $_r); do
-      if systemctl start -- "$_u"; then dit "relancée : $_u"; else
-        erreur "$_u ne démarre pas : systemctl status $_u"
+      if systemctl start -- "$_u"; then dit "restarted: $_u"; else
+        erreur "$_u does not start: systemctl status $_u"
         _rc=2
       fi
     done
-    journal "relancées : $(echo $_r) (code $_rc)"
+    journal "restarted: $(echo $_r) (code $_rc)"
   fi
   [ $_rc != 0 ] || changer_etat "$_m" relance
   exit $_rc
@@ -1115,7 +1115,7 @@ actives_du_module() {
 faire_retour_module() {
   _m=$(memoire "$CIBLE")
   _g=$(memoire global)
-  [ -f "$_m" ] || { dit "rien à faire pour $CIBLE"; exit 0; }
+  [ -f "$_m" ] || { dit "nothing to do for $CIBLE"; exit 0; }
   lire_elements $(lire "$_m" elements)
   if [ "$(etat_de "$_m")" = retour ]; then
     # done, but for an extension left out of the window
@@ -1125,7 +1125,7 @@ faire_retour_module() {
     [ $REFUS = 0 ] || exit 1
     FAIT=non
     faire_extensions
-    [ $FAIT = oui ] || dit "rien à faire pour $CIBLE"
+    [ $FAIT = oui ] || dit "nothing to do for $CIBLE"
     exit 0
   fi
   prevoir_module retour
@@ -1140,8 +1140,8 @@ faire_retour_module() {
       du_module "${_l##*/}" "$_u" || continue
       _nl=$(neuf "$_l")
       if [ -L "$_nl" ] && [ "$(readlink -- "$_nl")" = "$(neuf "$_t")" ]; then
-        rm -f -- "$_nl" || echec "lien $_nl non ôté"
-        dit "lien ôté : $_nl"
+        rm -f -- "$_nl" || echec "link $_nl not removed"
+        dit "link removed: $_nl"
       fi
     done
   done < "$TMP/liens"
@@ -1150,19 +1150,19 @@ faire_retour_module() {
     case $_k in
       dropin)
         mv -T -- "$_a" "$_de" || echec "mv $_a $_de"
-        dit "drop-in remis : $_a → $_de"
-        journal "retour : drop-in $_a → $_de"
+        dit "drop-in put back: $_a → $_de"
+        journal "way back: drop-in $_a → $_de"
         ;;
       *)
         if [ "$_s" = reprendre ]; then
           reprendre "$_k" "$_de" "$_a"
           continue
         fi
-        [ ! -L "$_de" ] || rm -f -- "$_de" || echec "lien $_de non ôté"
+        [ ! -L "$_de" ] || rm -f -- "$_de" || echec "link $_de not removed"
         deplacer "$_a" "$_de" non "$([ "$_k" = chemin-ajout-seul ] && echo oui || echo non)"
         case $(dirname -- "$_a") in
           *fluid-ng* | *fluidng*) rmdir -- "$(dirname -- "$_a")" 2> /dev/null &&
-            dit "répertoire vide ôté : $(dirname -- "$_a")" ;;
+            dit "empty directory removed: $(dirname -- "$_a")" ;;
         esac
         ;;
     esac
@@ -1171,50 +1171,50 @@ faire_retour_module() {
   FAIT=non
   faire_extensions
   changer_etat "$_m" retour
-  dit "retour fait pour $CIBLE"
+  dit "way back done for $CIBLE"
   exit 0
 }
 dire_prevu() {
   if [ -s "$TMP/a-faire" ] || [ -s "$TMP/extensions" ] || [ -s "$TMP/fichiers" ]; then
-    while read -r _k _s _de _a; do dit "prévu : $_k ($_s) $_de → $_a"; done < "$TMP/a-faire"
-    while read -r _s _f _de _a; do dit "prévu : fichier ($_s) $_de → $_a, son chemin déplacé"; done < "$TMP/fichiers"
+    while read -r _k _s _de _a; do dit "planned: $_k ($_s) $_de → $_a"; done < "$TMP/a-faire"
+    while read -r _s _f _de _a; do dit "planned: file ($_s) $_de → $_a, once its path has moved"; done < "$TMP/fichiers"
   else
-    dit "prévu : rien"
+    dit "planned: nothing"
   fi
-  while read -r _f; do dit "prévu : $_f absent sous ses deux noms, rien à renommer"; done < "$TMP/absents"
+  while read -r _f; do dit "planned: $_f absent under both names, nothing to rename"; done < "$TMP/absents"
   while read -r _k _de _r; do
     case $_k in
-      refaire) dit "prévu : extension $_de refaite sous ${_r%% *} (fenêtre), une fois le jar neuf posé" ;;
-      viser) dit "prévu : extension $_de gardée sous son nom, ses liens visés vers le nom neuf de leur cible" ;;
-      laisser) dit "prévu : extension $_de laissée (hors de la fenêtre)" ;;
+      refaire) dit "planned: extension $_de made again under ${_r%% *} (window), once the new jar is installed" ;;
+      viser) dit "planned: extension $_de kept under its name, its links aimed at the new name of their target" ;;
+      laisser) dit "planned: extension $_de left (out of the window)" ;;
     esac
   done < "$TMP/extensions"
 }
 
 # --- main
-[ $# -ge 1 ] || usage "verbe manquant"
+[ $# -ge 1 ] || usage "missing verb"
 VERBE=$1
 shift
 case $VERBE in
-  global) [ $# -eq 0 ] || usage "global ne prend rien" ; CIBLE=global ;;
+  global) [ $# -eq 0 ] || usage "global takes no argument" ; CIBLE=global ;;
   avant | etat | apres | retour | suite)
-    [ $# -ge 1 ] || usage "$VERBE sans cible"
+    [ $# -ge 1 ] || usage "$VERBE without a target"
     CIBLE=$1
     shift
     if [ "$CIBLE" = global ]; then
       [ "$VERBE" = etat ] || [ "$VERBE" = retour ] || usage "$VERBE global"
-      [ $# -eq 0 ] || usage "$VERBE global ne prend rien"
+      [ $# -eq 0 ] || usage "$VERBE global takes no argument"
     else
       # zimbra-onlyoffice keeps its name, but carries a unit that is renamed.
       case $CIBLE in
-        fluid-ng-?* | zimbra-?*) nom_valide "$CIBLE" || usage "paquet : $CIBLE" ;;
-        *) usage "paquet : $CIBLE" ;;
+        fluid-ng-?* | zimbra-?*) nom_valide "$CIBLE" || usage "package: $CIBLE" ;;
+        *) usage "package: $CIBLE" ;;
       esac
-      case $VERBE in apres | retour | suite) [ $# -eq 0 ] || usage "$VERBE ne prend que le paquet" ;; esac
+      case $VERBE in apres | retour | suite) [ $# -eq 0 ] || usage "$VERBE takes the package only" ;; esac
       lire_elements "$@"
     fi
     ;;
-  *) usage "verbe inconnu : $VERBE" ;;
+  *) usage "unknown verb: $VERBE" ;;
 esac
 MEM_MOD=$(memoire "$CIBLE")
 SENS=aller
@@ -1222,9 +1222,9 @@ SUITE=non
 # suite says no by 1: its refusal is 3.
 CODE_REFUS=1
 [ "$VERBE" != suite ] || CODE_REFUS=3
-[ "$(id -u)" = 0 ] || { erreur "à lancer en root"; exit $CODE_REFUS; }
-exec 9>> "$VERROU" || { erreur "$VERROU non ouvert"; exit $CODE_REFUS; }
-flock -w 600 9 || { erreur "un autre $NOM tient $VERROU depuis dix minutes"; exit $CODE_REFUS; }
+[ "$(id -u)" = 0 ] || { erreur "must run as root"; exit $CODE_REFUS; }
+exec 9>> "$VERROU" || { erreur "$VERROU not opened"; exit $CODE_REFUS; }
+flock -w 600 9 || { erreur "another $NOM has held $VERROU for ten minutes"; exit $CODE_REFUS; }
 TMP=$(mktemp -d) || { erreur "mktemp"; exit $CODE_REFUS; }
 trap 'rm -rf -- "$TMP"' EXIT
 trap 'exit 130' HUP INT TERM
@@ -1233,8 +1233,8 @@ case $VERBE:$CIBLE in
   global:*) faire_global ;;
   etat:global)
     prevoir_global
-    dit "prévu : utilisateurs [$(echo $UTILISATEURS)], groupes [$(echo $GROUPES)], en marche [$(echo $ACTIVES)]," \
-      "liens [$(echo $LIENS)], rotations [$(echo $ROT_A)]"
+    dit "planned: users [$(echo $UTILISATEURS)], groups [$(echo $GROUPES)], running [$(echo $ACTIVES)]," \
+      "links [$(echo $LIENS)], rotations [$(echo $ROT_A)]"
     exit $REFUS
     ;;
   retour:global) faire_retour_global ;;
@@ -1245,11 +1245,11 @@ case $VERBE:$CIBLE in
     _e=$(etat_de "$MEM_MOD")
     case $_e in
       fait | relance) ;;
-      '') refus "rien dans la mémoire de $CIBLE : avant n'a pas tourné pour lui"; exit 3 ;;
-      *) refus "avant n'a pas abouti pour $CIBLE ($_e)"; exit 3 ;;
+      '') refus "nothing in the memory of $CIBLE: avant did not run for it"; exit 3 ;;
+      *) refus "avant did not finish for $CIBLE ($_e)"; exit 3 ;;
     esac
-    if lire "$MEM_MOD" suite | grep -qx oui; then dit "$CIBLE prend la suite de son module zcs-ng-*"; exit 0; fi
-    dit "$CIBLE : première installation, aucun module zcs-ng-* trouvé avant lui"
+    if lire "$MEM_MOD" suite | grep -qx oui; then dit "$CIBLE takes over from its zcs-ng-* module"; exit 0; fi
+    dit "$CIBLE: first installation, no zcs-ng-* module found before it"
     exit 1
     ;;
   etat:*)

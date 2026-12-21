@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Construit fluid-ng-front, le webmail, à partir d'un arbre de fluid-ng-front.
+"""Builds fluid-ng-front, the webmail, from a fluid-ng-front tree.
 
-Usage : python3 -I front/paquet/construire.py <arbre fluid-ng-front> <répertoire_sortie>
+Usage: python3 -I front/paquet/construire.py <fluid-ng-front tree> <output_directory>
 
-L'arbre doit être propre et au commit de source.json, et la chaîne Go celle de source.json : deux
-constructions doivent donner les mêmes octets. Le binaire est comparé à sha256_binaire, puis rangé
-sous usr/lib/fluid-ng-front avec racine/ et debian/. Sortie : le .deb, un rapport JSON et une SBOM.
-Date des fichiers : source_date_epoch de source.json, qui vaut le %ct du commit épinglé (obligatoire ; avec
-.git, égale au %ct de HEAD ; SOURCE_DATE_EPOCH, s'il est posé, doit lui être égale). Sans .git (arbre livré
-sans historique), l'arbre n'est pas comparé au commit : seules les sommes de source.json gardent le
-contenu. Voir outils/deb.py.
+The tree must be clean and at the commit of source.json, and the Go toolchain that of source.json: two
+builds must give the same bytes. The binary is compared to sha256_binaire, then placed
+under usr/lib/fluid-ng-front with racine/ and debian/. Output: the .deb, a JSON report and an SBOM.
+Date of the files: source_date_epoch of source.json, which is the %ct of the pinned commit (mandatory; with
+.git, equal to the %ct of HEAD; SOURCE_DATE_EPOCH, if set, must be equal to it). Without .git (tree delivered
+without history), the tree is not compared to the commit: only the sums of source.json guard the
+content. See outils/deb.py.
 
-Il s'appuie sur outils/deb.py, à la racine de ce dépôt. Les modules viennent de vendor/, dans l'arbre : sans lui, rien ne se construit.
-Le binaire porte le commit de source.json (-X main.commit) : c'est lui que le lien « Code source »
-nomme, la construction ne gardant pas celui de git (-buildvcs=false). Il porte aussi la version de
-source.json (-X main.version), que l'aide montre à l'utilisateur connecté.
+Like fluid-ng-eas and fluid-ng-admin, it relies on outils/deb.py of zcs-ng: this directory goes in
+paquets/ of zcs-ng. The modules come from vendor/, in the tree: without it, nothing builds.
+The binary carries the commit of source.json (-X main.commit): it is the one the "Code source" link
+names, the build not keeping git's (-buildvcs=false). It also carries the version of
+source.json (-X main.version), which the help shows to the signed-in user.
 """
 import hashlib
 import io
@@ -42,11 +43,11 @@ PREFIXES_ADMIS = ("usr/lib/fluid-ng-front/", "usr/sbin/fluid-ng-front-config", "
 
 
 def hors_ligne(arbre, cache):
-    """Sans réseau (docs/fabrication.md) : la chaîne du poste, et les modules de vendor/. Le cache de
-    modules est vide : un module absent de vendor/ arrête la construction au lieu d'être pris dans
-    celui du poste."""
+    """Without network (docs/fabrication.md): the machine's toolchain, and the modules of vendor/. The module
+    cache is empty: a module missing from vendor/ stops the build instead of being taken from
+    the machine's."""
     if not (arbre / "vendor" / "modules.txt").is_file():
-        raise SystemExit(f"{arbre} : vendor/modules.txt absent, les modules ne viendraient pas de l'arbre")
+        raise SystemExit(f"{arbre}: vendor/modules.txt missing, the modules would not come from the tree")
     return {"GOTOOLCHAIN": "local", "GOPROXY": "off", "GOFLAGS": "-mod=vendor", "GOMODCACHE": str(cache)}
 
 
@@ -59,7 +60,7 @@ def controler_arbre(arbre, env):
     deb.controler_commit(arbre, SOURCE, env)
     go = sortie_de(arbre, env, "go", "env", "GOVERSION")
     if go != SOURCE["go"]:
-        raise SystemExit(f"chaîne {go}, attendue {SOURCE['go']} (source.json)")
+        raise SystemExit(f"toolchain {go}, expected {SOURCE['go']} (source.json)")
 
 
 def construire_binaire(arbre, env, sortie):
@@ -68,21 +69,21 @@ def construire_binaire(arbre, env, sortie):
               CGO_ENABLED="0", GOOS="linux", GOARCH="amd64")
     empreinte = deb.sha256(sortie)
     if empreinte != SOURCE["sha256_binaire"]:
-        raise SystemExit(f"binaire : SHA-256 {empreinte}, attendu {SOURCE['sha256_binaire']} (source.json)")
+        raise SystemExit(f"binary: SHA-256 {empreinte}, expected {SOURCE['sha256_binaire']} (source.json)")
     return empreinte
 
 
 def htmx_version(arbre):
-    """La version de l'htmx que le binaire embarque (go:embed), lue dans le fichier même."""
+    """The version of htmx the binary embeds (go:embed), read in the file itself."""
     texte = (arbre / "internal/web/static/htmx.min.js").read_text(encoding="utf-8")
     trouve = re.findall(r'version:"([0-9]+\.[0-9]+\.[0-9]+)"', texte)
     if len(set(trouve)) != 1:
-        raise SystemExit(f"internal/web/static/htmx.min.js : version de htmx illisible ({trouve})")
+        raise SystemExit(f"internal/web/static/htmx.min.js: htmx version unreadable ({trouve})")
     return trouve[0]
 
 
 def sbom(arbre, env, binaire, version):
-    """CycloneDX minimale : les modules réellement liés dans le binaire, et l'htmx qu'il embarque."""
+    """Minimal CycloneDX: the modules actually linked into the binary, and the htmx it embeds."""
     composants = [{"type": "library", "name": "go", "version": SOURCE["go"].removeprefix("go"), "purl": f"pkg:golang/stdlib@{SOURCE['go']}"}]
     for ligne in sortie_de(arbre, env, "go", "version", "-m", str(binaire)).splitlines():
         champs = ligne.split()
@@ -96,11 +97,11 @@ def sbom(arbre, env, binaire, version):
 
 
 def copyright_texte(arbre, env):
-    """L'AGPL du front, puis la licence de chaque module lié (vendor/) et celle de Go : les licences BSD
-    et MIT demandent que leur texte accompagne le binaire."""
-    blocs = [f"fluid-ng-front : {SOURCE['depot']}, commit {SOURCE['commit']}.\n"
-             "Licence : AGPL-3.0-or-later, texte ci-dessous. Les composants tiers, leurs versions et leurs\n"
-             "usages : THIRD_PARTY.md, à côté de ce fichier.\n\n" + (arbre / "LICENSE").read_text(encoding="utf-8")]
+    """The front's AGPL, then the license of each linked module (vendor/) and Go's: the BSD
+    and MIT licenses require their text to accompany the binary."""
+    blocs = [f"fluid-ng-front: {SOURCE['depot']}, commit {SOURCE['commit']}.\n"
+             "License: AGPL-3.0-or-later, text below. The third-party components, their versions and their\n"
+             "uses: THIRD_PARTY.md, next to this file.\n\n" + (arbre / "LICENSE").read_text(encoding="utf-8")]
     for ligne in (arbre / "vendor" / "modules.txt").read_text(encoding="utf-8").splitlines():
         champs = ligne.split()
         if len(champs) != 3 or champs[0] != "#":
@@ -108,17 +109,17 @@ def copyright_texte(arbre, env):
         module, version = champs[1], champs[2]
         textes = sorted(p for p in (arbre / "vendor" / module).glob("LICENSE*") if p.is_file())
         if not textes:
-            raise SystemExit(f"{module} : aucune licence dans vendor/")
+            raise SystemExit(f"{module}: no license in vendor/")
         blocs.append(f"{module} {version} ({textes[0].name})\n\n" + textes[0].read_text(encoding="utf-8"))
-    # La licence des auteurs de Go, celle de la bibliothèque standard : prise dans vendor/ plutôt que
-    # dans la chaîne du poste, qui ne la range pas toujours, pour que deux postes donnent les mêmes octets.
-    blocs.append(f"Go {SOURCE['go']}, bibliothèque standard : la licence des auteurs de Go, la même que "
+    # The Go authors' license, the standard library's: taken from vendor/ rather than from
+    # the machine's toolchain, which does not always ship it, so that two machines give the same bytes.
+    blocs.append(f"Go {SOURCE['go']}, standard library: the Go authors' license, the same as "
                  "golang.org/x/net\n\n" + (arbre / "vendor" / "golang.org" / "x" / "net" / "LICENSE").read_text(encoding="utf-8"))
     return ("\n" + "-" * 72 + "\n\n").join(blocs).encode()
 
 
 class Archive:
-    """data.tar en écriture : parents émis avant leur contenu, racine comprise, md5sums tenu à jour."""
+    """data.tar being written: parents emitted before their content, root included, md5sums kept up to date."""
 
     def __init__(self, tar, mtime):
         self.tar, self.mtime = tar, mtime
@@ -175,7 +176,7 @@ def main():
         mtime = deb.date_sources(arbre, SOURCE, env)
         empreinte = construire_binaire(arbre, env, tmp / "fluid-ng-front")
         nomenclature = sbom(arbre, env, tmp / "fluid-ng-front", version)
-        # Le cache de modules de go est en lecture seule : le rendre effaçable pour le nettoyage.
+        # Go's module cache is read-only: make it erasable for the cleanup.
         for p in (tmp / "modules").rglob("*"):
             p.chmod(0o700 if p.is_dir() else 0o600)
         data_zst, control_xz = tmp / "data.tar.zst", tmp / "control.tar.xz"
@@ -190,7 +191,7 @@ def main():
 
         hors_perimetre = [n for n in archive.md5sums if not n.startswith(PREFIXES_ADMIS)]
         if hors_perimetre:
-            raise SystemExit(f"fichiers hors périmètre : {hors_perimetre[:5]}")
+            raise SystemExit(f"files out of scope: {hors_perimetre[:5]}")
 
         controle = (ICI / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=SOURCE["mainteneur"], depot=SOURCE["depot"], commit=SOURCE["commit"],

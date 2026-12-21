@@ -1,17 +1,17 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# fluid-ng-spell : après suppression. Le module n'a pas d'état : purge ne retire que sa configuration,
-# l'adresse d'avant comprise, et son compte.
+# fluid-ng-spell: after removal. The module has no state: purge removes only its configuration,
+# the previous address included, and its account.
 set -e
 
-# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+# An aborted installation or update touches nothing: the previous state, the old package's, stays.
 case "$1" in
   abort-install|abort-upgrade) exit 0 ;;
 esac
 
 case "$1" in
   remove|purge)
-    # si prerm n'a pas pu la retirer : plus aucune commande ne le fera ensuite
+    # if prerm could not remove it: no command would do it afterwards
     rm -f /etc/fluid-ng-spell/fluid-ng-spell.conf
     ;;
 esac

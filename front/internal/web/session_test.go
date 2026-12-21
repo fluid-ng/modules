@@ -207,10 +207,14 @@ func TestWithoutSessionToSignIn(t *testing.T) {
 	if res.StatusCode != http.StatusUnauthorized || res.Header.Get("HX-Redirect") != "/ng/connexion" {
 		t.Errorf("htmx sans session : %d, HX-Redirect %q", res.StatusCode, res.Header.Get("HX-Redirect"))
 	}
+	// RFC 9110, 15.5.2: a 401 carries a challenge; a session has no registered scheme, the front names its own.
+	if got := res.Header.Get("WWW-Authenticate"); got != `Session realm="webmail"` {
+		t.Errorf("401 sans défi : WWW-Authenticate = %q", got)
+	}
 	res, _ = submit(t, h, http.MethodPost, "/ng/d/2/m/1/action", map[string]string{cookieCSRF: tokenCSRFTest},
 		url.Values{"op": {"read"}}, map[string]string{"X-CSRF-Token": tokenCSRFTest, "HX-Request": "true"})
-	if res.StatusCode != http.StatusUnauthorized {
-		t.Errorf("action sans session : %d", res.StatusCode)
+	if res.StatusCode != http.StatusUnauthorized || res.Header.Get("WWW-Authenticate") == "" {
+		t.Errorf("action sans session : %d, défi %q", res.StatusCode, res.Header.Get("WWW-Authenticate"))
 	}
 	// Static files are still served: the login page needs them.
 	if res, _ := submit(t, h, http.MethodGet, "/ng/static/front.css", nil, nil, nil); res.StatusCode != http.StatusOK {
@@ -285,7 +289,7 @@ func TestSignIn(t *testing.T) {
 
 	// Wrong password: message, address kept, no session.
 	res, body := submit(t, h, http.MethodPost, "/ng/connexion", csrf, form("faux", ""), nil)
-	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "Adresse ou mot de passe incorrect") ||
+	if res.StatusCode != http.StatusUnauthorized || res.Header.Get("WWW-Authenticate") == "" || !strings.Contains(body, "Adresse ou mot de passe incorrect") ||
 		!strings.Contains(body, `value="camille.bernard@exemple.fr"`) || cookie(res, cookieSession) != nil {
 		t.Errorf("mauvais mot de passe : %d, cookie %v", res.StatusCode, cookie(res, cookieSession))
 	}

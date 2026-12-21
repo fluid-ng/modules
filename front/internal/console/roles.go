@@ -192,7 +192,7 @@ func (s *Server) createRole(w http.ResponseWriter, r *http.Request, se *session)
 	if len(rights) > 0 {
 		planned["droits"] = rights
 	}
-	who := &Who{ID: se.who.ID, Name: se.who.Name}
+	who := &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}
 	// The intention says the group and the rights to come, before the server is asked.
 	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: who, Session: sessionHash(se.id), IP: se.ip, Agent: agent(r),
 		Action: "role.create", SOAP: []string{"CreateDistributionList"}, Target: &Target{Type: "dl", Name: in.Address}, After: planned})
@@ -337,7 +337,7 @@ func (s *Server) changeMember(w http.ResponseWriter, r *http.Request, se *sessio
 		before = map[string]any{"membres": g.Members}
 	}
 	// The intention says the member and the members before, before the server is asked.
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: action, SOAP: []string{soap}, Target: &Target{Type: "dl", ID: g.ID, Name: g.Name},
 		Before: before, After: map[string]any{"membre": a.Name}})
 	if err != nil {

@@ -59,9 +59,9 @@ func TestComposeOffersSendArchive(t *testing.T) {
 	for _, u := range []string{"/ng/nouveau?type=r&m=33", "/ng/nouveau?type=f&m=2"} {
 		_, body := get(t, h, u, in)
 		menu := body[strings.Index(body, `id="r-menu"`):]
-		if !strings.Contains(body, `data-archivable>`) || !strings.Contains(body, `<button class="envoyer" type="submit">Envoyer<kbd>⌘↵</kbd>`) ||
+		if !strings.Contains(body, `data-archivable>`) || !strings.Contains(body, `<button class="envoyer" type="submit">Envoyer<kbd class="r-touche" hidden>⌘↵</kbd>`) ||
 			!strings.HasPrefix(strings.TrimSpace(menu[strings.Index(menu, ">")+1:]), `<button type="button" data-envoyer="archiver"`) ||
-			!strings.Contains(menu, "Envoyer et archiver<kbd>⌘⇧↵</kbd></button>") || !strings.Contains(menu, `<hr class="menu-sep">`) {
+			!strings.Contains(menu, `Envoyer et archiver<kbd class="r-touche" hidden>⌘⇧↵</kbd></button>`) || !strings.Contains(menu, `<hr class="menu-sep">`) {
 			t.Errorf("%s : pas d'« Envoyer et archiver » en tête du menu", u)
 		}
 	}
@@ -72,8 +72,8 @@ func TestComposeOffersSendArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body := get(t, h, "/ng/nouveau?type=r&m=33", in)
-	if !strings.Contains(body, `<button class="envoyer" type="submit" data-archiver>Envoyer et archiver<kbd>⌘⇧↵</kbd>`) ||
-		!strings.Contains(body, `<button type="button" data-envoyer="simple">Envoyer<kbd>⌘↵</kbd>`) {
+	if !strings.Contains(body, `<button class="envoyer" type="submit" data-archiver>Envoyer et archiver<kbd class="r-touche" hidden>⌘⇧↵</kbd>`) ||
+		!strings.Contains(body, `<button type="button" data-envoyer="simple">Envoyer<kbd class="r-touche" hidden>⌘↵</kbd>`) {
 		t.Error("bouton principal « Envoyer et archiver » absent")
 	}
 	if _, body = get(t, h, "/ng/nouveau", in); strings.Contains(body, "data-archiver") {
@@ -200,7 +200,7 @@ func TestArchivingSetting(t *testing.T) {
 	if f, _ := account.Thread(ctx, "1", ""); f == nil || f.FolderID != "257" {
 		t.Errorf("archivée ailleurs : %+v", f)
 	}
-	_, page = get(t, h, "/ng/d/2", map[string]string{"Cookie": "front_reglages=1--a-257--"})
+	_, page = get(t, h, "/ng/d/2", map[string]string{"Cookie": "front_reglages=1--a-257--1-"})
 	if !strings.Contains(page, `href="/ng/d/257" title="Projets" data-dossier="archive"`) || !strings.Contains(page, `href="/ng/d/archive" title="Archives" data-dossier="folder"`) {
 		t.Errorf("colonne : Projets n'a pas pris la place d'Archives")
 	}
@@ -243,18 +243,20 @@ func TestArchiveRules(t *testing.T) {
 	if !thread("33").QuickArchive() || thread(owner+":300").QuickArchive() || (View{}).QuickArchive() {
 		t.Error("réponse rapide : archivage offert à tort")
 	}
-	// The session's copy: six parts, a folder by its number, the small calendar « 1 » or « 0 », the
+	// The session's copy: eight parts (the shortcuts' « 1 » or « 0 » before the folders), the seven of an earlier copy read again; six parts, a folder by its number, the small calendar « 1 » or « 0 », the
 	// folders folded, else read again; the five parts of an earlier copy too.
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	share := "b2a1c3d4-0000-4000-8000-00000000abcd:300"
-	for v, want := range map[string]bool{"1--a-257-0--": true, "0-dessus-e--1--": true, "1--a-abc-0--": false, "1--x--0--": false, "1--e--0-vert-": true, "1--e--0-mauve-": false,
+	for v, want := range map[string]bool{"1--a-257-0--1-": true, "0-dessus-e--1--1-": true, "1--a-abc-0--1-": false, "1--x--0--1-": false, "1--e--0-vert-1-": true, "1--e--0-mauve-1-": false,
+		"1--e--0--0-": true, "1--e--0--2-": false, "1--a-257-0--": false, "1--e--0-vert-": false,
 		"1--a-257-0-": false, "1--a-0-": false,
-		"1--a-257-0": false, "1--a-257": false, "0-dessus-e-": false, "1--a-257-2-": false, "1--e--0--257." + share: true, "1--e--0--257.x": false,
-		"1--e--0--257..300": false} {
+		"1--a-257-0": false, "1--a-257": false, "0-dessus-e-": false, "1--a-257-2-": false, "1--e--0--1-257." + share: true, "1--e--0--1-257.x": false,
+		"1--e--0--1-257..300": false} {
 		r.Header.Set("Cookie", cookieFront+"="+v)
-		if p, known := frontKept(r); known != want || (want && v == "1--a-257-0--" && !reflect.DeepEqual(p, mail.FrontPrefs{SendArchive: true, ArchiveFolder: "257"})) ||
-			(want && v == "0-dessus-e--1--" && !reflect.DeepEqual(p, mail.FrontPrefs{QuickOff: true, QuickPlace: "dessus", MiniCalendar: true})) ||
-			(want && v == "1--e--0-vert-" && p.Color != "vert") ||
+		if p, known := frontKept(r); known != want || (want && v == "1--a-257-0--1-" && !reflect.DeepEqual(p, mail.FrontPrefs{SendArchive: true, ArchiveFolder: "257"})) ||
+			(want && v == "0-dessus-e--1--1-" && !reflect.DeepEqual(p, mail.FrontPrefs{QuickOff: true, QuickPlace: "dessus", MiniCalendar: true})) ||
+			(want && v == "1--e--0-vert-1-" && p.Color != "vert") ||
+			(want && v == "1--e--0--0-" && !p.NoKeys) ||
 			(want && strings.HasSuffix(v, share) && !reflect.DeepEqual(p.Folded, []string{"257", share})) {
 			t.Errorf("copie %q : %v %+v", v, known, p)
 		}

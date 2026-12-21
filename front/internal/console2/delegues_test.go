@@ -62,7 +62,7 @@ func TestADelegateIsNamedByTheAddressOfItsAccountAfterAConfirmationAndAProof(t *
 	// A found one: the confirmation, and no gesture yet.
 	resp, conf := rg.post("/admin/domaines/d1/delegues", tok, url.Values{"adresse": {" ANN@own.example "}})
 	if resp.StatusCode != http.StatusOK || !strings.Contains(conf, "ann@own.example") || !strings.Contains(conf, `name="compte" value="a1"`) ||
-		!strings.Contains(conf, "/admin/domaines/d1/delegues/nommer") || !strings.Contains(conf, "You will be asked for your password and a code again.") {
+		!strings.Contains(conf, "/admin/domaines/d1/delegues/nommer") || !strings.Contains(conf, "You will be asked for your password again.") {
 		t.Fatalf("confirmation = %d %.1200s", resp.StatusCode, conf)
 	}
 	if hits(rg, "delegate-add") != 0 {

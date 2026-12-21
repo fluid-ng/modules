@@ -1,7 +1,7 @@
-# fluid-ng-admin-acme : le socket du défi HTTP-01, tenu par systemd (defi.sock). nginx y relaie
-# /.well-known/acme-challenge/ ; l'agent n'y répond qu'au jeton d'une commande en cours ou d'une
-# sonde, pour l'un de ses noms. Il est à fluid-ng-acme:zimbra en 0660 : le groupe de nginx. L'agent le
-# reconnaît à son nom, defi. Ni activé ni démarré par le paquet : voir fluid-ng-admin-config
+# fluid-ng-admin-acme: the HTTP-01 challenge socket, held by systemd (defi.sock). nginx relays
+# /.well-known/acme-challenge/ to it; the agent answers there only to the token of an order in progress or of a
+# probe, for one of its names. It belongs to fluid-ng-acme:zimbra in 0660: nginx's group. The agent
+# recognises it by its name, defi. Neither enabled nor started by the package: see fluid-ng-admin-config
 # (docs/admin/certificats.md, § 3.4).
 [Unit]
 Description=fluid-ng-admin-acme: socket of the HTTP-01 challenge

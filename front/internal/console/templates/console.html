@@ -30,7 +30,7 @@
     {{if .Reach.Services}}<a href="{{p "/services"}}" {{if eq .Section "services"}}aria-current="page"{{end}}>{{.L.T "Services"}}</a>{{end}}
     {{if .Reach.Queues}}<a href="{{p "/files"}}" {{if eq .Section "files"}}aria-current="page"{{end}}>{{.L.T "Mail queues"}}</a>{{end}}
     {{if .Who.Global}}<a href="{{p "/modules"}}" {{if eq .Section "modules"}}aria-current="page"{{end}}>{{.L.T "Fluid-NG modules"}}</a>{{end}}
-    {{if and .Who.Global .GW}}<a href="{{p "/mcp"}}" {{if eq .Section "mcp"}}aria-current="page"{{end}}>{{.L.T "MCP"}}</a>{{end}}
+    {{if and (or .Who.Global .Who.Delegated) .GW}}<a href="{{p "/mcp"}}" {{if eq .Section "mcp"}}aria-current="page"{{end}}>{{.L.T "MCP"}}</a>{{end}}
     {{if .Who.Global}}<a href="{{p "/droits"}}" {{if eq .Section "droits"}}aria-current="page"{{end}}>{{.L.T "Global rights"}}</a>{{end}}
   </nav>
   <div class="qui">

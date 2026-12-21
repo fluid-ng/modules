@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+<key>PayloadContent</key>
+<array>
+<dict>
+<key>PayloadType</key><string>com.apple.mail.managed</string>
+<key>PayloadVersion</key><integer>1</integer>
+<key>PayloadIdentifier</key><string>zcs-ng.messagerie.b5660b9bc8bdecf2</string>
+<key>PayloadUUID</key><string>EDB855F0-C318-8441-A1DF-A3F1831520E2</string>
+<key>PayloadDisplayName</key><string>Messagerie — c@exemple.fr</string>
+<key>EmailAccountDescription</key><string>c@exemple.fr</string>
+<key>EmailAccountType</key><string>EmailTypeIMAP</string>
+<key>EmailAddress</key><string>c@exemple.fr</string>
+<key>IncomingMailServerAuthentication</key><string>EmailAuthPassword</string>
+<key>IncomingMailServerHostName</key><string>imap.exemple.fr</string>
+<key>IncomingMailServerPortNumber</key><integer>993</integer>
+<key>IncomingMailServerUseSSL</key><true/>
+<key>IncomingMailServerUsername</key><string>c@exemple.fr</string>
+<key>IncomingPassword</key><string>mdp-app</string>
+<key>OutgoingMailServerAuthentication</key><string>EmailAuthPassword</string>
+<key>OutgoingMailServerHostName</key><string>smtp.exemple.fr</string>
+<key>OutgoingMailServerPortNumber</key><integer>587</integer>
+<key>OutgoingMailServerUseSSL</key><true/>
+<key>OutgoingMailServerUsername</key><string>c@exemple.fr</string>
+<key>OutgoingPassword</key><string>mdp-app</string>
+</dict>
+</array>
+<key>PayloadType</key><string>Configuration</string>
+<key>PayloadVersion</key><integer>1</integer>
+<key>PayloadIdentifier</key><string>zcs-ng.messagerie.e29c674b903cb67d</string>
+<key>PayloadUUID</key><string>B6ED547B-D30E-8FC7-AA4D-7BD6D7CE8703</string>
+<key>PayloadDisplayName</key><string>Fluid-NG — messagerie de c@exemple.fr</string>
+<key>PayloadDescription</key><string>Le compte c@exemple.fr (IMAP et SMTP) pour « Appareil », avec un mot de passe d’application propre à cet appareil.</string>
+<key>PayloadOrganization</key><string>exemple.fr</string>
+<key>PayloadRemovalDisallowed</key><false/>
+</dict>
+</plist>

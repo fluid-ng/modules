@@ -314,7 +314,7 @@ func (s *Server) queueAction(w http.ResponseWriter, r *http.Request, se *session
 	}
 	detail := map[string]any{"file": queue, "id": id, "de": m.From, "a": m.To, "raison": m.Reason}
 	// The intention says which message, before the server is asked.
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: what.Action, SOAP: []string{"MailQueueAction"}, Target: &Target{Type: "server", Name: server},
 		After: detail})
 	if err != nil {
@@ -363,7 +363,7 @@ func (s *Server) queueFlush(w http.ResponseWriter, r *http.Request, se *session)
 		return
 	}
 	detail := map[string]any{"file": "deferred", "messages": n}
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: "queue.requeue_all", SOAP: []string{"MailQueueFlush"}, Target: &Target{Type: "server", Name: server},
 		After: detail})
 	if err != nil {

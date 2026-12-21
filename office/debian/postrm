@@ -2,7 +2,7 @@
 # fluid-ng-office: after removal.
 set -e
 
-# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+# An aborted installation or upgrade touches nothing: the previous state, the old package's, stays.
 case "$1" in
   abort-install|abort-upgrade) exit 0 ;;
 esac
@@ -24,10 +24,10 @@ case "$1" in
     # certificate deleted below, and the next nginx reload would fail for the whole proxy.
     if [ -f /etc/fluid-ng/nginx.d/fluid-ng-office.https.conf ]; then
       rm -f /etc/fluid-ng/nginx.d/fluid-ng-office.https.conf
-      echo "fluid-ng-office : route /ds/ retirée ; elle vaut jusqu'au prochain rechargement du proxy (zmproxyctl reload)" >&2
+      echo "fluid-ng-office: /ds/ route removed; it holds until the proxy next reloads (zmproxyctl reload)" >&2
     fi
     if [ -f /etc/fluid-ng-front/options.conf ] && grep -q '^# fluid-ng-office-config' /etc/fluid-ng-front/options.conf; then
-      echo "fluid-ng-office : les lignes FRONT_OFFICE restent dans /etc/fluid-ng-front/options.conf : les retirer, puis fluid-ng-front-config install" >&2
+      echo "fluid-ng-office: the FRONT_OFFICE lines stay in /etc/fluid-ng-front/options.conf: remove them, then fluid-ng-front-config install" >&2
     fi
     rm -rf /etc/fluid-ng-office
     ;;

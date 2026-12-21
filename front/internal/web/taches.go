@@ -327,14 +327,15 @@ func (s *Server) formTask(v *TasksView, t mail.Task, newItem bool, action string
 	return f
 }
 
-// newTask displays the empty form.
+// newTask displays the empty form. In a list that is read-only it is a 403 (RFC 9110, 15.5.4), not a 422: a GET has no content
+// to process (15.5.21).
 func (s *Server) newTask(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.loadTasks(w, r, r.PathValue("liste"), mail.ReadFilterTasks(r.URL.Query().Get("f")))
 	if !ok {
 		return
 	}
 	if !v.Editable() {
-		s.refuse(w, r, lang(r).T("You cannot add a task here."))
+		s.refuseWith(w, r, http.StatusForbidden, lang(r).T("You cannot add a task here."))
 		return
 	}
 	t := mail.Task{ListID: v.List.ID, Status: mail.StatusToDo, Priority: mail.PriorityNormal}
@@ -429,14 +430,14 @@ func mailNotes(l *i18n.Lang, m *mail.Message) string {
 	return l.Tf("From: %s <%s>\nDate: %s\nSubject: %s", m.From, m.Email, dateAbsolute(l, m.Date), m.Subject) + "\n\n" + body
 }
 
-// editTask displays a task's form.
+// editTask displays a task's form. In a read-only list: 403 (RFC 9110, 15.5.4), as newTask.
 func (s *Server) editTask(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.loadTasks(w, r, r.PathValue("liste"), mail.ReadFilterTasks(r.URL.Query().Get("f")))
 	if !ok {
 		return
 	}
 	if !v.Editable() {
-		s.refuse(w, r, lang(r).T("You cannot edit this task."))
+		s.refuseWith(w, r, http.StatusForbidden, lang(r).T("You cannot edit this task."))
 		return
 	}
 	t, err := s.store.Task(r.Context(), r.PathValue("id"))

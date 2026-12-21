@@ -30,6 +30,9 @@ func TestFrontPrefs(t *testing.T) {
 		{meta(map[string]any{"miniCalendrier": "oui"}), mail.FrontPrefs{MiniCalendar: true}},
 		{meta(map[string]any{"miniCalendrier": "non"}), mail.FrontPrefs{}},
 		{meta(map[string]any{"miniCalendrier": "1"}), mail.FrontPrefs{}},
+		{meta(map[string]any{"touches": "off"}), mail.FrontPrefs{NoKeys: true}},
+		{meta(map[string]any{"touches": "on"}), mail.FrontPrefs{}},
+		{meta(map[string]any{"touches": "non"}), mail.FrontPrefs{}},
 		{meta(map[string]any{"couleur": "vert"}), mail.FrontPrefs{Color: "vert"}},
 		{meta(map[string]any{"couleur": "bleu"}), mail.FrontPrefs{}},
 		{meta(map[string]any{"couleur": "mauve"}), mail.FrontPrefs{}},
@@ -254,6 +257,19 @@ func TestWriteMiniCalendar(t *testing.T) {
 		}
 		if got := mustJSON(t, f.last("ModifyMailboxMetadata").Body["meta"]); got != want {
 			t.Errorf("%v : écrit %s", on, got)
+		}
+	}
+}
+
+// The shortcuts of a single key are written alone, on by default.
+func TestWriteKeys(t *testing.T) {
+	s, f := mount(t, map[string]func(map[string]any) any{"ModifyMailboxMetadata": fixed(map[string]any{})})
+	for off, want := range map[bool]string{true: `{"_attrs":{"touches":"off"},"section":"zwc:zcsng-front"}`, false: `{"_attrs":{"touches":"on"},"section":"zwc:zcsng-front"}`} {
+		if err := s.WriteKeys(ctxSession, off); err != nil {
+			t.Fatal(err)
+		}
+		if got := mustJSON(t, f.last("ModifyMailboxMetadata").Body["meta"]); got != want {
+			t.Errorf("%v : écrit %s", off, got)
 		}
 	}
 }

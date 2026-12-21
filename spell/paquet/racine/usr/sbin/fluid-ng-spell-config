@@ -1,28 +1,28 @@
 #!/bin/bash -p
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# fluid-ng-spell-config install|status|remove : le contrat entre le module et l'installeur Fluid-NG.
-# Sans interaction, rejouable. remove sert aussi de coupure d'urgence.
+# fluid-ng-spell-config install|status|remove: the contract between the module and the Fluid-NG installer.
+# Non-interactive, replayable. remove also serves as the emergency cut.
 #
-#   install   arrête le correcteur de Zimbra (httpd), démarre fluid-ng-spell, puis y envoie mailboxd
-#   status    dit l'état, une ligne par point
-#   remove    arrête fluid-ng-spell, et vide zimbraSpellCheckURL s'il le visait
+#   install   stops Zimbra's spell checker (httpd), starts fluid-ng-spell, then points mailboxd at it
+#   status    tells the state, one line per point
+#   remove    stops fluid-ng-spell, and empties zimbraSpellCheckURL if it pointed there
 #
 # Codes de sortie :
 #   0  fait, ou (status) module actif et sain
-#   1  échec, ou (status) module dans un état partiel
+#   1  failure, or (status) module in a partial state
 #   2  usage
-#   3  prérequis absent, ou (status) module inactif
-#   5  install : le service ne répond pas ; l'état d'avant est remis, correcteur de Zimbra compris
+#   3  prerequisite missing, or (status) module inactive
+#   5  install: the service does not answer; the previous state is put back, Zimbra's spell checker included
 #
 # Ce script tourne en root :
-#  - il n'écrit rien sous /opt/zimbra : zmfixperms y rend des arbres à zimbra ;
-#  - tout passage par zimbra va par en_zimbra, car son profil s'exécute : il peut bloquer, et il ne
-#    doit hériter ni du terminal de root ni du verrou. Sa sortie passe par un fichier, bornée ;
-#  - zmprov lit l'annuaire (-l) et écrit par mailboxd, qui voit ainsi la nouvelle adresse aussitôt ;
-#  - le httpd de Zimbra tient 7780 sur toutes les interfaces : il s'arrête avant que systemd ne prenne
-#    127.0.0.1:7780, et mailboxd n'est basculé qu'une fois fluid-ng-spell sain ;
-#  - remove ne relance pas le correcteur de Zimbra : son httpd peut ne plus exister. Une adresse vide
-#    fait dire à Classic que la vérification n'est pas disponible, sans erreur.
+#  - it writes nothing under /opt/zimbra: zmfixperms gives trees there back to zimbra;
+#  - everything that goes through zimbra goes through en_zimbra, because its profile runs: it can block, and it must
+#    inherit neither root's terminal nor the lock. Its output goes through a file, bounded;
+#  - zmprov reads the directory (-l) and writes through mailboxd, which thus sees the new address at once;
+#  - Zimbra's httpd holds 7780 on all interfaces: it stops before systemd takes
+#    127.0.0.1:7780, and mailboxd is switched only once fluid-ng-spell is healthy;
+#  - remove does not restart Zimbra's spell checker: its httpd may no longer exist. An empty address
+#    makes Classic say that checking is not available, without an error.
 set -u
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 unset TMPDIR BASH_ENV ENV CDPATH
@@ -43,7 +43,7 @@ ASPELL=/opt/zimbra/common/bin/aspell
 ZMPROV=/opt/zimbra/bin/zmprov
 ZMLOCALCONFIG=/opt/zimbra/bin/zmlocalconfig
 ZMSPELLCTL=/opt/zimbra/bin/zmspellctl
-# zmprov démarre une JVM : ses appels sont lents, mais bornés.
+# zmprov starts a JVM: its calls are slow, but bounded.
 DELAI_ZIMBRA=60
 
 dire() { echo "fluid-ng-spell: $*"; }
@@ -56,14 +56,14 @@ etre_root() {
   fi
 }
 
-# Le verrou reste ici : un processus laissé par ce profil le tiendrait sinon pour toujours. Pour la
-# même raison, ne pas lire sa sortie par un tube : ce processus la garderait ouverte, délai ou non.
+# The lock stays here: a process left behind by this profile would otherwise hold it forever. For the
+# same reason, do not read its output through a pipe: that process would keep it open, timeout or not.
 en_zimbra() {
   timeout -k 5 "$DELAI_ZIMBRA" su - zimbra -c "$1" </dev/null 9>&-
 }
 
-# sous_zimbra <fichier> <commande> : la sortie de la commande dans le fichier, bornée et sans
-# caractère de contrôle, puisqu'elle vient du compte zimbra.
+# sous_zimbra <file> <command>: the command's output in the file, bounded and without
+# control characters, since it comes from the zimbra account.
 sous_zimbra() {
   local r
   en_zimbra "$2" >"$1.brut" 2>/dev/null
@@ -73,7 +73,7 @@ sous_zimbra() {
   return "$r"
 }
 
-# Le serveur de boîtes local, tel que l'annuaire le nomme.
+# The local mailbox server, as the directory names it.
 serveur() {
   local f h
   f=$(mktemp) || return 1
@@ -84,7 +84,7 @@ serveur() {
   echo "$h"
 }
 
-# attribut <serveur> <attribut> : ses valeurs sur le serveur, une par ligne.
+# attribut <server> <attribute>: its values on the server, one per line.
 attribut() {
   local f
   f=$(mktemp) || return 1
@@ -96,18 +96,18 @@ attribut() {
   rm -f "$f"
 }
 
-# modifier <arguments de zmprov ms> : les arguments sont nos constantes et un nom de serveur vérifié.
+# modifier <zmprov ms arguments>: the arguments are our constants and a checked server name.
 modifier() {
   en_zimbra "$ZMPROV ms $1" >/dev/null 2>&1
 }
 
-# Sous l'utilisateur du service, pas en root : la réponse vient du service, et un défaut de celui-ci
-# ne doit pas devenir celui de root.
+# As the service's user, not as root: the answer comes from the service, and a fault of the service
+# must not become root's.
 en_service() {
   timeout -k 2 15 setpriv --reuid="$UTILISATEUR" --regid="$UTILISATEUR" --clear-groups --no-new-privs "$@" </dev/null 9>&-
 }
 
-# Le moteur doit se lancer sous l'utilisateur du service, avec ses dictionnaires.
+# The engine must start as the service's user, with its dictionaries.
 moteur_utilisable() {
   local f n
   f=$(mktemp) || return 1
@@ -121,7 +121,7 @@ sain() {
   en_service "$BINAIRE" -health "$ADRESSE" >/dev/null 2>&1
 }
 
-# Le socket démarrerait un service arrêté : on ne l'interroge que si le service tourne.
+# The socket would start a stopped service: it is queried only if the service is running.
 service_repond() {
   systemctl is-active --quiet "$UNITE" && sain
 }
@@ -135,7 +135,7 @@ attendre_sante() {
   return 1
 }
 
-# Personne n'écoute plus sur 7780 : le httpd de Zimbra l'a rendu.
+# Nobody listens on 7780 any more: Zimbra's httpd gave it back.
 port_libre() {
   local i
   command -v ss >/dev/null || return 0
@@ -150,8 +150,8 @@ spell_zimbra_tourne() {
   [ -x "$ZMSPELLCTL" ] && en_zimbra "$ZMSPELLCTL status" >/dev/null 2>&1
 }
 
-# Un service lancé sans son socket empêche systemd de prendre le socket : on l'arrête d'abord. Un
-# service déjà tenu par son socket n'est pas touché.
+# A service started without its socket keeps systemd from taking the socket: it is stopped first. A
+# service already held by its socket is not touched.
 demarrer_socket() {
   if ! systemctl is-active --quiet "$UNITE_SOCKET" && systemctl is-active --quiet "$UNITE"; then
     systemctl stop "$UNITE" || return 1
@@ -159,8 +159,8 @@ demarrer_socket() {
   systemctl start "$UNITE_SOCKET"
 }
 
-# Remet la configuration, l'état du service et de son socket, et le correcteur de Zimbra d'avant.
-# L'adresse de mailboxd n'a pas encore changé quand on en arrive là.
+# Puts back the configuration, the state of the service and of its socket, and the previous Zimbra spell checker.
+# mailboxd's address has not changed yet when we get here.
 restaurer() {
   local bon=oui
   if [ -f "$AVANT/conf" ]; then
@@ -226,10 +226,10 @@ installer() {
 
   AVANT=$(mktemp -d) || exit 1
   trap 'rm -rf "$AVANT"' EXIT
-  # Rien n'est touché tant que l'état d'avant n'est pas sauvé.
+  # Nothing is touched until the previous state is saved.
   install -d -o root -g root -m 0755 "$CONF_DIR" || exit 1
   if [ -f "$CONF" ]; then cp -p "$CONF" "$AVANT/conf" || exit 1; fi
-  # L'adresse de Zimbra, gardée une fois pour le retour arrière : jamais la nôtre.
+  # Zimbra's address, kept once for the way back: never ours.
   if [ ! -f "$URL_AVANT" ] && [ "$actuelle" != "$URL" ]; then
     printf '%s\n' "$actuelle" >"$URL_AVANT.nouveau" && chmod 0644 "$URL_AVANT.nouveau" && mv -f "$URL_AVANT.nouveau" "$URL_AVANT" || exit 1
   fi
@@ -242,7 +242,7 @@ installer() {
     SPELL_ZIMBRA=oui
   fi
 
-  # Le correcteur de Zimbra rend le port.
+  # Zimbra's spell checker gives the port back.
   if [ "$SPELL_ZIMBRA" = oui ] && ! en_zimbra "$ZMSPELLCTL stop" >/dev/null 2>&1; then
     erreur "Zimbra's spell checker does not stop (zmspellctl stop): nothing is changed"
     restaurer
@@ -254,14 +254,14 @@ installer() {
     exit 1
   fi
 
-  if ! printf '# Posé par fluid-ng-spell-config install : sa présence active le module.\nSPELL_SERVEUR=%s\n' "$nom" >"$CONF.nouveau" \
+  if ! printf '# Set by fluid-ng-spell-config install: its presence turns the module on.\nSPELL_SERVEUR=%s\n' "$nom" >"$CONF.nouveau" \
     || ! chmod 0644 "$CONF.nouveau" || ! mv -f "$CONF.nouveau" "$CONF"; then
     restaurer
     erreur "write failed: previous state restored"
     exit 1
   fi
 
-  # Le socket d'abord : il reste en place pendant la relance du service.
+  # The socket first: it stays in place while the service restarts.
   systemctl daemon-reload
   if ! systemctl enable "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1 || ! demarrer_socket \
     || ! systemctl restart "$UNITE" || ! attendre_sante; then
@@ -270,7 +270,7 @@ installer() {
     exit 5
   fi
 
-  # mailboxd vers fluid-ng-spell, puis zmcontrol ne relance plus le httpd de Zimbra.
+  # mailboxd to fluid-ng-spell, then zmcontrol no longer restarts Zimbra's httpd.
   if [ "$actuelle" != "$URL" ] && ! modifier "$nom zimbraSpellCheckURL $URL"; then
     restaurer
     erreur "zimbraSpellCheckURL not set: previous state restored"
@@ -284,16 +284,16 @@ installer() {
   dire "active on $ADRESSE; mailboxd checks spelling there ($nom)"
 }
 
-# Coupure d'urgence. Couper d'abord : rien de ce qui suit ne doit pouvoir l'empêcher, ni le verrou,
-# ni un profil zimbra qui bloque. Disable à part : s'il échoue, l'arrêt est acquis.
+# Emergency cut. Cut first: nothing that follows may prevent it, neither the lock,
+# nor a zimbra profile that blocks. Disable apart: if it fails, the stop is done.
 retirer() {
   etre_root
   local code=0 nom actuelle
-  # Le socket avec le service : laissé seul, il relancerait le service à la première connexion.
+  # The socket with the service: left alone, it would restart the service at the first connection.
   timeout -k 5 40 systemctl stop "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
 
-  # Un install en cours peut relancer le service : on l'attend, puis on coupe de nouveau.
-  # Le silence vaut pour l'ouverture seule : « exec 9>… 2>/dev/null » le garderait jusqu'à la fin.
+  # An install in progress may restart the service: wait for it, then cut again.
+  # The silence applies to the opening only: "exec 9>… 2>/dev/null" would keep it to the end.
   { exec 9>"$VERROU"; } 2>/dev/null
   flock -w 30 9 2>/dev/null || erreur "verrou non obtenu, on continue"
   timeout -k 5 40 systemctl stop "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
@@ -302,13 +302,13 @@ retirer() {
     erreur "service or socket not stopped"
     code=1
   fi
-  # Sans elle, une mise à jour ne rallume pas un module coupé.
+  # Without it, an update does not turn a cut module back on.
   if ! rm -f "$CONF"; then
     erreur "configuration not removed"
     code=1
   fi
 
-  # Plus de correcteur plutôt qu'une adresse morte, et seulement si c'est la nôtre.
+  # No spell checker rather than a dead address, and only if it is ours.
   if [ -x "$ZMPROV" ]; then
     if ! nom=$(serveur) || ! actuelle=$(attribut "$nom" zimbraSpellCheckURL); then
       erreur "zimbraSpellCheckURL not checked: zmprov does not answer"

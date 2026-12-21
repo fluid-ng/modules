@@ -39,7 +39,7 @@ func (s *Store) SharesOf(ctx context.Context, owner string) ([]mail.ShareReceive
 		return nil, mail.ErrNotFound
 	}
 	// The owner is named as the session names it when it lists the account, otherwise by its identifier.
-	o := shareOwner{acct: owner, name: j.Accounts[owner].Name, email: j.Accounts[owner].Name}
+	o := shareOwner{acct: owner, name: j.Accounts[owner].Name, email: j.Accounts[owner].Name, cal: true}
 	out, err := s.sharesIn(ctx, []shareOwner{o}, true)
 	return out, err
 }
@@ -78,6 +78,9 @@ func (s *Store) received(ctx context.Context, only string) ([]mail.ShareReceived
 				continue
 			}
 			o := shareOwner{acct: acct, name: p.Name}
+			caps, _ := p.Accounts[acct]["accountCapabilities"].(map[string]any)
+			_, o.cal = caps[capCalendars]
+			o.cal = o.cal || len(caps) == 0 // a principal that does not say what its account has: it is asked
 			if p.Email != nil {
 				o.email = *p.Email
 			}
@@ -95,7 +98,10 @@ func (s *Store) received(ctx context.Context, only string) ([]mail.ShareReceived
 
 // shareOwner is an account that shares with the token's, with the principal's name and address when the directory gave
 // them.
-type shareOwner struct{ acct, name, email string }
+type shareOwner struct {
+	acct, name, email string
+	cal               bool // the account has calendars: the principal says so, or the account is asked for one directly
+}
 
 // sharesIn reads the folders the token sees in each account, subscribed to or not. When one account is asked for
 // (strict), a refusal of the core is a share not found; otherwise an account that stopped sharing is left out.
@@ -113,6 +119,7 @@ func (s *Store) sharesIn(ctx context.Context, owners []shareOwner, strict bool) 
 		return nil, err
 	}
 	out := []mail.ShareReceived{}
+	absent := false
 	for i, o := range owners {
 		var got struct {
 			List []coreMailbox `json:"list"`
@@ -120,7 +127,8 @@ func (s *Store) sharesIn(ctx context.Context, owners []shareOwner, strict bool) 
 		if err := decode(rs[i], "Mailbox/get", &got); err != nil {
 			if strict {
 				if me := new(MethodError); errors.As(err, &me) && me.Type == "accountNotFound" {
-					return nil, mail.ErrNotFound
+					absent = true // it may still share calendars: they are looked at, and a share not found is said after
+					continue
 				}
 				return nil, err
 			}
@@ -150,6 +158,50 @@ func (s *Store) sharesIn(ctx context.Context, owners []shareOwner, strict bool) 
 				View: "message", Rights: rightsOf(b.MyRights), Mounted: b.IsSubscribed})
 		}
 	}
+	cals, err := s.calendarSharesIn(ctx, owners)
+	if err != nil {
+		return nil, err
+	}
+	if out = append(out, cals...); absent && len(out) == 0 {
+		return nil, mail.ErrNotFound
+	}
+	return out, nil
+}
+
+// calendarSharesIn reads the calendars the token sees in each account that has some, subscribed to or not. An account that has none, or
+// that stopped sharing, is left out: a calendar the token cannot read the items of is no share to show.
+func (s *Store) calendarSharesIn(ctx context.Context, owners []shareOwner) ([]mail.ShareReceived, error) {
+	var calls []invocation
+	var with []shareOwner
+	for _, o := range owners {
+		if o.cal {
+			calls = append(calls, call("Calendar/get", map[string]any{"accountId": o.acct, "properties": calendarProperties}, "c"+strconv.Itoa(len(calls))))
+			with = append(with, o)
+		}
+	}
+	if len(calls) == 0 {
+		return nil, nil
+	}
+	rs, err := s.apiAll(ctx, []string{capCore, capCalendars}, calls...)
+	if err != nil {
+		return nil, err
+	}
+	var out []mail.ShareReceived
+	for i, o := range with {
+		var got struct {
+			List []coreCalendar `json:"list"`
+		}
+		if decode(rs[i], "Calendar/get", &got) != nil {
+			continue
+		}
+		for _, c := range got.List {
+			if !c.MyRights["mayReadItems"] {
+				continue
+			}
+			out = append(out, mail.ShareReceived{Owner: o.email, NameOwner: o.name, IDOwner: o.acct, IDFolder: c.ID, Path: "/" + c.Name, View: "appointment",
+				Rights: calendarRights(c.MyRights), Mounted: c.IsSubscribed})
+		}
+	}
 	return out, nil
 }
 
@@ -165,6 +217,9 @@ func (s *Store) Mount(ctx context.Context, p mail.ShareReceived) error {
 	}
 	if p.Mounted {
 		return mail.ErrExistsAlready
+	}
+	if p.View == "appointment" {
+		return s.mountCalendar(ctx, p, t)
 	}
 	_, rs, err := s.api(ctx, []string{capCore, capMail}, call("Mailbox/set", map[string]any{"accountId": p.IDOwner,
 		"update": map[string]any{p.IDFolder: map[string]any{"isSubscribed": true}}}, "m"))
@@ -190,5 +245,29 @@ func (s *Store) Mount(ctx context.Context, p mail.ShareReceived) error {
 		return mail.ErrRefused
 	}
 	s.forget(t) // the session lists the account now, and the folders are read again
+	return nil
+}
+
+// mountCalendar subscribes to a calendar of another account, and shows it: from then on the session lists the account, and the calendar comes with
+// the others. The core takes both in one patch (isSubscribed and isVisible).
+func (s *Store) mountCalendar(ctx context.Context, p mail.ShareReceived, token string) error {
+	_, rs, err := s.api(ctx, []string{capCore, capCalendars}, call("Calendar/set", map[string]any{"accountId": p.IDOwner,
+		"update": map[string]any{p.IDFolder: map[string]any{"isSubscribed": true, "isVisible": true}}}, "m"))
+	if err != nil {
+		return setError(err)
+	}
+	var got struct {
+		NotUpdated map[string]setRefusal `json:"notUpdated"`
+	}
+	if err := decode(rs[0], "Calendar/set", &got); err != nil {
+		return setError(err)
+	}
+	if n, bad := got.NotUpdated[p.IDFolder]; bad {
+		if n.Type == "notFound" {
+			return mail.ErrNotFound
+		}
+		return mail.ErrRefused
+	}
+	s.forget(token)
 	return nil
 }

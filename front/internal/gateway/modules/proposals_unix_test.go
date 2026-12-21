@@ -100,8 +100,8 @@ func TestProposalWitness(t *testing.T) {
 	if c.slots.InUse() != 0 {
 		t.Fatalf("%d places towards the core kept", c.slots.InUse())
 	}
-	// A block names the proposal by its identifier.
-	if _, err := blocks.Parse([]byte(`[{"type":"proposal","id":"` + reply.ID + `","text":"Répondre"}]`)); err != nil {
+	// In blocks/1.0, a proposal is a block of its own text: nothing is kept at the gateway for it.
+	if _, err := blocks.Parse([]byte(`[{"type":"proposal","text":"Répondre"}]`)); err != nil {
 		t.Fatalf("a block of the proposal: %v", err)
 	}
 

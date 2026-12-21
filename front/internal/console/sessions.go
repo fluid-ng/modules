@@ -175,7 +175,7 @@ func (s *Server) unlock(w http.ResponseWriter, r *http.Request, se *session) {
 		was["zimbraPasswordLockoutLockedTime"] = a.Attrs.Get("zimbraPasswordLockoutLockedTime")
 	}
 	// The intention says the lock as it was, before the server is asked.
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: "account.unlock", SOAP: []string{"ModifyAccount"},
 		Target: &Target{Type: "account", ID: a.ID, Name: a.Name}, Before: was})
 	if err != nil {

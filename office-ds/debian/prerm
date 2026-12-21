@@ -1,8 +1,8 @@
 #!/bin/sh
-# fluid-ng-office-ds : avant suppression ou mise à jour. Le service lit l'arbre que dpkg va remplacer :
-# il est arrêté dans tous les cas, proprement (les éditions en cours sont rendues au serveur de courrier,
-# au moins 30 s).
-# postinst le relance si le module est actif.
+# fluid-ng-office-ds: before removal or update. The service reads the tree that dpkg is about to replace:
+# it is stopped in every case, cleanly (the open edits are given back to the mail server,
+# at least 30 s).
+# postinst restarts it if the module is active.
 set -e
 
 case "$1" in

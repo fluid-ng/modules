@@ -1,7 +1,7 @@
-# fluid-ng-admin-acme-gestes : le socket des gestes faits sous zimbra (demande, deployer, revenir,
-# auto-signe, domaines, etat), tenu par systemd. Seul l'agent, sous fluid-ng-acme, s'y connecte : le
-# socket est à root:fluid-ng-acme en 0660, dans un répertoire à root. Une connexion à la fois, et chacune
-# démarre une instance de fluid-ng-admin-acme-gestes@.service. Ni activé ni démarré par le paquet : voir
+# fluid-ng-admin-acme-gestes: the socket of the operations done as zimbra (demande, deployer, revenir,
+# auto-signe, domaines, etat), held by systemd. Only the agent, as fluid-ng-acme, connects to it: the
+# socket belongs to root:fluid-ng-acme in 0660, in a root-owned directory. One connection at a time, and each
+# starts an instance of fluid-ng-admin-acme-gestes@.service. Neither enabled nor started by the package: see
 # fluid-ng-admin-config (docs/admin/certificats.md, § 3.3).
 [Unit]
 Description=fluid-ng-admin-acme: socket of the actions under zimbra

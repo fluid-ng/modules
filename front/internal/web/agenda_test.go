@@ -5,6 +5,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -753,5 +754,87 @@ func TestCalendarFormInEnglish(t *testing.T) {
 	}
 	if got := french.T(announcementResponse["DECLINE"]); got != "Invitation refusée." {
 		t.Errorf("%q", got)
+	}
+}
+
+// unsentDemo is a source that does not send the invitations of the events it writes (the core, until it does).
+type unsentDemo struct{ *demo.Store }
+
+func (unsentDemo) InvitationsUnsent() bool { return true }
+func (unsentDemo) NoAway() bool            { return true }
+
+// Before the gesture, the page says that the attendees are not told: in the form, and in the confirmation of a deletion. A source that sends
+// them says what it said before.
+func TestPagesSayTheAttendeesAreNotTold(t *testing.T) {
+	htmx := map[string]string{"HX-Request": "true"}
+	for _, c := range []struct {
+		name   string
+		store  func(*demo.Store) mail.Store
+		unsent bool
+	}{{"core", func(d *demo.Store) mail.Store { return unsentDemo{d} }, true}, {"zimbra", nil, false}} {
+		s, h, _ := tasksAtTime(t, c.store)
+		e := eventDemo(t, s, "Point d’équipe")
+		link := "/ng/agenda/e/" + e.ID + "?a=10&o=" + e.Occurrence + "&s=" + strconv.FormatInt(e.Start.UnixMilli(), 10) + "&f=" + strconv.FormatInt(e.End.UnixMilli(), 10)
+		_, card := get(t, h, link, htmx)
+		_, form := get(t, h, "/ng/agenda/nouveau", htmx)
+		_, week := get(t, h, "/ng/agenda?vue=semaine&d=2026-11-04", nil)
+		mobile := regexp.MustCompile(`class="ev [^"]*ev-mobile[^"]*"[^>]*data-id="ev1"`).MatchString(week)
+		away := strings.Contains(form, `<option value="O"`)
+		if c.unsent && (mobile || away) || !c.unsent && (!mobile || !away) {
+			t.Errorf("%s: an event with attendees dragged: %v, away offered: %v", c.name, mobile, away)
+		}
+		// The gestures that send an invitation are not offered where none is sent.
+		sends := strings.Contains(card, "/renvoyer") || strings.Contains(card, "/transferer") || strings.Contains(card, "/proposer")
+		if sends == c.unsent {
+			t.Errorf("%s: the gestures that send an invitation: %v", c.name, sends)
+		}
+		told := strings.Contains(card, `data-prevenir="1"`)
+		notTold := strings.Contains(card, `data-sans-prevenir="1"`)
+		note := strings.Contains(form, "Les invitations ne partent pas encore d’ici")
+		if c.unsent && (told || !notTold || !note) || !c.unsent && (!told || notTold || note) {
+			t.Errorf("%s: told %v, not told %v, note in the form %v", c.name, told, notTold, note)
+		}
+	}
+	js, err := os.ReadFile("static/agenda.js")
+	if err != nil || !strings.Contains(string(js), "sansPrevenir") {
+		t.Errorf("the confirmation does not know it: %v", err)
+	}
+}
+
+// Where the answers are not sent, the page of an invitation says so instead of offering a word and a silence; a message that carries a calendar
+// file says that answering it from here is not offered, and the file stays.
+func TestPagesSayTheAnswersAreNotSent(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		store  func(*demo.Store) mail.Store
+		unsent bool
+	}{{"core", func(d *demo.Store) mail.Store { return unsentDemo{d} }, true}, {"zimbra", nil, false}} {
+		s, h, _ := tasksAtTime(t, c.store)
+		htmx := map[string]string{"HX-Request": "true"}
+		var invited mail.Event
+		calendars, _ := s.Calendars(t.Context())
+		l, _ := s.Events(t.Context(), calendars, time.Now().AddDate(0, 0, -60), time.Now().AddDate(0, 0, 60))
+		for _, e := range l {
+			if e.Invite() {
+				invited = e
+				break
+			}
+		}
+		if invited.ID == "" {
+			t.Skip("the demo has no invitation received")
+		}
+		link := "/ng/agenda/e/" + invited.ID + "?a=10&o=" + invited.Occurrence + "&s=" + strconv.FormatInt(invited.Start.UnixMilli(), 10) + "&f=" + strconv.FormatInt(invited.End.UnixMilli(), 10)
+		_, card := get(t, h, link, htmx)
+		said := strings.Contains(card, "Votre réponse est gardée dans votre agenda")
+		offered := strings.Contains(card, `name="silence"`)
+		if c.unsent && (!said || offered) || !c.unsent && (said || !offered) {
+			t.Errorf("%s: said %v, word and silence offered %v", c.name, said, offered)
+		}
+		// A message that carries a calendar file: the line, and the file.
+		_, msg := get(t, h, "/ng/d/2/m/1/msg/1", htmx)
+		line := strings.Contains(msg, "Ce message porte un fichier d’agenda")
+		if line != c.unsent || !strings.Contains(msg, "permanences-s46.ics") {
+			t.Errorf("%s: the line on a calendar file: %v, the file shown: %v", c.name, line, strings.Contains(msg, "permanences-s46.ics"))
+		}
 	}
 }

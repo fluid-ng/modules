@@ -111,6 +111,27 @@ func matches(e map[string]any, c map[string]any) bool {
 			}
 		}
 	}
+	// A header condition (RFC 8621, 4.4.1) on the Message-ID, as the core keeps it: without the angle brackets, found as a
+	// LIKE is, so that an exact comparison is the front's to make.
+	if h := strs(c["header"]); len(h) > 0 {
+		if !strings.EqualFold(h[0], "Message-ID") {
+			return false
+		}
+		found := len(h) == 1
+		var ids []string
+		switch v := e["messageId"].(type) {
+		case []string:
+			ids = v
+		case []any:
+			ids = strs(v)
+		}
+		for _, id := range ids {
+			found = found || len(h) > 1 && strings.Contains(strings.ToLower(id), strings.ToLower(strings.Trim(h[1], "<> \t")))
+		}
+		if !found {
+			return false
+		}
+	}
 	if _, ok := c["inMailboxOtherThan"]; ok {
 		ids := strs(c["inMailboxOtherThan"])
 		boxes, _ := e["mailboxIds"].(map[string]bool)
@@ -218,6 +239,8 @@ func (f *fakeCore) mailMethod(name string, args map[string]any) (any, bool) {
 			list = append(list, out)
 		}
 		return map[string]any{"accountId": args["accountId"], "state": "s", "list": list, "notFound": notFound}, true
+	case "Email/set":
+		return f.emailSet(args), true
 	case "Thread/get":
 		var list []map[string]any
 		for _, id := range strs(args["ids"]) {
@@ -241,6 +264,13 @@ func (f *fakeCore) mailMethod(name string, args map[string]any) (any, bool) {
 	return nil, false
 }
 
+func (f *fakeCore) maxSet() int {
+	if f.MaxSet > 0 {
+		return f.MaxSet
+	}
+	return 500
+}
+
 func (f *fakeCore) maxGet() int {
 	if f.MaxGet > 0 {
 		return f.MaxGet
@@ -255,17 +285,74 @@ var coreProperties = map[string][]string{
 		"sender", "from", "to", "cc", "bcc", "replyTo", "subject", "sentAt", "hasAttachment", "preview",
 		"bodyStructure", "bodyValues", "textBody", "htmlBody", "attachments", "headers"},
 	"Mailbox/get": {"id", "name", "parentId", "role", "sortOrder", "totalEmails", "unreadEmails", "totalThreads", "unreadThreads",
-		"myRights", "isSubscribed"},
+		"myRights", "isSubscribed", "shareWith", "shareWithDomain"},
+	"AddressBook/get": {"id", "name", "description", "sortOrder", "isDefault", "isSubscribed", "shareWith", "shareWithDomain", "myRights"},
+	"ContactCard/get": {"id", "addressBookIds", "@type", "version", "uid", "created", "updated", "vCardProps", "kind", "language", "prodId",
+		"name", "speakToAs", "nicknames", "organizations", "titles", "emails", "onlineServices", "phones", "preferredLanguages", "calendars",
+		"schedulingAddresses", "addresses", "cryptoKeys", "directories", "links", "media", "anniversaries", "notes", "personalInfo",
+		"relatedTo", "localizations", "members", "keywords"},
 	"Identity/get": {"id", "name", "email", "replyTo", "bcc", "textSignature", "htmlSignature", "mayDelete"},
 }
 
 // refuses plays what the core answers with an error for a get it will not make.
 func (f *fakeCore) refuses(name string, args map[string]any) (typ, text string) {
+	if f.Calendars != nil {
+		if typ, text := f.calendarRefuses(name, args); typ != "" {
+			return typ, text
+		}
+	}
 	if known, ok := coreProperties[name]; ok {
 		for _, p := range strs(args["properties"]) {
 			if !slices.Contains(known, p) {
 				return "invalidArguments", "unknown property " + p
 			}
+		}
+	}
+	if (name == "AddressBook/set" || name == "Mailbox/set" || name == "Calendar/set") && f.staleShare(name, args) {
+		return "stateMismatch", ""
+	}
+	// The sharing of a folder, and the domain's row, are under the core's own capability.
+	if (name == "Mailbox/get" || name == "AddressBook/get") && !f.Sharing {
+		for _, p := range strs(args["properties"]) {
+			if p == "shareWithDomain" || (name == "Mailbox/get" && p == "shareWith") {
+				return "invalidArguments", "unknown property " + p
+			}
+		}
+	}
+	// An Email/set that asks for a state that is not the account's refuses the whole call.
+	if st, ok := args["ifInState"].(string); ok && name == "Email/set" && st != "s" {
+		return "stateMismatch", ""
+	}
+	if name == "ContactCard/set" && f.SetFailsAt > 0 && f.Called[name] == f.SetFailsAt {
+		return "serverFail", ""
+	}
+	if name == "ContactCard/export" {
+		book, hasBook := args["addressBookId"].(string)
+		if hasBook == (args["ids"] != nil) {
+			return "invalidArguments", "exactly one of addressBookId and ids is given"
+		}
+		if v, ok := args["version"].(string); ok && v != "3.0" && v != "4.0" {
+			return "invalidArguments", `version is null, "3.0" or "4.0"`
+		}
+		if hasBook && !slices.ContainsFunc(f.Books, func(b map[string]any) bool { return b["id"] == book }) {
+			return "invalidArguments", "addressBookId names no address book the user reads"
+		}
+		if f.ExportFull {
+			return "overQuota", "the user's uploads waiting for a message are over what it may keep"
+		}
+	}
+	if name == "ContactCard/set" {
+		if n := len(jobj(args["create"])) + len(jobj(args["update"])) + len(strs(args["destroy"])); n > f.maxSet() {
+			return "requestTooLarge", ""
+		}
+		if args["ifInState"] != nil && f.StaleSets > 0 {
+			f.StaleSets--
+			return "stateMismatch", ""
+		}
+	}
+	if name == "ContactCard/query" {
+		if f, _ := args["filter"].(map[string]any); f != nil && filterNodes(f) > 1024 {
+			return "unsupportedFilter", "a filter has 1024 operators and conditions at most"
 		}
 	}
 	if name == "Email/query" {
@@ -320,6 +407,9 @@ func (f *fakeCore) download(w http.ResponseWriter, r *http.Request) {
 		blobs = sh.Blobs
 	}
 	body, ok := blobs[segs[1]]
+	if u, k := f.Uploads[segs[1]]; !ok && k && segs[0] == "A1" {
+		body, ok = u.Data, true // an upload of the account, as an export gives
+	}
 	f.Downloads = append(f.Downloads, r.URL.EscapedPath()+"?"+r.URL.RawQuery)
 	f.mu.Unlock()
 	if len(segs) != 3 || (segs[0] != "A1" && f.Shared[segs[0]] == nil) || !ok {

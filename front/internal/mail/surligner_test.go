@@ -47,6 +47,9 @@ func TestHighlightFind(t *testing.T) {
 		// A plain word is searched as the start of a longer one, so it is marked as one.
 		{"crédit agricol", "Crédit Agricole, agricoles", []string{"Crédit", "Agricole", "agricoles"}},
 		{"-agricol facture", "agricole facture", []string{"facture"}},
+		{"facture NOT (agricol OR crédit)", "facture agricole crédit", []string{"facture"}}, // the whole group is excluded
+		{"NOT (agricol NOT banque) tarif", "agricole banque tarifs", []string{"tarifs"}},
+		{"-(agricol OR crédit) tarif", "agricole crédit tarifs", []string{"tarifs"}},
 		{"123", "1234 123", []string{"123"}}, // no letter: whole
 		{`"agricol"`, "agricole agricol", []string{"agricol"}},
 		// Two that overlap: the longest.

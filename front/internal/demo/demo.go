@@ -113,16 +113,20 @@ type Store struct {
 	noExternal      bool                   // a class of service without them
 	collected       map[string]time.Time   // when each was last collected
 
-	events     []mail.Event
-	exceptions map[string]mail.Event // modified occurrences of a series
-	itemFiles  map[string]itemFile   // files uploaded to events and tasks (agenda_pj.go)
-	cancelled  map[string]bool       // deleted occurrences of a series
-	loc        *time.Location        // the account's time zone, behind tzMu
-	locale     string                // the account's language, as zimbraPrefLocale says it, behind tzMu
-	tzMu       sync.RWMutex
-	convs      []mail.Thread // each conversation with all its messages, in full
-	next       int           // to number what is created
-	writes     int           // drafts and messages written, to number their parts as Zimbra does
+	events        []mail.Event
+	exceptions    map[string]mail.Event // modified occurrences of a series
+	itemFiles     map[string]itemFile   // files uploaded to events and tasks (agenda_pj.go)
+	cancelled     map[string]bool       // deleted occurrences of a series
+	loc           *time.Location        // the account's time zone, behind tzMu
+	locale        string                // the account's language, as zimbraPrefLocale says it, behind tzMu
+	tzMu          sync.RWMutex
+	convs         []mail.Thread // each conversation with all its messages, in full
+	next          int           // to number what is created
+	cards         []card        // the tasks of the demo's kanban (hooks.go)
+	kanbanConsent bool          // the user linked the kanban to the account
+	hookPause     time.Duration // the demo's stream waits so long between two events (hooks.go)
+	hookPauseSet  bool          // and 120 ms if no one said
+	writes        int           // drafts and messages written, to number their parts as Zimbra does
 }
 
 // letter is an HTML message deliberately booby-trapped (script, event handler, javascript:
@@ -328,7 +332,7 @@ func messageOf(id, folder string, r *mail.Compose, when time.Time) mail.Message 
 	}
 	m := mail.Message{ID: id, FolderID: folder, Subject: r.Subject, From: from.Name, Email: from.Email, Initials: from.Initials(),
 		Snippet: excerpt, Date: when, Draft: folder == "6", To: strings.Join(names, ", "), ReplyTo: meDemo,
-		ListTo: r.To, ListCc: r.Cc, HTML: zimbraHTML(r.HTML), FromMe: true, Importance: r.Importance}
+		ListTo: r.To, ListCc: r.Cc, ListBcc: r.Bcc, HTML: zimbraHTML(r.HTML), FromMe: true, Importance: r.Importance}
 	if r.Receipt {
 		m.ReceiptTo = []mail.Address{from}
 	}

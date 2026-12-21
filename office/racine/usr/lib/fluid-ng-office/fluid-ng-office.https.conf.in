@@ -1,25 +1,25 @@
-# fluid-ng-office : route du Document Server, déposée dans /etc/fluid-ng/nginx.d par « fluid-ng-office-config install »
-# depuis /usr/lib/fluid-ng-office/fluid-ng-office.https.conf.in. Rien en clair : pas de .http.conf.
-# Le navigateur (l'éditeur, ses WebSocket) et le webmail (sonde, version, résultat d'une édition) passent ici ;
-# le Document Server n'est joignable que par cette route, en direct (local) ou par le relais de la machine
-# office (distant), dont seul ce nginx vérifie le certificat.
+# fluid-ng-office: the Document Server's route, put in /etc/fluid-ng/nginx.d by « fluid-ng-office-config install »
+# from /usr/lib/fluid-ng-office/fluid-ng-office.https.conf.in. Nothing in clear: no .http.conf.
+# The browser (the editor, its WebSockets) and the webmail (probe, version, result of an edit) come through here;
+# the Document Server is reachable only through this route, directly (local) or through the office machine's
+# relay (distant), whose certificate only this nginx verifies.
 location = /ds {
     return 301 /ds/;
 }
-# ^~ : ce préfixe passe devant les location par expression régulière des gabarits de Zimbra.
+# ^~: this prefix takes precedence over the regular-expression locations of Zimbra's templates.
 location ^~ /ds/ {
-    # Chemins internes et fonctions coupées, refusés à tout appelant, préfixe de version compris, casse ignorée
-    # (Express l'ignore) : /info, /internal (mise à l'arrêt du service), que docservice ne protège pas lui-même ;
-    # docbuilder, ai-proxy, WOPI. La même liste que le relais de fluid-ng-office-ds. nginx compare l'URI décodée,
-    # points résolus et barres fusionnées : %69, /../ et // ne passent pas.
+    # Internal paths and switched-off functions, refused to every caller, version prefix included, case ignored
+    # (Express ignores it): /info, /internal (shutting the service down), which docservice does not protect itself;
+    # docbuilder, ai-proxy, WOPI. The same list as the relay of fluid-ng-office-ds. nginx compares the decoded URI,
+    # dots resolved and slashes merged: %69, /../ and // do not get through.
     location ~* ^/ds(/\d+\.\d+\.\d+[.-]\w+)?/(info|internal|docbuilder|ai-proxy|hosting|wopi|lool|cool)(/|$) {
         return 403;
     }
-    # L'API serveur du Document Server (commandes, conversions) ne sert qu'à ce serveur : le webmail et la sonde de
-    # fluid-ng-office-config joignent ce nginx par la boucle locale (--dial), et les navigateurs ne l'appellent
-    # jamais. Tout autre appelant reçoit 403 avant le Document Server, jeton ou pas. Même comparaison que
-    # ci-dessus. Une location par expression régulière n'admet pas de proxy_pass avec URI : le rewrite ôte /ds,
-    # comme le fait le proxy_pass de la location préfixe.
+    # The Document Server's server API (commands, conversions) serves only this server: the webmail and the probe of
+    # fluid-ng-office-config reach this nginx through the loopback (--dial), and browsers never call it. Any other
+    # caller gets 403 before the Document Server, token or not. Same comparison as above. A regular-expression
+    # location does not allow a proxy_pass with a URI: the rewrite strips /ds, as the proxy_pass of the prefix
+    # location does.
     location ~* ^/ds(/\d+\.\d+\.\d+[.-]\w+)?/(coauthoring/CommandService\.ashx|command|ConvertService\.ashx|converter|dummyCallback)(/|$) {
         allow 127.0.0.1;
         allow ::1;
@@ -32,20 +32,20 @@ location ^~ /ds/ {
     proxy_http_version      1.1;
     proxy_set_header        Upgrade $http_upgrade;
     proxy_set_header        Connection $proxy_connection;
-    # Le Document Server écrit ses adresses (documents, rappels du webmail) d'après ces trois en-têtes : le
-    # nom annoncé, fixé ici plutôt que pris au client, https et le préfixe.
+    # The Document Server writes its addresses (documents, webmail callbacks) from these three headers: the
+    # announced name, fixed here rather than taken from the client, https and the prefix.
     proxy_set_header        Host @NOM@;
     proxy_set_header        X-Forwarded-Host @NOM@;
     proxy_set_header        X-Forwarded-Proto https;
     proxy_set_header        X-Forwarded-Prefix /ds;
-    # Une seule adresse, calculée par le zimbra-proxy de Fluid-NG : le pair, ou la dernière adresse du
-    # X-Forwarded-For d'un répartiteur déclaré. Ce qu'écrit le client n'y entre pas.
+    # A single address, computed by Fluid-NG's zimbra-proxy: the peer, or the last address of the
+    # X-Forwarded-For of a declared balancer. What the client writes does not enter into it.
     proxy_set_header        X-Forwarded-For $fluidng_client_addr;
-    # co-édition : des WebSocket qui durent ; les documents passent en flux
+    # co-editing: long-lived WebSockets; documents stream through
     proxy_buffering         off;
     proxy_request_buffering off;
     proxy_read_timeout      3600s;
     proxy_send_timeout      3600s;
-    # services.CoAuthoring.server.limits_tempfile_upload du Document Server : 100 Mio
+    # services.CoAuthoring.server.limits_tempfile_upload of the Document Server: 100 MiB
     client_max_body_size    100m;
 }

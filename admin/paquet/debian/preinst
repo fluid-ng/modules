@@ -1,18 +1,18 @@
 #!/bin/sh
-# fluid-ng-admin : avant la pose des fichiers. Le module a changé de nom : si l'ancien paquet est là, le migrateur
-# déplace ses chemins sous les noms neufs (un lien de l'ancien vers le neuf), renomme le réglage qui porte le nom du module,
-# et note ce qu'il a trouvé. Un refus
-# arrête l'installation avant de dépaqueter, l'ancien paquet reste ; il dit quoi faire. Sur une première
-# installation, il ne fait qu'écrire sa mémoire.
+# fluid-ng-admin: before the files are put in place. The module has changed its name: if the old package is there, the migrator
+# moves its paths under the new names (a link from the old to the new), renames the setting that carries the module's name,
+# and records what it found. A refusal
+# stops the installation before unpacking, the old package stays; it says what to do. On a first
+# installation, it only writes its memory.
 set -e
 
 case "$1" in
   install|upgrade)
-    # Le journal d'audit est une chaîne : le déplacement ne doit ni la couper ni la changer. Elle est vérifiée avant et
-    # après, par l'outil de l'ancien paquet (celui qui l'a écrite), et les deux sorties doivent être les mêmes : mêmes
-    # lignes, même verdict. Sans l'ancien outil (première installation), rien à vérifier.
+    # The audit log is a chain: the move must neither cut it nor change it. It is checked before and
+    # after, by the old package's tool (the one that wrote it), and the two outputs must be the same: same
+    # lines, same verdict. Without the old tool (first installation), nothing to check.
     outil=/usr/lib/zcs-ng-admin/zcs-ng-admin
-    chaine() { # chaine <répertoire> <fichier courant> : les fichiers tournés, du plus ancien au plus récent
+    chaine() { # chaine <directory> <current file>: the rotated files, from oldest to newest
       [ -f "$1/$2" ] || return 0
       set -- $(ls "$1/$2"-[0-9]* 2>/dev/null | LC_ALL=C sort) "$1/$2"
       "$outil" audit verifier "$@" 2>&1 || echo "chain broken or unreadable (code $?)"

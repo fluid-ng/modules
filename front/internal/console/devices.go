@@ -71,7 +71,7 @@ var msgAccountOnly = i18n.Mark("“Account only” needs a protocol upgrade of A
 // says where it came from (eas.* for EAS, service.PERM_DENIED for the directory).
 func (s *Server) refusedReading(r *http.Request, se *session, action string, t *Target, err error) {
 	result, code, _ := outcome(err)
-	if err := s.audit.Record(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name},
+	if err := s.audit.Record(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated},
 		Session: sessionHash(se.id), IP: se.ip, Action: action, Target: t, Result: result, Code: code}); err != nil {
 		s.log.Error("audit journal", "err", err)
 	}
@@ -198,7 +198,7 @@ func (s *Server) wipeDevice(w http.ResponseWriter, r *http.Request, se *session)
 		return
 	}
 	// The intention says the device as it was, by the start of its identifier only.
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: "account.device.wipe", Detail: "fluid-ng-eas",
 		Target: &Target{Type: "account", ID: a.ID, Name: a.Name},
 		Before: map[string]any{"appareil": easadmin.Short(dev.ID), "modele": dev.Type, "type": kind}})
@@ -300,7 +300,7 @@ func (s *Server) setDomainWipe(w http.ResponseWriter, r *http.Request, se *sessi
 	if !s.secondConfirmation(w, r, se, confirmable{Section: "domaines", Back: back, Fields: []string{"effacement"}}, summary) {
 		return
 	}
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name}, Session: sessionHash(se.id),
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
 		IP: se.ip, Agent: agent(r), Action: "domain.remote_wipe", Detail: "fluid-ng-eas",
 		Target: &Target{Type: "domain", ID: d.ID, Name: d.Name}, Before: map[string]any{"effacement_permis": before}})
 	if err != nil {

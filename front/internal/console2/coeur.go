@@ -190,6 +190,41 @@ type UsageList struct {
 	Next     *string     `json:"next"`
 }
 
+// AlertEntry is an alert of an account in progress, as /alerts says it: a lock that holds, or an event of the last hour. kind
+// is password_locked, address_locked or factor_blocked, and the list may grow: a kind the console does not know is shown as it comes.
+// Prefixes is null for a delegate: the core gives the clients' prefixes to a global administrator only.
+type AlertEntry struct {
+	Domain   string   `json:"domain"`
+	Account  string   `json:"account"`
+	Address  string   `json:"address"`
+	Kind     string   `json:"kind"`
+	FirstAt  *string  `json:"first_at"`
+	LastAt   *string  `json:"last_at"`
+	Events   int      `json:"events"`
+	Until    *string  `json:"until"`
+	Prefixes []string `json:"prefixes"`
+}
+
+// AlertList is /alerts: at most 200 entries, the latest first; More says there are others, Partial that the read stopped early
+// or a domain could not be read.
+type AlertList struct {
+	Alerts  []AlertEntry `json:"alerts"`
+	More    bool         `json:"more"`
+	Partial bool         `json:"partial"`
+	ReadAt  string       `json:"read_at"`
+}
+
+// Alerts reads the alerts in progress of the domains the token administers (all of them for a global administrator), or of
+// the one domain given.
+func (c *Core) Alerts(ctx context.Context, ip, token, domain string) (AlertList, error) {
+	path := "/alerts"
+	if domain != "" {
+		path += "?" + url.Values{"domain": {domain}}.Encode()
+	}
+	var out AlertList
+	return out, c.do(ctx, ip, token, http.MethodGet, path, nil, &out)
+}
+
 // Usage reads what the mail of one account of a domain takes (account not empty), or a page of the domain's accounts,
 // in the order of zcsng-admin's page of them, with the same after and limit (account empty).
 func (c *Core) Usage(ctx context.Context, ip, token, domain, account, after string, limit int) (UsageList, error) {

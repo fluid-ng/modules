@@ -561,7 +561,7 @@ func (s *Server) stopLot(w http.ResponseWriter, r *http.Request, se *session) {
 	}
 	s.mu.Unlock()
 	if running {
-		if err := s.audit.Record(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name},
+		if err := s.audit.Record(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated},
 			Session: sessionHash(se.id), IP: se.ip, Agent: agent(r), Lot: id, Action: "batch.stop", Result: "ok"}); err != nil {
 			s.log.Error("audit journal", "err", err)
 		}

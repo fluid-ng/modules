@@ -27,6 +27,9 @@ type FrontPrefs struct {
 	// open by default. Classic's own (zimbraPrefFoldersExpanded) is not shared: it keeps the open
 	// ones, a folder it does not name being folded, and it writes its section whole.
 	Folded []string
+	// NoKeys: the shortcuts of a single key (letters, digits, punctuation) do nothing. On by default, and the combinations with
+	// Ctrl, ⌘ or Alt stay: WCAG 2.1, criterion 2.1.4 asks that such shortcuts can be turned off.
+	NoKeys bool
 	// Color is the interface's accent color, one of Colors' values; "" for the default, blue.
 	Color string
 }
@@ -78,6 +81,8 @@ type FrontSettings interface {
 	WriteMiniCalendar(ctx context.Context, on bool) error
 	// WriteColor writes the accent color (one of Colors' values), alone.
 	WriteColor(ctx context.Context, color string) error
+	// WriteKeys writes whether the shortcuts of a single key are off, alone.
+	WriteKeys(ctx context.Context, off bool) error
 	// WriteFolded writes the folders folded, the whole list.
 	WriteFolded(ctx context.Context, ids []string) error
 }

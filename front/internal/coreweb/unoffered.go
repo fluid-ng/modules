@@ -23,15 +23,7 @@ func (unoffered) Absence(_ context.Context) (mail.Absence, error) {
 	return mail.Absence{}, mail.ErrNotOffered
 }
 
-func (unoffered) Access(_ context.Context, _ string) ([]mail.Access, error) {
-	return nil, mail.ErrNotOffered
-}
-
 func (unoffered) Act(_ context.Context, _ string, _ mail.Action, _ string) error {
-	return mail.ErrNotOffered
-}
-
-func (unoffered) ActContact(_ context.Context, _ string, _ mail.OpContact, _ string) error {
 	return mail.ErrNotOffered
 }
 
@@ -45,10 +37,6 @@ func (unoffered) ActivateRule(_ context.Context, _ mail.FilterSet, _ string, _ b
 
 func (unoffered) AddTrustedSender(_ context.Context, _ string) error {
 	return mail.ErrNotOffered
-}
-
-func (unoffered) AddressBooks(_ context.Context) ([]mail.Folder, error) {
-	return nil, mail.ErrNotOffered
 }
 
 func (unoffered) AppPasswords(_ context.Context) ([]mail.AppPassword, error) {
@@ -79,27 +67,11 @@ func (unoffered) Availabilities(_ context.Context, _ []string, _ time.Time, _ ti
 	return nil, mail.ErrNotOffered
 }
 
-func (unoffered) BusyDays(_ context.Context, _ []mail.Folder, _ time.Time, _ time.Time) (map[string]bool, error) {
-	return nil, mail.ErrNotOffered
-}
-
-func (unoffered) CalendarPrefs(_ context.Context) (mail.CalendarPrefs, error) {
-	return mail.CalendarPrefs{}, mail.ErrNotOffered
-}
-
 func (unoffered) CalendarRights(_ context.Context) ([]mail.ACE, error) {
 	return nil, mail.ErrNotOffered
 }
 
-func (unoffered) Calendars(_ context.Context) ([]mail.Folder, error) {
-	return nil, mail.ErrNotOffered
-}
-
 func (unoffered) ChangeMembers(_ context.Context, _ string, _ []string, _ []string) error {
-	return mail.ErrNotOffered
-}
-
-func (unoffered) ChangeRights(_ context.Context, _ string, _ mail.Access, _ string) error {
 	return mail.ErrNotOffered
 }
 
@@ -115,22 +87,6 @@ func (unoffered) CompleteTask(_ context.Context, _ string, _ bool) (string, erro
 	return "", mail.ErrNotOffered
 }
 
-func (unoffered) Contact(_ context.Context, _ string, _ string) (*mail.Contact, error) {
-	return nil, mail.ErrNotOffered
-}
-
-func (unoffered) ContactByAddress(_ context.Context, _ string) (*mail.Contact, error) {
-	return nil, mail.ErrNotOffered
-}
-
-func (unoffered) ContactPhoto(_ context.Context, _ string, _ string) (*mail.AttachmentBlob, error) {
-	return nil, mail.ErrNotOffered
-}
-
-func (unoffered) ContactPrefs(_ context.Context) (mail.ContactPrefs, error) {
-	return mail.ContactPrefs{}, mail.ErrNotOffered
-}
-
 func (unoffered) Contacts(_ context.Context, _ string) ([]mail.Address, error) {
 	return nil, mail.ErrNotOffered
 }
@@ -139,20 +95,8 @@ func (unoffered) CreateAppPassword(_ context.Context, _ string) (string, error) 
 	return "", mail.ErrNotOffered
 }
 
-func (unoffered) CreateCalendar(_ context.Context, _ string, _ string) error {
-	return mail.ErrNotOffered
-}
-
-func (unoffered) CreateContact(_ context.Context, _ mail.Contact) (string, error) {
-	return "", mail.ErrNotOffered
-}
-
 func (unoffered) CreateDocument(_ context.Context, _ string, _ string, _ string) (string, error) {
 	return "", mail.ErrNotOffered
-}
-
-func (unoffered) CreateEvent(_ context.Context, _ mail.Event) error {
-	return mail.ErrNotOffered
 }
 
 func (unoffered) CreateFolder(_ context.Context, _ string, _ string, _ string) error {
@@ -189,10 +133,6 @@ func (unoffered) DeclineShare(_ context.Context, _ mail.ShareDecline) error {
 
 func (unoffered) Delegates(_ context.Context) ([]mail.Delegate, error) {
 	return nil, mail.ErrNotOffered
-}
-
-func (unoffered) DeleteEvent(_ context.Context, _ string, _ string) error {
-	return mail.ErrNotOffered
 }
 
 func (unoffered) DeleteExternal(_ context.Context, _ string) error {
@@ -239,18 +179,6 @@ func (unoffered) DistributionLists(_ context.Context) ([]mail.DistributionList, 
 	return nil, mail.ErrNotOffered
 }
 
-func (unoffered) EditContact(_ context.Context, _ mail.Contact) error {
-	return mail.ErrNotOffered
-}
-
-func (unoffered) EditEvent(_ context.Context, _ mail.Event) error {
-	return mail.ErrNotOffered
-}
-
-func (unoffered) EditOccurrence(_ context.Context, _ mail.Event) error {
-	return mail.ErrNotOffered
-}
-
 func (unoffered) EditTask(_ context.Context, _ mail.Task) (string, error) {
 	return "", mail.ErrNotOffered
 }
@@ -259,31 +187,11 @@ func (unoffered) EditorPage(_ context.Context, _ string) (*mail.EditorPage, erro
 	return nil, mail.ErrNotOffered
 }
 
-func (unoffered) Event(_ context.Context, _ string, _ string) (*mail.Event, error) {
-	return nil, mail.ErrNotOffered
-}
-
 func (unoffered) EventAttachment(_ context.Context, _ string, _ string, _ string) (*mail.AttachmentBlob, error) {
 	return nil, mail.ErrNotOffered
 }
 
 func (unoffered) EventOriginal(_ context.Context, _ string, _ string) (*mail.AttachmentBlob, error) {
-	return nil, mail.ErrNotOffered
-}
-
-func (unoffered) Events(_ context.Context, _ []mail.Folder, _ time.Time, _ time.Time) ([]mail.Event, error) {
-	return nil, mail.ErrNotOffered
-}
-
-func (unoffered) ExcludeFreeBusy(_ context.Context, _ string, _ bool) error {
-	return mail.ErrNotOffered
-}
-
-func (unoffered) ExportAddressBook(_ context.Context, _ string) (*mail.AttachmentBlob, error) {
-	return nil, mail.ErrNotOffered
-}
-
-func (unoffered) ExportAddressBookCSV(_ context.Context, _ string, _ string) (*mail.AttachmentBlob, error) {
 	return nil, mail.ErrNotOffered
 }
 
@@ -347,10 +255,6 @@ func (unoffered) FoldersFiles(_ context.Context) ([]mail.Folder, error) {
 	return nil, mail.ErrNotOffered
 }
 
-func (unoffered) FormatsCSV(_ context.Context) ([]string, error) {
-	return nil, mail.ErrNotOffered
-}
-
 func (unoffered) ForwardEvent(_ context.Context, _ string, _ string, _ []mail.Address, _ string) error {
 	return mail.ErrNotOffered
 }
@@ -379,10 +283,6 @@ func (unoffered) ImportArchive(_ context.Context, _ mail.ArchiveImport, _ io.Rea
 	return nil, mail.ErrNotOffered
 }
 
-func (unoffered) ImportCSV(_ context.Context, _ string, _ string) (int, error) {
-	return 0, mail.ErrNotOffered
-}
-
 func (unoffered) ImportCalendar(_ context.Context, _ string, _ []byte) (int, int, error) {
 	return 0, 0, mail.ErrNotOffered
 }
@@ -393,10 +293,6 @@ func (unoffered) ImportExternal(_ context.Context, _ string) error {
 
 func (unoffered) ImportStatus(_ context.Context, _ string) (mail.ImportStatus, error) {
 	return mail.ImportStatus{}, mail.ErrNotOffered
-}
-
-func (unoffered) ImportVCard(_ context.Context, _ string, _ string) error {
-	return mail.ErrNotOffered
 }
 
 func (unoffered) InboxUnread(_ context.Context) (int, error) {
@@ -416,10 +312,6 @@ func (unoffered) KeepLocalCopy(_ context.Context) error {
 }
 
 func (unoffered) List(_ context.Context, _ string, _ mail.Filter, _ int, _ int) ([]mail.Conversation, error) {
-	return nil, mail.ErrNotOffered
-}
-
-func (unoffered) ListContacts(_ context.Context, _ string, _ string, _ int, _ int) ([]mail.Contact, error) {
 	return nil, mail.ErrNotOffered
 }
 
@@ -499,10 +391,6 @@ func (unoffered) NoticePrefs(_ context.Context) (mail.NoticePrefs, error) {
 	return mail.NoticePrefs{}, mail.ErrNotOffered
 }
 
-func (unoffered) NotifyShare(_ context.Context, _ string, _ string, _ string, _ string) error {
-	return mail.ErrNotOffered
-}
-
 func (unoffered) OfficeNote(_ context.Context, _ string) (mail.OfficeNote, error) {
 	return mail.OfficeNote{}, mail.ErrNotOffered
 }
@@ -551,16 +439,8 @@ func (unoffered) Reminders(_ context.Context, _ []mail.Folder, _ time.Time, _ ti
 	return nil, mail.ErrNotOffered
 }
 
-func (unoffered) RemoveAccess(_ context.Context, _ string, _ string) error {
-	return mail.ErrNotOffered
-}
-
 func (unoffered) RemoveAttachments(_ context.Context, _ string, _ []string) (string, string, error) {
 	return "", "", mail.ErrNotOffered
-}
-
-func (unoffered) RemoveContactPhoto(_ context.Context, _ string) error {
-	return mail.ErrNotOffered
 }
 
 func (unoffered) RemoveTrustedSender(_ context.Context, _ string) error {
@@ -589,10 +469,6 @@ func (unoffered) ResourceConflicts(_ context.Context, _ mail.Event, _ []string, 
 
 func (unoffered) ResourceSettings(_ context.Context) (mail.ResourceSettings, error) {
 	return mail.ResourceSettings{}, mail.ErrNotOffered
-}
-
-func (unoffered) RespondInvitation(_ context.Context, _ string, _ string, _ string, _ mail.InviteReply) error {
-	return mail.ErrNotOffered
 }
 
 func (unoffered) RestoreVersion(_ context.Context, _ string, _ int, _ int) error {
@@ -703,20 +579,12 @@ func (unoffered) SetContactPhoto(_ context.Context, _ string, _ string) error {
 	return mail.ErrNotOffered
 }
 
-func (unoffered) Share(_ context.Context, _ string, _ string, _ string) error {
-	return mail.ErrNotOffered
-}
-
 func (unoffered) ShareExternal(_ context.Context, _ string, _ string, _ string) error {
 	return mail.ErrNotOffered
 }
 
 func (unoffered) SharePublic(_ context.Context, _ string) error {
 	return mail.ErrNotOffered
-}
-
-func (unoffered) SharesGiven(_ context.Context) (map[string][]mail.Access, error) {
-	return nil, mail.ErrNotOffered
 }
 
 func (unoffered) SharesOf(_ context.Context, _ string) ([]mail.ShareReceived, error) {
@@ -751,10 +619,6 @@ func (unoffered) SyncCalendar(_ context.Context, _ string) error {
 	return mail.ErrNotOffered
 }
 
-func (unoffered) TagEvent(_ context.Context, _ string, _ string, _ bool) error {
-	return mail.ErrNotOffered
-}
-
 func (unoffered) TagFile(_ context.Context, _ string, _ string, _ bool) error {
 	return mail.ErrNotOffered
 }
@@ -785,10 +649,6 @@ func (unoffered) TestExternal(_ context.Context, _ mail.ExternalAccount, _ strin
 
 func (unoffered) Thread(_ context.Context, _ string, _ string) (*mail.Thread, error) {
 	return nil, mail.ErrNotOffered
-}
-
-func (unoffered) TickCalendar(_ context.Context, _ string, _ bool) error {
-	return mail.ErrNotOffered
 }
 
 func (unoffered) TimezoneID(_ context.Context) (string, error) {
@@ -871,10 +731,6 @@ func (unoffered) WriteComposeFormat(_ context.Context, _ bool) error {
 	return mail.ErrNotOffered
 }
 
-func (unoffered) WriteContactPrefs(_ context.Context, _ mail.ContactPrefs) error {
-	return mail.ErrNotOffered
-}
-
 func (unoffered) WriteDelegatedSave(_ context.Context, _ string) error {
 	return mail.ErrNotOffered
 }
@@ -908,6 +764,10 @@ func (unoffered) WriteMailNotice(_ context.Context, _ bool, _ string) error {
 }
 
 func (unoffered) WriteMarkReadDelay(_ context.Context, _ int) error {
+	return mail.ErrNotOffered
+}
+
+func (unoffered) WriteKeys(_ context.Context, _ bool) error {
 	return mail.ErrNotOffered
 }
 

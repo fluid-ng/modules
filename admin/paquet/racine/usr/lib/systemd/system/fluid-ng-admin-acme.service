@@ -1,7 +1,7 @@
-# fluid-ng-admin-acme : l'agent Let's Encrypt de la console (docs/admin/certificats.md, § 3.2). Il
-# n'écoute pas lui-même : il prend console.sock et defi.sock de ses deux sockets. Il ne garde aucune
-# clé de certificat, aucun mot de passe : les gestes sous zimbra passent par gestes.sock et
-# relance.sock, à leurs propres unités. Ni activé ni démarré par le paquet : voir fluid-ng-admin-config.
+# fluid-ng-admin-acme: the console's Let's Encrypt agent (docs/admin/certificats.md, § 3.2). It does
+# not listen itself: it takes console.sock and defi.sock from its two sockets. It keeps no
+# certificate key, no password: the operations as zimbra go through gestes.sock and
+# relance.sock, to their own units. Neither enabled nor started by the package: see fluid-ng-admin-config.
 [Unit]
 Description=fluid-ng-admin-acme: Let's Encrypt agent of the console
 Requires=fluid-ng-admin-acme.socket fluid-ng-admin-acme-defi.socket
@@ -11,28 +11,28 @@ ConditionPathExists=/etc/fluid-ng-admin/fluid-ng-admin.conf
 
 [Service]
 Type=simple
-# Les deux sockets passent au service, dits ici plutôt que tirés de leur Service=.
+# The two sockets pass to the service, stated here rather than drawn from their Service=.
 Sockets=fluid-ng-admin-acme.socket fluid-ng-admin-acme-defi.socket
 User=fluid-ng-acme
 Group=fluid-ng-acme
 EnvironmentFile=/etc/fluid-ng-admin/fluid-ng-admin.conf
-# En root, hors du bac à sable (+) : remet le journal de l'agent en ajout seul avant chaque
-# démarrage. S'il n'y parvient pas, l'agent ne démarre pas.
+# As root, outside the sandbox (+): puts the agent's log back to append-only before each
+# start. If it does not succeed, the agent does not start.
 ExecStartPre=+/usr/lib/fluid-ng-admin/fluid-ng-admin-journal preparer-acme
 ExecStart=/usr/lib/fluid-ng-admin/fluid-ng-admin-acme -listen systemd -zimbra-name ${ADMIN_ZIMBRA_NOM} -zimbra-ca ${ADMIN_ZIMBRA_CA} -zimbra-port ${ADMIN_ZIMBRA_PORT}
-# logrotate : l'agent rouvre son journal
+# logrotate: the agent reopens its log
 ExecReload=/bin/kill -HUP $MAINPID
-# Les clés des comptes ACME, l'état et les certificats obtenus : à lui seul.
+# The ACME accounts' keys, the state and the certificates obtained: to it alone.
 StateDirectory=fluid-ng-admin-acme
 StateDirectoryMode=0700
-# Seule autre écriture permise : son journal, où les droits du répertoire et l'ajout seul ne lui
-# laissent qu'ajouter des lignes.
+# The only other write allowed: its log, where the directory's permissions and append-only leave it
+# nothing but adding lines.
 ReadWritePaths=/var/log/fluid-ng/admin-acme
 UMask=0077
 Restart=on-failure
 RestartSec=5s
-# Un déploiement lancé va au bout, même pendant l'arrêt : de deployer à la fin, 885 s au pire. Sans
-# déploiement en cours, l'agent s'arrête tout de suite.
+# A deployment that has started goes to the end, even during the stop: from deployer to the end, 885 s at worst. Without
+# a deployment in progress, the agent stops at once.
 TimeoutStopSec=930s
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -47,11 +47,11 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-# AF_NETLINK : les adresses des interfaces, pour voir ce que sert LDAP sur 389 et 636.
+# AF_NETLINK: the interfaces' addresses, to see what LDAP serves on 389 and 636.
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
-# L'agent joint Let's Encrypt, le DNS et les adresses du nom du serveur : son code n'ouvre que ces
-# destinations. L'unité refuse en plus les adresses de lien local, celles des métadonnées des
-# hébergeurs.
+# The agent reaches Let's Encrypt, the DNS and the addresses of the server's name: its code opens only these
+# destinations. The unit also refuses link-local addresses, those of the hosting
+# providers' metadata.
 IPAddressDeny=169.254.0.0/16 fe80::/10
 RestrictNamespaces=yes
 RestrictSUIDSGID=yes

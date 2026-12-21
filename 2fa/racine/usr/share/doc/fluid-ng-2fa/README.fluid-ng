@@ -1,74 +1,74 @@
 fluid-ng-2fa
 ==========
 
-Extension mailboxd de double authentification pour Zimbra FOSS 10.1 : celle de Maldua
-(BTACTIC, https://github.com/maldua-suite/zimbra-maldua-2fa), sous GPL-2, construite par Fluid-NG
-avec ses correctifs (/usr/share/doc/fluid-ng-2fa/source/).
+Mailboxd two-factor authentication extension for Zimbra FOSS 10.1: Maldua's
+(BTACTIC, https://github.com/maldua-suite/zimbra-maldua-2fa), under GPL-2, built by Fluid-NG
+with its fixes (/usr/share/doc/fluid-ng-2fa/source/).
 
-Mise en service
----------------
+Setup
+-----
 
-    fluid-ng-2fa-config install              # pose le lien, relance mailboxd, vérifie le chargement
-    fluid-ng-2fa-config status               # lien, autre extension, mailboxd, extension chargée, cœur
+    fluid-ng-2fa-config install              # places the link, restarts mailboxd, checks the loading
+    fluid-ng-2fa-config status               # link, other extension, mailboxd, loaded extension, core
     zmprov mc default zimbraFeatureTwoFactorAuthAvailable TRUE
 
-status dit coeur=oui si le zimbrastore.jar installé a LdapLockoutPolicy.successfulSecondFactorLogin,
-coeur=non s'il ne l'a pas (status sort alors en 1), coeur=inconnue s'il ne peut pas le lire : il faut
-python3 avec sa bibliothèque standard (python3-minimal seul ne suffit pas).
+status says coeur=oui if the installed zimbrastore.jar has LdapLockoutPolicy.successfulSecondFactorLogin,
+coeur=non if it does not (status then exits 1), coeur=inconnue if it cannot read it: it needs
+python3 with its standard library (python3-minimal alone is not enough).
 
-install relance mailboxd : une à deux minutes sans webmail ni SOAP. --sans-redemarrage laisse la
-relance à plus tard. Rejoué sans que rien ne change (même lien, même jar, extension chargée), il ne
-relance rien : l'empreinte du jar chargé est dans /var/lib/fluid-ng-2fa/chargee.
+install restarts mailboxd: one to two minutes without webmail or SOAP. --sans-redemarrage leaves the
+restart for later. Replayed with nothing changed (same link, same jar, extension loaded), it restarts
+nothing: the fingerprint of the loaded jar is in /var/lib/fluid-ng-2fa/chargee.
 
-Le jar est dans /usr/lib/fluid-ng-2fa, à root. /opt/zimbra/lib/ext/fluid-ng-2fa n'en contient qu'un
-lien : zmfixperms -extended rend /opt/zimbra/lib à zimbra, le jar n'y est donc pas.
+The jar is in /usr/lib/fluid-ng-2fa, owned by root. /opt/zimbra/lib/ext/fluid-ng-2fa holds only a
+link: zmfixperms -extended makes zimbra the owner of /opt/zimbra/lib, so the jar is not there.
 
-Retrait
+Removal
 -------
 
     fluid-ng-2fa-config remove
 
-ATTENTION : sans extension, Zimbra ne demande plus de second facteur. Les comptes entrent avec
-leur seul mot de passe. Les enrôlements restent dans LDAP et reviennent avec install. Ce n'est
-pas une coupure de sûreté : c'est le contraire.
+WARNING: without the extension, Zimbra no longer asks for a second factor. Accounts log in with
+their password alone. The enrollments stay in LDAP and come back with install. This is not
+a safety cutoff: it is the opposite.
 
-Venir de l'extension Network Edition
-------------------------------------
+Coming from the Network Edition extension
+-----------------------------------------
 
-Les deux extensions rangent les enrôlements de la même façon (attributs zimbraTwoFactorAuth* de
-LDAP) : ils sont repris tels quels. install refuse de côtoyer une autre extension de double
-authentification ; --ecarter-autre la déplace dans /var/lib/fluid-ng-2fa/ecartes/.
+Both extensions store the enrollments the same way (zimbraTwoFactorAuth* attributes of
+LDAP): they are taken over as they are. install refuses to live next to another two-factor
+extension; --ecarter-autre moves it to /var/lib/fluid-ng-2fa/ecartes/.
 
-Mots de passe d'application et statut du compte
------------------------------------------------
+Application passwords and account status
+----------------------------------------
 
-Une connexion par mot de passe d'application suit les règles de statut d'une connexion par mot de
-passe ordinaire, avec les mêmes codes d'erreur :
+A login by application password follows the status rules of a login by ordinary
+password, with the same error codes:
 
-- maintenance : account.MAINTENANCE_MODE ;
-- statut absent, closed, locked ou pending : account.AUTH_FAILED ;
-- lockout : refus tant que la politique de verrouillage (zimbraPasswordLockout*) tient le compte
-  verrouillé.
+- maintenance: account.MAINTENANCE_MODE;
+- status missing, closed, locked or pending: account.AUTH_FAILED;
+- lockout: refused as long as the lockout policy (zimbraPasswordLockout*) keeps the account
+  locked.
 
-Un verrouillage expiré est levé par la connexion réussie : la politique remet le compte à active et
-remet à zéro les compteurs d'échecs, celui du mot de passe et celui du second facteur. La connexion
-n'est acceptée que si le statut relu vaut alors active. En IMAP et en POP, la ligne « account
-re-activated from lockout status upon successful login » apparaît deux fois au journal (audit.log).
+An expired lockout is lifted by the successful login: the policy sets the account back to active and
+resets the failure counters, the password one and the second factor one. The login
+is accepted only if the status read again is then active. In IMAP and POP, the line "account
+re-activated from lockout status upon successful login" appears twice in the log (audit.log).
 
-Un compte au statut lockout que la politique ne remet pas à active est refusé sur tous les chemins,
-IMAP et POP compris : statut lockout posé à la main quand la politique est désactivée
-(zimbraPasswordLockoutEnabled à FALSE, la valeur par défaut), ou sans date de verrouillage. Pour
-rouvrir un tel compte :
+An account in lockout status that the policy does not set back to active is refused on all paths,
+IMAP and POP included: lockout status set by hand while the policy is disabled
+(zimbraPasswordLockoutEnabled set to FALSE, the default), or without a lockout date. To
+reopen such an account:
 
-    zmprov ma <compte> zimbraAccountStatus active
+    zmprov ma <account> zimbraAccountStatus active
 
-Réglages recommandés
+Recommended settings
 --------------------
 
-- zimbraTwoFactorAuthMethodAllowed : app (la valeur par défaut). La méthode email repose sur
-  l'adresse de récupération du compte : à n'ouvrir qu'après réflexion.
-- L'horloge du serveur doit être juste (systemd-timesyncd ou chrony) : TOTP en dépend.
-- Les sauvegardes de LDAP contiennent les secrets TOTP sous une protection faible (clé tirée de
-  l'identifiant du compte) : les traiter comme des secrets.
+- zimbraTwoFactorAuthMethodAllowed: app (the default). The email method relies on the
+  account's recovery address: open it only after some thought.
+- The server clock must be right (systemd-timesyncd or chrony): TOTP depends on it.
+- LDAP backups contain the TOTP secrets under weak protection (key derived from the
+  account id): treat them as secrets.
 
-Documentation complète : docs/zcs-ng-2fa.md du dépôt public fluid-ng-v1.
+Full documentation: docs/zcs-ng-2fa.md in the public repository fluid-ng-v1.

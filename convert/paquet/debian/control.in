@@ -13,7 +13,7 @@ Description: Attachment conversion for the index and the preview (Fluid-NG)
  (PDF, MS Office, OOXML, ODF) for the search index, and renders them as PDF
  for the preview. Static binary built from {depot}, commit {commit},
  SHA-256 {sha256_binaire}; it goes through headless LibreOffice and
- pdftotext, locked in by systemd (no network, bounded memory, a time limit
+ pdftotext, confined by systemd (no network, bounded memory, a time limit
  per document).
  The package also carries mailboxd's Java indexing extension
  (fluid-ng-convert.jar, SHA-256 {sha256_jar}), which links these types to the

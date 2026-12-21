@@ -13,4 +13,4 @@ cd /w/src/extension/src
 classpath=$(sed 's#^#/w/jars/#' /w/jars/jars.txt | paste -sd: -)
 javac -proc:none -implicit:none --release 17 -encoding UTF-8 -g -nowarn \
   -d /w/classes -cp "$classpath" @/w/src/fichiers.txt
-echo "javac $(javac -version 2>&1 | cut -d' ' -f2) : $(find /w/classes -name '*.class' | wc -l) classes"
+echo "javac $(javac -version 2>&1 | cut -d' ' -f2): $(find /w/classes -name '*.class' | wc -l) classes"

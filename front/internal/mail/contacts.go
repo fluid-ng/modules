@@ -4,6 +4,7 @@ package mail
 
 import (
 	"context"
+	"io"
 	"regexp"
 	"strings"
 
@@ -148,6 +149,17 @@ func (c Contact) FullName() string {
 	return n
 }
 
+// MembersWithoutAddress is how many members of a group have no address: a message to the group does not reach them.
+func (c Contact) MembersWithoutAddress() int {
+	n := 0
+	for _, m := range c.Members {
+		if m.Email == "" {
+			n++
+		}
+	}
+	return n
+}
+
 // Email is the contact's first address.
 func (c Contact) Email() string {
 	if len(c.Emails) > 0 {
@@ -185,6 +197,20 @@ const (
 	ContactTag     OpContact = "tag"  // target: label name
 	ContactUntag   OpContact = "!tag" // target: label name
 )
+
+type bookKey struct{}
+
+// WithBook says from which address book of the page the records of an action are taken: a card the core holds in several address books
+// leaves that one only, when it is moved or deleted. A source that does not need it does not read it.
+func WithBook(ctx context.Context, addressBook string) context.Context {
+	return context.WithValue(ctx, bookKey{}, addressBook)
+}
+
+// BookFrom is the address book WithBook gave, "" if none.
+func BookFrom(ctx context.Context) string {
+	b, _ := ctx.Value(bookKey{}).(string)
+	return b
+}
 
 // Directory is what, in a Store, manages contacts. Address books are folders (View
 // « contact »): they are renamed, deleted and shared like the others.
@@ -242,10 +268,43 @@ const PhotoDirectory = "annuaire"
 
 // ContactPhotos read and set a record's photo, as Classic's « Ajouter une image ».
 type ContactPhotos interface {
-	// ContactPhoto reads it, scaled down by the server; a directory entry's (PhotoDirectory) as
-	// the directory holds it.
+	// ContactPhoto reads it as the server keeps it; a directory entry's (PhotoDirectory) as the
+	// directory holds it.
 	ContactPhoto(ctx context.Context, id, part string) (*AttachmentBlob, error)
 	// SetContactPhoto makes an upload (Upload) the record's photo, in place of the one it had.
 	SetContactPhoto(ctx context.Context, id, upload string) error
 	RemoveContactPhoto(ctx context.Context, id string) error
+}
+
+// ContactImages is a source that keeps a record's photo in the record itself (the core: a data: address in its card, within the
+// card's bound), and so takes the image, not an upload: it reduces it, as it must to fit. An image that cannot be reduced, or that does
+// not fit once reduced, is refused with a Said.
+type ContactImages interface {
+	SetContactImage(ctx context.Context, id string, image io.Reader) error
+}
+
+// ImportResult says what became of the cards of a vCard file that a source imports whole: made, already in the account (their uid is
+// one of a card there, so that a file read again does not double it), and refused for another cause (too large, not readable).
+type ImportResult struct {
+	Created, Existing, Refused int
+	// Version: cards of a version the server does not read (2.1, for one), counted apart from Refused: they are not sent.
+	Version int
+	// Untried: cards of a piece the core refused that were not tried one by one, the bound on those tries being spent.
+	Untried int
+	// Ignored: the columns of a CSV file that were not taken, the ones the format knows and the record has not, and the ones it does not know: how many, and the
+	// first names (as the file wrote them, bounded).
+	Ignored      int
+	IgnoredNames [10]string // empty past the last
+}
+
+// VCardFile is a source that imports a whole vCard file at once, not card by card: it says how many cards each became. An error comes
+// with what was done before it: the import is not atomic. ErrUnreadable: the file holds no vCard.
+type VCardFile interface {
+	ImportVCards(ctx context.Context, addressBook, text string) (ImportResult, error)
+}
+
+// CSVFile is a source that says what became of the records of a CSV file as it does of a vCard file: made, refused. An error comes with what was
+// done before it. ErrUnreadable: the file holds no record of a format it reads.
+type CSVFile interface {
+	ImportCSVRecords(ctx context.Context, addressBook, text string) (ImportResult, error)
 }

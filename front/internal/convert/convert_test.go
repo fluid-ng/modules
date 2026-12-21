@@ -10,13 +10,16 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/fluid-ng/modules/front/internal/fakeexec"
 )
 
-// fakeTool writes an executable shell script and returns its path.
+// fakeTool writes an executable shell script and returns its path. It is written by fakeexec: a fresh script is run at once
+// (see its WriteFile).
 func fakeTool(t *testing.T, name, body string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+	if err := fakeexec.WriteFile(p, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return p

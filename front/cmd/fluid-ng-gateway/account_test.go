@@ -299,7 +299,7 @@ func TestCloseDomainCatchesRenamed(t *testing.T) {
 	}
 	for _, l := range lines[1:] {
 		if l.Action != audit.ActionRevoke || l.Code != string(grant.RevokedDomainClosed) || l.Result != audit.ResultOK || l.Grant == nil ||
-			l.Detail != "file removed, domain closed; \"MCP — "+l.Grant.Name+"\" stays in the account" {
+			l.Detail != "file removed, domain closed; \"MCP — "+l.Grant.Name+"\" (app_password) stays in the account" {
 			t.Fatalf("audit %s", jsonOf(l))
 		}
 	}

@@ -28,13 +28,29 @@ func (c *config) adminAccess() (*adminAccess, error) {
 	return &adminAccess{zimbra.NewAdminStore(client)}, nil
 }
 
-// Verify is adminapi.Verifier.
+// Verify is adminapi.Verifier: the token of a global administrator, or of a delegated one (judged object by object, Scope).
 func (a *adminAccess) Verify(ctx context.Context, token string) (adminapi.Identity, error) {
-	who, err := a.store.ProveGlobalAdmin(admin.WithToken(ctx, token))
-	if errors.Is(err, zimbra.ErrNotGlobalAdmin) || errors.Is(err, admin.ErrSession) {
+	who, err := a.store.ProveAdmin(admin.WithToken(ctx, token))
+	if errors.Is(err, zimbra.ErrNotAdmin) || errors.Is(err, admin.ErrSession) {
 		err = adminapi.ErrNotAdmin // the token is the one at fault, not the port
 	}
-	return adminapi.Identity{ID: who.ID, Name: who.Name}, err
+	return adminapi.Identity{ID: who.ID, Name: who.Name, Delegated: who.Delegated}, err
+}
+
+// appPasswordAttr is the attribute the gestures of an account stand for: closing an account closes its application passwords, and
+// revokes its grants.
+const appPasswordAttr = "zimbraFeatureAppSpecificPasswordsEnabled"
+
+// Domain is adminapi.Scope: what the server says the administrator may do on a domain (getDomain, modifyDomain).
+func (a *adminAccess) Domain(ctx context.Context, token, domain string) (adminapi.Perim, error) {
+	p, err := a.store.DomainPerimeter(admin.WithToken(ctx, token), domain)
+	return adminapi.Perim{See: p.See, Set: p.Set}, err
+}
+
+// Account is adminapi.Scope: the same, on an account read by its identifier, for the attribute above.
+func (a *adminAccess) Account(ctx context.Context, token, id string) (adminapi.Perim, error) {
+	p, err := a.store.AccountPerimeter(admin.WithToken(ctx, token), id, appPasswordAttr)
+	return adminapi.Perim{See: p.See, Set: p.Set}, err
 }
 
 // Lookup reads an account by one of its addresses or by its identifier, as the command line's lookup does (the same refusals of a
@@ -64,4 +80,19 @@ const adminLookupTime = 20 * time.Second
 func isRefused(err error) bool {
 	var refused *admin.Refused
 	return errors.As(err, &refused)
+}
+
+// Reach is adminapi.Scope: where the administrator has rights, in the one reading GetAllEffectiveRights gives.
+func (a *adminAccess) Reach(ctx context.Context, token string) (adminapi.Cover, error) {
+	r, err := a.store.DelegateReach(admin.WithToken(ctx, token))
+	c := adminapi.Cover{Domains: map[string]adminapi.Perim{}, AllDomains: r.AllDomains, ListDomains: r.ListDomains, ListAll: r.ListAll, Entries: r.Entries}
+	for name, p := range r.Domains {
+		c.Domains[name] = adminapi.Perim{See: p.See, Set: p.Set}
+	}
+	return c, err
+}
+
+// Accounts is adminapi.Scope: the accounts a domain has today, by the administrator's own search, to the end.
+func (a *adminAccess) Accounts(ctx context.Context, token, domain string, max int) (map[string]string, bool, error) {
+	return a.store.AccountsIn(admin.WithToken(ctx, token), domain, max)
 }

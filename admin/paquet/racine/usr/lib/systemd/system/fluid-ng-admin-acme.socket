@@ -1,8 +1,8 @@
-# fluid-ng-admin-acme : le socket de la console, tenu par systemd (console.sock). La console y demande
-# l'état de l'agent et ses actions, avec le jeton de l'administrateur, que l'agent juge par
-# CheckRight. Il est à fluid-ng-acme:fluid-ng-admin en 0660 : seuls l'agent et la console l'atteignent.
-# Le socket principal de l'agent : -listen systemd le prend en premier. Ni activé ni démarré par le
-# paquet : voir fluid-ng-admin-config (docs/admin/certificats.md, § 3.2).
+# fluid-ng-admin-acme: the console's socket, held by systemd (console.sock). The console asks it for
+# the agent's state and its actions, with the administrator's token, which the agent judges by
+# CheckRight. It belongs to fluid-ng-acme:fluid-ng-admin in 0660: only the agent and the console reach it.
+# The agent's main socket: -listen systemd takes it first. Neither enabled nor started by the
+# package: see fluid-ng-admin-config (docs/admin/certificats.md, § 3.2).
 [Unit]
 Description=fluid-ng-admin-acme: socket of the console
 ConditionPathExists=/etc/fluid-ng-admin/fluid-ng-admin.conf

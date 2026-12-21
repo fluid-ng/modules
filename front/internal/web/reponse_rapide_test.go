@@ -95,7 +95,7 @@ func TestQuickReplyPlace(t *testing.T) {
 			cookie = "front_ordre=" + c.order
 		}
 		got, kept := quickWhere(t, h, cookie)
-		want := map[bool]string{true: "0", false: "1"}[c.off] + "-" + c.place + "-e--0--"
+		want := map[bool]string{true: "0", false: "1"}[c.off] + "-" + c.place + "-e--0--1-"
 		if got != c.want || *reads != 1 || kept == nil || kept.Value != want || kept.MaxAge != 0 || !kept.HttpOnly {
 			t.Errorf("%+v : %s, %d lectures, copie %+v", c, got, *reads, kept)
 		}
@@ -109,14 +109,14 @@ func TestQuickReplyReadOncePerSession(t *testing.T) {
 	if err := account.WriteQuickReply(context.Background(), true, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got, kept := quickWhere(t, h, "front_reglages=1-dessous-e--0--"); got != "dessous" || *reads != 0 || kept != nil {
+	if got, kept := quickWhere(t, h, "front_reglages=1-dessous-e--0--1-"); got != "dessous" || *reads != 0 || kept != nil {
 		t.Errorf("copie de la session : %s, %d lectures", got, *reads)
 	}
 	if got, _ := quickWhere(t, h, "front_reglages=1-dessous"); got != "absente" || *reads != 1 {
 		t.Errorf("copie illisible : %s, %d lectures", got, *reads)
 	}
-	// A copy of an earlier form, without the folders folded, is read again from the account.
-	if got, _ := quickWhere(t, h, "front_reglages=1-dessous-e--0"); got != "absente" || *reads != 2 {
+	// A copy of an earlier form, without the shortcuts' part, is read again from the account.
+	if got, _ := quickWhere(t, h, "front_reglages=1-dessous-e--0--"); got != "absente" || *reads != 2 {
 		t.Errorf("copie de l'ancienne forme : %s, %d lectures", got, *reads)
 	}
 	_, reads, h = serverFront(t, true)

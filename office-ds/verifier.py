@@ -92,22 +92,22 @@ def main():
     keep = lambda n: n.startswith(OUR_SCRIPTS) or n == CONF + "fluid-ng-office-ds.json"
     for name, m, h, content in walk(neuf, keep):
         if m.uname != "root" or m.gname != "root" or m.uid or m.gid:
-            errors.append(f"propriétaire {m.uname}:{m.gname} : {name}")
+            errors.append(f"owner {m.uname}:{m.gname}: {name}")
         if m.mode & 0o6000 or (m.mode & 0o002 and not m.issym()):
-            errors.append(f"mode {oct(m.mode)} : {name}")
+            errors.append(f"mode {oct(m.mode)}: {name}")
         # everything is root's, and docservice runs as another user: everything must be world-readable
         if not m.issym() and (not m.mode & 0o004 or (m.isdir() and not m.mode & 0o001)):
-            errors.append(f"illisible par le service, mode {oct(m.mode)} : {name}")
+            errors.append(f"unreadable by the service, mode {oct(m.mode)}: {name}")
         if "opt/zimbra" in name:
-            errors.append(f"sous /opt/zimbra : {name}")
+            errors.append(f"under /opt/zimbra: {name}")
         parent = name.rsplit("/", 1)[0] if "/" in name else "."
         if name != "." and parent not in dirs:
-            errors.append(f"parent non émis avant : {name}")
+            errors.append(f"parent not emitted before: {name}")
         if m.isdir():
             dirs.add(name)
             continue
         if not name.startswith(ALLOWED_PREFIXES):
-            errors.append(f"hors périmètre : {name}")
+            errors.append(f"out of scope: {name}")
         if m.issym():
             links[name] = m.linkname
             continue
@@ -123,16 +123,16 @@ def main():
         elif any(ref[s] == h for s in sources):
             identical += 1
         else:
-            errors.append(f"diffère de l'amont : {name}")
+            errors.append(f"differs from upstream: {name}")
 
     # our scripts change no owner: the tree stays root's
     for n, text in list(ctl.items()) + [(n, t) for n, t in texts.items() if n.startswith(OUR_SCRIPTS)]:
         for line in text.splitlines():
             if not line.lstrip().startswith("#") and re.search(r"\bchown\b.*(/usr/lib/fluid-ng-office-ds|\$BASE|\$DIR)", line):
-                errors.append(f"{n} : « {line.strip()} »")
+                errors.append(f"{n}: '{line.strip()}'")
 
     if links.get(CONF + "local.json") != LOCAL_JSON:
-        errors.append(f"{CONF}local.json doit renvoyer à {LOCAL_JSON} : {links.get(CONF + 'local.json')}")
+        errors.append(f"{CONF}local.json must point to {LOCAL_JSON}: {links.get(CONF + 'local.json')}")
 
     conf = json.loads(texts.get(CONF + "fluid-ng-office-ds.json", "{}"))
     expected = {
@@ -155,25 +155,25 @@ def main():
     }
     for path, v in expected.items():
         if value_at(conf, path) != v:
-            errors.append(f"fluid-ng-office-ds.json : {path} = {value_at(conf, path)!r}, attendu {v!r}")
+            errors.append(f"fluid-ng-office-ds.json: {path} = {value_at(conf, path)!r}, expected {v!r}")
     for path in ("services.CoAuthoring.secret", "storage.fs.secretString", "aesEncrypt"):
         if value_at(conf, path) is not None:
-            errors.append(f"fluid-ng-office-ds.json : {path} dans la configuration du paquet (secret du site)")
+            errors.append(f"fluid-ng-office-ds.json: {path} in the package configuration (the site's secret)")
 
     # x2t goes through our wrapper: the kernel kills it before docservice when memory runs out
     wrapper = texts.get(X2T_WRAPPER, "")
     if modes.get(X2T_WRAPPER, 0) & 0o777 != 0o755:
-        errors.append(f"{X2T_WRAPPER} : absent ou mode {oct(modes.get(X2T_WRAPPER, 0))}, attendu 0755")
+        errors.append(f"{X2T_WRAPPER}: missing or mode {oct(modes.get(X2T_WRAPPER, 0))}, expected 0755")
     lines = [l.strip() for l in wrapper.splitlines() if l.strip() and not l.lstrip().startswith("#")]
     if "echo 1000 >/proc/self/oom_score_adj" not in wrapper or not lines or lines[-1] != f'exec /{X2T} "$@"':
-        errors.append(f"{X2T_WRAPPER} : doit monter oom_score_adj à 1000 puis finir par exec /{X2T}")
+        errors.append(f"{X2T_WRAPPER}: must raise oom_score_adj to 1000 then end with exec /{X2T}")
     if X2T not in seen:
-        errors.append(f"{X2T} absent de l'arbre")
+        errors.append(f"{X2T} missing from the tree")
 
-    # Le migrateur : Pre-Depends, preinst avec les éléments d'avant, postinst avec apres après daemon-reload ; la garde
-    # du postrm : un abandon d'installation ou de mise à jour ne fait rien.
+    # The migrator: Pre-Depends, preinst with the elements from before, postinst with apres after daemon-reload; the
+    # postrm guard: an aborted installation or update does nothing.
     if "Pre-Depends: fluid-ng-migrer\n" not in ctl["control"] + "\n":
-        errors.append("control : Pre-Depends: fluid-ng-migrer attendu")
+        errors.append("control: Pre-Depends: fluid-ng-migrer expected")
     brut_pre = ctl.get("preinst", "")
     appel = re.search(r"/usr/lib/fluid-ng/fluid-ng-migrer avant fluid-ng-office-ds((?:\s*\\\n|[^\n])*)", brut_pre)
     elements = sorted(re.findall(r"--(unite|chemin-ajout-seul|chemin|extension) (\S+)", appel.group(1))) if appel else None
@@ -183,14 +183,14 @@ def main():
         ("chemin", "/var/cache/zcs-ng-office-ds"), ("chemin", "/var/lib/zcs-ng-office-relais"),
     ])
     if elements != attendus:
-        errors.append(f"preinst : éléments {elements}, attendus {attendus}")
+        errors.append(f"preinst: elements {elements}, expected {attendus}")
     if not re.search(r"\n\s+install\|upgrade\)\n", brut_pre):
-        errors.append("preinst : l'appel doit être sous install|upgrade")
+        errors.append("preinst: the call must be under install|upgrade")
     brut_post = ctl.get("postinst", "")
     i_apres, i_reload = brut_post.find("/usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-office-ds\n"), brut_post.find("daemon-reload")
     if not 0 <= i_reload < i_apres:
-        errors.append("postinst : apres absent, ou avant daemon-reload")
-    # apres est appelé sans condition : aucun « if » ouvert à cet endroit du bras « configure »
+        errors.append("postinst: apres missing, or before daemon-reload")
+    # apres is called unconditionally: no "if" open at that point of the "configure" arm
     avant_apres = brut_post.split("fluid-ng-migrer apres fluid-ng-office-ds")[0]
     profondeur = 0
     for ligne in avant_apres.split("configure)")[-1].splitlines():
@@ -198,30 +198,30 @@ def main():
         if t.startswith("#"):
             continue
         profondeur += bool(re.match(r"if .*; then$", t)) - (t == "fi")
-    # et sa ligne exacte, à quatre espaces : le bras « configure » l'appelle seul sur sa ligne, pas dans une liste « && »
+    # and its exact line, at four spaces: the "configure" arm calls it alone on its line, not in an "&&" list
     if not re.search(r"^    /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-office-ds$", brut_post, re.M):
-        errors.append("postinst : apres doit être la seule commande de sa ligne, au niveau du bras « configure »")
+        errors.append("postinst: apres must be the only command on its line, at the level of the \"configure\" arm")
     if profondeur != 0:
-        errors.append("postinst : apres doit être appelé sans condition (hors d'un « if », par exemple le test de /run/systemd/system)")
+        errors.append("postinst: apres must be called unconditionally (outside an \"if\", for example the /run/systemd/system test)")
     postrm_actif = [l.strip() for l in ctl.get("postrm", "").splitlines() if l.strip() and not l.strip().startswith("#")]
     if postrm_actif[:4] != ['set -e', 'case "$1" in', 'abort-install|abort-upgrade) exit 0 ;;', 'esac']:
-        errors.append("postrm : un abandon (abort-install, abort-upgrade) doit sortir sans rien faire, en tête du script")
+        errors.append("postrm: an abort (abort-install, abort-upgrade) must exit doing nothing, at the head of the script")
     if not re.search(r"^Version: \S+\.\d+-fluidng\d+$", ctl["control"], re.M):
-        errors.append("control : la version doit être celle de l'amont, un chiffre de plus, et la révision fluidng")
+        errors.append("control: the version must be upstream's, one more digit, and the fluidng revision")
 
     if seen != declared:
         missing = sorted(set(seen) ^ set(declared))[:5]
         diff = [n for n in seen if n in declared and seen[n] != declared[n]][:5]
-        errors.append(f"md5sums non conforme : présence {missing}, empreinte {diff}")
+        errors.append(f"md5sums does not match: presence {missing}, digest {diff}")
 
-    print("control :\n  " + ctl["control"].strip().replace("\n", "\n  "))
-    print(f"\nfichiers : {len(seen)} ; identiques à l'amont : {identical} ; propres à Fluid-NG : {len(own)}")
+    print("control:\n  " + ctl["control"].strip().replace("\n", "\n  "))
+    print(f"\nfiles: {len(seen)}; identical to upstream: {identical}; Fluid-NG's own: {len(own)}")
     for n in own:
         print("  + " + n)
     for n, target in links.items():
         print(f"  → {n} -> {target}")
 
-    print("\nRÉSULTAT : " + ("conforme" if not errors else f"{len(errors)} anomalie(s)"))
+    print("\nRESULT: " + ("pass" if not errors else f"fail, {len(errors)} fault(s)"))
     for e in errors[:30]:
         print("  ! " + e)
     sys.exit(1 if errors else 0)

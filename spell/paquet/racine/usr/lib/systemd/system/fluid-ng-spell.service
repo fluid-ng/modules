@@ -1,8 +1,8 @@
-# fluid-ng-spell : correcteur orthographique de Zimbra, à la place d'Apache, de PHP et d'aspell.php.
-# Il n'écoute pas lui-même : il prend le socket de fluid-ng-spell.socket. Il lance aspell, sans shell,
-# dans ce même bac à sable. Il n'écrit rien, ne joint rien, et n'a pas de réseau à lui : le socket
-# vient de systemd, dans l'espace réseau de la machine.
-# Ni activé ni démarré par le paquet : voir fluid-ng-spell-config.
+# fluid-ng-spell: Zimbra's spell checker, in place of Apache, PHP and aspell.php.
+# It does not listen itself: it takes the socket of fluid-ng-spell.socket. It runs aspell, without a shell,
+# in this same sandbox. It writes nothing, reaches nothing, and has no network of its own: the socket
+# comes from systemd, in the machine's network namespace.
+# Neither enabled nor started by the package: see fluid-ng-spell-config.
 [Unit]
 Description=fluid-ng-spell: spell checker for Zimbra
 Requires=fluid-ng-spell.socket
@@ -18,8 +18,8 @@ UMask=0077
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=10s
-# Quelques processus aspell par dictionnaire : on borne la mémoire, et le noyau tue ce service plutôt
-# que mailboxd s'il manque de mémoire.
+# A few aspell processes per dictionary: memory is bounded, and the kernel kills this service rather
+# than mailboxd if memory runs short.
 MemoryHigh=384M
 MemoryMax=512M
 TasksMax=128

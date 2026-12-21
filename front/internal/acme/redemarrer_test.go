@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -944,6 +945,9 @@ func TestRestartStopBound(t *testing.T) {
 	worst := gesture + restartFor + time.Duration(len(AfterRestart))*probeTimeout
 	b, err := os.ReadFile(filepath.Join("..", "..", "..", "admin", "paquet", "racine", "usr", "lib", "systemd", "system",
 		"fluid-ng-admin-acme.service"))
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("la recette du paquet n'est pas dans cet arbre : l'essai saute")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

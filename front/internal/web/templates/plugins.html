@@ -1,0 +1,35 @@
+{{/* The plugin hooks (plugins.go): the entries of a message's menu, the panels with no message, the start of a panel, and the blocks a plugin answered.
+     Every word of the plugin is drawn as text: a title, a label, a cell. Only the Markdown of a text block is drawn from its tree (plugins_blocs.go).
+     What the page sends back (the plugin, the point, the object, the action) is data of the element, an attribute html/template escapes: no JSON is
+     written here, and nothing a plugin wrote is a name or an id of the page. */}}
+
+{{define "plugin-menu"}}{{if .Notice}}<span class="discret plugin-notice" role="status">{{.Notice}}</span>{{else}}{{range .Entries}}<button class="lien-fin" type="button" data-plugin-call data-plugin="{{.Plugin}}" data-hook="{{.Hook}}" data-type="{{.Type}}" data-id="{{.ID}}" data-titre="{{.Title}}">{{.Title}}</button>{{end}}{{end}}{{end}}
+
+{{define "plugin-panneaux"}}<h2 class="plugin-titre">{{t "Plugins"}}</h2>
+  {{if .Notice}}<p class="discret plugin-notice" role="status">{{.Notice}}</p>
+  {{else if not .Entries}}<p class="discret">{{t "No plugin has a panel for your account."}}</p>
+  {{else}}<ul class="plugin-liste">{{range .Entries}}<li><button class="btn" type="button" data-plugin-call data-plugin="{{.Plugin}}" data-hook="{{.Hook}}" data-titre="{{.Title}}">{{.Title}}</button></li>{{end}}</ul>{{end}}{{end}}
+
+{{define "plugin-debut"}}{{if .Title}}<h2 class="plugin-titre">{{.Title}}</h2>{{end}}<div class="plugin-blocs" data-plugin-blocs data-plugin="{{.Plugin}}" data-hook="{{.Hook}}" data-type="{{.Type}}" data-id="{{.ID}}" data-titre="{{.Title}}"></div>{{end}}
+
+{{define "plugin-notice"}}<p class="discret plugin-notice" role="status">{{.}}</p>{{end}}
+
+{{define "bloc"}}{{$m := .Msg}}{{with .Block}}{{if eq .Type "heading"}}<h3 class="bloc-titre">{{.Text}}</h3>
+  {{else if eq .Type "text"}}<div class="bloc-texte"{{if .ID}} data-bloc-id="{{.ID}}"{{end}}>{{.HTML}}</div>
+  {{else if eq .Type "chat"}}<div class="bloc-chat bloc-chat-{{.Role}}"{{if .ID}} data-bloc-id="{{.ID}}"{{end}}>{{.HTML}}</div>
+  {{else if eq .Type "badge"}}<span class="badge bloc-badge bloc-ton-{{if .Tone}}{{.Tone}}{{else}}neutral{{end}}">{{.Text}}</span>
+  {{else if eq .Type "link"}}{{if .Href}}<a class="bloc-lien" href="{{.Href}}">{{.Label}}</a>{{else}}<span class="bloc-lien-absent">{{.Label}}</span>{{end}}
+  {{else if eq .Type "url"}}{{if .URL}}<a class="bloc-url" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Label}}</a> <span class="discret bloc-hote">{{.Host}}</span>{{else}}<span>{{.Label}}</span>{{end}}
+  {{else if eq .Type "list"}}<ul class="bloc-liste">{{range .Items}}<li>{{template "bloc" (blocde $m .)}}</li>{{end}}</ul>
+  {{else if eq .Type "table"}}<table class="bloc-table"><thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead><tbody>{{range .Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody></table>
+  {{else if eq .Type "proposal"}}<div class="bloc-proposition"><p class="bloc-texte-brut">{{.Text}}</p>
+    {{if $m}}<form hx-post="{{p "/nouveau"}}" hx-target="#redaction-zone"><input type="hidden" name="reponse" value="1"><input type="hidden" name="m" value="{{$m}}">
+      <input type="hidden" name="texte" value="{{.Text}}"><button class="btn" type="submit">{{t "Reply with this text"}}</button></form>{{end}}</div>
+  {{else if eq .Type "button"}}<button class="btn" type="button" data-plugin-action="{{.Action}}">{{.Label}}</button>
+  {{else if eq .Type "form"}}<form class="bloc-form" data-plugin-form data-plugin-action="{{.Action}}">
+    {{range .Fields}}<label class="bloc-champ">{{if eq .Kind "checkbox"}}<input type="checkbox" name="{{.Name}}" value="true"{{if eq .Value "true"}} checked{{end}}> {{.Label}}
+      {{else}}<span>{{.Label}}</span>{{if eq .Kind "textarea"}}<textarea name="{{.Name}}" rows="4" maxlength="4000"{{if .Required}} required{{end}}>{{.Value}}</textarea>
+      {{else if eq .Kind "select"}}<select name="{{.Name}}"{{if .Required}} required{{end}}>{{$v := .Value}}{{range .Options}}<option value="{{.Value}}"{{if eq .Value $v}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      {{else}}<input type="text" name="{{.Name}}" value="{{.Value}}" maxlength="200"{{if .Required}} required{{end}}>{{end}}{{end}}</label>{{end}}
+    <button class="btn btn-accent" type="submit">{{.Submit}}</button></form>
+  {{end}}{{end}}{{end}}

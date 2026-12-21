@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# fluid-ng-spell : postinstallation. Une première installation n'active rien : Zimbra peut être
-# arrêté, et son propre correcteur tient encore le port. C'est « fluid-ng-spell-config install » qui
-# active le module.
+# fluid-ng-spell: post-installation. A first installation turns nothing on: Zimbra may be
+# stopped, and its own spell checker still holds the port. It is "fluid-ng-spell-config install" that
+# turns the module on.
 set -e
 
 case "$1" in
@@ -19,14 +19,14 @@ case "$1" in
     if [ -d /run/systemd/system ]; then
       systemctl daemon-reload
     fi
-    # Le module a changé de nom : le migrateur refait ce que l'ancien nom laissait (liens d'activation,
-    # unités sous le nom neuf). Rien à faire sur une première installation.
+    # The module has changed its name: the migrator redoes what the old name left (activation links,
+    # units under the new name). Nothing to do on a first installation.
     /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-spell
-    # $2 vide ne dit pas « première installation » : pour dpkg, le paquet neuf est toujours neuf, même quand
-    # le module tournait sous l'ancien nom. Le migrateur le sait : suite répond 0 s'il l'a déplacé, 1 pour
-    # une première installation, 3 s'il ne peut pas savoir (alors l'installation échoue).
-    # Mise à jour d'un module actif : nouveau binaire relancé. La configuration fait foi : un module
-    # coupé par « remove » ne doit pas revenir tout seul. Le migrateur l'a déjà renommée sous son nom neuf.
+    # An empty $2 does not mean "first installation": for dpkg, the new package is always new, even when
+    # the module ran under the old name. The migrator knows: suite answers 0 if it moved it, 1 for
+    # a first installation, 3 if it cannot know (then the installation fails).
+    # Update of an active module: new binary restarted. The configuration decides: a module
+    # cut by "remove" must not come back by itself. The migrator has already renamed it under its new name.
     voie=0
     [ -n "${2:-}" ] || /usr/lib/fluid-ng/fluid-ng-migrer suite fluid-ng-spell || voie=$?
     case $voie in
@@ -36,8 +36,8 @@ case "$1" in
             || echo "fluid-ng-spell: update not applied, run again: fluid-ng-spell-config install" >&2
         fi
         ;;
-      1) ;; # première installation : rien n'est activé, c'est fluid-ng-spell-config install qui le fait
-      *) exit 1 ;; # suite a refusé (3) ou n'a pas su : sa sortie dit pourquoi
+      1) ;; # first installation: nothing is turned on, fluid-ng-spell-config install does it
+      *) exit 1 ;; # suite refused (3) or could not tell: its output says why
     esac
     ;;
 esac

@@ -540,7 +540,7 @@ func (s *Server) accountView(r *http.Request, se *session, a *admin.Account) acc
 	ctx := r.Context()
 	_, dom, _ := strings.Cut(a.Name, "@")
 	v := accountView{Account: a, Domain: dom, Rights: s.rights(ctx, se, admin.TargetAccount, a.Name), EAS: s.easThere(),
-		GW: se.who.Global && s.gwThere(), Self: a.ID == se.who.ID}
+		GW: mcpAdmin(se) && s.gwThere(), Self: a.ID == se.who.ID}
 	v.COS, _ = s.dir.AllCOS(ctx)
 	v.COSNames = cosNames(v.COS)
 	cur := a.Attrs.Get("zimbraCOSId")

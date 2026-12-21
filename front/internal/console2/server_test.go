@@ -367,7 +367,7 @@ func TestAGestureWaitsForTheProofAndIsReplayedWithTheNewToken(t *testing.T) {
 		t.Fatalf("proof page = %d (it must not carry the gesture)", resp.StatusCode)
 	}
 	// A wrong proof keeps the gesture waiting.
-	resp, page = rg.post("/admin/preuve", tokenOf(t, proof), url.Values{"motdepasse": {"wrong"}, "code": {"123456"}})
+	resp, page = rg.post("/admin/preuve", tokenOf(t, proof), url.Values{"motdepasse": {"wrong"}, "code": {"654321"}})
 	if resp.StatusCode != http.StatusForbidden || !strings.Contains(page, "Wrong address, password or code.") {
 		t.Errorf("wrong proof = %d %.200s", resp.StatusCode, page)
 	}
@@ -377,7 +377,7 @@ func TestAGestureWaitsForTheProofAndIsReplayedWithTheNewToken(t *testing.T) {
 	for tk := range rg.core.Tokens {
 		oldTokens[tk] = true
 	}
-	resp, _ = rg.post("/admin/preuve", tokenOf(t, proof), url.Values{"motdepasse": {"right"}, "code": {"123456"}})
+	resp, _ = rg.post("/admin/preuve", tokenOf(t, proof), url.Values{"motdepasse": {"right"}, "code": {"654321"}})
 	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/admin/" {
 		t.Fatalf("right proof = %d %s", resp.StatusCode, resp.Header.Get("Location"))
 	}
@@ -419,9 +419,7 @@ func (rg *rig) gestureSetPassword(password string) func() {
 }
 
 func TestAWeakPasswordAfterTheProofComesBackWithItsRule(t *testing.T) {
-	rg := newRig(t)
-	rg.signIn("root@example.test", "right")
-	rg.core.Factor["root@example.test"] = "123456"
+	rg, _ := signedWithFactor(t)
 	rg.gestureSetPassword("short")
 	_, home := rg.get("/admin/")
 	rg.admin.Refuse["account-password"] = Refusal{Status: 403, Code: "reauth"}
@@ -520,7 +518,7 @@ func TestTheProofSubmittedTwiceAtOnceReplaysTheGestureOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			rg.b.PostForm(rg.srv.URL+"/admin/preuve", url.Values{"csrf": {ptok}, "motdepasse": {"right"}, "code": {"123456"}})
+			rg.b.PostForm(rg.srv.URL+"/admin/preuve", url.Values{"csrf": {ptok}, "motdepasse": {"right"}, "code": {"654321"}})
 		}()
 	}
 	wg.Wait()

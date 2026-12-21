@@ -115,7 +115,7 @@ func helpOf(l *i18n.Lang) (palette []HelpRow, operators []HelpOperator, groups [
 }
 
 var helpGroups = []HelpGroup{
-	{Title: i18n.Mark("Everywhere"), Rows: []HelpRow{
+	{Title: i18n.Mark("Everywhere"), Note: i18n.Mark("The keys of a single letter, digit or sign work unless they are turned off in the settings, under Keyboard shortcuts; the combinations with Ctrl, ⌘ or Alt stay."), Rows: []HelpRow{
 		keys(i18n.Mark("Create what the module shows: message, event, contact, task, or drop files"), "C"),
 		keys(i18n.Mark("Close what is open, or cancel a form"), "Esc"),
 		keys(i18n.Mark("Go to mail, calendar, contacts, files or tasks, in the order of the bar"), "G", i18n.Mark("then"), "1", i18n.Mark("to"), "5"),
@@ -148,6 +148,7 @@ var helpGroups = []HelpGroup{
 		keys(i18n.Mark("Reply"), "R"),
 		keys(i18n.Mark("Reply all"), "A"),
 		keys(i18n.Mark("Forward"), "F"),
+		keys(i18n.Mark("Send again, as a new draft"), "W"),
 		keys(i18n.Mark("Archive"), "E"),
 		keys(i18n.Mark("Flag, or unflag"), "S"),
 		keys(i18n.Mark("Mark as read or unread"), "U"),
@@ -160,7 +161,7 @@ var helpGroups = []HelpGroup{
 		keys(i18n.Mark("Tick the current line, Shift + click for a range, Esc to untick everything"), "X"),
 	}},
 	{Title: i18n.Mark("Write"), Rows: []HelpRow{
-		keys(i18n.Mark("Send, can be undone for 10 seconds"), "⌘", "↵"),
+		keys(i18n.Mark("In a message as text, send, can be undone for 10 seconds"), "⌘", "↵"),
 		keys(i18n.Mark("Close the panel: the draft is kept"), "Esc"),
 		keys(i18n.Mark("Browse the address suggestions"), "↑", "↓"),
 		keys(i18n.Mark("Choose the suggestion"), "↵", i18n.Mark("or"), "⇥"),

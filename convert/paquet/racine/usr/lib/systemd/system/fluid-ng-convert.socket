@@ -1,7 +1,7 @@
-# fluid-ng-convert : point d'écoute du service de conversion, tenu par systemd. Seuls mailboxd (pour
-# l'indexation, par l'extension Java) et le webmail (pour l'aperçu) s'y connectent. Le socket reste à
-# systemd pendant un arrêt, une relance ou après un plantage, et son répertoire est à root : aucun
-# autre compte local ne peut prendre sa place. Ni activé ni démarré par le paquet : voir
+# fluid-ng-convert: listening point of the conversion service, held by systemd. Only mailboxd (for
+# indexing, through the Java extension) and the webmail (for the preview) connect to it. The socket stays with
+# systemd during a stop, a restart or after a crash, and its directory belongs to root: no
+# other local account can take its place. Neither enabled nor started by the package: see
 # fluid-ng-convert-config.
 [Unit]
 Description=fluid-ng-convert: listening point of the conversion

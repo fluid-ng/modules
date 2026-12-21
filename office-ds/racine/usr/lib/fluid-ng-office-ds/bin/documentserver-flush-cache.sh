@@ -1,10 +1,10 @@
 #!/bin/sh
-# Fluid-NG : usr/bin/documentserver-flush-cache d'ONLYOFFICE Document Server 10.0.0-169
-# (SHA-256 dans amont.json), adapté : chemins /usr/lib/fluid-ng-office-ds, propriétaire root, ni nginx
-# système ni rechargement, ni sudo. {{HASH_POSTFIX}} n'est pas substitué dans api.js : les adresses
-# des éditeurs restent sans préfixe de version, que docservice ne sait pas servir seul (c'est le nginx
-# de l'éditeur qui le retire). Les options -h/--hash et -r/--restart restent acceptées et sont sans
-# effet : la valeur de --hash n'est jamais lue (le correctif amont de la 10.0.0 la filtre avant sed).
+# Fluid-NG: usr/bin/documentserver-flush-cache of ONLYOFFICE Document Server 10.0.0-169
+# (SHA-256 in amont.json), adapted: paths /usr/lib/fluid-ng-office-ds, owner root, neither the system
+# nginx nor a reload, no sudo. {{HASH_POSTFIX}} is not substituted in api.js: the editors'
+# addresses stay without a version prefix, which docservice cannot serve on its own (it is the publisher's nginx
+# that removes it). The options -h/--hash and -r/--restart are still accepted and have no
+# effect: the value of --hash is never read (the upstream fix of 10.0.0 filters it before sed).
 
 [ "$(id -u)" -eq 0 ] || { echo "Root privileges required" >&2; exit 1; }
 umask 022

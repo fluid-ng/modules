@@ -1,45 +1,44 @@
 fluid-ng-eas
 ==========
 
-Serveur Exchange ActiveSync 14.1 pour Zimbra, construit depuis fluid-ng-front
-(cmd/eas). Le commit et l'empreinte du binaire figurent dans la description du
-paquet (dpkg -s fluid-ng-eas).
+Exchange ActiveSync 14.1 server for Zimbra, built from fluid-ng-front
+(cmd/eas). The commit and the binary's fingerprint are in the package
+description (dpkg -s fluid-ng-eas).
 
-Une première installation n'active rien. L'installeur Fluid-NG, ou l'exploitant, lance :
+A first installation turns nothing on. The Fluid-NG installer, or the operator, runs:
 
   fluid-ng-eas-config install [--zimbra URL] [--zimbra-ca FICHIER]
   fluid-ng-eas-config status
   fluid-ng-eas-config remove
 
-remove sert aussi de coupure d'urgence : il arrête le service et retire la route,
-et une mise à jour du paquet ne les rétablit pas.
+remove also serves as the emergency cut: it stops the service and removes the route,
+and an update of the package does not restore them.
 
-Accès : un compte n'entre que si zimbraFeatureMobileSyncEnabled vaut TRUE, sur le
-compte ou sa classe de service. Sinon, l'appareil reçoit un 403.
+Access: an account gets in only if zimbraFeatureMobileSyncEnabled is TRUE, on the
+account or its class of service. Otherwise, the device receives a 403.
 
-Il faut le zimbra-proxy de l'archive Fluid-NG la plus récente, qui fournit fluid-ng-nginx-d : ses gabarits
-incluent /etc/fluid-ng/nginx.d, et il calcule $fluidng_client_addr, l'adresse du
-client que la route transmet. Derrière un répartiteur de charge, le déclarer dans
-TRUSTED_PROXIES de l'installeur, sinon c'est son adresse qui est vue.
+The zimbra-proxy of the most recent Fluid-NG archive is required, which provides fluid-ng-nginx-d: its templates
+include /etc/fluid-ng/nginx.d, and it computes $fluidng_client_addr, the client's
+address that the route forwards. Behind a load balancer, declare it in the installer's
+TRUSTED_PROXIES, otherwise it is its address that is seen.
 
-Le service appelle Zimbra par ce proxy, depuis le serveur lui-même. fluid-ng-installer
-déclare donc 127.0.0.1, ::1 et l'adresse du serveur comme pairs de confiance. Avec
-une archive installée à la main, sans ce fichier, Zimbra voit l'adresse du serveur
-pour tous les téléphones : l'installeur est la voie prévue.
+The service calls Zimbra through this proxy, from the server itself. fluid-ng-installer
+thus declares 127.0.0.1, ::1 and the server's address as trusted peers. With
+an archive installed by hand, without this file, Zimbra sees the server's address
+for all the phones: the installer is the intended way.
 
-nginx atteint le service par /run/fluid-ng-eas/eas.sock, un socket que systemd tient
-en permanence (fluid-ng-eas.socket), à fluid-ng-eas:zimbra en 0660 : nginx y envoie les
-mots de passe des téléphones, et aucun autre compte local ne peut prendre sa place.
+nginx reaches the service through /run/fluid-ng-eas/eas.sock, a socket that systemd holds
+permanently (fluid-ng-eas.socket), owned by fluid-ng-eas:zimbra with mode 0660: nginx sends the
+phones' passwords there, and no other local account can take its place.
 
-Un compte et son mot de passe ouvrent une session gardée 15 minutes, en mémoire. Un
-attribut passé à FALSE, un mot de passe changé ou un compte fermé n'agissent qu'à
-son expiration, ou quand Zimbra refuse le jeton. Pour couper tout de suite :
-systemctl restart fluid-ng-eas. Les appareils renvoient leurs identifiants à chaque
-requête et rouvrent leur session seuls.
+An account and its password open a session kept for 15 minutes, in memory. An
+attribute set to FALSE, a changed password or a closed account take effect only at
+its expiry, or when Zimbra refuses the token. To cut at once:
+systemctl restart fluid-ng-eas. The devices send their credentials again with each
+request and reopen their session by themselves.
 
-Rien de ce paquet n'est sous /opt/zimbra : zmfixperms y rend des arbres à zimbra.
+Nothing of this package is under /opt/zimbra: zmfixperms gives trees there back to zimbra.
 
-Microsoft indique détenir des brevets susceptibles de couvrir les implémentations
-d'Exchange ActiveSync, et ce logiciel n'accorde aucun droit sur eux. Un usage en
-production peut demander une licence auprès de Microsoft ; cette démarche revient à
-l'exploitant.
+Microsoft states that it holds patents that may cover implementations of
+Exchange ActiveSync, and this software grants no right over them. Production use
+may require a license from Microsoft; that step is the operator's.

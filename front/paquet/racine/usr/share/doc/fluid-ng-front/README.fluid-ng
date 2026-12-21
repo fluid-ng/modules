@@ -1,89 +1,89 @@
-fluid-ng-front : webmail pour Zimbra
-==================================
+fluid-ng-front: a webmail for Zimbra
+===================================
 
-Ce qu'il est
-------------
-Un webmail en Go, servi sous https://<serveur>/ng/ par le nginx de Zimbra : courrier, agenda,
-contacts, tâches, fichiers et réglages, sur l'API SOAP de la boîte. Classic reste à sa place ; la
-page de connexion du webmail y mène (« Version classique »).
+What it is
+----------
+A webmail written in Go, served under https://<server>/ng/ by Zimbra's nginx: mail, calendar,
+contacts, tasks, files and settings, on the mailbox's SOAP API. Classic stays where it is; the
+webmail's sign-in page leads to it ("Classic version").
 
-Installer, voir, couper
------------------------
-  fluid-ng-front-config install   vérifie les options, écrit la configuration du service et son
-                                pare-feu, pose la route /ng/ dans /etc/fluid-ng/nginx.d, démarre le
-                                service, vérifie que Zimbra lui répond, recharge nginx, et ne
-                                dit « actif » qu'une fois /ng/connexion servi par nginx (10 s au
-                                plus, par curl sur le port 443 de cette machine)
-  fluid-ng-front-config status    route, socket, service, santé, adresses de Zimbra et pare-feu,
-                                options, adresse « Code source » servie, aperçu des documents,
-                                applications connectées
-  fluid-ng-front-config remove    coupure d'urgence : arrête le service et retire la route,
-                                attend que nginx ne la serve plus (10 s au plus), et rend à
-                                Classic sa page de connexion
+Install, check, cut
+-------------------
+  fluid-ng-front-config install   checks the options, writes the service's configuration and its
+                                firewall, puts the /ng/ route in /etc/fluid-ng/nginx.d, starts the
+                                service, checks that Zimbra answers it, reloads nginx, and says
+                                "active" only once /ng/connexion is served by nginx (10 s at
+                                most, by curl on port 443 of this machine)
+  fluid-ng-front-config status    route, socket, service, health, Zimbra's addresses and the firewall,
+                                options, the "Source code" address being served, document preview,
+                                connected applications
+  fluid-ng-front-config remove    emergency cut: stops the service and removes the route,
+                                waits until nginx no longer serves it (10 s at most), and gives
+                                Classic its sign-in page back
 
-  install --zimbra https://<nom>       le nom sous lequel le front joint Zimbra, par le proxy de
-                                       cette machine ; par défaut zimbra_server_hostname. Le
-                                       certificat doit porter ce nom.
-  install --zimbra-ca <fichier>        l'autorité de ce certificat ; par défaut ca.pem de Zimbra
+  install --zimbra https://<name>      the name under which the front reaches Zimbra, through this
+                                       machine's proxy; by default zimbra_server_hostname. The
+                                       certificate must carry this name.
+  install --zimbra-ca <file>           the authority of that certificate; by default Zimbra's ca.pem
 
-Une première installation du paquet n'active rien. Une mise à jour relance un module actif ; un
-module coupé par remove ne revient pas tout seul. install demande Zimbra démarré : il vérifie que
-le service joint Zimbra, et remet l'état d'avant sinon.
+A first installation of the package activates nothing. An upgrade restarts a module that is active;
+a module cut by remove does not come back by itself. install requires Zimbra to be running: it checks
+that the service reaches Zimbra, and restores the previous state otherwise.
 
 Options
 -------
-/etc/fluid-ng-front/options.conf, posé au premier install, sans secret, toutes en commentaire avec
-leur valeur par défaut : lien « Code source », lien « Version classique », taille d'un import,
-proxy d'images (éteint), comptes externes, Document Server (éteint), aperçu par fluid-ng-convert et
-applications connectées par fluid-ng-gateway (auto). Après une modification, rejouer install : le
-service ne lit que /etc/fluid-ng-front/fluid-ng-front.conf, qu'install écrit après vérification. status
-dit quand options.conf a changé depuis.
+/etc/fluid-ng-front/options.conf, put in place at the first install, with no secret, all commented
+out with their default value: "Source code" link, "Classic version" link, size of an import,
+image proxy (off), external accounts, Document Server (off), preview by fluid-ng-convert and
+connected applications by fluid-ng-gateway (auto). After a change, replay install: the service
+reads only /etc/fluid-ng-front/fluid-ng-front.conf, which install writes after checking. status
+says when options.conf has changed since.
 
-Le lien « Code source » ne vaut offre du code source, comme l'AGPL la demande, que si son adresse
-se lit sans compte. status dit l'adresse servie.
+The "Source code" link is an offer of the source code, as the AGPL requires, only if its address
+can be read without an account. status says the address being served.
 
-Sécurité
+Security
 --------
-- Socket Unix /run/fluid-ng-front/front.sock, tenu par systemd, au groupe zimbra seul : aucun autre
-  compte local ne prend ce point d'écoute pendant un arrêt pour recevoir les mots de passe.
-- Compte dédié fluid-ng-front, aucune capacité, aucune écriture.
-- Le service ne joint que la boucle locale et les adresses qu'install écrit dans
-  /etc/systemd/system/fluid-ng-front.service.d/fluid-ng-front-config.conf : Zimbra, les serveurs DNS hors
-  de la machine, Document Server s'il est allumé ; tout le web avec le proxy d'images. Si le nom de
-  Zimbra mène ailleurs, status le dit, et le journal du service dit « connexion refusée par le
-  pare-feu de l'unité » : rejouer install.
-- Cookies toujours Secure et HSTS (-https) ; session scellée par la clé
-  /etc/fluid-ng-front/session.key (root:fluid-ng-front, 0640), qu'install tire s'il n'y en a pas. Avec
-  la même clé, un redémarrage ne déconnecte personne ; plusieurs serveurs derrière un répartiteur
-  partagent ce fichier.
-- Les applications connectées (Réglages › Sécurité) passent par /run/fluid-ng-gateway/front.sock, le
-  socket que fluid-ng-gateway ouvre au webmail seul : le webmail y présente la session de
-  l'utilisateur pour qui il agit, et n'y voit que les accès de ce compte. Avec FRONT_PASSERELLE=auto,
-  install ne le prend que tenu par le compte fluid-ng-gateway, dans un répertoire à root que nul
-  autre n'écrit, et ouvert au service. Sans lui, Réglages › Sécurité n'a pas de carte Applications
-  connectées. fluid-ng-gateway-config install passe avant celui du webmail ; dans l'autre ordre,
-  status le dit (gateway=replay, code 1).
-- Vos clients de messagerie (Réglages › Sécurité) : avec FRONT_CLIENTS, un iPhone, un iPad ou un Mac
-  reçoit son mot de passe d'application dans un profil, qui le donne aux noms de FRONT_CLIENTS. Avec
-  auto, le défaut, install prend zimbra_server_hostname, s'il est couvert par le certificat que le
-  proxy de cette machine sert, vérifié par les autorités du système ; sinon pas de profil, et
-  install dit pourquoi. zimbra_server_hostname n'est pas toujours le nom public : s'il diffère,
-  l'administrateur pose la valeur dans options.conf. status la dit (clients=). Après la pose d'un
-  certificat public, ou l'arrivée ou le départ de fluid-ng-eas, rejouer fluid-ng-front-config install :
-  status le dit (clients_replay=replay, code 1). Le lien du profil scelle, pour 10 minutes, le
-  jeton de la session qui l'a demandé, sous un nom qu'aucun cookie n'ouvre : il ne crée que ce mot
-  de passe, une fois, et une déconnexion le ferme. Le webmail ne le journalise pas ; le journal
-  d'accès de nginx le garde, comme toute adresse.
+- Unix socket /run/fluid-ng-front/front.sock, held by systemd, in the zimbra group alone: no other
+  local account takes this listening point during a stop to receive the passwords.
+- Dedicated account fluid-ng-front, no capability, no write access.
+- The service reaches only the loopback and the addresses install writes in
+  /etc/systemd/system/fluid-ng-front.service.d/fluid-ng-front-config.conf: Zimbra, the DNS servers
+  outside the machine, Document Server if it is switched on; the whole web with the image proxy. If
+  Zimbra's name leads elsewhere, status says so, and the service's journal says "connection refused
+  by the unit's firewall": replay install.
+- Cookies always Secure and HSTS (-https); session sealed by the key
+  /etc/fluid-ng-front/session.key (root:fluid-ng-front, 0640), which install generates if there is
+  none. With the same key, a restart signs nobody out; several servers behind a balancer
+  share this file.
+- Connected applications (Settings › Security) go through /run/fluid-ng-gateway/front.sock, the
+  socket that fluid-ng-gateway opens to the webmail alone: the webmail presents there the session of
+  the user it acts for, and sees only that account's grants. With FRONT_PASSERELLE=auto,
+  install takes it only if it is held by the fluid-ng-gateway account, in a directory owned by root
+  that nobody else writes, and open to the service. Without it, Settings › Security has no
+  Connected applications card. fluid-ng-gateway-config install comes before the webmail's; in the
+  other order, status says so (gateway=replay, code 1).
+- Your mail clients (Settings › Security): with FRONT_CLIENTS, an iPhone, an iPad or a Mac
+  receives its application password in a profile, which gives it to the names in FRONT_CLIENTS. With
+  auto, the default, install takes zimbra_server_hostname, if it is covered by the certificate that
+  this machine's proxy serves, checked against the system's authorities; otherwise no profile, and
+  install says why. zimbra_server_hostname is not always the public name: if it differs, the
+  administrator sets the value in options.conf. status says it (clients=). After a public
+  certificate is installed, or fluid-ng-eas arrives or leaves, replay fluid-ng-front-config install:
+  status says so (clients_replay=replay, code 1). The profile link seals, for 10 minutes, the
+  token of the session that asked for it, under a name that no cookie opens: it creates only that
+  password, once, and signing out closes it. The webmail does not log it; nginx's access log
+  keeps it, like any address.
 
-Retour arrière
---------------
+Rolling back
+------------
   fluid-ng-front-config remove
-coupe le webmail. L'installeur Fluid-NG fait du webmail la page de connexion et de déconnexion de
-Classic (zimbraWebClientLoginURL et zimbraWebClientLogoutURL à /ng/, configuration globale) :
-remove vide chacun de ces réglages qui vaut /ng/, laisse une autre valeur, et fait relire la
-configuration à mailboxd (zmprov flushCache config), sans le redémarrer. La page de connexion de
-Classic peut mener encore à /ng/, qui n'est plus servi, jusqu'à une heure ; le redémarrage de
-mailboxd la rend tout de suite :
+cuts the webmail. The Fluid-NG installer makes the webmail Classic's sign-in and sign-out page
+(zimbraWebClientLoginURL and zimbraWebClientLogoutURL set to /ng/, global configuration):
+remove empties each of these settings that equals /ng/, leaves any other value, and makes
+mailboxd reread the configuration (zmprov flushCache config), without restarting it. Classic's
+sign-in page may still lead to /ng/, which is no longer served, for up to an hour; restarting
+mailboxd makes it immediate:
   su - zimbra -c "zmmailboxdctl restart"
-Si flushCache échoue, remove le dit, et la page mène à /ng/ jusqu'à ce redémarrage. purge retire
-aussi /etc/fluid-ng-front et le complément de l'unité.
+If flushCache fails, remove says so, and the page leads to /ng/ until that restart. purge also
+removes /etc/fluid-ng-front and the unit's drop-in.

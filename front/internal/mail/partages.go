@@ -110,7 +110,7 @@ func (a Access) Label(l *i18n.Lang) string {
 	case a.Type == GranteeAll:
 		return l.T("Everyone who is signed in")
 	case a.Gone:
-		return l.T("Account or list deleted")
+		return l.T("Account or list no longer in the directory")
 	case a.Type == GranteeDomain:
 		return l.Tf("The domain %s", a.Name)
 	}
@@ -189,4 +189,12 @@ type Shares interface {
 	DeclineShare(ctx context.Context, d ShareDecline) error
 	// Senders lists the addresses to write from, the account's first.
 	Senders(ctx context.Context) ([]Sender, error)
+}
+
+// ShareTerms is what a source that gives shares says of them, beyond the Shares interface: the rights it gives, and whether it tells
+// the grantee itself (the core writes the notice in the grantee's account), in which case no message, word or « Send again » is offered.
+// A source without it gives the three rights and sends a message.
+type ShareTerms interface {
+	ShareRights(ctx context.Context) []string
+	ShareNotifies() bool
 }

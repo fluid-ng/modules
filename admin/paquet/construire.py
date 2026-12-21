@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Construit fluid-ng-admin à partir d'un arbre de fluid-ng-front.
+"""Builds fluid-ng-admin from a fluid-ng-front tree.
 
-Usage : python3 -I admin/paquet/construire.py <arbre fluid-ng-front> <répertoire_sortie>
+Usage: python3 -I admin/paquet/construire.py <fluid-ng-front tree> <output_directory>
 
-L'arbre doit être propre et au commit de source.json, et la chaîne Go celle de source.json : deux
-constructions doivent donner les mêmes octets. Les trois binaires (la console, l'agent Let's Encrypt et ses
-gestes) sont comparés à leurs sommes de source.json, puis rangés sous usr/lib/fluid-ng-admin avec racine/ et
-debian/. Sortie : le .deb, un rapport JSON et une SBOM.
-Date des fichiers : source_date_epoch de source.json, qui vaut le %ct du commit épinglé (obligatoire ; avec
-.git, égale au %ct de HEAD ; SOURCE_DATE_EPOCH, s'il est posé, doit lui être égale). Sans .git (arbre livré
-sans historique), l'arbre n'est pas comparé au commit : seules les sommes de source.json gardent le
-contenu. Voir outils/deb.py.
+The tree must be clean and at the commit of source.json, and the Go toolchain that of source.json: two
+builds must give the same bytes. The three binaries (the console, the Let's Encrypt agent and its
+operations) are compared with their sums in source.json, then stored under usr/lib/fluid-ng-admin with racine/ and
+debian/. Output: the .deb, a JSON report and an SBOM.
+File date: source_date_epoch of source.json, which equals the %ct of the pinned commit (mandatory; with
+.git, equal to the %ct of HEAD; SOURCE_DATE_EPOCH, if set, must equal it). Without .git (a tree delivered
+without history), the tree is not compared with the commit: only the sums in source.json guard the
+content. See outils/deb.py.
 
-Il s'appuie sur outils/deb.py, à la racine de ce dépôt.
+Like fluid-ng-eas, it relies on outils/deb.py of zcs-ng: this directory goes into paquets/ of zcs-ng.
 """
 import hashlib
 import io
@@ -32,30 +32,29 @@ import deb  # noqa: E402
 
 SOURCE = json.loads((ICI / "source.json").read_text(encoding="utf-8"))
 
-# Les binaires du paquet : chemin dans le paquet, paquet Go, clé de leur somme dans source.json. sha256_binaire
-# reste celui de la console.
+# The binaries of the package: path in the package, Go package, key of their sum in source.json. sha256_binaire
+# stays that of the console.
 BINAIRES = (("usr/lib/fluid-ng-admin/fluid-ng-admin", "./cmd/admin", "sha256_binaire"),
             ("usr/lib/fluid-ng-admin/fluid-ng-admin-acme", "./cmd/admin-acme", "sha256_acme"),
             ("usr/lib/fluid-ng-admin/fluid-ng-admin-acme-gestes", "./cmd/admin-acme-gestes", "sha256_acme_gestes"))
 COPYRIGHT = "usr/share/doc/fluid-ng-admin/copyright"
 TIERS = "usr/share/doc/fluid-ng-admin/THIRD_PARTY.md"
 PREFIXES_ADMIS = ("usr/lib/fluid-ng-admin/", "usr/sbin/fluid-ng-admin-config", "usr/share/doc/fluid-ng-admin/", "usr/lib/systemd/system/")
-# Seul composant tiers embarqué dans le binaire (internal/console/static) : voir THIRD_PARTY.md.
-TIERS_EMBARQUES = "htmx 2.0.11, licence 0BSD (Big Sky Software) : internal/console/static/htmx.min.js.\n"
+# The only third-party component embedded in the binary (internal/console/static): see THIRD_PARTY.md.
+TIERS_EMBARQUES = "htmx 2.0.11, license 0BSD (Big Sky Software): internal/console/static/htmx.min.js.\n"
 MODULE = "github.com/fluid-ng/modules/front"
-# Ce que chaque binaire de cmd/ peut lier hors de la bibliothèque standard et du module : un module entier,
-# ou un paquet par son chemin complet. Un lien hors de la liste, ou un binaire sans liste, arrête la
-# construction (docs/admin/paquet.md, « Construction »).
-# La console lie x/text par internal/zimbra, qui s'appuie sur internal/mail : la lecture des CSV de contacts
-# importés (encoding/charmap, encoding/unicode) et le surlignage de la recherche, accents pliés (unicode/norm).
-# Elle lie aussi trois paquets de x/net, par internal/zimbra, pour lire un corps HTML tel qu'envoyé : html,
-# html/atom et html/charset. Les paquets seuls, pas le module.
-# L'agent ACME lie x/crypto pour son client (acme), et x/net pour les messages DNS de sa vue publique
+# What each cmd/ binary may link outside the standard library and the module: a whole module,
+# or a package by its full path. A link outside the list, or a binary without a list, stops the
+# build (docs/admin/paquet.md, "Construction").
+# The console links x/text through internal/zimbra, which relies on internal/mail: reading the imported contact CSVs
+# (encoding/charmap, encoding/unicode) and search highlighting, accents folded (unicode/norm).
+# It also links three x/net packages, through internal/zimbra, to read an HTML body as sent: html,
+# html/atom and html/charset. The packages only, not the module.
+# The ACME agent links x/crypto for its client (acme), and x/net for the DNS messages of its public view
 # (dns/dnsmessage).
-# Le webmail et la passerelle (fluid-ng-gateway) lient le
-# même ensemble.
-# La console du cœur (console2) ne lie que la bibliothèque standard et le module, et rsc.io/qr pour dessiner le
-# QR code du second facteur (internal/qrcode, son seul usage) : tout autre ajout arrête la construction.
+# The webmail and the gateway (fluid-ng-gateway) link the same set.
+# The core console (console2) links only the standard library and the module, and rsc.io/qr to draw the
+# second-factor QR code (internal/qrcode, its only use): any other addition stops the build.
 MODULES_FRONT = ("github.com/aymerick/douceur", "github.com/gorilla/css", "github.com/microcosm-cc/bluemonday",
                  "github.com/yuin/goldmark", "golang.org/x/net", "golang.org/x/text", "rsc.io/qr")
 PERMIS = {
@@ -66,17 +65,17 @@ PERMIS = {
     "console2": ("rsc.io/qr",),
     "convert": (),
     "front": MODULES_FRONT,
-    "fluid-ng-gateway": MODULES_FRONT,   # le nom du répertoire cmd/ de l'arbre du front
+    "fluid-ng-gateway": MODULES_FRONT,   # the name of the cmd/ directory of the front tree
     "fluid-ng-spell": (),
 }
 
 
 def hors_ligne(arbre, cache):
-    """Sans réseau (docs/fabrication.md) : la chaîne du poste, et les modules de vendor/. Le cache de
-    modules est vide : un module absent de vendor/ arrête la construction au lieu d'être pris dans
-    celui du poste."""
+    """Offline (docs/fabrication.md): the workstation's toolchain, and the modules of vendor/. The module
+    cache is empty: a module missing from vendor/ stops the build instead of being taken from
+    the workstation's."""
     if not (arbre / "vendor" / "modules.txt").is_file():
-        raise SystemExit(f"{arbre} : vendor/modules.txt absent, les modules ne viendraient pas de l'arbre")
+        raise SystemExit(f"{arbre}: vendor/modules.txt missing, the modules would not come from the tree")
     return {"GOTOOLCHAIN": "local", "GOPROXY": "off", "GOFLAGS": "-mod=vendor", "GOMODCACHE": str(cache)}
 
 
@@ -89,15 +88,15 @@ def controler_arbre(arbre, env):
     deb.controler_commit(arbre, SOURCE, env)
     go = sortie_de(arbre, env, "go", "env", "GOVERSION")
     if go != SOURCE["go"]:
-        raise SystemExit(f"chaîne {go}, attendue {SOURCE['go']} (source.json)")
+        raise SystemExit(f"toolchain {go}, expected {SOURCE['go']} (source.json)")
 
 
 def controler_dependances(arbre, env):
-    """Chaque binaire de cmd/ ne lie, hors de la bibliothèque standard et du module, que sa liste permise."""
+    """Each cmd/ binary links, outside the standard library and the module, only its permitted list."""
     binaires = sorted(p.name for p in (arbre / "cmd").iterdir() if p.is_dir())
     sans_liste = [b for b in binaires if b not in PERMIS]
     if sans_liste:
-        raise SystemExit(f"binaires sans liste permise : {sans_liste}")
+        raise SystemExit(f"binaries without a permitted list: {sans_liste}")
     for b in binaires:
         liste = sortie_de(arbre, env, "go", "list", "-buildvcs=false", "-deps", "-f",
                           "{{if not .Standard}}{{.ImportPath}} {{with .Module}}{{.Path}}{{end}}{{end}}", "./cmd/" + b,
@@ -108,7 +107,7 @@ def controler_dependances(arbre, env):
             if paquet and module != MODULE and paquet not in PERMIS[b] and module not in PERMIS[b]:
                 hors.append(paquet)
         if hors:
-            raise SystemExit(f"cmd/{b} lie hors de sa liste permise : {hors[:5]}")
+            raise SystemExit(f"cmd/{b} links outside its permitted list: {hors[:5]}")
 
 
 def construire_binaire(arbre, env, paquet_go, cle, sortie):
@@ -116,12 +115,12 @@ def construire_binaire(arbre, env, paquet_go, cle, sortie):
               CGO_ENABLED="0", GOOS="linux", GOARCH="amd64")
     empreinte = deb.sha256(sortie)
     if empreinte != SOURCE[cle]:
-        raise SystemExit(f"{sortie.name} : SHA-256 {empreinte}, attendu {SOURCE[cle]} ({cle}, source.json)")
+        raise SystemExit(f"{sortie.name}: SHA-256 {empreinte}, expected {SOURCE[cle]} ({cle}, source.json)")
     return empreinte
 
 
 def sbom(arbre, env, binaires, version):
-    """CycloneDX minimale : les modules réellement liés dans les binaires, chacun une fois."""
+    """Minimal CycloneDX: the modules really linked in the binaries, each once."""
     composants = [{"type": "library", "name": "go", "version": SOURCE["go"].removeprefix("go"), "purl": f"pkg:golang/stdlib@{SOURCE['go']}"},
                   {"type": "library", "name": "htmx.org", "version": "2.0.11", "purl": "pkg:npm/htmx.org@2.0.11"}]
     vus = set()
@@ -137,22 +136,22 @@ def sbom(arbre, env, binaires, version):
 
 
 def module_de(chemin, versions):
-    """Le module de vendor/ d'une entrée de PERMIS : l'entrée elle-même si c'est un module, sinon le plus
-    long module dont elle est un paquet."""
+    """The vendor/ module of a PERMIS entry: the entry itself if it is a module, otherwise the longest
+    module of which it is a package."""
     modules = [m for m in versions if chemin == m or chemin.startswith(m + "/")]
     if not modules:
-        raise SystemExit(f"{chemin} : absent de vendor/modules.txt")
+        raise SystemExit(f"{chemin}: missing from vendor/modules.txt")
     return max(modules, key=len)
 
 
 def copyright_texte(arbre):
-    """L'AGPL de la console et htmx, la licence de chaque module que lient la console et l'agent ACME
-    (PERMIS["admin"], puis PERMIS["admin-acme"], un module une fois), puis celle de Go : les licences BSD
-    demandent que leur texte accompagne le binaire."""
-    blocs = [f"fluid-ng-admin : {SOURCE['depot']}, commit {SOURCE['commit']}.\n"
-             "Licence : AGPL-3.0-or-later, texte ci-dessous. Les composants tiers, leurs versions et leurs\n"
-             "usages : THIRD_PARTY.md, à côté de ce fichier.\n\n"
-             f"Composant tiers embarqué :\n  {TIERS_EMBARQUES}\n" + (arbre / "LICENSE").read_text(encoding="utf-8")]
+    """The AGPL of the console and htmx, the license of each module that the console and the ACME agent link
+    (PERMIS["admin"], then PERMIS["admin-acme"], each module once), then that of Go: the BSD licenses
+    require their text to accompany the binary."""
+    blocs = [f"fluid-ng-admin: {SOURCE['depot']}, commit {SOURCE['commit']}.\n"
+             "License: AGPL-3.0-or-later, text below. The third-party components, their versions and their\n"
+             "uses: THIRD_PARTY.md, next to this file.\n\n"
+             f"Embedded third-party component:\n  {TIERS_EMBARQUES}\n" + (arbre / "LICENSE").read_text(encoding="utf-8")]
     versions = {}
     for ligne in (arbre / "vendor" / "modules.txt").read_text(encoding="utf-8").splitlines():
         champs = ligne.split()
@@ -161,17 +160,17 @@ def copyright_texte(arbre):
     for module in dict.fromkeys(module_de(c, versions) for c in PERMIS["admin"] + PERMIS["admin-acme"]):
         textes = sorted(p for p in (arbre / "vendor" / module).glob("LICENSE*") if p.is_file())
         if not textes:
-            raise SystemExit(f"{module} : aucune licence dans vendor/")
+            raise SystemExit(f"{module}: no license in vendor/")
         blocs.append(f"{module} {versions[module]} ({textes[0].name})\n\n" + textes[0].read_text(encoding="utf-8"))
-    # La licence des auteurs de Go, comme pour le webmail : prise dans vendor/ plutôt que dans la chaîne
-    # du poste, qui ne la range pas toujours, pour que deux postes donnent les mêmes octets.
-    blocs.append(f"Go {SOURCE['go']}, bibliothèque standard : la licence des auteurs de Go, la même que "
+    # The license of the Go authors, as for the webmail: taken from vendor/ rather than from the workstation's
+    # toolchain, which does not always ship it, so that two workstations give the same bytes.
+    blocs.append(f"Go {SOURCE['go']}, standard library: the Go authors' license, the same as "
                  "golang.org/x/net\n\n" + (arbre / "vendor" / "golang.org" / "x" / "net" / "LICENSE").read_text(encoding="utf-8"))
     return ("\n" + "-" * 72 + "\n\n").join(blocs).encode()
 
 
 class Archive:
-    """data.tar en écriture : parents émis avant leur contenu, racine comprise, md5sums tenu à jour."""
+    """data.tar in write mode: parents emitted before their content, root included, md5sums kept up to date."""
 
     def __init__(self, tar, mtime):
         self.tar, self.mtime = tar, mtime
@@ -194,9 +193,9 @@ class Archive:
         self.reps.add(nom)
 
     def fichier(self, nom, contenu, mode):
-        # Deux entrées du même nom : dpkg garderait la dernière, md5sums n'en dirait qu'une.
+        # Two entries of the same name: dpkg would keep the last, md5sums would only list one.
         if nom in self.md5sums:
-            raise SystemExit(f"{nom} : deux fois dans le paquet")
+            raise SystemExit(f"{nom}: twice in the package")
         self.repertoire(os.path.dirname(nom))
         ti = self._info(nom, tarfile.REGTYPE, mode)
         ti.size = len(contenu)
@@ -233,7 +232,7 @@ def main():
         empreintes = {chemin: construire_binaire(arbre, env, paquet_go, cle, tmp / Path(chemin).name)
                       for chemin, paquet_go, cle in BINAIRES}
         nomenclature = sbom(arbre, env, [tmp / Path(chemin).name for chemin, _, _ in BINAIRES], version)
-        # Le cache de modules de go est en lecture seule : le rendre effaçable pour le nettoyage.
+        # Go's module cache is read-only: make it deletable for the cleanup.
         for p in (tmp / "modules").rglob("*"):
             p.chmod(0o700 if p.is_dir() else 0o600)
         data_zst, control_xz = tmp / "data.tar.zst", tmp / "control.tar.xz"
@@ -249,7 +248,7 @@ def main():
 
         hors_perimetre = [n for n in archive.md5sums if not n.startswith(PREFIXES_ADMIS)]
         if hors_perimetre:
-            raise SystemExit(f"fichiers hors périmètre : {hors_perimetre[:5]}")
+            raise SystemExit(f"files out of scope: {hors_perimetre[:5]}")
 
         controle = (ICI / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=SOURCE["mainteneur"], depot=SOURCE["depot"], commit=SOURCE["commit"],

@@ -173,8 +173,8 @@ func TestApplicationPasswordsWithoutTheGateway(t *testing.T) {
 	}
 }
 
-// An administrator who is not a global one: the closing says who revokes the MCP accesses, and the journal says it was not the gateway's
-// failure.
+// A delegated administrator who holds the right on the account: the closing revokes the MCP accesses through the gateway, which judges
+// the account with the administrator's own token, as for a global one. The page does not send it to a global administrator.
 func TestApplicationPasswordsOfADelegatedAdministrator(t *testing.T) {
 	h := newHarness(t)
 	name := "hugo.lambert@filiale.test"
@@ -186,19 +186,19 @@ func TestApplicationPasswordsOfADelegatedAdministrator(t *testing.T) {
 	h.withGateway()
 	h.later(confirmWindow + time.Minute)
 	_, card := h.get("/ngadmin/comptes/" + name)
-	if !strings.Contains(html.UnescapeString(card), "révoqués par un administrateur global sur la page MCP du compte") {
-		t.Error("the card does not say who revokes the MCP accesses")
+	if strings.Contains(html.UnescapeString(card), "administrateur global sur la page MCP du compte") {
+		t.Error("the card sends a delegated administrator to a global one")
 	}
 	res, body := h.tfPost(name, "app-passwords", "FALSE", nil)
 	body = html.UnescapeString(body)
-	if res.StatusCode != http.StatusOK || !strings.Contains(body, "un administrateur global les révoque sur la page MCP du compte") || strings.Contains(body, "La passerelle ne répond pas") {
+	if res.StatusCode != http.StatusOK || strings.Contains(body, "un administrateur global les révoque") || strings.Contains(body, "La passerelle ne répond pas") {
 		t.Fatalf("the confirmation: %d", res.StatusCode)
 	}
 	if res, _ = h.tfPost(name, "app-passwords", "FALSE", confirmForm()); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("confirmed: %d", res.StatusCode)
 	}
 	lines := h.auditLines()
-	if !strings.Contains(lines, `"mcp_revocation":"not_global"`) || strings.Contains(lines, `"mcp_revocation":"failed"`) {
+	if strings.Contains(lines, `"mcp_revocation":"not_global"`) || strings.Contains(lines, `"mcp_revocation":"failed"`) {
 		t.Errorf("the journal: %s", lines)
 	}
 }
@@ -534,5 +534,43 @@ func TestClosingSaysTheSecretAccessesGoOnUnderAnApplicationPasswordGateway(t *te
 	body = html.UnescapeString(body)
 	if !strings.Contains(body, "aucun accès MCP par mot de passe d'application à révoquer") || !strings.Contains(body, "continuent de servir") {
 		t.Fatalf("the confirmation with the access by secret alone: %d %s", res.StatusCode, body)
+	}
+}
+
+// The summary and the message of a change say the value the setting takes, not the one it had: « yes → no », never « yes → yes », and
+// the message after the gesture gives the new value, for the three settings and in both directions.
+func TestTwoFactorChangeSaysTheNewValue(t *testing.T) {
+	words := map[string]string{"TRUE": "oui", "FALSE": "non"}
+	for _, key := range []string{"offered", "required", "app-passwords"} {
+		for _, want := range []string{"TRUE", "FALSE"} {
+			t.Run(key+"="+want, func(t *testing.T) {
+				h := newHarness(t)
+				h.signIn("admin@exemple.test")
+				attr := map[string]string{"offered": tfAvailable, "required": tfRequired, "app-passwords": tfAppPass}[key]
+				other := map[string]string{"TRUE": "FALSE", "FALSE": "TRUE"}[want]
+				h.setAccount(syncName, admin.Attrs{attr: {other}})
+				h.later(confirmWindow + time.Minute)
+				// the first pass asks for the confirmation, with the summary: from the old value to the new one
+				res, body := h.tfPost(syncName, key, want, nil)
+				body = html.UnescapeString(body)
+				if res.StatusCode == http.StatusOK {
+					if strings.Contains(body, words[want]+" → "+words[want]) || !strings.Contains(body, words[other]+" → "+words[want]) {
+						t.Errorf("the summary does not say %s → %s:\n%s", words[other], words[want], body)
+					}
+					res, _ = h.tfPost(syncName, key, want, confirmForm())
+				}
+				if res.StatusCode != http.StatusSeeOther {
+					t.Fatalf("the change: %d", res.StatusCode)
+				}
+				if got := h.fwdAttrs(syncName).Get(attr); got != want {
+					t.Fatalf("the attribute is %q, want %q", got, want)
+				}
+				_, page := h.get("/ngadmin/comptes/" + syncName)
+				page = html.UnescapeString(page)
+				if !strings.Contains(page, " de "+syncName+" : "+words[want]+".") {
+					t.Errorf("the message after the gesture does not say %q:\n%s", words[want], page)
+				}
+			})
+		}
 	}
 }

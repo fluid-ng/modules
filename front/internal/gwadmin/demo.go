@@ -145,7 +145,7 @@ func (d *Demo) drop(match func(wire.WireGrant) bool, why string) []wire.WireRevo
 		if !match(g) {
 			return false
 		}
-		out = append(out, wire.WireRevoked{ID: g.ID, Account: g.Account, Address: g.Address, Name: g.Name, Why: why})
+		out = append(out, wire.WireRevoked{ID: g.ID, Account: g.Account, Address: g.Address, Name: g.Name, Why: why, Credential: g.Credential})
 		return true
 	})
 	return out

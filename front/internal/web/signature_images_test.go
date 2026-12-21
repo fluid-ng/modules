@@ -424,3 +424,29 @@ func TestWeightSaidInEnglish(t *testing.T) {
 		}
 	}
 }
+
+// onTheCore is a source that takes uploads as the core's does: only those of a message being written (the others are not offered yet).
+type onTheCore struct{ *recording }
+
+func (s onTheCore) Upload(ctx context.Context, name, kind string, body io.Reader) (string, error) {
+	if !mail.IsMessageFile(ctx) {
+		return "", mail.ErrNotOffered
+	}
+	return s.recording.Upload(ctx, name, kind, body)
+}
+
+// A data: image pasted in the body goes in the message as a file of it, on a source that takes only the files of a message: it is
+// not left aside for want of the mark, which the sending of a message has to put on the uploads it makes.
+func TestAPastedImageIsAFileOfTheMessageOnTheCore(t *testing.T) {
+	st := onTheCore{newRecording()}
+	h := serverWith(t, st)
+	data := "data:image/png;base64," + base64.StdEncoding.EncodeToString(imageOf(t, "png", 5, 5))
+	res, out := sendForm(t, h, "/ng/redaction/envoyer", url.Values{"a": {"julien.roux@exemple.fr|Julien Roux"}, "objet": {"Photo"},
+		"corps": {`<p>Voici</p><img src="` + data + `" alt="">`}})
+	if res.StatusCode != http.StatusNoContent || st.sent == nil {
+		t.Fatalf("envoi : %d %s", res.StatusCode, out)
+	}
+	if len(st.sent.Images) != 1 || st.uploads[st.sent.Images[0].Upload].name != "image.png" || !strings.Contains(st.sent.HTML, `src="cid:`+st.sent.Images[0].CID+`"`) {
+		t.Errorf("images : %+v — %s", st.sent.Images, st.sent.HTML)
+	}
+}

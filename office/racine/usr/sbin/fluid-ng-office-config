@@ -26,18 +26,18 @@
 #
 # The webmail reaches the Document Server at https://<name>/ds, on --dial, with that name as SNI and Host: it
 # never goes to the relay, and only nginx verifies the relay's certificate. In local mode, the Document Server
-# reaches the webmail through the resolver, at https://<name>/ng/: status checks it and says so (ALERTE).
+# reaches the webmail through the resolver, at https://<name>/ng/: status checks it and says so (ALERT).
 #
 # In distant mode, the route does not carry the relay's name: nginx resolves a name when it loads its
 # configuration, and a name with no address that day (DNS down, mistyped name, office machine removed) would
 # stop the whole Zimbra proxy from reloading, mail included. With the address taken by install, nginx always
 # reloads, and only /ds/ answers 502 when the office machine is missing. status says when the name no longer
-# leads to that address (ALERTE).
+# leads to that address (ALERT).
 #
 # Exit codes (those of fluid-ng-eas):
 #   0  done, or (status) module in service and healthy; install returns 0 even if the Document Server does not
 #      answer yet (the office machine may come later), and says so
-#   1  failure, or (status) module partly set up, Document Server unreachable, or ALERTE
+#   1  failure, or (status) module partly set up, Document Server unreachable, or ALERT
 #   2  usage, or value refused
 #   3  missing prerequisite (Zimbra, its proxy, the webmail), or (status) module out of service
 #   4  nginx refuses the configuration: previous state put back
@@ -67,8 +67,8 @@ TOKEN_TOOL=$LIB/jeton
 ETC_FLUID_NG=/etc/fluid-ng
 FLUID_NG_D=$ETC_FLUID_NG/nginx.d
 ROUTE=$FLUID_NG_D/fluid-ng-office.https.conf
-# La route d'avant le renommage en Fluid-NG : elle part dans le même geste que la pose de la neuve, jamais deux
-# routes /ds/ pour le même module (le proxy lit les deux répertoires).
+# The route from before the rename to Fluid-NG: it goes in the same gesture as the new one is put in place, never two
+# /ds/ routes for the same module (the proxy reads both directories).
 FORMER_ROUTE=/etc/zcs-ng/nginx.d/zcs-ng-office.https.conf
 FRONT_CONFIG=/usr/sbin/fluid-ng-front-config
 FRONT_CONF=/etc/fluid-ng-front/fluid-ng-front.conf
@@ -78,7 +78,7 @@ FRONT_GROUP=fluid-ng-front
 # the webmail's option for --dial; written only if the installed webmail knows it
 DIAL_KEY=FRONT_OFFICE_DIAL
 OPTIONS_MARK="# fluid-ng-office-config"
-# Le marqueur d'avant le renommage : ses lignes (les mêmes clés FRONT_OFFICE) sont reprises sous le nouveau, jamais deux jeux.
+# The marker from before the rename: its lines (the same FRONT_OFFICE keys) are taken over under the new one, never two sets.
 FORMER_OPTIONS_MARK="# zcs-ng-office-config"
 NGINX=/opt/zimbra/common/sbin/nginx
 NGINX_CONF=/opt/zimbra/conf/nginx.conf
@@ -96,7 +96,7 @@ error() { echo "fluid-ng-office : $*" >&2; }
 
 require_root() {
   if [ "$(id -u)" -ne 0 ]; then
-    error "à lancer en root"
+    error "run as root"
     exit 2
   fi
 }
@@ -121,7 +121,7 @@ proxy_running() {
 
 reload_nginx() {
   if ! proxy_running; then
-    say "proxy arrêté : la route vaudra à son prochain démarrage"
+    say "proxy stopped: the route will apply at its next start"
     return 0
   fi
   as_zimbra "$ZMPROXYCTL reload" >/dev/null 2>&1
@@ -259,7 +259,7 @@ probe() {
   local host port e v
   HEALTH=injoignable VERSION="" ERROR="" ALERT=""
   if [ -z "${CFG[NOM]}" ] || [ -z "${CFG[DIAL]}" ]; then
-    ERROR="réglage incomplet : rejouer fluid-ng-office-config install"
+    ERROR="incomplete settings: replay fluid-ng-office-config install"
     return 0
   fi
   host=${CFG[NOM]%%:*}
@@ -272,7 +272,7 @@ probe() {
   request "https://${CFG[NOM]}/ds/healthcheck" "${via_dial[@]}"
   if healthy; then
     if ! (umask 077; "$TOKEN_TOOL" "$JWT_COPY" '{"c":"version"}' >"$PROBE_DIR/entete" 2>"$PROBE_DIR/jeton"); then
-      ERROR="jeton : $(bounded "$PROBE_DIR/jeton" 200 | head -n 1)"
+      ERROR="token: $(bounded "$PROBE_DIR/jeton" 200 | head -n 1)"
     else
       request "https://${CFG[NOM]}/ds/coauthoring/CommandService.ashx" "${via_dial[@]}" -X POST \
         -H @"$PROBE_DIR/entete" -H 'Content-Type: application/json' --data '{"c":"version"}'
@@ -282,19 +282,19 @@ probe() {
         HEALTH=joint VERSION=$v
       elif [ "$REQ_CURL" = 0 ] && { [ "$e" = 6 ] || [ "$REQ_HTTP" = 401 ] || [ "$REQ_HTTP" = 403 ]; }; then
         HEALTH=secret_refuse
-        ERROR="le Document Server refuse le secret JWT (HTTP $REQ_HTTP, error ${e:-?})"
+        ERROR="the Document Server refuses the JWT secret (HTTP $REQ_HTTP, error ${e:-?})"
       else
-        ERROR="version : $(reason)${e:+, error $e}"
+        ERROR="version: $(reason)${e:+, error $e}"
       fi
     fi
   else
-    ERROR="https://${CFG[NOM]}/ds/ par ${CFG[DIAL]} : $(reason)"
+    ERROR="https://${CFG[NOM]}/ds/ through ${CFG[DIAL]}: $(reason)"
     if [ "${CFG[MODE]}" = local ]; then
       request "$DS_LOCAL/healthcheck" --proto =http
       if healthy; then
-        ERROR="$ERROR ; le Document Server répond en direct ($DS_LOCAL) : la route /ds/ ou nginx"
+        ERROR="$ERROR; the Document Server answers directly ($DS_LOCAL): the /ds/ route or nginx"
       else
-        ERROR="$ERROR ; en direct ($DS_LOCAL) : $(reason)"
+        ERROR="$ERROR; directly ($DS_LOCAL): $(reason)"
       fi
     elif [ -n "${CFG[URL]}" ]; then
       # the relay directly, at the route's address, under its name
@@ -308,9 +308,9 @@ probe() {
         request "${CFG[URL]%/}/healthcheck" --proto =https --cacert "$SYSTEM_CA" "${connect_to[@]}"
       fi
       if healthy; then
-        ERROR="$ERROR ; le relais répond en direct${CFG[ADRESSE]:+ (${CFG[ADRESSE]})} : la route /ds/ ou nginx"
+        ERROR="$ERROR; the relay answers directly${CFG[ADRESSE]:+ (${CFG[ADRESSE]})}: the /ds/ route or nginx"
       else
-        ERROR="$ERROR ; relais ${CFG[URL]} : $(reason)${CFG[ADRESSE]:+, par ${CFG[ADRESSE]}}"
+        ERROR="$ERROR; relay ${CFG[URL]}: $(reason)${CFG[ADRESSE]:+, through ${CFG[ADRESSE]}}"
       fi
     fi
   fi
@@ -319,17 +319,17 @@ probe() {
     local all_addresses
     all_addresses=$(addresses_of "$RELAY_NAME")
     if [ -z "${CFG[ADRESSE]}" ]; then
-      ALERT="la route /ds/ vient d'une version d'avant, qui la menait au nom du relais : rejouer fluid-ng-office-config install"
+      ALERT="the /ds/ route comes from an earlier version, which led it to the relay's name: replay fluid-ng-office-config install"
     elif [ -z "$all_addresses" ]; then
-      ALERT="$RELAY_NAME ne mène plus à aucune adresse : la route va toujours à ${CFG[ADRESSE]}, mais install le refusera"
+      ALERT="$RELAY_NAME no longer leads to any address: the route still goes to ${CFG[ADRESSE]}, but install will refuse it"
     elif ! grep -qxF -- "${CFG[ADRESSE]}" <<<"$all_addresses"; then
-      ALERT="$RELAY_NAME mène maintenant à $(paste -sd' ' - <<<"$all_addresses"), la route va toujours à ${CFG[ADRESSE]} : rejouer fluid-ng-office-config install"
+      ALERT="$RELAY_NAME now leads to $(paste -sd' ' - <<<"$all_addresses"), the route still goes to ${CFG[ADRESSE]}: replay fluid-ng-office-config install"
     fi
   fi
   if [ "${CFG[MODE]}" = local ] && [ "$HEALTH" != injoignable ]; then
     request "https://${CFG[NOM]}/ds/healthcheck" --proto =https "${CA_ARGS[@]}"
     if ! healthy; then
-      ALERT="https://${CFG[NOM]}/ par le résolveur : $(reason) ; le Document Server ne joindrait pas le webmail sous /ng/"
+      ALERT="https://${CFG[NOM]}/ through the resolver: $(reason); the Document Server would not reach the webmail under /ng/"
     fi
   fi
   rm -rf "$PROBE_DIR"
@@ -365,13 +365,13 @@ write_state() {
   if [ "${CFG[MODE]}" = distant ] && [ "${CFG[CA]}" = oui ] && [ -f "$CA_COPY" ]; then fp=$(fingerprint); fi
   if [ "${1:-}" != probe ]; then
     HEALTH=injoignable VERSION="" ALERT=""
-    ERROR="module hors service"
+    ERROR="module out of service"
   fi
   err=$ERROR
   if present "$JWT_COPY" && present "$SEAL_COPY" && same_secrets "$JWT_COPY" "$SEAL_COPY"; then
-    err="le scellement est égal au secret JWT${err:+ ; $err}"
+    err="the seal equals the JWT secret${err:+; $err}"
   fi
-  [ -z "$ALERT" ] || err="${err:+$err ; }ALERTE : $ALERT"
+  [ -z "$ALERT" ] || err="${err:+$err; }ALERT : $ALERT"
   if [ -f "$STATE_FILE" ]; then
     previous=$(sed -n 's/^  "sante": "\([a-z_]*\)",$/\1/p' "$STATE_FILE" | head -n 1)
     since=$(sed -n 's/^  "sante_depuis": "\([0-9T:Z-]*\)",$/\1/p' "$STATE_FILE" | head -n 1)
@@ -417,9 +417,9 @@ render_route() {
   while IFS= read -r line || [ -n "$line" ]; do
     if [ "$line" = "@TLS@" ]; then
       [ "$MODE" = distant ] || continue
-      printf "    # le relais de la machine office : son nom et son certificat vérifiés. L'adresse est celle que\n"
-      printf '    # %s avait à install : un nom ici, nginx le résoudrait à chaque chargement, et un nom\n' "$RELAY_NAME"
-      printf '    # sans adresse empêcherait tout le proxy de recharger.\n'
+      printf "    # the office machine's relay: its name and its certificate verified. The address is the one\n"
+      printf '    # %s had at install: a name here, nginx would resolve it at every load, and a name\n' "$RELAY_NAME"
+      printf '    # without an address would keep the whole proxy from reloading.\n'
       printf '    proxy_ssl_server_name   on;\n'
       printf '    proxy_ssl_name          %s;\n' "$RELAY_NAME"
       printf '    proxy_ssl_verify        on;\n'
@@ -449,7 +449,7 @@ write_options() {
       printf '%s\n' "$line"
     done <"$FRONT_OPTIONS"
     if [ "$1" = oui ]; then
-      echo "$OPTIONS_MARK : lignes suivantes posées par install, retirées par remove ; ne pas les modifier."
+      echo "$OPTIONS_MARK : the following lines are put by install, removed by remove; do not edit them."
       echo "FRONT_OFFICE=https://$NAME/ds"
       echo "FRONT_OFFICE_FRONT=https://$NAME/ng"
       echo "FRONT_OFFICE_SECRET=$JWT_COPY"
@@ -461,7 +461,7 @@ write_options() {
 
 write_settings() {
   {
-    echo "# Écrit par « fluid-ng-office-config install » : ce que rejoue un install sans option. Aucun secret."
+    echo "# Written by « fluid-ng-office-config install »: what an install without options replays. No secret."
     echo "MODE=$MODE"
     echo "NOM=$NAME"
     echo "DIAL=$DIAL"
@@ -498,7 +498,7 @@ restore() {
     if nginx_test; then reload_nginx || ok=non; else ok=non; fi
   fi
   if [ "$ok" = non ]; then
-    error "restauration incomplète : voir fluid-ng-office-config status et fluid-ng-front-config status"
+    error "restoration incomplete: see fluid-ng-office-config status and fluid-ng-front-config status"
     exit 1
   fi
 }
@@ -507,21 +507,21 @@ restore() {
 
 check_prerequisites() {
   if [ ! -d "$FLUID_NG_D" ]; then
-    error "$FLUID_NG_D absent : il faut le zimbra-proxy de Fluid-NG"
+    error "$FLUID_NG_D missing: the Fluid-NG zimbra-proxy is needed"
     exit 3
   fi
   if [ -L "$ETC_FLUID_NG" ] || [ -L "$FLUID_NG_D" ] \
     || [ -n "$(find "$ETC_FLUID_NG" "$FLUID_NG_D" -maxdepth 0 \( ! -user root -o -perm /022 \))" ]; then
-    error "$ETC_FLUID_NG et $FLUID_NG_D doivent appartenir à root, sans écriture pour le groupe ni les autres"
+    error "$ETC_FLUID_NG and $FLUID_NG_D must belong to root, with no write for the group or others"
     exit 3
   fi
   if [ ! -r "$NGINX_CONF" ]; then
-    error "$NGINX_CONF absent : proxy non configuré, lancer zmsetup d'abord"
+    error "$NGINX_CONF missing: proxy not configured, run zmsetup first"
     exit 3
   fi
   if [ ! -x "$FRONT_CONFIG" ] || [ ! -f "$FRONT_CONF" ] || [ ! -f "$FRONT_OPTIONS" ] \
     || ! getent group "$FRONT_GROUP" >/dev/null; then
-    error "le webmail n'est pas en service : fluid-ng-front, puis fluid-ng-front-config install, d'abord"
+    error "the webmail is not in service: fluid-ng-front, then fluid-ng-front-config install, first"
     exit 3
   fi
 }
@@ -532,7 +532,7 @@ do_install() {
   local mode="" name="" dial="" url=""
   while [ $# -gt 0 ]; do
     with_options=oui
-    [ $# -ge 2 ] || { error "$1 sans valeur"; exit 2; }
+    [ $# -ge 2 ] || { error "$1 without a value"; exit 2; }
     case "$1" in
       --mode) mode=$2 ;;
       --jwt) jwt=$2 ;;
@@ -541,14 +541,14 @@ do_install() {
       --url) url=$2 ;;
       --ca) ca=$2; ca_given=oui ;;
       --nom) name=$2 ;;
-      *) error "option inconnue : $1"; exit 2 ;;
+      *) error "unknown option: $1"; exit 2 ;;
     esac
     shift 2
   done
   check_prerequisites
   read_settings
   if [ "$with_options" = non ] && [ -z "${CFG[MODE]}" ]; then
-    error "rien à rejouer : install --mode local|distant --jwt FICHIER --scellement FICHIER --dial ADRESSE:PORT"
+    error "nothing to replay: install --mode local|distant --jwt FILE --scellement FILE --dial ADDRESS:PORT"
     exit 2
   fi
 
@@ -559,31 +559,31 @@ do_install() {
   if [ -n "$mode" ] && [ "$mode" != "${CFG[MODE]}" ] && [ -z "$url" ]; then URL=""; else URL=${url:-${CFG[URL]}}; fi
   case $MODE in
     local | distant) ;;
-    *) error "--mode local ou distant"; exit 2 ;;
+    *) error "--mode local or distant"; exit 2 ;;
   esac
   if [ -z "$NAME" ]; then NAME=$(host_of "$(front_value FRONT_ZIMBRA)"); fi
   if ! valid_name "$NAME"; then
-    error "nom annoncé refusé ou inconnu (${NAME:-vide}) : --nom <zimbraPublicServiceHostname>"
+    error "announced name refused or unknown (${NAME:-empty}): --nom <zimbraPublicServiceHostname>"
     exit 2
   fi
   if ! valid_dial "$DIAL"; then
-    error "--dial refusé : 127.0.0.1:<port> ou [::1]:<port>, la boucle locale"
+    error "--dial refused: 127.0.0.1:<port> or [::1]:<port>, the loopback"
     exit 2
   fi
   if [ "$MODE" = local ]; then
     if [ -n "$url" ] || [ "$ca_given" = oui ]; then
-      error "--url et --ca vont avec --mode distant"
+      error "--url and --ca go with --mode distant"
       exit 2
     fi
     URL="" CA_PINNED=non RELAY_ADDRESS=""
   else
     if ! parse_relay "$URL"; then
-      error "--url refusé ou absent : https://<machine office>/ ou https://<machine office>:<port>/"
+      error "--url refused or missing: https://<office machine>/ or https://<office machine>:<port>/"
       exit 2
     fi
     # The address the route will carry, taken here and only once (top of the file: why not the name).
     if ! RELAY_ADDRESS=$(address_of "$RELAY_NAME"); then
-      error "$RELAY_NAME (--url) ne mène à aucune adresse depuis ce serveur (/etc/hosts ou DNS) : rien n'a été changé"
+      error "$RELAY_NAME (--url) leads to no address from this server (/etc/hosts or DNS): nothing has been changed"
       exit 3
     fi
     URL="https://$RELAY_NAME:$RELAY_PORT/"
@@ -592,7 +592,7 @@ do_install() {
       if [ -z "$ca" ]; then
         CA_PINNED=non
       elif ! valid_path "$ca" || [ ! -r "$ca" ] || ! valid_certificate "$ca"; then
-        error "--ca refusé : un certificat PEM lisible ($ca)"
+        error "--ca refused: a readable PEM certificate ($ca)"
         exit 2
       else
         CA_PINNED=oui
@@ -609,25 +609,25 @@ do_install() {
   seal=${seal:-$SEAL_COPY}
   local f
   for f in "$jwt" "$seal"; do
-    if ! valid_path "$f"; then error "chemin de secret refusé : $f"; exit 2; fi
-    if [ ! -e "$f" ]; then error "$f absent : --jwt et --scellement"; exit 2; fi
+    if ! valid_path "$f"; then error "secret path refused: $f"; exit 2; fi
+    if [ ! -e "$f" ]; then error "$f missing: --jwt and --scellement"; exit 2; fi
     if [ "$f" = "$JWT_COPY" ] || [ "$f" = "$SEAL_COPY" ]; then
-      valid_copy "$f" || { error "$f doit appartenir à root, au groupe $FRONT_GROUP, en 0640"; exit 2; }
+      valid_copy "$f" || { error "$f must belong to root, to group $FRONT_GROUP, mode 0640"; exit 2; }
     elif ! valid_secret_source "$f"; then
-      error "$f doit appartenir à root, sans accès pour le groupe ni les autres (0600)"
+      error "$f must belong to root, with no access for the group or others (0600)"
       exit 2
     fi
     if ! valid_content "$f"; then
-      error "$f : une seule ligne de 32 caractères ou plus, sans espace"
+      error "$f: a single line of 32 characters or more, without spaces"
       exit 2
     fi
   done
   if same_secrets "$jwt" "$seal"; then
-    error "le scellement doit différer du secret JWT"
+    error "the seal must differ from the JWT secret"
     exit 2
   fi
   if [ "$jwt" = "$SEAL_COPY" ] || [ "$seal" = "$JWT_COPY" ]; then
-    error "--jwt et --scellement croisés"
+    error "--jwt and --scellement crossed"
     exit 2
   fi
   DIAL_TAKEN=non
@@ -635,7 +635,7 @@ do_install() {
 
   exec 9>"$LOCK_FILE"
   if ! flock -w 60 9; then
-    error "une autre exécution est en cours"
+    error "another run is in progress"
     exit 1
   fi
   BEFORE=$(mktemp -d) || exit 1
@@ -658,24 +658,24 @@ do_install() {
     && render_route && chmod 0644 "$ROUTE.nouveau" && ROUTE_TOUCHED=oui && mv -f "$ROUTE.nouveau" "$ROUTE" \
     && rm -f "$FORMER_ROUTE"; }; then
     restore
-    error "écriture impossible : état d'avant remis"
+    error "write impossible: previous state put back"
     exit 1
   fi
 
   if ! nginx_test "$BEFORE/nginx-t"; then
     bounded "$BEFORE/nginx-t" >&2
     if grep -q 'proxy_connection\|fluidng_client_addr' "$BEFORE/nginx-t"; then
-      error "ce zimbra-proxy ne définit pas \$proxy_connection ou \$fluidng_client_addr : il faut celui de Fluid-NG"
+      error "this zimbra-proxy does not define \$proxy_connection or \$fluidng_client_addr: the Fluid-NG one is needed"
     fi
     restore
-    error "nginx refuse la route : état d'avant remis"
+    error "nginx refuses the route: previous state put back"
     exit 4
   fi
 
   # The webmail takes its settings; its install reloads nginx, and the route with it.
   if ! { write_options oui && chmod 0644 "$FRONT_OPTIONS.nouveau" && mv -f "$FRONT_OPTIONS.nouveau" "$FRONT_OPTIONS"; }; then
     restore
-    error "écriture des options du webmail impossible : état d'avant remis"
+    error "writing the webmail options impossible: previous state put back"
     exit 1
   fi
   "$FRONT_CONFIG" install >"$BEFORE/front" 2>&1
@@ -683,7 +683,7 @@ do_install() {
   if [ "$rc" != 0 ]; then
     bounded "$BEFORE/front" >&2
     restore
-    error "fluid-ng-front-config install a échoué (code $rc) : état d'avant remis"
+    error "fluid-ng-front-config install failed (code $rc): previous state put back"
     case $rc in
       2 | 3) exit "$rc" ;;
       *) exit 5 ;;
@@ -701,18 +701,18 @@ do_install() {
   fi
 
   CFG=([MODE]="$MODE" [NOM]="$NAME" [DIAL]="$DIAL" [URL]="$URL" [ADRESSE]="$RELAY_ADDRESS" [CA]="$CA_PINNED")
-  say "route /ds/ posée ($MODE$([ "$MODE" = local ] || echo " : $URL, par $RELAY_ADDRESS")) ; webmail réglé : https://$NAME/ds"
+  say "/ds/ route put ($MODE$([ "$MODE" = local ] || echo ": $URL, through $RELAY_ADDRESS")); webmail set: https://$NAME/ds"
   if [ "$DIAL_TAKEN" = non ]; then
-    say "ce webmail ne prend pas encore $DIAL_KEY : il joindra $NAME par le résolveur, et non par $DIAL"
+    say "this webmail does not take $DIAL_KEY yet: it will reach $NAME through the resolver, not through $DIAL"
   fi
   probe
   write_state probe
   case $HEALTH in
-    joint) say "Document Server joint, version ${VERSION:-inconnue}" ;;
-    secret_refuse) say "Document Server joint, mais il refuse le secret : $ERROR" ;;
-    *) say "Document Server injoignable pour l'instant : $ERROR" ;;
+    joint) say "Document Server reached, version ${VERSION:-unknown}" ;;
+    secret_refuse) say "Document Server reached, but it refuses the secret: $ERROR" ;;
+    *) say "Document Server unreachable for now: $ERROR" ;;
   esac
-  [ -z "$ALERT" ] || echo "ALERTE : $ALERT"
+  [ -z "$ALERT" ] || echo "ALERT : $ALERT"
   exit 0
 }
 
@@ -721,7 +721,7 @@ do_remove() {
   local ok=oui
   exec 9>"$LOCK_FILE"
   if ! flock -w 60 9; then
-    error "une autre exécution est en cours"
+    error "another run is in progress"
     exit 1
   fi
   read_settings
@@ -730,12 +730,12 @@ do_remove() {
   if [ -f "$FRONT_OPTIONS" ] && grep -q "^$OPTIONS_MARK\|^$FORMER_OPTIONS_MARK\|^FRONT_OFFICE" "$FRONT_OPTIONS"; then
     if write_options non && chmod 0644 "$FRONT_OPTIONS.nouveau" && mv -f "$FRONT_OPTIONS.nouveau" "$FRONT_OPTIONS"; then
       if [ -x "$FRONT_CONFIG" ] && ! "$FRONT_CONFIG" install >/dev/null 2>&1; then
-        error "fluid-ng-front-config install a échoué : le webmail garde peut-être l'édition (fluid-ng-front-config status)"
+        error "fluid-ng-front-config install failed: the webmail may keep editing (fluid-ng-front-config status)"
         ok=non
       fi
     else
       rm -f "$FRONT_OPTIONS.nouveau"
-      error "options du webmail non modifiées"
+      error "webmail options not modified"
       ok=non
     fi
   fi
@@ -743,7 +743,7 @@ do_remove() {
     rm -f "$ROUTE" "$FORMER_ROUTE"
     if [ -r "$NGINX_CONF" ]; then
       if ! nginx_test || ! reload_nginx; then
-        error "route retirée, mais nginx n'a pas été rechargé"
+        error "route removed, but nginx was not reloaded"
         ok=non
       fi
     fi
@@ -756,7 +756,7 @@ do_remove() {
   fi
   write_state
   if [ "$ok" = non ]; then exit 1; fi
-  say "retiré : route, réglages du webmail et copies des secrets"
+  say "removed: route, webmail settings and copies of the secrets"
   exit 0
 }
 
@@ -769,14 +769,14 @@ do_status() {
   if [ -f "$ROUTE" ]; then echo "route=posee"; else echo "route=absente"; code=1; fi
   if [ -f "$FORMER_ROUTE" ]; then
     echo "route_ancienne=oui"
-    error "la route d'avant le renommage est encore posée : rejouer fluid-ng-office-config install"
+    error "the route from before the rename is still in place: replay fluid-ng-office-config install"
     code=1
   fi
   if front_configured; then echo "front=regle"; else echo "front=absent"; code=1; fi
   if [ "$installed" = oui ]; then
     probe
   else
-    HEALTH=injoignable VERSION="" ERROR="module hors service" ALERT=""
+    HEALTH=injoignable VERSION="" ERROR="module out of service" ALERT=""
   fi
   echo "sante=$HEALTH"
   [ "$HEALTH" = joint ] || code=1
@@ -789,7 +789,7 @@ do_status() {
   echo "marqueur=$installed"
   [ -z "$ERROR" ] || [ "$installed" = non ] || echo "erreur=$ERROR"
   # the Document Server could neither read the documents back nor return the edits: editing does not work
-  if [ -n "$ALERT" ]; then echo "ALERTE : $ALERT"; code=1; fi
+  if [ -n "$ALERT" ]; then echo "ALERT : $ALERT"; code=1; fi
   if [ "$installed" = oui ]; then write_state probe; else write_state; code=3; fi
   return "$code"
 }
@@ -804,5 +804,5 @@ case "${1:-}" in
     if [ -e "$MARKER" ]; then probe; write_state probe; else write_state; fi
     exit 0
     ;;
-  *) error "usage : fluid-ng-office-config install|status|remove|etat"; exit 2 ;;
+  *) error "usage: fluid-ng-office-config install|status|remove|etat"; exit 2 ;;
 esac

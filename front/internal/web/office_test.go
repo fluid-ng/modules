@@ -59,8 +59,9 @@ type officeHarness struct {
 
 // heard keeps, for each request Document Server got, its Host and the name TLS gave (SNI).
 type heard struct {
-	mu    sync.Mutex
-	names []string
+	mu       sync.Mutex
+	names    []string
+	commands []string // the bodies Document Server's command service got
 }
 
 func (h *heard) add(r *http.Request) {
@@ -105,6 +106,21 @@ func openWith(t *testing.T, e editorSetup) *officeHarness {
 	documentServer := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen.add(r)
 		switch r.URL.Path {
+		case "/coauthoring/CommandService.ashx":
+			b, _ := io.ReadAll(r.Body)
+			seen.mu.Lock()
+			seen.commands = append(seen.commands, string(b))
+			seen.mu.Unlock()
+			_, _ = io.WriteString(w, `{"error":0}`)
+		case "/cache/files/grand":
+			// More than a copy may weigh.
+			w.Header().Set("Content-Type", "application/octet-stream")
+			chunk := bytes.Repeat([]byte("x"), 1<<10)
+			for range 64 {
+				if _, err := w.Write(chunk); err != nil {
+					return
+				}
+			}
 		case "/cache/files/output.docx":
 			_, _ = io.WriteString(w, "edited in the document server")
 		case "/cache/files/redirect":
@@ -316,6 +332,10 @@ func TestOfficeRoutesWithoutTheModule(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusNotFound || body.n != 0 {
 		t.Errorf("callback: %d, %d bytes read", w.Code, body.n)
+	}
+	// « Save Copy as… » is the front's own to do with Document Server: without the module, it is not there.
+	if w, _ := editorPost(t, h, "/ng/fichiers/d/16/f/f3/editer/copie", map[string]any{"title": "X", "fileType": "docx", "url": "https://docs.test/cache/files/x"}); w.Code != http.StatusNotFound {
+		t.Errorf("copy: %d", w.Code)
 	}
 }
 

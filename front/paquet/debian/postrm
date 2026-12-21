@@ -1,15 +1,15 @@
 #!/bin/sh
-# fluid-ng-front : après suppression. Options, configuration et clé de session ne partent qu'avec purge.
+# fluid-ng-front: after removal. Options, configuration and session key go only with purge.
 set -e
 
-# Un abandon d'installation ou de mise à jour ne touche à rien : l'état d'avant, celui de l'ancien paquet, reste.
+# An aborted installation or update touches nothing: the previous state, the old package's, stays.
 case "$1" in
   abort-install|abort-upgrade) exit 0 ;;
 esac
 
 case "$1" in
   remove|purge)
-    # si prerm n'a pas pu la retirer : plus aucune commande ne le fera ensuite
+    # if prerm could not remove it: no command would do it afterwards
     rm -f /etc/fluid-ng/nginx.d/fluid-ng-front.https.conf
     ;;
 esac

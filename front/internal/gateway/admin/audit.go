@@ -7,6 +7,7 @@ import (
 
 	"github.com/fluid-ng/modules/front/internal/gateway/audit"
 	"github.com/fluid-ng/modules/front/internal/gateway/grant"
+	"github.com/fluid-ng/modules/front/internal/gateway/wire"
 )
 
 // WhyEnglish is a revocation's reason as the audit log writes it.
@@ -32,7 +33,7 @@ func RevokedEvents(closures []grant.Closure) []audit.Event {
 		for _, g := range c.Revoked {
 			lines = append(lines, audit.Event{Action: audit.ActionRevoke, Account: &audit.Account{ID: g.Account, Address: g.Address},
 				Grant: &audit.Grant{ID: g.ID, Name: g.Name}, Result: audit.ResultOK, Code: string(c.Why),
-				Detail: "file removed, " + WhyEnglish(c.Why) + "; \"" + g.AppPasswordName() + "\" stays in the account"})
+				Detail: "file removed, " + WhyEnglish(c.Why) + "; \"" + g.AppPasswordName() + "\" (" + CredentialKind(g) + ") stays in the account"})
 		}
 	}
 	return lines
@@ -54,4 +55,13 @@ func DroppedText(before grant.Door) string {
 		names = append(names, a.Address+" [account "+a.ID+"]")
 	}
 	return "; first-format door rewritten, opened one by one and no longer open: " + strings.Join(names, ", ")
+}
+
+// CredentialKind is what the grant holds in its account, as the lines of a revocation say it and as the console is told: an application
+// password, or an MCP secret.
+func CredentialKind(g *grant.Grant) string {
+	if g.UsesSecret() {
+		return wire.CredentialMCP
+	}
+	return wire.CredentialAppPassword
 }

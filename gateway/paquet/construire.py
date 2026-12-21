@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Construit fluid-ng-gateway, la passerelle MCP, à partir d'un arbre de fluid-ng-front.
+"""Builds fluid-ng-gateway, the MCP gateway, from a fluid-ng-front tree.
 
-Usage : python3 -I gateway/paquet/construire.py <arbre fluid-ng-front> <répertoire_sortie>
+Usage: python3 -I gateway/paquet/construire.py <fluid-ng-front tree> <output_directory>
 
-L'arbre doit être propre et au commit de source.json, et la chaîne Go celle de source.json : deux
-constructions doivent donner les mêmes octets. Le binaire est comparé à sha256_binaire, puis rangé
-en usr/sbin/fluid-ng-gateway avec racine/ et debian/. Sortie : le .deb, un rapport JSON et une SBOM.
-Date des fichiers : source_date_epoch de source.json, qui vaut le %ct du commit épinglé (obligatoire ; avec
-.git, égale au %ct de HEAD ; SOURCE_DATE_EPOCH, s'il est posé, doit lui être égale). Sans .git (arbre livré
-sans historique), l'arbre n'est pas comparé au commit : seules les sommes de source.json gardent le
-contenu. Voir outils/deb.py.
+The tree must be clean and at the commit of source.json, and the Go toolchain that of source.json: two
+builds must give the same bytes. The binary is compared to sha256_binaire, then stored
+in usr/sbin/fluid-ng-gateway with racine/ and debian/. Output: the .deb, a JSON report and an SBOM.
+File date: source_date_epoch of source.json, which is the %ct of the pinned commit (mandatory; with
+.git, equal to the %ct of HEAD; SOURCE_DATE_EPOCH, if set, must equal it). Without .git (tree delivered
+without history), the tree is not compared to the commit: only the sums of source.json guard the
+content. See outils/deb.py.
 
-Il s'appuie sur outils/deb.py, à la racine de ce dépôt. Les modules viennent de vendor/, dans l'arbre : sans lui, rien ne se construit. Le binaire
-porte la version du paquet (-X main.version), celle que le serveur MCP donne à ses clients.
+Like fluid-ng-front, it relies on outils/deb.py of zcs-ng: this directory goes into paquets/ of
+zcs-ng. The modules come from vendor/, in the tree: without it, nothing builds. The binary
+carries the package version (-X main.version), the one the MCP server gives to its clients.
 """
 import hashlib
 import io
@@ -45,7 +46,7 @@ def offline(tree, cache):
     cache is empty: a module missing from vendor/ stops the build instead of being taken from the
     host's cache."""
     if not (tree / "vendor" / "modules.txt").is_file():
-        raise SystemExit(f"{tree} : vendor/modules.txt absent, les modules ne viendraient pas de l'arbre")
+        raise SystemExit(f"{tree}: vendor/modules.txt missing, the modules would not come from the tree")
     return {"GOTOOLCHAIN": "local", "GOPROXY": "off", "GOFLAGS": "-mod=vendor", "GOMODCACHE": str(cache)}
 
 
@@ -58,7 +59,7 @@ def check_tree(tree, env):
     deb.controler_commit(tree, SOURCE, env)
     go = output_of(tree, env, "go", "env", "GOVERSION")
     if go != SOURCE["go"]:
-        raise SystemExit(f"chaîne {go}, attendue {SOURCE['go']} (source.json)")
+        raise SystemExit(f"toolchain {go}, expected {SOURCE['go']} (source.json)")
 
 
 def build_binary(tree, env, out, version):
@@ -67,7 +68,7 @@ def build_binary(tree, env, out, version):
               CGO_ENABLED="0", GOOS="linux", GOARCH="amd64")
     digest = deb.sha256(out)
     if digest != SOURCE["sha256_binaire"]:
-        raise SystemExit(f"binaire : SHA-256 {digest}, attendu {SOURCE['sha256_binaire']} (source.json)")
+        raise SystemExit(f"binary: SHA-256 {digest}, expected {SOURCE['sha256_binaire']} (source.json)")
     return digest
 
 
@@ -96,17 +97,17 @@ def linked_modules(tree, env, binary):
 def copyright_text(tree, modules):
     """The gateway's AGPL, then the licence of each module linked (vendor/) and Go's: the BSD and MIT
     licences ask that their text go with the binary."""
-    blocks = [f"fluid-ng-gateway : {SOURCE['depot']}, commit {SOURCE['commit']}.\n"
-              "Licence : AGPL-3.0-or-later, texte ci-dessous. Les composants tiers, leurs versions et leurs\n"
-              "usages : THIRD_PARTY.md, à côté de ce fichier.\n\n" + (tree / "LICENSE").read_text(encoding="utf-8")]
+    blocks = [f"fluid-ng-gateway: {SOURCE['depot']}, commit {SOURCE['commit']}.\n"
+              "License: AGPL-3.0-or-later, text below. The third-party components, their versions and their\n"
+              "uses: THIRD_PARTY.md, next to this file.\n\n" + (tree / "LICENSE").read_text(encoding="utf-8")]
     for module, version in sorted(modules.items()):
         texts = sorted(p for p in (tree / "vendor" / module).glob("LICENSE*") if p.is_file())
         if not texts:
-            raise SystemExit(f"{module} : aucune licence dans vendor/")
+            raise SystemExit(f"{module}: no license in vendor/")
         blocks.append(f"{module} {version} ({texts[0].name})\n\n" + texts[0].read_text(encoding="utf-8"))
     # The Go authors' licence, the standard library's: taken from vendor/ rather than from the host's
     # toolchain, which does not always ship it, so that two hosts give the same bytes.
-    blocks.append(f"Go {SOURCE['go']}, bibliothèque standard : la licence des auteurs de Go, la même que "
+    blocks.append(f"Go {SOURCE['go']}, standard library: the Go authors' license, the same as "
                   "golang.org/x/net\n\n" + (tree / "vendor" / "golang.org" / "x" / "net" / "LICENSE").read_text(encoding="utf-8"))
     return ("\n" + "-" * 72 + "\n\n").join(blocks).encode()
 
@@ -185,7 +186,7 @@ def main():
 
         outside = [n for n in archive.md5sums if not n.startswith(ALLOWED_PREFIXES)]
         if outside:
-            raise SystemExit(f"fichiers hors périmètre : {outside[:5]}")
+            raise SystemExit(f"files outside the allowed paths: {outside[:5]}")
 
         control = (HERE / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=SOURCE["mainteneur"], depot=SOURCE["depot"], commit=SOURCE["commit"],

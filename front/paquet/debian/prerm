@@ -1,5 +1,5 @@
 #!/bin/sh
-# fluid-ng-front : avant suppression. Une mise à jour ne coupe rien : postinst relance le service.
+# fluid-ng-front: before removal. An update cuts nothing: postinst restarts the service.
 set -e
 
 case "$1" in

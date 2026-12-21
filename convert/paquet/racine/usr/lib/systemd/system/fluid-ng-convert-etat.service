@@ -1,6 +1,6 @@
-# fluid-ng-convert : écrit /var/lib/fluid-ng-convert/etat.json pour la console (fluid-ng-admin). Lancé par la minuterie
-# fluid-ng-convert-etat.timer. En root : il interroge le service (socket mbox) et range l'état au groupe
-# fluid-ng-admin. Ni activé ni démarré par le paquet : c'est fluid-ng-convert-config install qui l'active.
+# fluid-ng-convert: writes /var/lib/fluid-ng-convert/etat.json for the console (fluid-ng-admin). Started by the timer
+# fluid-ng-convert-etat.timer. As root: it queries the service (mbox socket) and gives the state to the
+# fluid-ng-admin group. Neither enabled nor started by the package: fluid-ng-convert-config install enables it.
 [Unit]
 Description=fluid-ng-convert: writing the state for the console
 After=fluid-ng-convert.service

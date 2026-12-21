@@ -14,8 +14,11 @@ import (
 
 // serverSessionID is the form of what a source gives to take its wait up again, and the browser gives back: a Zimbra session
 // id (letters and digits), or the state of the core's account, « Email:s12,Mailbox:s12,… », which has colons and commas.
-// Bounded, and with no character that could end a line of an event.
-var serverSessionID = regexp.MustCompile(`^[0-9A-Za-z_:,.-]{1,512}$`)
+// Bounded (a state names each account that shares something: some fifty characters for each), and with no character that could end a line of an event.
+var serverSessionID = regexp.MustCompile(`^[0-9A-Za-z_:,.-]+$`)
+
+// maxServerSessionID bounds it (a regexp repeats a thousand times at most).
+const maxServerSessionID = 4096
 
 // retryAfterFailure spaces out attempts while the server cannot be reached.
 const retryAfterFailure = 10 * time.Second
@@ -58,9 +61,11 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	// Each page opens this stream. Picking up the server session the last page used avoids a new
 	// session each time, whose first answer carries the whole folder tree.
 	var state mail.WaitState
-	if id := r.URL.Query().Get("session"); serverSessionID.MatchString(id) {
+	if id := r.URL.Query().Get("session"); len(id) <= maxServerSessionID && serverSessionID.MatchString(id) {
 		state.Session = id
 	}
+	// A page that shows the calendar also wants its news (the page of the mail has no use of it): the page says so.
+	state.Agenda = r.URL.Query().Get("page") == "agenda"
 	known := state.Session
 	for {
 		started := s.now()

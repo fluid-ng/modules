@@ -22,6 +22,8 @@ import (
 type ShareView struct {
 	Folder   mail.Folder
 	Access   []mail.Access
+	Offered  []Choice // the rights the source gives
+	Notifies bool     // the source tells the grantee itself: no word, no message
 	Error    string
 	Done     string
 	Input    string // address to keep in case of refusal
@@ -43,6 +45,9 @@ func shareable(f mail.Folder) bool {
 	if f.IsTag || f.Share || f.Trash || f.Icon == "junk" || f.Icon == "trash" || f.Icon == "draft" ||
 		(f.ID == mail.FolderFilesShared && f.View == "document") {
 		return false
+	}
+	if f.CanShare {
+		return true
 	}
 	_, err := strconv.Atoi(f.ID)
 	return err == nil
@@ -70,6 +75,7 @@ func (s *Server) renderShare(w http.ResponseWriter, r *http.Request, v ShareView
 		access[i].Expires = access[i].Expires.In(loc)
 	}
 	v.Access = access
+	v.Offered, v.Notifies = s.shareChoices(ctx), s.notifiesItself()
 	if i := slices.IndexFunc(access, func(a mail.Access) bool { return a.Type == mail.GranteePublic }); i >= 0 {
 		v.Public = &access[i]
 		v.Links = s.publicLinks(ctx, v.Folder)
@@ -77,6 +83,34 @@ func (s *Server) renderShare(w http.ResponseWriter, r *http.Request, v ShareView
 		v.Publishable = s.publicRefusal(ctx, v.Folder, access) == ""
 	}
 	s.render(w, r, "partage", v)
+}
+
+// offeredRights are the rights the source gives in a share: all three, unless it says otherwise.
+func (s *Server) offeredRights(ctx context.Context) []string {
+	if s.terms != nil {
+		return s.terms.ShareRights(ctx)
+	}
+	return []string{mail.ReadRight, mail.WriteRight, mail.ManageRight}
+}
+
+// notifiesItself says whether the source tells the grantee of a share itself, in the grantee's account.
+func (s *Server) notifiesItself() bool { return s.terms != nil && s.terms.ShareNotifies() }
+
+// shareChoices are the rights of the sharing dialog, in the words of the dialog.
+func (s *Server) shareChoices(ctx context.Context) []Choice {
+	l := i18n.From(ctx)
+	var out []Choice
+	for _, d := range s.offeredRights(ctx) {
+		label := l.T(mail.RightsKey(d))
+		switch d {
+		case mail.ReadRight:
+			label = l.T("Read|right")
+		case mail.ManageRight:
+			label = l.T("Manage")
+		}
+		out = append(out, Choice{Value: d, Label: label})
+	}
+	return out
 }
 
 // externalAllowed says whether the account may share with an address outside the server
@@ -146,6 +180,7 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if v.Error == "" {
+		var said *mail.Said
 		switch err := s.store.Share(r.Context(), f.ID, a.Address, rights); {
 		case errors.Is(err, mail.ErrUnknown) && !s.externalAllowed(r.Context()):
 			v.Error = l.Tf("%s has no account on this server.", a.Address) + " " + l.T(externalRefused)
@@ -153,6 +188,9 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 			v.External, v.Input = true, a.Address
 		case errors.Is(err, mail.ErrRefused):
 			v.Error = l.T("The server does not allow sharing with this address.")
+		case errors.As(err, &said):
+			// What the source says in its own words (the core does not give the right to manage a share): said as it is.
+			v.Error = i18n.In(l, said.Err)
 		case errors.Is(err, mail.ErrGuestLeft):
 			v.Error = l.Tf("%s has no account on this server, and the access opened for them could not be taken back. Remove it in Settings > Sharing, \"Shared by me\".", a.Address)
 		case err != nil:
@@ -160,7 +198,15 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 			return
 		default:
 			v.Done, v.Input, v.Note, v.Silent = l.Tf("Access given to %s.", a.Address), "", "", false
-			if silent {
+			if s.notifiesItself() {
+				// The source tells accounts; a list is not told (its members are not).
+				v.Done = l.Tf("Access given to %s. They are told in their account.", a.Address)
+				if access, err := s.store.Access(r.Context(), f.ID); err == nil && slices.ContainsFunc(access, func(g mail.Access) bool {
+					return g.Type == mail.GranteeGroup && strings.EqualFold(g.Name, a.Address)
+				}) {
+					v.Done = l.Tf("Access given to %s.", a.Address)
+				}
+			} else if silent {
 				v.Done = l.Tf("Access given to %s, without a mail.", a.Address)
 			} else if err := s.store.NotifyShare(r.Context(), f.ID, a.Address, mail.ShareNew, note); err != nil {
 				// The access is there all the same: it shows in their received shares.

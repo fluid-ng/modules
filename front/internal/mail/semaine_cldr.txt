@@ -1,0 +1,44 @@
+# The first day of the week, from the Unicode CLDR 49 (cldr-json 49.0.0), supplemental/weekData.json (firstDay) and
+# supplemental/likelySubtags.json, under the Unicode License v3 (https://www.unicode.org/license.txt). A region that no line
+# lists starts its week on Monday, as the world (001) does. One line each: « sun », « sat » or « fri » and its regions; « likely »
+# and a language with the region CLDR gives it when a code names none.
+sun AG AS BD BR BS BT BW BZ CA CO DM DO ET GT GU HK HN ID IL IN IS JM JP KE KH KR LA MH MM MO MT MX MZ NI NP PA PE PH PK PR PT PY SA SG SV TH TT TW UM US VE VI WS YE ZA ZW
+sat AF BH DJ DZ EG IQ IR JO KW LY OM QA SD SY
+fri MV
+likely ar EG
+likely bg BG
+likely ca ES
+likely cs CZ
+likely da DK
+likely de DE
+likely el GR
+likely en US
+likely es ES
+likely et EE
+likely fi FI
+likely fr FR
+likely he IL
+likely hi IN
+likely hr HR
+likely hu HU
+likely id ID
+likely it IT
+likely ja JP
+likely ko KR
+likely lt LT
+likely lv LV
+likely nb NO
+likely nl NL
+likely no NO
+likely pl PL
+likely pt BR
+likely ro RO
+likely ru RU
+likely sk SK
+likely sl SI
+likely sv SE
+likely th TH
+likely tr TR
+likely uk UA
+likely vi VN
+likely zh CN

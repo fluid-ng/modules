@@ -19,6 +19,8 @@
     {{range $v.Domains}}{{$d := .}}<tr>
       <td><a href="{{p "/domaines/"}}{{seg .Name}}">{{.Name}}</a></td>
       <td>
+        {{if not .Edit}}<span>{{if .Shares}}{{$l.T "shared folders"}}{{else}}{{$l.T "no shared folders"}}{{end}} · {{$l.Tf "%d days" .MaxDays}}</span>
+        <span class="aide">{{$l.T "Your rights let you see this domain, not change it."}}</span>{{else}}
         <form method="post" action="{{p "/mcp/domains/"}}{{seg .Name}}/policy" class="champs">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
           <input type="hidden" name="expected" value="{{.WithShares}}">
@@ -30,14 +32,17 @@
           {{if .WithShares}}<span class="aide">{{$l.Nf .WithShares "Withdrawing the shared folders removes the %d access that reaches them." "Withdrawing the shared folders removes the %d accesses that reach them."}}</span>{{end}}
           {{if .Held}}<span class="aide">{{$l.Nf .Held "%d access is today bounded or ended by the ceiling: raising it gives it its days back, and it becomes alive again." "%d accesses are today bounded or ended by the ceiling: raising it gives them their days back, and they become alive again."}}</span>{{end}}
         </form>
+        {{end}}
       </td>
       <td>{{.Grants}}</td>
       <td>
+        {{if not .CanClose}}<span class="aide">{{$l.T "Closing a domain takes the right to change it and to list its accounts."}}</span>{{else}}
         <form method="post" action="{{p "/mcp/domains/"}}{{seg .Name}}/close">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
           <input type="hidden" name="expected" value="{{.Grants}}">
           <div class="boutons"><button type="submit" class="discret">{{if .Grants}}{{$l.Nf .Grants "Close the domain (at least %d access removed)" "Close the domain (at least %d accesses removed)"}}{{else}}{{$l.T "Close the domain"}}{{end}}</button></div>
         </form>
+        {{end}}
       </td>
     </tr>{{end}}
     </tbody>
@@ -136,8 +141,8 @@
     <div class="boutons"><button type="submit" class="discret">{{$l.Tf "Remove the %d accesses of the account" (len $v.Grants)}}</button></div>
   </form>
   {{end}}
-  {{else}}<p class="vide">{{$l.T "This account has given no access."}}</p>{{end}}
-  <p class="aide">{{$l.T "A removed access stops serving at once. Its \"MCP — …\" application password stays in the account: the user removes it in their webmail (connected applications). Tokens are not created here: the user creates them in their webmail, with their code. A token's secret is kept nowhere: it is never shown."}}</p>
+  {{else if .Who.Global}}<p class="vide">{{$l.T "This account has given no access."}}</p>{{else}}<p class="vide">{{$l.T "No access that your rights let you see."}}</p>{{end}}
+  <p class="aide">{{$l.T "A removed access stops serving at once. Its credential (an application password or an MCP secret) stays in the account: the user removes it in their webmail (connected applications). Tokens are not created here: the user creates them in their webmail, with their code. A token's secret is kept nowhere: it is never shown."}}</p>
 </div>
 {{end}}
 </div>

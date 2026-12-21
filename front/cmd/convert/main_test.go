@@ -12,12 +12,14 @@ import (
 	"testing"
 
 	"github.com/fluid-ng/modules/front/internal/convert"
+	"github.com/fluid-ng/modules/front/internal/fakeexec"
 )
 
+// tool writes an executable shell script and returns its path: see fakeexec.WriteFile (a fresh script is run at once).
 func tool(t *testing.T, name, body string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+	if err := fakeexec.WriteFile(p, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return p

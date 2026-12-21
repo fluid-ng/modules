@@ -1,7 +1,7 @@
-# fluid-ng-eas : point d'écoute du service, tenu par systemd. nginx tourne sous zimbra : lui seul s'y
-# connecte, avec le service et root. Le socket reste à systemd pendant un arrêt, une relance ou après
-# un plantage, et son répertoire est à root : aucun autre compte local ne peut prendre sa place pour
-# recevoir les mots de passe que nginx transmet. Ni activé ni démarré par le paquet : voir
+# fluid-ng-eas: listening point of the service, held by systemd. nginx runs as zimbra: only it connects
+# to it, with the service and root. The socket stays with systemd during a stop, a restart or after
+# a crash, and its directory belongs to root: no other local account can take its place to
+# receive the passwords that nginx forwards. Neither enabled nor started by the package: see
 # fluid-ng-eas-config.
 [Unit]
 Description=fluid-ng-eas: listening point for nginx

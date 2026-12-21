@@ -1,32 +1,32 @@
 #!/bin/sh
-# fluid-ng-2fa : postinstallation. Une première installation n'active rien : Zimbra peut être arrêté,
-# et un mailboxd relancé sans l'avoir décidé couperait tout le monde. C'est
-# « fluid-ng-2fa-config install » qui l'active.
+# fluid-ng-2fa: postinst. A first install enables nothing: Zimbra may be stopped,
+# and a mailboxd restarted without anyone deciding it would cut everyone off. It is
+# "fluid-ng-2fa-config install" that enables it.
 set -e
 
 case "$1" in
   configure)
-    # Le module a changé de nom : le migrateur refait ce que l'ancien nom laissait (extensions, liens
-    # d'activation, unités sous le nom neuf). Rien à faire sur une première installation.
+    # The module changed its name: the migrator redoes what the old name left (extensions, enabling links,
+    # units under the new name). Nothing to do on a first install.
     /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-2fa
-    # $2 vide ne dit pas « première installation » : pour dpkg, le paquet neuf est toujours neuf, même quand le
-    # module tournait sous l'ancien nom. Le migrateur le sait : suite répond 0 s'il l'a déplacé, 1 pour une
-    # première installation, 3 s'il ne peut pas savoir (alors l'installation échoue).
-    # Mise à jour d'un module actif : le nouveau jar, et mailboxd relancé pour qu'il le charge (pas
-    # de relance si c'est le jar même que mailboxd a chargé). Le lien fait foi : un module retiré
-    # par « remove » ne revient pas tout seul.
-    # FLUIDNG_2FA_SANS_REDEMARRAGE=1 (ou ZCSNG_2FA_SANS_REDEMARRAGE=1, l'ancien nom) laisse la relance à l'installeur.
+    # An empty $2 does not mean "first install": for dpkg, the new package is always new, even when the
+    # module ran under the old name. The migrator knows: suite answers 0 if it moved it, 1 for a
+    # first install, 3 if it cannot know (then the install fails).
+    # Upgrade of an active module: the new jar, and mailboxd restarted so it loads it (no
+    # restart if it is the very jar mailboxd loaded). The link is authoritative: a module removed
+    # by "remove" does not come back by itself.
+    # FLUIDNG_2FA_SANS_REDEMARRAGE=1 (or ZCSNG_2FA_SANS_REDEMARRAGE=1, the old name) leaves the restart to the installer.
     voie=0
     [ -n "${2:-}" ] || /usr/lib/fluid-ng/fluid-ng-migrer suite fluid-ng-2fa || voie=$?
     case $voie in
       0)
         if { [ -L /opt/zimbra/lib/ext/fluid-ng-2fa/zetatwofactorauth.jar ] || [ -L /opt/zimbra/lib/ext/zcs-ng-2fa/zetatwofactorauth.jar ]; }; then
           /usr/sbin/fluid-ng-2fa-config install \
-            || echo "fluid-ng-2fa : mise à jour non appliquée, à relancer : fluid-ng-2fa-config install" >&2
+            || echo "fluid-ng-2fa: upgrade not applied, run again: fluid-ng-2fa-config install" >&2
         fi
         ;;
-      1) ;; # première installation : rien n'est activé, c'est fluid-ng-2fa-config install qui le fait
-      *) exit 1 ;; # suite a refusé (3) ou n'a pas su : sa sortie dit pourquoi
+      1) ;; # first install: nothing is enabled, fluid-ng-2fa-config install does it
+      *) exit 1 ;; # suite refused (3) or could not tell: its output says why
     esac
     ;;
 esac

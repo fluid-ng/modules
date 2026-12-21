@@ -4,7 +4,9 @@
 
 {{define "note-revoquer"}}<p class="secondaire">{{t "If the device is lost, revoke its password in Settings › Security. Revoking refuses at once any new connection from the device. A connection it has already opened may last a while: up to 15 minutes with ActiveSync, until it disconnects with IMAP."}}</p>{{end}}
 
-{{define "contenu-profil"}}{{if .}}{{t "the mail, the calendar and the contacts (ActiveSync)"}}{{else}}{{t "the mail (IMAP and SMTP)"}}{{end}}{{end}}
+{{define "contenu-profil"}}{{if .}}{{t "the mail and the calendar (ActiveSync)"}}{{else if dav}}{{t "the mail (IMAP and SMTP), the calendar and the contacts (CalDAV and CardDAV)"}}{{else}}{{t "the mail (IMAP and SMTP)"}}{{end}}{{end}}
+
+{{define "note-contacts"}}{{if .}}<p class="secondaire">{{t "The contacts are not part of it: ActiveSync does not carry them yet."}}</p>{{end}}{{end}}
 
 {{define "securite-clients"}}{{template "reglages-haut" .}}
   <a class="reglages-retour" href="{{p "/reglages/securite"}}">{{icone "back"}}{{t "Security"}}</a>
@@ -14,6 +16,7 @@
   {{with .Result}}<section class="carte" id="client-cree">
     {{if eq .Kind "iphone"}}<h2>{{tf "%s: aim at this QR code" .Name}}</h2>
     <p class="secondaire">{{t "With the camera of the iPhone or iPad, aim at the code, tap the link that appears, then “Install the profile”."}} {{t "The device will set up"}} {{template "contenu-profil" .EAS}}.</p>
+    {{template "note-contacts" .EAS}}
     {{.QR}}
     <p class="secondaire">{{t "If this page is open on the iPhone or iPad itself:"}} <a href="{{.Link}}">{{t "open the profile here"}}</a>.</p>
     {{template "note-profil"}}
@@ -30,7 +33,7 @@
       <dt>{{t "Identifier"}}</dt><dd><code>{{$.Account}}</code></dd>
       <dt>{{t "Incoming (IMAP)"}}</dt><dd><code>{{.IMAP.Host}}</code>, {{tf "port %v" .IMAP.Port}}, {{.IMAP.TLS}}</dd>
       <dt>{{t "Outgoing (SMTP)"}}</dt><dd><code>{{.SMTP.Host}}</code>, {{tf "port %v" .SMTP.Port}}, {{.SMTP.TLS}}</dd>
-      {{if $.EAS}}<dt>ActiveSync</dt><dd><code>{{.EAS.Host}}</code>{{if ne .EAS.Port 443}}, {{tf "port %v" .EAS.Port}}{{end}}</dd>{{end}}
+      {{if $.EAS}}<dt>ActiveSync</dt><dd><code>{{.EAS.Host}}</code>{{if ne .EAS.Port 443}}, {{tf "port %v" .EAS.Port}}{{end}}</dd>{{end}}{{if .DAV.Host}}<dt>{{t "Calendar and contacts (CalDAV and CardDAV)"}}</dt><dd><code>{{.DAV.Host}}</code>{{if ne .DAV.Port 443}}, {{tf "port %v" .DAV.Port}}{{end}}</dd>{{end}}
     </dl>{{end}}
     {{template "note-revoquer"}}{{end}}
   </section>{{end}}
@@ -69,6 +72,7 @@
       <dt>{{t "Device"}}</dt><dd>{{if eq .Kind "iphone"}}{{t "iPhone or iPad"}}{{else}}{{t "Mac"}}{{end}}</dd>
       <dt>{{t "Content"}}</dt><dd>{{template "contenu-profil" .EAS}}</dd>
     </dl>
+    {{template "note-contacts" .EAS}}
     {{template "note-profil"}}
     <button class="btn btn-accent" type="submit">{{t "Install the profile"}}</button>
   </form>{{end}}

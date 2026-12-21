@@ -97,7 +97,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		s.again(w, r, se, http.StatusOK, v, "")
 	case err == nil:
-		s.open(w, r, se, address, tok)
+		s.open(w, r, se, address, tok, false) // no code asked: the core lets the password alone in
 	case errors.As(err, &rf) && rf.Code == "enrol":
 		// A second factor is asked and the account has none: the set-up begins, the password read again by the core.
 		e, berr := s.core.BeginTOTP(ctx, s.ip(r), address, password)
@@ -151,7 +151,7 @@ func (s *Server) signInCode(w http.ResponseWriter, r *http.Request) {
 	var rf *Refusal
 	switch {
 	case err == nil:
-		s.open(w, r, se, address, tok)
+		s.open(w, r, se, address, tok, true)
 	case errors.As(err, &rf) && rf.Code == "step":
 		s.mu.Lock()
 		se.stage, se.step = "", ""
@@ -192,7 +192,7 @@ func (s *Server) enrolFinish(w http.ResponseWriter, r *http.Request) {
 	var rf *Refusal
 	switch {
 	case err == nil:
-		if s.openQuiet(w, r, se, address, tok) {
+		if s.openQuiet(w, r, se, address, tok, true) {
 			s.render(w, r, se, http.StatusOK, "codes", view{Title: i18n.Mark("Recovery codes"), Data: signInView{Codes: tok.Codes}})
 		}
 	case errors.As(err, &rf) && rf.Code == "step":
@@ -206,14 +206,14 @@ func (s *Server) enrolFinish(w http.ResponseWriter, r *http.Request) {
 }
 
 // open signs the session in with the token the core gave, and goes to the home page.
-func (s *Server) open(w http.ResponseWriter, r *http.Request, se *session, address string, tok Token) {
-	if s.openQuiet(w, r, se, address, tok) {
+func (s *Server) open(w http.ResponseWriter, r *http.Request, se *session, address string, tok Token, factor bool) {
+	if s.openQuiet(w, r, se, address, tok, factor) {
 		http.Redirect(w, r, s.prefix+"/", http.StatusSeeOther)
 	}
 }
 
 // openQuiet reads whose the token is, gives the session its token under a new identifier, and says whether it did.
-func (s *Server) openQuiet(w http.ResponseWriter, r *http.Request, se *session, address string, tok Token) bool {
+func (s *Server) openQuiet(w http.ResponseWriter, r *http.Request, se *session, address string, tok Token, factor bool) bool {
 	who, err := s.core.Whoami(r.Context(), s.ip(r), tok.Token)
 	if err != nil {
 		s.endToken(tok.Token)
@@ -231,7 +231,7 @@ func (s *Server) openQuiet(w http.ResponseWriter, r *http.Request, se *session, 
 	s.logins.Succeeded(s.limitAddr(r), address)
 	s.mu.Lock()
 	old := se.token
-	se.token, se.who, se.pending, se.flash = tok.Token, who, nil, ""
+	se.token, se.who, se.pending, se.flash, se.factor = tok.Token, who, nil, "", factor
 	se.stage, se.step, se.uri, se.address = "", "", "", ""
 	s.mu.Unlock()
 	if old != "" {

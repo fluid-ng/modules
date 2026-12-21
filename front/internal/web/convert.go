@@ -205,7 +205,8 @@ func (s *Server) convertAttachment(r *http.Request, account, msg, part string, a
 }
 
 // convertFailed answers a failed preview in words the viewer shows, with the code that tells it
-// apart: 413, 415, 503 and 504 as fluid-ng-convert gave them, 502 for the rest.
+// apart: 503 and 504 as fluid-ng-convert gave them, 409 for a document it found too big or of another type (a GET has no
+// content to be too large: RFC 9110, 15.5.10), 502 for the rest.
 func (s *Server) convertFailed(w http.ResponseWriter, r *http.Request, err error, msg, part string) {
 	s.log.Warn("preview: conversion", "msg", msg, "part", part, "err", err)
 	code, text := http.StatusBadGateway, i18n.Mark("The preview of this document could not be prepared.")
@@ -213,6 +214,13 @@ func (s *Server) convertFailed(w http.ResponseWriter, r *http.Request, err error
 	if errors.As(err, &f) {
 		if m, ok := convertMessages[f.code]; ok {
 			code, text = f.code, m
+			// 413 and 415 speak of the content of a request (RFC 9110, 15.5.14 and 15.5.16): for fluid-ng-convert the document
+			// is that content, for the browser's GET it is not. A document that has no preview, too big or of another type, is a
+			// valid answer of the module, and the state of the resource the GET names: 409 (15.5.10), as the text preview of a
+			// part that is no text.
+			if code == http.StatusRequestEntityTooLarge || code == http.StatusUnsupportedMediaType {
+				code = http.StatusConflict
+			}
 		}
 		if f.retryAfter != "" && code == http.StatusServiceUnavailable {
 			w.Header().Set("Retry-After", f.retryAfter)

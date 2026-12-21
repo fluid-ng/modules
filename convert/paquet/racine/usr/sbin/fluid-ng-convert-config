@@ -1,25 +1,25 @@
 #!/bin/bash -p
-# fluid-ng-convert-config install|status|remove : le contrat entre le module et l'installeur Fluid-NG.
-# Sans interaction, rejouable. remove sert aussi de coupure d'urgence.
+# fluid-ng-convert-config install|status|remove: the contract between the module and the Fluid-NG installer.
+# Non-interactive, replayable. remove also serves as the emergency cut.
 #
-#   install    active et démarre le service, le relie à mailboxd (lien + MIME + relance), vérifie
-#   status     dit l'état, une ligne par point
-#   remove     débranche mailboxd, arrête le service et le désactive
+#   install    enables and starts the service, links it to mailboxd (link + MIME + restart), checks
+#   status     tells the state, one line per point
+#   remove     unplugs mailboxd, stops the service and disables it
 #
-# Codes de sortie :
-#   0  fait, ou (status) module actif et sain
-#   1  échec, ou (status) module dans un état partiel
+# Exit codes:
+#   0  done, or (status) module active and healthy
+#   1  failure, or (status) module in a partial state
 #   2  usage
-#   3  prérequis absent, ou (status) module inactif
-#   5  install : le service ne répond pas
+#   3  prerequisite missing, or (status) module inactive
+#   5  install: the service does not answer
 #
-# Deux moitiés indépendantes :
-#   - le SERVICE (sockets, service Go, état) : sur tout nœud ;
-#   - le BRANCHEMENT zimbra (lien du jar dans lib/ext, inscription MIME dans LDAP, relance de
-#     mailboxd, sonde du chargement) : seulement sur un nœud mailboxd. Sur un nœud sans mailboxd,
-#     « zimbra=absent » n'est pas une anomalie.
-# Variable : FLUID_NG_CONVERT_SANS_RELANCE=1 — install pose le lien et les entrées MIME mais ne relance
-# pas mailboxd (l'installeur groupera la relance) ; la sonde est alors différée.
+# Two independent halves:
+#   - the SERVICE (sockets, Go service, state): on every node;
+#   - the zimbra PLUG-IN (jar link in lib/ext, MIME registration in LDAP, restart of
+#     mailboxd, loading probe): only on a mailboxd node. On a node without mailboxd,
+#     "zimbra=absent" is not an anomaly.
+# Variable: FLUID_NG_CONVERT_SANS_RELANCE=1 — install puts the link and the MIME entries in place but does not restart
+# mailboxd (the installer will group the restart); the probe is then deferred.
 set -u
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
@@ -32,37 +32,40 @@ JAR=/usr/lib/fluid-ng-convert/fluid-ng-convert.jar
 SOCKET=/run/fluid-ng-convert/convert.sock
 LOCK=/run/fluid-ng-convert-config.lock
 MODULE=fluid-ng-convert
-SVCUSER=fluid-ng-convert                                # utilisateur système du service
-SOFFICE=${SOFFICE:-/usr/bin/soffice}                  # lanceur LibreOffice (système), comme l'unité
-LOSPOOL=${LOSPOOL:-/var/spool/libreoffice}            # cache partagé des extensions groupées de LibreOffice
+SVCUSER=fluid-ng-convert                                # system user of the service
+SOFFICE=${SOFFICE:-/usr/bin/soffice}                  # LibreOffice launcher (system), like the unit
+LOSPOOL=${LOSPOOL:-/var/spool/libreoffice}            # shared cache of LibreOffice's bundled extensions
 
-# Branchement zimbra. ZHOME surchargeable par l'essai de la sonde (essais/sonde.sh), jamais en service.
+# zimbra plug-in. ZHOME can be overridden by the probe test (essais/sonde.sh), never in service.
 ZHOME=${FLUID_NG_ZHOME:-/opt/zimbra}
 ZEXTDIR=$ZHOME/lib/ext/fluid-ng-convert
 ZEXTLINK=$ZEXTDIR/fluid-ng-convert.jar
-COMPTE_ZIMBRA=${FLUID_NG_COMPTE_ZIMBRA:-zimbra}   # surchargeable par l'essai du renommage, jamais en service
-EXT_NAME=fluid-ng-convert                               # = zimbraMimeHandlerExtension (manifeste du jar)
+COMPTE_ZIMBRA=${FLUID_NG_COMPTE_ZIMBRA:-zimbra}   # can be overridden by the renaming test, never in service
+EXT_NAME=fluid-ng-convert                               # = zimbraMimeHandlerExtension (jar manifest)
+# zimbraMimeHandlerClass keeps the former name of the handler: the LDAP is shared by every mailbox server, and a
+# server not yet updated only has that one. The jar keeps a class under that name, which extends
+# com.fluid_ng.convert.ConvertMimeHandler. The switch comes two GAs later, under a guard.
 EXT_CLASS=com.eyona.zcsng.convert.ConvertMimeHandler  # = zimbraMimeHandlerClass
 MIMEBASE="cn=mime,cn=config,cn=zimbra"
-MIMEPRIO=100                                          # au-dessus des entrées livrées par zimbra
-# Preuve de chargement indépendante du journal : l'extension écrit le PID du mailboxd qui l'a chargée
-# dans ce fichier (ConvertExtension.init). status le rapproche du PID vivant de mailboxd : le
-# mailbox.log tourne, pas cette marque.
+MIMEPRIO=100                                          # above the entries shipped by zimbra
+# Loading proof independent of the log: the extension writes the PID of the mailboxd that loaded it
+# in this file (ConvertExtension.init). status compares it with the live PID of mailboxd: the
+# mailbox.log rotates, this mark does not.
 MBOX_MARK=$ZHOME/log/fluid-ng-convert.loaded
-# Avant le renommage en Fluid-NG, l'extension était chargée sous son ancien nom : répertoire de lib/ext, marque
-# de chargement, entrées MIME (cn). Ils partent dans le même geste que la pose des neufs : mailboxd ne doit
-# jamais charger les deux, et la relance qui suit n'a lieu qu'après les deux.
+# Before the renaming to Fluid-NG, the extension was loaded under its old name: lib/ext directory, loading mark,
+# MIME entries (cn). They go in the same gesture as the new ones are put in place: mailboxd must
+# never load both, and the restart that follows takes place only after both.
 FORMER_ZEXTDIR=$ZHOME/lib/ext/zcs-ng-convert
 FORMER_MBOX_MARK=$ZHOME/log/zcs-ng-convert.loaded
 FORMER_MIME_PREFIX=zcs-ng-convert-
-# NOTE (à confirmer sur un vrai zimbra) : la forme des entrées MIME (objectClass zimbraMimeEntry,
-# DN sous cn=mime,cn=config,cn=zimbra, zimbraMimeType lu comme motif, priorité la plus haute qui
-# gagne) est tirée de la source zm-mailbox (MimeHandlerManager, attrs.xml, LdapDIT). À vérifier
-# contre les entrées par défaut d'un serveur réel avant de s'y fier en production.
+# NOTE (to confirm on a real zimbra): the form of the MIME entries (objectClass zimbraMimeEntry,
+# DN under cn=mime,cn=config,cn=zimbra, zimbraMimeType read as a pattern, the highest priority
+# wins) is taken from the zm-mailbox source (MimeHandlerManager, attrs.xml, LdapDIT). To check
+# against the default entries of a real server before relying on it in production.
 
-# Familles indexées : cn|content-type|extensions(séparées par des espaces). On AJOUTE une entrée par
-# famille, de priorité supérieure aux entrées par défaut : la nôtre gagne, et remove les retire sans
-# toucher aux entrées de zimbra.
+# Indexed families: cn|content-type|extensions (separated by spaces). One entry is ADDED per
+# family, with a priority above the default entries: ours wins, and remove deletes them without
+# touching zimbra's entries.
 MIME_ENTREES='
 fluid-ng-convert-pdf|application/pdf|pdf
 fluid-ng-convert-msword|application/msword|doc
@@ -86,11 +89,11 @@ err() { echo "fluid-ng-convert-config: $*" >&2; }
 
 sous_systemd() { [ -d /run/systemd/system ]; }
 
-# Le webmail (fluid-ng-front) a son propre point d'écoute, à son groupe : on ne l'ouvre que si ce groupe
-# existe (webmail installé). Rejouable : un webmail posé plus tard l'aura au passage suivant.
+# The webmail (fluid-ng-front) has its own listening point, in its group: it is opened only if that group
+# exists (webmail installed). Replayable: a webmail installed later will have it at the next run.
 front_possible() { getent group fluid-ng-front >/dev/null 2>&1; }
 
-# Nœud mailboxd : lib/ext et les outils zimbra présents. Sinon, nœud sans mailboxd (service seul).
+# mailboxd node: lib/ext and the zimbra tools present. Otherwise, node without mailboxd (service only).
 en_zimbra() { [ -d "$ZHOME/lib/ext" ] && [ -x "$ZHOME/bin/zmmailboxdctl" ] && id zimbra >/dev/null 2>&1; }
 
 verrou() {
@@ -99,15 +102,15 @@ verrou() {
 }
 
 repond() {
-  # root peut atteindre le socket (propriétaire fluid-ng-convert, groupe zimbra, 0660)
+  # root can reach the socket (owner fluid-ng-convert, group zimbra, 0660)
   "$BINAIRE" -health "unix:$SOCKET" >/dev/null 2>&1
 }
 
-# ---- état pour la console (fluid-ng-admin) -----------------------------------------------------
+# ---- state for the console (fluid-ng-admin) -----------------------------------------------------
 
-# Écrit /var/lib/fluid-ng-convert/etat.json. Le service répond son état complet (GET /etat) ; s'il est
-# injoignable (arrêté), on écrit un état statique en_marche=false. Écriture atomique, 0640, groupe
-# fluid-ng-admin si le groupe existe. Appelé par install, status, remove et la minuterie (« etat »).
+# Writes /var/lib/fluid-ng-convert/etat.json. The service answers its full state (GET /etat); if it is
+# unreachable (stopped), a static state en_marche=false is written. Atomic write, 0640, group
+# fluid-ng-admin if the group exists. Called by install, status, remove and the timer ("etat").
 ecrire_etat() {
   [ -d "$ETATDIR" ] || return 0
   local json tmp inst=false
@@ -124,12 +127,12 @@ ecrire_etat() {
   mv -f "$tmp" "$ETAT" 2>/dev/null || rm -f "$tmp"
 }
 
-# ---- branchement zimbra : LDAP --------------------------------------------------------------
+# ---- zimbra plug-in: LDAP --------------------------------------------------------------
 
-# Accès LDAP au maître, lu dans la configuration locale en tant que zimbra. On lit chaque clef à part
-# (pas de lecture positionnelle, qu'une valeur vide décalerait), et le mot de passe ne transite ni par
-# un argument de commande ni par un log : il va, sans fin de ligne (pour ldap -y), dans un fichier
-# 0600 que l'appelant efface. </dev/null protège le LDIF que ldap_op lit sur stdin.
+# LDAP access to the master, read from the local configuration as zimbra. Each key is read on its own
+# (no positional reading, which an empty value would shift), and the password goes neither through
+# a command argument nor through a log: it goes, without a trailing newline (for ldap -y), into a file
+# 0600 that the caller deletes. </dev/null protects the LDIF that ldap_op reads on stdin.
 LDAP_URL=""; LDAP_DN=""; LDAP_PWF=""
 zmlc() { su - zimbra -c "zmlocalconfig -s -m nokey $1" </dev/null 2>/dev/null; }
 ldap_prep() {
@@ -144,7 +147,7 @@ ldap_prep() {
   return 0
 }
 
-# Construit le LDIF (sur stdout) : une entrée zimbraMimeEntry par famille.
+# Builds the LDIF (on stdout): one zimbraMimeEntry entry per family.
 mime_ldif() {
   local ligne cn type exts e
   printf '%s\n' "$MIME_ENTREES" | while IFS='|' read -r cn type exts; do
@@ -163,8 +166,8 @@ mime_ldif() {
   done
 }
 
-# Exécute une opération LDAP (ldapadd/ldapdelete) contre le maître, mot de passe par fichier 0600.
-# $1 = add|delete ; add lit un LDIF sur stdin ; delete prend les DN en arguments ($2…).
+# Runs an LDAP operation (ldapadd/ldapdelete) against the master, password through a 0600 file.
+# $1 = add|delete; add reads an LDIF on stdin; delete takes the DNs as arguments ($2…).
 ldap_op() {
   local op="$1"; shift
   local rc bin=$ZHOME/common/bin
@@ -180,7 +183,7 @@ ldap_op() {
   return "$rc"
 }
 
-# Les DN de nos entrées, pour ldapdelete.
+# The DNs of our entries, for ldapdelete.
 mime_dns() {
   local cn rest
   printf '%s\n' "$MIME_ENTREES" | while IFS='|' read -r cn rest; do
@@ -188,7 +191,7 @@ mime_dns() {
   done
 }
 
-# Les DN anciens de nos entrées (même famille, ancien préfixe), pour qu'elles partent avec la pose des neuves.
+# The old DNs of our entries (same family, old prefix), so that they go with the putting in place of the new ones.
 mime_dns_anciens() {
   local cn rest
   printf '%s\n' "$MIME_ENTREES" | while IFS='|' read -r cn rest; do
@@ -197,8 +200,8 @@ mime_dns_anciens() {
 }
 
 inscrire_mime() {
-  # Rejouable : on retire d'abord nos entrées, et celles d'avant le renommage (ignore l'absence, -c), puis on
-  # ajoute les neuves.
+  # Replayable: our entries are removed first, and those from before the renaming (absence ignored, -c), then the
+  # new ones are added.
   local dns
   dns=$(mime_dns; mime_dns_anciens)
   # shellcheck disable=SC2086
@@ -214,7 +217,7 @@ retirer_mime() {
   local dns
   dns=$(mime_dns; mime_dns_anciens)
   # shellcheck disable=SC2086
-  ldap_op delete $dns || true   # best-effort : un débranchement ne doit pas bloquer sur LDAP
+  ldap_op delete $dns || true   # best-effort: an unplugging must not block on LDAP
 }
 
 mime_present() {
@@ -227,17 +230,17 @@ mime_present() {
   return "$rc"
 }
 
-# ---- branchement zimbra : lien, relance, sonde ----------------------------------------------
+# ---- zimbra plug-in: link, restart, probe ----------------------------------------------
 
-# Retire l'extension d'avant le renommage : lien du jar, répertoire, marque de chargement.
+# Removes the extension from before the renaming: jar link, directory, loading mark.
 retirer_ancienne_extension() {
   rm -f "$FORMER_ZEXTDIR/zcs-ng-convert.jar" 2>/dev/null || true
   rmdir "$FORMER_ZEXTDIR" 2>/dev/null || true
   rm -f "$FORMER_MBOX_MARK" 2>/dev/null || true
 }
 
-# Root n'écrit sous lib/ext que si personne d'autre ne peut changer le chemin au-dessous : toute la chaîne, de
-# l'étage au-dessus de zimbra jusqu'à lib/ext, est à root et fermée (ni le groupe ni les autres n'y écrivent).
+# Root writes under lib/ext only if nobody else can change the path below it: the whole chain, from
+# the level above zimbra down to lib/ext, belongs to root and is closed (neither the group nor others write there).
 chaine_a_root() {
   local d
   for d in "$(dirname "$ZHOME")" "$ZHOME" "$ZHOME/lib" "$ZHOME/lib/ext"; do
@@ -246,14 +249,14 @@ chaine_a_root() {
   [ -z "$(find "$(dirname "$ZHOME")" "$ZHOME" "$ZHOME/lib" "$ZHOME/lib/ext" -maxdepth 0 \( ! -user root -o -perm -020 -o -perm -002 \))" ]
 }
 
-# Le verrou reste ici : un processus laissé par le profil de zimbra le tiendrait pour toujours.
+# The lock stays here: a process left behind by zimbra's profile would hold it forever.
 comme_zimbra() { timeout -k 5 30 su - zimbra -c "$1" </dev/null 9>&-; }
 
 lier_jar() {
-  # Le répertoire de l'extension est à l'auteur du geste, comme celui du double facteur : à root (0755) quand la
-  # chaîne jusqu'à lib/ext est à root et fermée ; sinon à zimbra, qui le fait lui-même sous umask 022. mailboxd
-  # (zimbra) lit le répertoire 0755 et le jar 0644 root:root (lisible par tous) à travers le lien. Rien sous /opt
-  # n'est livré par le .deb : ce lien n'existe que par install.
+  # The extension's directory belongs to whoever makes the gesture, like the two-factor one: root (0755) when the
+  # chain down to lib/ext belongs to root and is closed; otherwise zimbra, who makes it itself under umask 022. mailboxd
+  # (zimbra) reads the 0755 directory and the 0644 root:root jar (readable by all) through the link. Nothing under /opt
+  # is shipped by the .deb: this link exists only through install.
   [ -f "$JAR" ] || { err "jar missing: $JAR"; return 1; }
   if chaine_a_root; then
     if [ -L "$ZEXTDIR" ] || { [ -e "$ZEXTDIR" ] && [ ! -d "$ZEXTDIR" ]; }; then rm -f "$ZEXTDIR" || return 1; fi
@@ -263,14 +266,14 @@ lier_jar() {
     [ -d "$ZEXTDIR" ] || mkdir -m 0755 "$ZEXTDIR" || { err "ext directory impossible: $ZEXTDIR"; return 1; }
     ln -sfn "$JAR" "$ZEXTLINK" || { err "jar link impossible"; return 1; }
   else
-    # Ni la chaîne à root ni lib/ext à zimbra : personne ne peut écrire sans risque, rien n'est fait. Un lib/ext à un
-    # autre compte, ou ouvert à d'autres, laisserait celui-là remplacer le répertoire de l'extension par un lien.
-    # (Forme positive : un compte illisible ou absent refuse, il n'ouvre rien.)
+    # Neither the chain owned by root nor lib/ext owned by zimbra: nobody can write without risk, nothing is done. A lib/ext owned by
+    # another account, or open to others, would let that one replace the extension's directory with a link.
+    # (Positive form: an unreadable or missing account refuses, it opens nothing.)
     if [ -L "$ZHOME/lib/ext" ] || [ -z "$(find "$ZHOME/lib/ext" -maxdepth 0 -user "$COMPTE_ZIMBRA" ! -perm -020 ! -perm -002 2>/dev/null)" ]; then
-      err "lib/ext is neither root's and closed, nor zimbra's and closed: $ZHOME/lib/ext; give lib/ext back to zimbra (zmfixperms -extended), then run again"
+      err "lib/ext is neither root's and closed, nor zimbra's and closed: $ZHOME/lib/ext; make zimbra the owner of lib/ext (zmfixperms -extended), then run again"
       return 1
     fi
-    # Un répertoire laissé à root par une installation d'avant : zimbra ne pourrait ni le remplacer ni y écrire.
+    # A directory left to root by an earlier installation: zimbra could neither replace it nor write in it.
     if [ -d "$ZEXTDIR" ] && [ ! -L "$ZEXTDIR" ] && [ -z "$(find "$ZEXTDIR" -maxdepth 0 -user "$COMPTE_ZIMBRA" 2>/dev/null)" ]; then
       rm -rf "$ZEXTDIR" || return 1
     fi
@@ -278,7 +281,7 @@ lier_jar() {
       || { err "ext directory or jar link impossible: $ZEXTDIR"; return 1; }
   fi
   [ -L "$ZEXTLINK" ] || { err "jar link absent after it was set"; return 1; }
-  retirer_ancienne_extension   # dans le même geste : jamais les deux extensions sous lib/ext
+  retirer_ancienne_extension   # in the same gesture: never both extensions under lib/ext
   return 0
 }
 
@@ -286,15 +289,15 @@ delier_jar() {
   retirer_ancienne_extension
   rm -f "$ZEXTLINK" 2>/dev/null || true
   rmdir "$ZEXTDIR" 2>/dev/null || true
-  rm -f "$MBOX_MARK" 2>/dev/null || true   # la marque de chargement part avec le branchement
+  rm -f "$MBOX_MARK" 2>/dev/null || true   # the loading mark goes with the plug-in
 }
 
-# PID de la JVM mailboxd. D'abord zmmailboxd_java.pid (écrit par zmmailboxdmgr, relevé sur un vrai
-# serveur : la clef localconfig mailboxd_pidfile pointe un fichier absent). Repli : le fils java de
-# zmmailboxdmgr (son PID est dans zmmailboxd_manager.pid, sinon on le cherche). Vide (code 1) si rien.
-# Rend le PID VIVANT de la JVM mailboxd, ou rien (code 1). Un pidfile périmé (PID mort) est ignoré, on
-# passe au repli. Ordre : zmmailboxd_java.pid, puis le fils de zmmailboxdmgr (via zmmailboxd_manager.pid,
-# sinon par le processus). Tout PID rendu est passé à kill -0.
+# PID of the mailboxd JVM. First zmmailboxd_java.pid (written by zmmailboxdmgr, observed on a real
+# server: the localconfig key mailboxd_pidfile points to a missing file). Fallback: the java child of
+# zmmailboxdmgr (its PID is in zmmailboxd_manager.pid, otherwise it is searched for). Empty (code 1) if nothing.
+# Returns the LIVE PID of the mailboxd JVM, or nothing (code 1). A stale pidfile (dead PID) is ignored, the
+# fallback is used. Order: zmmailboxd_java.pid, then the child of zmmailboxdmgr (via zmmailboxd_manager.pid,
+# otherwise through the process). Every PID returned is passed to kill -0.
 pid_mailboxd() {
   local log=$ZHOME/log pid="" mgr=""
   if [ -s "$log/zmmailboxd_java.pid" ]; then
@@ -310,11 +313,11 @@ pid_mailboxd() {
   return 1
 }
 
-# État de chargement de l'extension dans le mailboxd COURANT. Code : 0 chargée, 1 non (mailboxd tourne,
-# notre extension n'y est pas), 2 inconnu (aucun PID de JVM vivant : mailboxd arrêté ou illisible — on
-# ne tranche pas, et on NE relance pas là-dessus). La marque porte le PID écrit par l'extension à l'init
-# (= PID de la JVM) ; preuve indépendante du mailbox.log (qui tourne). Une relance où l'extension ne
-# charge plus (jar retiré) laisse une marque au PID d'avant, qui ne correspond plus au mailboxd → « non ».
+# Loading state of the extension in the CURRENT mailboxd. Code: 0 loaded, 1 not (mailboxd runs,
+# our extension is not in it), 2 unknown (no live JVM PID: mailboxd stopped or unreadable — we
+# do not decide, and do NOT restart on that). The mark carries the PID written by the extension at init
+# (= the JVM's PID); proof independent of mailbox.log (which rotates). A restart where the extension no longer
+# loads (jar removed) leaves a mark with the earlier PID, which no longer matches mailboxd → "no".
 etat_ext() {
   local pid marque
   pid=$(pid_mailboxd) || return 2
@@ -327,8 +330,8 @@ relancer_mailboxd() {
   su - zimbra -c "zmmailboxdctl restart" >/dev/null 2>&1
 }
 
-# Relance mailboxd et attend que l'extension se signale (jusqu'à ~180 s). Le mailboxd neuf réécrit la
-# marque à son PID en chargeant l'extension ; etat_ext la rapproche du PID de la JVM neuve.
+# Restarts mailboxd and waits for the extension to signal itself (up to ~180 s). The new mailboxd rewrites the
+# mark with its PID when loading the extension; etat_ext compares it with the new JVM's PID.
 relancer_et_sonder() {
   if ! relancer_mailboxd; then
     err "mailboxd restart failed"
@@ -336,7 +339,7 @@ relancer_et_sonder() {
   fi
   local i
   for i in $(seq 1 60); do
-    etat_ext && return 0   # 0 = chargée ; « non » ou « inconnu » (JVM pas encore là) : on attend
+    etat_ext && return 0   # 0 = loaded; "no" or "unknown" (JVM not there yet): we wait
     sleep 3
   done
   err "the extension did not load after the mailboxd restart"
@@ -345,11 +348,11 @@ relancer_et_sonder() {
 
 brancher_zimbra() {
   en_zimbra || { dire "zimbra=absent"; return 0; }
-  # État AVANT d'agir : si l'extension est déjà chargée, le lien posé et le MIME déjà inscrit, rien ne
-  # change et on ne relance pas mailboxd (une install rejouée, donc chaque mise à jour, ne coûte pas
-  # une relance de plus).
+  # State BEFORE acting: if the extension is already loaded, the link in place and the MIME already registered, nothing
+  # changes and mailboxd is not restarted (a replayed install, so every update, does not cost
+  # one more restart).
   local charge_avant=1 mime_avant=1 lien_avant=1
-  etat_ext || charge_avant=0   # chargée (0) seulement ; « non » et « inconnu » → on (re)branche
+  etat_ext || charge_avant=0   # loaded (0) only; "no" and "unknown" → we (re)plug
   mime_present || mime_avant=0
   [ -L "$ZEXTLINK" ] || lien_avant=0
   lier_jar || return 1
@@ -359,7 +362,7 @@ brancher_zimbra() {
     return 0
   fi
   if [ "$charge_avant" = 1 ] && [ "$mime_avant" = 1 ] && [ "$lien_avant" = 1 ]; then
-    dire "zimbra=connected (unchanged)"   # déjà chargé, lien et MIME en place : pas de relance
+    dire "zimbra=connected (unchanged)"   # already loaded, link and MIME in place: no restart
     return 0
   fi
   relancer_et_sonder || return 1
@@ -371,31 +374,31 @@ debrancher_zimbra() {
   en_zimbra || return 0
   retirer_mime
   delier_jar
-  # Relance pour décharger l'extension ; best-effort (un retrait ne doit pas rester bloqué).
+  # Restart to unload the extension; best-effort (a removal must not stay blocked).
   if [ "${FLUID_NG_CONVERT_SANS_RELANCE:-}" != 1 ]; then
     relancer_mailboxd || err "mailboxd restart after disconnection failed (to be run again)"
   fi
   return 0
 }
 
-# ---- cycle de vie ---------------------------------------------------------------------------
+# ---- life cycle ---------------------------------------------------------------------------
 
-# Conversion à blanc à l'installation, SOUS l'utilisateur du service et avec umask 022 : un ESSAI DE FUMÉE qui
-# prouve que LibreOffice convertit sous ce compte. Elle ne RÉPARE ni n'AMORCE rien — le cache partagé
-# /var/spool/libreoffice est livré par libreoffice-core en root 755, le compte du service ne peut pas y écrire,
-# et « absent » (cache/uno_packages non créé) est l'état sain. La seule défense contre un cache/uno_packages
-# recréé 0700 par un soffice root est le self-test du service (volet 1), qui remonte « dégradé » à la console.
-# Non bloquant et borné par timeout (un soffice figé ne doit pas bloquer le postinst, donc apt).
+# Blank conversion at installation, AS the service's user and with umask 022: a SMOKE TEST that
+# proves that LibreOffice converts under this account. It neither REPAIRS nor PRIMES anything — the shared cache
+# /var/spool/libreoffice is shipped by libreoffice-core as root 755, the service's account cannot write there,
+# and "absent" (cache/uno_packages not created) is the healthy state. The only defense against a cache/uno_packages
+# recreated 0700 by a root soffice is the service's self-test (part 1), which reports "degraded" to the console.
+# Non-blocking and bounded by timeout (a frozen soffice must not block the postinst, hence apt).
 conversion_a_blanc() {
   [ -x "$SOFFICE" ] || { dire "dry-run conversion skipped: $SOFFICE absent"; return 0; }
   getent passwd "$SVCUSER" >/dev/null 2>&1 || return 0
   local d rc; d=$(mktemp -d) || return 0
   printf '{\\rtf1\\ansi fluid-ng-convert essai de fumee}' > "$d/a.rtf"
   chown -R "$SVCUSER":"$SVCUSER" "$d"
-  # Borne de temps : un soffice figé bloquerait le postinst, donc apt, donc l'upgrade de l'installeur.
-  # timeout rend 124 au dépassement (TERM à 120 s, KILL 10 s plus tard). Non bloquant quoi qu'il arrive :
-  # on rend toujours 0, et le service signalera l'état dégradé comme pour tout autre échec. La valeur est
-  # fixe (120 s) ; FLUID_NG_AMORCE_TIMEOUT ne sert qu'au banc, pour éprouver le mécanisme sans attendre 2 min.
+  # Time bound: a frozen soffice would block the postinst, hence apt, hence the installer's upgrade.
+  # timeout returns 124 on overrun (TERM at 120 s, KILL 10 s later). Non-blocking whatever happens:
+  # it always returns 0, and the service will report the degraded state as for any other failure. The value is
+  # fixed (120 s); FLUID_NG_AMORCE_TIMEOUT serves only the bench, to try the mechanism without waiting 2 min.
   su -s /bin/sh "$SVCUSER" -c "umask 022; HOME='$d' timeout -k 10 ${FLUID_NG_AMORCE_TIMEOUT:-120} '$SOFFICE' --headless --nologo --nofirststartwizard --norestore -env:UserInstallation=file://$d/profile --convert-to pdf --outdir '$d' '$d/a.rtf' >'$d/log' 2>&1"
   rc=$?
   if [ "$rc" = 0 ] && [ -f "$d/a.pdf" ]; then
@@ -405,7 +408,7 @@ conversion_a_blanc() {
   else
     dire "dry-run conversion: LibreOffice did not convert under the service account (smoke test; the service self-test will report degraded)"
   fi
-  # Un soffice.bin orphelin du dépassement ne doit rien laisser traîner ; borné au dossier jetable de l'essai.
+  # An orphan soffice.bin from the overrun must leave nothing lying around; bounded to the test's throwaway directory.
   pkill -KILL -u "$SVCUSER" -f "$d" 2>/dev/null || true
   rm -rf "$d"
   return 0
@@ -414,17 +417,17 @@ conversion_a_blanc() {
 install_module() {
   [ -x "$BINAIRE" ] || { err "binary missing: $BINAIRE"; return 3; }
   sous_systemd || { err "systemd required"; return 3; }
-  # Essai de fumée LibreOffice à l'install (ne répare pas le cache ; le self-test du service est la défense).
+  # LibreOffice smoke test at install (does not repair the cache; the service's self-test is the defense).
   conversion_a_blanc
   install -d -o root -g root -m 0755 "$ETC"
-  # Rendre le groupe fluid-ng-admin au répertoire d'état s'il existe maintenant (console posée après le
-  # paquet). Rejouable par configure. setgid : les fichiers y héritent du groupe.
+  # Give the fluid-ng-admin group to the state directory if it exists now (console installed after the
+  # package). Replayable by configure. setgid: the files inherit the group.
   if getent group fluid-ng-admin >/dev/null 2>&1 && [ -d "$ETATDIR" ]; then
     chgrp fluid-ng-admin "$ETATDIR" 2>/dev/null && chmod 2750 "$ETATDIR" 2>/dev/null || true
   fi
-  # Activation des unités (idempotente). L'écoute du webmail seulement si son groupe existe, sinon on
-  # s'assure qu'elle est éteinte. enable/disable ne gèrent que les liens au démarrage, sans toucher aux
-  # unités en marche.
+  # Activation of the units (idempotent). The webmail listener only if its group exists, otherwise it is
+  # made sure that it is off. enable/disable handle only the boot links, without touching
+  # the running units.
   systemctl enable fluid-ng-convert.socket >/dev/null 2>&1 || { err "enable socket"; return 1; }
   if front_possible; then
     systemctl enable fluid-ng-convert-front.socket >/dev/null 2>&1 || { err "enable front socket"; return 1; }
@@ -433,32 +436,32 @@ install_module() {
   fi
   systemctl enable fluid-ng-convert.service >/dev/null 2>&1 || { err "enable service"; return 1; }
 
-  # (Re)démarrage, rejoué à CHAQUE mise à jour alors que le service tourne déjà. Relancer une écoute seule
-  # est le piège : relancer le socket mbox se propage au service (Requires=), qui revient aussitôt et tient
-  # alors les descripteurs, si bien que relancer ensuite le socket du webmail échoue avec « Socket service
-  # fluid-ng-convert.service already active, refusing ». On arrête donc le service ET les deux écoutes ENSEMBLE
-  # d'abord : toutes éteintes (RemoveOnStop efface les fichiers socket), rien — ni un mailboxd sur
-  # convert.sock, ni le webmail sur front.sock — ne peut activer le service pendant l'échange. Puis on monte
-  # les écoutes et le service en UNE transaction : le service est ordonné After= les deux sockets, donc les
-  # deux descripteurs existent avant son démarrage, et un client arrivant pendant l'échange rencontre le job
-  # de démarrage du service déjà en file, non une course.
+  # (Re)start, replayed at EVERY update while the service is already running. Restarting one listener alone
+  # is the trap: restarting the mbox socket propagates to the service (Requires=), which comes back at once and then holds
+  # the descriptors, so that restarting the webmail socket afterwards fails with "Socket service
+  # fluid-ng-convert.service already active, refusing". So the service AND both listeners are stopped TOGETHER
+  # first: all off (RemoveOnStop erases the socket files), nothing — neither a mailboxd on
+  # convert.sock, nor the webmail on front.sock — can activate the service during the swap. Then the
+  # listeners and the service are brought up in ONE transaction: the service is ordered After= both sockets, so both
+  # descriptors exist before it starts, and a client arriving during the swap meets the service's start job
+  # already queued, not a race.
   systemctl stop fluid-ng-convert.service fluid-ng-convert.socket fluid-ng-convert-front.socket 2>/dev/null || true
   if front_possible; then
     systemctl start fluid-ng-convert.socket fluid-ng-convert-front.socket fluid-ng-convert.service || { err "start service"; return 1; }
   else
     systemctl start fluid-ng-convert.socket fluid-ng-convert.service || { err "start service"; return 1; }
   fi
-  # le marqueur dit « module actif » : il fait revenir le service à une mise à jour
+  # the marker says "module active": it brings the service back at an update
   : > "$MARQUEUR"
   for _ in 1 2 3 4 5 6 7 8 9 10; do repond && break; sleep 0.5; done
   if ! repond; then
     err "the service does not answer on $SOCKET"
     return 5
   fi
-  # La minuterie rafraîchit l'état toutes les 60 s pour la console.
+  # The timer refreshes the state every 60 s for the console.
   systemctl enable fluid-ng-convert-etat.timer >/dev/null 2>&1 || true
   systemctl restart fluid-ng-convert-etat.timer 2>/dev/null || true
-  # Branchement mailboxd (lien + MIME + relance + sonde). Sur un nœud sans mailboxd, sans effet.
+  # mailboxd plug-in (link + MIME + restart + probe). On a node without mailboxd, no effect.
   local zrc=0
   brancher_zimbra || zrc=$?
   ecrire_etat
@@ -472,14 +475,14 @@ install_module() {
 
 remove_module() {
   rm -f "$MARQUEUR"
-  # D'abord débrancher mailboxd (retire MIME + lien, relance), tant que le service tourne encore.
+  # First unplug mailboxd (removes MIME + link, restarts), while the service is still running.
   debrancher_zimbra
   if sous_systemd; then
     systemctl disable fluid-ng-convert.service fluid-ng-convert.socket fluid-ng-convert-front.socket fluid-ng-convert-etat.timer >/dev/null 2>&1 || true
-    # La minuterie d'abord, pour qu'elle ne réécrive pas l'état après le dernier fichier.
+    # The timer first, so that it does not rewrite the state after the last file.
     systemctl stop fluid-ng-convert-etat.timer fluid-ng-convert.service fluid-ng-convert.socket fluid-ng-convert-front.socket 2>/dev/null || true
   fi
-  ecrire_etat   # dernier fichier : installe=false, en_marche=false (service arrêté, marqueur retiré)
+  ecrire_etat   # last file: installe=false, en_marche=false (service stopped, marker removed)
   dire "fluid-ng-convert: stopped"
   return 0
 }
@@ -497,8 +500,8 @@ status_module() {
     dire "service=inactive"; code=3
   fi
   if repond; then dire "health=yes"; else dire "health=no"; [ "$code" = 0 ] && code=1; fi
-  # L'écoute du webmail : absente si le groupe fluid-ng-front n'existe pas (webmail non installé) ;
-  # sinon elle doit être active. Son absence n'est pas une anomalie du module.
+  # The webmail listener: absent if the fluid-ng-front group does not exist (webmail not installed);
+  # otherwise it must be active. Its absence is not an anomaly of the module.
   if ! front_possible; then
     dire "front=absent"
   elif sous_systemd && systemctl is-active --quiet fluid-ng-convert-front.socket; then
@@ -506,7 +509,7 @@ status_module() {
   else
     dire "front=inactive"; [ "$code" = 0 ] && code=1
   fi
-  # Branchement mailboxd. Sur un nœud sans mailboxd, « zimbra=absent » (pas une anomalie).
+  # mailboxd plug-in. On a node without mailboxd, "zimbra=absent" (not an anomaly).
   if ! en_zimbra; then
     dire "zimbra=absent"
   else
@@ -515,22 +518,22 @@ status_module() {
     etat_ext
     case $? in
       0) dire "ext=loaded" ;;
-      1) dire "ext=no"; [ "$code" = 0 ] && code=1 ;;        # mailboxd tourne sans notre extension : à relancer
-      *) dire "ext=unknown"; [ "$code" = 0 ] && code=1 ;;    # PID de JVM illisible : pas de relance là-dessus
+      1) dire "ext=no"; [ "$code" = 0 ] && code=1 ;;        # mailboxd runs without our extension: to be restarted
+      *) dire "ext=unknown"; [ "$code" = 0 ] && code=1 ;;    # JVM PID unreadable: no restart on that
     esac
   fi
-  # Le cache partagé de LibreOffice (/var/spool/libreoffice, livré par libreoffice-core en root 755) doit rester
-  # TRAVERSABLE par l'utilisateur du service jusqu'à ses sous-répertoires : un soffice lancé en root sous umask
-  # strict peut avoir créé cache/uno_packages en 0700 root, que le compte du service ne peut plus lire. On ne le
-  # répare PAS (dossier système) ; on le signale, et le service le signale aussi « dégradé » (self-test) — c'est
-  # LUI la défense, pas une réparation à l'install. « absent » n'est pas une anomalie (état sain courant, avant
-  # que quiconque ait lancé soffice en root). Contrôle en PROFONDEUR (pas le dossier de tête, toujours 755),
-  # BORNÉ (timeout 10, parcours limité à uno_packages) et FERMÉ : « lisible » SEULEMENT si le compte du service
-  # n'a RIEN trouvé d'illisible (rien sur la sortie d'erreur de find), quel que soit le code de sortie ; un
-  # dépassement = « inconnu » + ALERTE (jamais « lisible ») ; tout le reste = « illisible ». Le find tourne depuis
-  # « / » (cd /) : lancé depuis un répertoire que le compte du service ne peut pas traverser (p. ex. le home 0750
-  # de l'appelant — installeur, console), find échouait à restaurer son répertoire initial (code 1) et le contrôle
-  # rendait « illisible » à tort. On juge donc sur ce que find n'a pas pu lire, pas sur son seul code de sortie.
+  # LibreOffice's shared cache (/var/spool/libreoffice, shipped by libreoffice-core as root 755) must stay
+  # TRAVERSABLE by the service's user down to its subdirectories: a soffice started as root under a
+  # strict umask may have created cache/uno_packages as 0700 root, which the service's account can no longer read. It is
+  # NOT repaired (system directory); it is reported, and the service also reports it "degraded" (self-test) — IT is
+  # the defense, not a repair at install. "absent" is not an anomaly (current healthy state, before
+  # anyone ran soffice as root). Check in DEPTH (not the top directory, always 755),
+  # BOUNDED (timeout 10, walk limited to uno_packages) and CLOSED: "readable" ONLY if the service's account
+  # found NOTHING unreadable (nothing on find's error output), whatever the exit code; an
+  # overrun = "unknown" + ALERT (never "readable"); everything else = "unreadable". The find runs from
+  # "/" (cd /): started from a directory the service's account cannot traverse (e.g. the 0750 home
+  # of the caller — installer, console), find failed to restore its initial directory (code 1) and the check
+  # returned "unreadable" wrongly. So the judgement is on what find could not read, not on its exit code alone.
   unop="$LOSPOOL/uno_packages"
   if [ ! -d "$LOSPOOL" ] || [ ! -d "$unop" ]; then
     dire "cache_libreoffice=absent"
@@ -551,13 +554,13 @@ status_module() {
   return "$code"
 }
 
-# Charge les fonctions sans exécuter de sous-commande, pour l'essai de la sonde (FLUID_NG_ZHOME surchargé).
+# Loads the functions without running a subcommand, for the probe test (FLUID_NG_ZHOME overridden).
 if [ "${FLUID_NG_CONVERT_SOURCE:-}" = 1 ]; then return 0 2>/dev/null; fi
 
 case "${1:-}" in
   install) verrou; install_module; exit $? ;;
   remove)  verrou; remove_module;  exit $? ;;
   status)  status_module; exit $? ;;
-  etat)    ecrire_etat; exit 0 ;;   # écrit par la minuterie toutes les 60 s
+  etat)    ecrire_etat; exit 0 ;;   # written by the timer every 60 s
   *) err "usage: fluid-ng-convert-config install|status|remove|etat"; exit 2 ;;
 esac

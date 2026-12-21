@@ -308,6 +308,33 @@ func (o *Office) DownloadAddress(address string) (string, error) {
 	return (&url.URL{Scheme: o.public.Scheme, Host: o.public.Host, Path: u.Path, RawPath: u.RawPath, RawQuery: u.RawQuery}).String(), nil
 }
 
+// RenameCommand prepares the call that has Document Server show a document under a new title, to everyone who has it open: the
+// command service's « meta », signed with the shared secret as every call to it.
+func (o *Office) RenameCommand(key, title string) (endpoint string, body []byte, err error) {
+	type meta struct {
+		Title string `json:"title"`
+	}
+	type command struct {
+		C     string `json:"c"`
+		Key   string `json:"key"`
+		Meta  meta   `json:"meta"`
+		Token string `json:"token,omitempty"`
+	}
+	c := command{C: "meta", Key: key, Meta: meta{Title: title}}
+	if c.Token, err = sign(o.secret, c); err != nil {
+		return "", nil, err
+	}
+	body, err = json.Marshal(c)
+	return o.public.String() + "/coauthoring/CommandService.ashx", body, err
+}
+
+// NamesDocumentServer says whether an address is on Document Server's own host, as its browsers reach it: what a browser says
+// of an address it was given is no more than that, and the front fetches only from Document Server whatever the address says.
+func (o *Office) NamesDocumentServer(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && u.Hostname() != "" && strings.EqualFold(u.Hostname(), o.public.Hostname())
+}
+
 // convertLifetime is how long Document Server may fetch what it converts: one preview.
 const convertLifetime = 10 * time.Minute
 

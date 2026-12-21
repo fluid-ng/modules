@@ -267,6 +267,11 @@ func TestProfileLinkServesOnce(t *testing.T) {
 	if len(c.st.security.created) != 0 {
 		t.Fatal("« Créer » ne fait pas encore le mot de passe d’un profil")
 	}
+	for _, want := range []string{"le courrier et l’agenda (ActiveSync)", "Les contacts n’en font pas partie"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page du code : %q manque", want)
+		}
+	}
 	link := profileLink.FindString(body)
 
 	// The device opens the link, without the session's cookie.
@@ -281,6 +286,15 @@ func TestProfileLinkServesOnce(t *testing.T) {
 	}
 	if strings.Contains(body, "<script") || len(c.st.security.created) != 0 {
 		t.Error("la page du lien ne charge rien et ne crée rien")
+	}
+	// ActiveSync carries the mail and the calendar here, not the contacts: the page says so, and no longer says it brings them.
+	for _, want := range []string{"le courrier et l’agenda (ActiveSync)", "Les contacts n’en font pas partie"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page du lien : %q manque", want)
+		}
+	}
+	if strings.Contains(body, "les contacts (ActiveSync)") {
+		t.Error("la page du lien promet les contacts par ActiveSync")
 	}
 
 	res, body = submit(t, c.h, http.MethodPost, link, nil, url.Values{}, nil)

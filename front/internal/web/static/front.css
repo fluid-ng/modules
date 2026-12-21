@@ -1455,3 +1455,31 @@ body:has(.redaction:not(.reduite)) .rappels { left: 16px; right: auto; z-index: 
 .carte-personne-champs dd { margin: 0; overflow-wrap: anywhere; }
 .carte-personne-champs .notes { white-space: pre-line; }
 
+
+/* Plugin panel (plugins.js, plugins.html): it shares the room of the attachment viewer, and draws the blocks of blocks/1.0. */
+.plugin-panneau .vis-corps { display: block; align-items: stretch; justify-content: flex-start; padding: 16px; }
+.plugin-titre { margin: 0 0 12px; font-size: 16px; }
+.plugin-blocs { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.plugin-notice { margin: 0 0 10px; }
+.plugin-liste { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.bloc-titre { margin: 4px 0 0; font-size: 14px; }
+.bloc-texte, .bloc-chat { max-width: 40em; line-height: 1.5; overflow-wrap: anywhere; }
+.bloc-texte p, .bloc-chat p { margin: 0 0 8px; }
+.bloc-chat { padding: 8px 12px; border-radius: 8px; background: var(--surface); }
+.bloc-chat-user { align-self: flex-end; }
+.bloc-hote { font-size: 12px; }
+.bloc-liste { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.bloc-table { border-collapse: collapse; max-width: 100%; }
+.bloc-table th, .bloc-table td { padding: 4px 10px; border-bottom: 1px solid var(--border); text-align: left; overflow-wrap: anywhere; }
+.bloc-form { display: flex; flex-direction: column; gap: 10px; align-self: stretch; max-width: 32em; }
+.bloc-champ { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.bloc-champ input[type="text"], .bloc-champ textarea, .bloc-champ select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: inherit; }
+.bloc-proposition { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.bloc-texte-brut { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.bloc-lien-absent { color: var(--text2); }
+.bloc-ton-info { background: var(--accent-soft, var(--surface)); }
+.bloc-ton-danger { color: var(--danger, #b3261e); }
+.plugin-menu { display: contents; }
+
+/* The « Plugins » button of the rail looks as the links of the other modules do. */
+nav.modules button.module { appearance: none; border: 0; background: none; font-family: inherit; cursor: pointer; }

@@ -28,6 +28,7 @@ const (
 	quickByOrder   = "ordre"
 	metaSendButton = "boutonEnvoi"     // « envoyer », « archiver »
 	metaMiniCal    = "miniCalendrier"  // « oui », « non »
+	metaKeys       = "touches"         // the shortcuts of a single key: « on » (the default), « off »
 	metaFolded     = "dossiersReplies" // the folders folded in Courrier's column, by identifier, « 257,300 »
 )
 
@@ -56,7 +57,7 @@ func (s *Store) FrontPrefs(ctx context.Context) (mail.FrontPrefs, error) {
 	if err != nil {
 		return mail.FrontPrefs{}, err
 	}
-	p := mail.FrontPrefs{QuickOff: front[metaQuick] == "non", SendArchive: front[metaSendButton] == "archiver", MiniCalendar: front[metaMiniCal] == "oui"}
+	p := mail.FrontPrefs{QuickOff: front[metaQuick] == "non", SendArchive: front[metaSendButton] == "archiver", MiniCalendar: front[metaMiniCal] == "oui", NoKeys: front[metaKeys] == "off"}
 	if place := front[metaQuickPlace]; place != quickByOrder && mail.QuickPlaceKnown(place) {
 		p.QuickPlace = place
 	}
@@ -136,6 +137,11 @@ func (s *Store) WriteArchiving(ctx context.Context, folder string, sendArchive b
 // WriteMiniCalendar writes whether the small calendar shows in Courrier, alone.
 func (s *Store) WriteMiniCalendar(ctx context.Context, on bool) error {
 	return s.writeSection(ctx, sectionFront, map[string]string{metaMiniCal: map[bool]string{true: "oui", false: "non"}[on]})
+}
+
+// WriteKeys writes whether the shortcuts of a single key work, alone.
+func (s *Store) WriteKeys(ctx context.Context, off bool) error {
+	return s.writeSection(ctx, sectionFront, map[string]string{metaKeys: map[bool]string{true: "off", false: "on"}[off]})
 }
 
 // WriteColor writes the accent color, alone; the default is written « bleu », never empty.

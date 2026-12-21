@@ -483,7 +483,7 @@ func (s *Server) changeGrant(w http.ResponseWriter, r *http.Request, se *session
 		what["sous_domaines"] = true
 	}
 	// The intention says what is to be granted or revoked, before the server is asked.
-	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name},
+	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated},
 		Session: sessionHash(se.id), IP: se.ip, Agent: agent(r), Action: action, SOAP: []string{soap},
 		Target: &Target{Type: t.Type, Name: t.Name}, After: what})
 	if err != nil {
@@ -718,7 +718,7 @@ func (s *Server) confirmed(r *http.Request, se *session, ctx context.Context, ad
 }
 
 func (s *Server) confirmRecord(r *http.Request, se *session, result, why string) {
-	if err := s.audit.Record(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name},
+	if err := s.audit.Record(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated},
 		Session: sessionHash(se.id), IP: se.ip, Agent: agent(r), Action: "confirmation", Result: result, Detail: why}); err != nil {
 		s.log.Error("audit journal", "err", err)
 	}

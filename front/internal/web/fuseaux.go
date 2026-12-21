@@ -4,6 +4,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"time"
@@ -220,4 +221,17 @@ func timezoneChoices(l *i18n.Lang, current string, now time.Time) []TimezoneChoi
 
 func timezoneOffered(id string) bool {
 	return slices.ContainsFunc(timezonesOffered, func(z struct{ ID, Name string }) bool { return z.ID == id })
+}
+
+// zoneInUse is the account's time zone as the card shows it: the one it has; for an account that has none, the one the pages are read
+// in, so that the card selects it and saving untouched writes what the person saw, not the first of the list.
+func (s *Server) zoneInUse(ctx context.Context) (string, error) {
+	id, err := s.store.TimezoneID(ctx)
+	if err != nil || id != "" {
+		return id, err
+	}
+	if n := s.store.Timezone(ctx).String(); n != "Local" {
+		return n, nil
+	}
+	return "", nil
 }

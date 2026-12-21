@@ -23,7 +23,7 @@ const (
 	capCore    = "urn:ietf:params:jmap:core"
 	capMail    = "urn:ietf:params:jmap:mail"
 	capQuota   = "urn:ietf:params:jmap:quota"
-	capSharing = "https://eyona.com/ns/jmap/sharing"
+	capSharing = "https://fluid-ng.com/ns/jmap/sharing"
 )
 
 // sessionTTL is how long a token's session (its account, its URLs) is kept: it changes with the account's shares,
@@ -44,6 +44,7 @@ type jmapSession struct {
 	PrimaryAccounts map[string]string      `json:"primaryAccounts"`
 	APIURL          string                 `json:"apiUrl"`
 	DownloadURL     string                 `json:"downloadUrl"`
+	UploadURL       string                 `json:"uploadUrl"`
 	EventSourceURL  string                 `json:"eventSourceUrl"`
 	Capabilities    map[string]any         `json:"capabilities"`
 
@@ -52,6 +53,8 @@ type jmapSession struct {
 	mu        sync.Mutex
 	folders   *folderMap
 	foldersAt time.Time
+	// zone is the account's time zone, read once for the session (Timezone).
+	zone *time.Location
 }
 
 type jmapAccount struct {
@@ -60,6 +63,16 @@ type jmapAccount struct {
 	ReadOnly   bool   `json:"isReadOnly"`
 	// Capabilities: what the account offers, when the core says it (a shared account has fewer than the token's own).
 	Capabilities map[string]any `json:"accountCapabilities"`
+}
+
+// offers says whether the capability is given to the account of the mail: the session has it, and the account too (RFC 8620, 2: the
+// session lists what the server supports, an account what it is offered).
+func (j *jmapSession) offers(capability string) bool {
+	if _, ok := j.Capabilities[capability]; !ok {
+		return false
+	}
+	_, ok := j.Accounts[j.mailAccount()].Capabilities[capability]
+	return ok
 }
 
 // mailAccount is the id of the account of the token, the one that holds its mail.
@@ -77,6 +90,16 @@ func (j *jmapSession) maxGet() int {
 
 // maxCalls is how many method calls the core takes in one request (RFC 8620, 2: maxCallsInRequest): more calls are sent
 // in several requests. The core says 64 unless its limits say another.
+// maxSizeRequest is the most octets of a request the core takes (maxSizeRequest, RFC 8620, 2); a conservative one when it does not say.
+func (j *jmapSession) maxSizeRequest() int {
+	if c, ok := j.Capabilities[capCore].(map[string]any); ok {
+		if n, ok := c["maxSizeRequest"].(float64); ok && n >= 1 {
+			return int(n)
+		}
+	}
+	return 1 << 20
+}
+
 func (j *jmapSession) maxCalls() int {
 	if c, ok := j.Capabilities[capCore].(map[string]any); ok {
 		if n, ok := c["maxCallsInRequest"].(float64); ok && n >= 1 {

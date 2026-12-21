@@ -274,8 +274,10 @@ func (c *Client) ReadFile(ctx context.Context, token, id string, version int) (*
 const waitTimeout = 60 * time.Second
 
 // userAgent is how the front names itself to Zimbra, in the header of each request: its name, without a version.
-// Zimbra writes it into the X-Mailer of each message sent, « Zimbra … (fluid-ng front) »; a version there would be told
-// to every recipient. A struct, not a map: each request copies it, and no field can be added to it on the way.
+// A server with the correction that sets the X-Mailer of a message sent to « Fluid-NG » no longer writes it there, and the
+// name is seen in Zimbra's own logs only (ua=); one without it writes « Zimbra … (fluid-ng front) » into each message sent, and
+// a version there would be told to every recipient. A struct, not a map: each
+// request copies it, and no field can be added to it on the way.
 var userAgent = struct {
 	Name string `json:"name"`
 }{Name: "fluid-ng front"}

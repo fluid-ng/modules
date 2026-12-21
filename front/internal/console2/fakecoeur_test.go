@@ -26,14 +26,19 @@ type fakeCore struct {
 	Who     map[string]string // the address each token was given to
 	// The administrators: address → password. An administrator with a second factor has a code; the others are let in
 	// by the password alone; mustEnrol have none and are asked for one.
-	Admins      map[string]string
-	Factor      map[string]string // address → the code that is right now
-	MustEnrol   map[string]bool
-	UsageRefuse *Refusal                    // /usage answers this refusal (status and code) instead of its lines, when set
-	Usage       map[string][]map[string]any // domain → the lines /usage says, in the order of the accounts
-	steps       map[string]string           // step → address
-	enrolling   map[string]string
-	next        int
+	Admins       map[string]string
+	Factor       map[string]string // address → the code that is right now
+	MustEnrol    map[string]bool
+	ReauthRefuse string                      // a refusal of the proof again (its code) after the password is right, when set: what the core can say in a race
+	StatusDown   []map[string]any            // the servers /status says are down (name, since), besides the core, when set
+	NoAlerts     bool                        // an older core: /alerts is not known (404)
+	Alerts       *string                     // what /alerts answers (a JSON document), when set; otherwise no alert
+	NotServing   string                      // /status says the core does not serve, for this reason, when set
+	UsageRefuse  *Refusal                    // /usage answers this refusal (status and code) instead of its lines, when set
+	Usage        map[string][]map[string]any // domain → the lines /usage says, in the order of the accounts
+	steps        map[string]string           // step → address
+	enrolling    map[string]string
+	next         int
 }
 
 func newFakeCore(t *testing.T) (*fakeCore, *Core) {
@@ -79,8 +84,11 @@ func (f *fakeCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	allowed := map[string]string{"/auth/login": "POST", "/auth/code": "POST", "/auth/totp/begin": "POST", "/auth/totp/finish": "POST",
-		"/auth/reauth": "POST", "/auth/logout": "POST", "/auth/whoami": "GET", "/status": "GET", "/usage": "GET"}
+		"/auth/reauth": "POST", "/auth/logout": "POST", "/auth/whoami": "GET", "/status": "GET", "/usage": "GET", "/alerts": "GET"}
 	m, known := allowed[r.URL.Path]
+	if r.URL.Path == "/alerts" && f.NoAlerts {
+		known = false
+	}
 	switch {
 	case !known:
 		refuse(http.StatusNotFound, "not-found")
@@ -104,6 +112,12 @@ func (f *fakeCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	held := func() bool {
 		if !f.Tokens[bearer] || bearer == "" {
+			refuse(http.StatusUnauthorized, "token")
+			return false
+		}
+		// As the core's holder (tokens.go): the token of an account that has no factor, where one is asked of it, is no
+		// token of the console any more.
+		if who := f.Who[bearer]; f.Factor[who] == "" && f.MustEnrol[who] {
 			refuse(http.StatusUnauthorized, "token")
 			return false
 		}
@@ -168,17 +182,37 @@ func (f *fakeCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			delete(f.enrolling, in["step"])
 			delete(f.MustEnrol, addr)
 			f.Factor[addr] = "123456"
+			// The factor confirmed ends the account's tokens (confirm, totp.go): the sign-in that comes next is the one
+			// that gives a new one.
+			for tok, who := range f.Who {
+				if who == addr {
+					delete(f.Tokens, tok)
+				}
+			}
 			give(addr, map[string]any{"codes": []string{"aaaa1111", "bbbb2222"}})
 		}
 	case "/auth/reauth":
 		if !held() {
 			return
 		}
-		if in["password"] != "right" || in["code"] != "123456" {
+		// As the core (proveAgain, then Authenticate): a wrong password is "invalid" and nothing else; the account that has
+		// no factor, where one is asked of it, is "enrol"; the one that has a factor is "code" for a code empty or wrong. An
+		// administrator with none, where none is asked, goes through with the password alone.
+		who := f.Who[bearer]
+		switch {
+		case in["password"] != f.Admins[who]:
 			refuse(http.StatusForbidden, "invalid")
 			return
+		case f.ReauthRefuse != "":
+			refuse(http.StatusForbidden, f.ReauthRefuse)
+			return
+		case f.Factor[who] == "" && f.MustEnrol[who]:
+			refuse(http.StatusForbidden, "enrol")
+			return
+		case f.Factor[who] != "" && in["code"] != f.Factor[who]:
+			refuse(http.StatusForbidden, "code")
+			return
 		}
-		who := f.Who[bearer]
 		delete(f.Tokens, bearer)
 		give(who, nil) // the new token is the same account's
 	case "/auth/logout":
@@ -256,11 +290,35 @@ func (f *fakeCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		say(http.StatusOK, map[string]any{"accounts": append([]map[string]any{}, lines...), "server": 1_000_000_000, "next": next})
+	case "/alerts":
+		// The core's /alerts: GET only (405 above), the console's token, "domain" at most once and no other parameter (400 request).
+		if !held() {
+			return
+		}
+		q := r.URL.Query()
+		for k, v := range q {
+			if k != "domain" || len(v) != 1 {
+				refuse(http.StatusBadRequest, "request")
+				return
+			}
+		}
+		if f.Alerts != nil {
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(*f.Alerts))
+			return
+		}
+		say(http.StatusOK, map[string]any{"alerts": []any{}, "more": false, "partial": false, "read_at": "2026-12-16T12:00:00Z"})
 	case "/status":
 		if !held() {
 			return
 		}
-		say(http.StatusOK, map[string]any{"serving": map[string]any{"ok": true}, "servers": []map[string]any{{"name": "core", "down": false, "since": nil}},
+		servers := []map[string]any{{"name": "core", "down": false, "since": nil}}
+		servers = append(servers, f.StatusDown...)
+		serving := map[string]any{"ok": f.NotServing == ""}
+		if f.NotServing != "" {
+			serving["reason"] = f.NotServing
+		}
+		say(http.StatusOK, map[string]any{"serving": serving, "servers": servers,
 			"queues": map[string]any{"partial": false}, "started_at": "2026-12-16T00:00:00Z", "version": "test"})
 	}
 }
@@ -321,7 +379,7 @@ func TestTheSecondFactorIsAskedWhenTheAdministratorHasOne(t *testing.T) {
 		t.Errorf("code again = %v", err)
 	}
 	// Proving again gives a new token, and the former ends.
-	fresh, err := c.Reauth(ctx, "203.0.113.9", got.Token, "right", "123456")
+	fresh, err := c.Reauth(ctx, "203.0.113.9", got.Token, "right", "654321")
 	if err != nil || fresh.Token == "" || fresh.Token == got.Token {
 		t.Fatalf("reauth = %+v %v", fresh, err)
 	}

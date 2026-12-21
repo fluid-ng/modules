@@ -40,6 +40,8 @@ type folderMap struct {
 	shared  []coreMailbox          // those of the accounts that share with it, by account then in the core's order
 	toCore  map[string]coreMailbox // by front identifier
 	toFront map[string]string      // identifier of the core (with its account, if shared: see joinID) → front identifier
+	tags    []coreTag              // the account's labels, when the core has them
+	hasTags bool                   // the core has labels (it may have none made)
 }
 
 func (m *folderMap) core(frontID string) (coreMailbox, bool) {
@@ -74,7 +76,13 @@ func (s *Store) mailboxes(ctx context.Context) (*jmapSession, *folderMap, error)
 	for i, a := range sharing {
 		calls = append(calls, call("Mailbox/get", map[string]any{"accountId": a, "properties": props}, "s"+strconv.Itoa(i)))
 	}
-	rs, err := s.apiAll(ctx, []string{capCore, capMail}, calls...)
+	// The labels come with the folders, when the core has them: the sidebar and the lists need both.
+	using, withTags := []string{capCore, capMail}, false
+	if j.offers(capTags) {
+		using, withTags = append(using, capTags), true
+		calls = append(calls, call("Tag/get", map[string]any{"accountId": j.mailAccount()}, "g"))
+	}
+	rs, err := s.apiAll(ctx, using, calls...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -84,7 +92,16 @@ func (s *Store) mailboxes(ctx context.Context) (*jmapSession, *folderMap, error)
 	if err := decode(rs[0], "Mailbox/get", &got); err != nil {
 		return nil, nil, err
 	}
-	m = &folderMap{toCore: map[string]coreMailbox{}, toFront: map[string]string{}}
+	m = &folderMap{toCore: map[string]coreMailbox{}, toFront: map[string]string{}, hasTags: withTags}
+	if withTags {
+		var labels struct {
+			List []coreTag `json:"list"`
+		}
+		// Labels that cannot be read leave the folders as they are: the mail is there all the same.
+		if decode(rs[len(rs)-1], "Tag/get", &labels) == nil {
+			m.tags = labels.List
+		}
+	}
 	for i, a := range sharing {
 		// A share the owner took back between the session and this call answers accountNotFound: it is left out.
 		var theirs struct {
@@ -152,7 +169,24 @@ func (s *Store) Folders(ctx context.Context) ([]mail.Folder, error) {
 		system("trash", "3", "Trash", "trash"),
 	}
 	out = append(out, personal(m.boxes)...)
-	return append(out, sharedFolders(j, m)...), nil
+	out = append(out, sharedFolders(j, m)...)
+	// The labels, by name, after the folders (Classic's order).
+	var labels []mail.Folder
+	for _, t := range m.tags {
+		if t.shown() {
+			labels = append(labels, t.folder())
+		}
+	}
+	slices.SortStableFunc(labels, func(a, b mail.Folder) int { return strings.Compare(mail.Fold(a.Name), mail.Fold(b.Name)) })
+	// A folder of the account's own is shared when the core has the sharing of folders; the web decides for the rest (a trash, a view).
+	if j.sharing() {
+		for i := range out {
+			if b, ok := m.core(out[i].ID); ok && !b.shared && b.account == j.mailAccount() {
+				out[i].CanShare = true
+			}
+		}
+	}
+	return append(out, labels...), nil
 }
 
 // sharedFolders lists what the accounts that share with the token's show of their folders, one account after another

@@ -1,14 +1,14 @@
-# fluid-ng-admin : rotation du journal d'audit de la console et de celui de l'agent Let's Encrypt,
-# posée par « fluid-ng-admin-config install » (--retention, en mois, la même pour les deux). Ne pas
-# modifier ici : install réécrit ce fichier.
+# fluid-ng-admin: rotation of the console's audit log and of the Let's Encrypt agent's,
+# put by "fluid-ng-admin-config install" (--retention, in months, the same for both). Do not
+# edit here: install rewrites this file.
 #
-# Pas de copytruncate : il tronquerait un fichier en ajout seul, et perdrait les lignes écrites entre
-# la copie et la troncature. Le fichier est renommé, puis le service rouvre son nom sur SIGHUP et y
-# écrit d'abord une ligne journal.raccord, qui porte l'empreinte de la dernière ligne de l'ancien.
-# Pas de compression : « fluid-ng-admin audit verifier » lit les fichiers tels quels, et l'attribut
-# d'ajout seul reste sur chacun d'eux.
-# Les secondes dans le nom : deux rotations le même jour (logrotate -f) ne se heurtent pas. Les noms
-# se trient dans l'ordre du temps, ce dont logrotate et la console ont besoin.
+# No copytruncate: it would truncate an append-only file, and lose the lines written between
+# the copy and the truncation. The file is renamed, then the service reopens its name on SIGHUP and
+# first writes a journal.raccord line to it, which carries the fingerprint of the old file's last line.
+# No compression: "fluid-ng-admin audit verifier" reads the files as they are, and the append-only
+# attribute stays on each of them.
+# Seconds in the name: two rotations on the same day (logrotate -f) do not collide. The names
+# sort in time order, which logrotate and the console need.
 /var/log/fluid-ng/admin/audit.jsonl {
     monthly
     rotate @RETENTION@
@@ -30,7 +30,7 @@
     endscript
 }
 
-# L'agent Let's Encrypt : mêmes règles, son groupe et les verbes -acme de l'outil.
+# The Let's Encrypt agent: same rules, its group and the tool's -acme verbs.
 /var/log/fluid-ng/admin-acme/acme.jsonl {
     monthly
     rotate @RETENTION@

@@ -1,49 +1,49 @@
 #!/bin/bash -p
-# fluid-ng-admin-config install|status|remove : le contrat entre la console et l'installeur Fluid-NG.
-# Sans interaction, rejouable. remove sert aussi de coupure d'urgence.
+# fluid-ng-admin-config install|status|remove: the contract between the console and the Fluid-NG installer.
+# Non-interactive, replayable. remove also serves as an emergency cut.
 #
 #   install [--zimbra URL] [--zimbra-name NAME] [--zimbra-ca FILE] [--retention MONTHS]
-#           pose les deux journaux en ajout seul et leur rotation, la route de la console et les
-#           deux routes du défi Let's Encrypt, active et démarre la console puis l'agent Let's
-#           Encrypt. En cas d'échec, l'état d'avant est remis.
-#   status  dit l'état, une ligne par point
-#   remove  arrête la console, puis l'agent, retire les routes et la rotation. Les journaux et
-#           acme.conf restent.
+#           puts the two logs in append-only and their rotation, the console's route and the
+#           two Let's Encrypt challenge routes, enables and starts the console then the Let's
+#           Encrypt agent. On failure, the previous state is restored.
+#   status  reports the state, one line per point
+#   remove  stops the console, then the agent, removes the routes and the rotation. The logs and
+#           acme.conf stay.
 #
-# --zimbra    API d'administration de mailboxd, sur cette machine : https://127.0.0.1:7071 par défaut
-# --zimbra-name nom porté par son certificat ; par défaut zimbra_server_hostname
-# --zimbra-ca   autorité à joindre aux autorités du système pour valider ce certificat (FICHIER =
-#               système + cette autorité) ; par défaut celle de la configuration en place, puis
-#               ca.pem de Zimbra s'il existe. --zimbra-ca "" : seulement les autorités du système.
-#               La console atteint ainsi mailboxd que son certificat soit auto-signé par Zimbra ou
-#               émis par une autorité publique, sans réglage quand il bascule de l'un à l'autre.
-# --retention   mois de journal gardés après rotation, 12 par défaut, pour les deux journaux
+# --zimbra    mailboxd's administration API, on this machine: https://127.0.0.1:7071 by default
+# --zimbra-name name carried by its certificate; by default zimbra_server_hostname
+# --zimbra-ca   authority to add to the system's authorities to validate this certificate (FILE =
+#               system + this authority); by default the one in the configuration in place, then
+#               Zimbra's ca.pem if it exists. --zimbra-ca "": the system's authorities only.
+#               The console thus reaches mailboxd whether its certificate is self-signed by Zimbra or
+#               issued by a public authority, with no setting when it switches from one to the other.
+# --retention   months of log kept after rotation, 12 by default, for both logs
 #
-# /etc/fluid-ng-admin/acme.conf, les annuaires ACME de l'agent, est posé depuis son modèle s'il manque, et
-# jamais réécrit : les réglages d'essai (annuaire_essai, racines) s'y écrivent à la main.
+# /etc/fluid-ng-admin/acme.conf, the agent's ACME directories, is put in place from its template if it is missing, and
+# never rewritten: the test settings (annuaire_essai, racines) are written there by hand.
 #
-# Codes de sortie :
-#   0  fait, ou (status) module actif et sain
-#   1  échec, ou (status) module dans un état partiel
-#   2  usage, ou valeur refusée
-#   3  prérequis absent, ou (status) module inactif
-#   4  install : nginx refuse, état d'avant remis
-#      remove : services arrêtés et routes retirées, mais nginx n'a pas été rechargé
-#   5  install : la console ou l'agent ne répond pas, état d'avant remis
+# Exit codes:
+#   0  done, or (status) module active and healthy
+#   1  failure, or (status) module in a partial state
+#   2  usage, or value refused
+#   3  prerequisite missing, or (status) module inactive
+#   4  install: nginx refuses, previous state restored
+#      remove: services stopped and routes removed, but nginx was not reloaded
+#   5  install: the console or the agent does not answer, previous state restored
 #
-# Ce script tourne en root et tout ce qu'il touche doit rester hors de portée de zimbra :
-#  - rien sous /opt/zimbra. zmfixperms rend /opt/zimbra/conf à zimbra, et -extended fait de même
-#    pour /opt/zimbra/[c-hj-ot-z]* : un script ou une route y seraient à lui. Il ne fait qu'y lire
-#    deux fichiers générés, sans les exécuter ;
-#  - tout passage par zimbra va par en_zimbra, car son profil s'exécute : il peut bloquer, et il ne
-#    doit pas hériter du terminal de root ;
-#  - nginx -t ne tourne que sous zimbra : lancé en root, il redonne ses répertoires temporaires à
-#    nobody, et tout POST de plus de 8 Ko tombe ensuite, pour tout le serveur ;
-#  - nginx atteint la console par le socket de fluid-ng-admin.socket, tenu par systemd et ouvert au
-#    seul groupe zimbra : nginx y envoie les mots de passe des administrateurs, aucun autre compte
-#    ne doit pouvoir prendre ce point d'écoute. Il atteint l'agent par defi.sock, de la même façon ;
-#  - l'arrêt de l'agent attend la fin d'un déploiement en cours (15 min au plus) : un déploiement va
-#    au bout, et les sockets des gestes et de la relance restent jusque-là.
+# This script runs as root and everything it touches must stay out of zimbra's reach:
+#  - nothing under /opt/zimbra. zmfixperms gives /opt/zimbra/conf back to zimbra, and -extended does the same
+#    for /opt/zimbra/[c-hj-ot-z]*: a script or a route there would belong to it. It only reads
+#    two generated files there, without executing them;
+#  - everything that goes through zimbra goes by en_zimbra, because its profile is executed: it can block, and it must
+#    not inherit root's terminal;
+#  - nginx -t runs only as zimbra: run as root, it gives its temporary directories back to
+#    nobody, and every POST of more than 8 KB then fails, for the whole server;
+#  - nginx reaches the console by the socket of fluid-ng-admin.socket, held by systemd and open to the
+#    zimbra group alone: nginx sends the administrators' passwords there, no other account
+#    must be able to take this listening point. It reaches the agent by defi.sock, in the same way;
+#  - stopping the agent waits for the end of a deployment in progress (15 min at most): a deployment goes
+#    to the end, and the operations' and the restart's sockets stay until then.
 set -u
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 unset TMPDIR BASH_ENV ENV CDPATH
@@ -70,9 +70,9 @@ MODELE_DEFI=/usr/lib/fluid-ng-admin/fluid-ng-admin-acme.defi.conf
 MODELE_ACME_CONF=/usr/lib/fluid-ng-admin/acme.conf
 ROUTE_DEFI_HTTP=$FLUID_NG_D/fluid-ng-admin-acme.http.conf
 ROUTE_DEFI_HTTPS=$FLUID_NG_D/fluid-ng-admin-acme.https.conf
-# Les routes et la rotation d'avant le renommage en Fluid-NG : elles partent dans le même geste que la pose des
-# neuves, jamais deux routes pour un module (le proxy lit les deux répertoires), jamais deux rotations du même
-# journal.
+# The routes and the rotation from before the rename to Fluid-NG: they leave in the same operation as the placing of the
+# new ones, never two routes for a module (the proxy reads both directories), never two rotations of the same
+# log.
 FORMER_D=/etc/zcs-ng/nginx.d
 FORMER_ROUTE=$FORMER_D/zcs-ng-admin.admin.conf
 FORMER_DEFI_HTTP=$FORMER_D/zcs-ng-admin-acme.http.conf
@@ -85,10 +85,10 @@ AGENT=fluid-ng-admin-acme.service
 AGENT_SOCKET=/run/fluid-ng-admin-acme/console.sock
 AGENT_BINAIRE=/usr/lib/fluid-ng-admin/fluid-ng-admin-acme
 AGENT_UTILISATEUR=fluid-ng-acme
-# Les sockets de l'agent (console.sock, defi.sock), puis ceux des gestes et de la relance sous zimbra.
+# The agent's sockets (console.sock, defi.sock), then the operations' and the restart's as zimbra.
 AGENT_SOCKETS=(fluid-ng-admin-acme.socket fluid-ng-admin-acme-defi.socket)
 GESTES_SOCKETS=(fluid-ng-admin-acme-gestes.socket fluid-ng-admin-acme-relance.socket)
-# TimeoutStopSec de l'agent, 930 s, et un peu plus.
+# The agent's TimeoutStopSec, 930 s, and a little more.
 DELAI_ARRET_AGENT=940
 VERROU=/run/fluid-ng-admin-config.lock
 NGINX=/opt/zimbra/common/sbin/nginx
@@ -111,14 +111,14 @@ etre_root() {
   fi
 }
 
-# Le verrou reste ici : un processus laissé par ce profil le tiendrait sinon pour toujours. Pour la
-# même raison, ne pas lire sa sortie par un tube : ce processus la garderait ouverte, délai ou non.
+# The lock stays here: a process left behind by this profile would otherwise hold it forever. For the
+# same reason, do not read its output through a pipe: that process would keep it open, timeout or not.
 en_zimbra() {
   timeout -k 5 "$DELAI_ZIMBRA" su - zimbra -c "$1" </dev/null 9>&-
 }
 
-# zimbra_server_hostname, tel que zimbra le dit : vide s'il n'est pas lisible, à valider avant usage.
-# Sa sortie passe par un fichier, pas par un tube (voir en_zimbra).
+# zimbra_server_hostname, as zimbra reports it: empty if it is not readable, to be validated before use.
+# Its output goes through a file, not a pipe (see en_zimbra).
 nom_zimbra() {
   local sortie
   [ -x "$ZMLOCALCONFIG" ] || return 0
@@ -128,18 +128,18 @@ nom_zimbra() {
   rm -f "$sortie"
 }
 
-# Valeur d'une clé de la configuration en place, sans exécuter le fichier.
+# Value of a key of the configuration in place, without executing the file.
 lire_conf() {
   [ -f "$CONF" ] || return 0
   sed -n "s/^$1=//p" "$CONF" | head -n 1
 }
 
-# $1 : fichier qui reçoit la sortie de nginx -t, /dev/null par défaut (remove n'écrit nulle part).
+# $1: file that receives nginx -t's output, /dev/null by default (remove writes nowhere).
 nginx_valide() {
   en_zimbra "$NGINX -t -q -c $NGINX_CONF" >"${1:-/dev/null}" 2>&1
 }
 
-# Dit pourquoi nginx refuse. La sortie vient du compte zimbra : bornée, sans caractère de contrôle.
+# Says why nginx refuses. The output comes from the zimbra account: bounded, with no control character.
 expliquer_refus() {
   head -c 2048 "$1" | LC_ALL=C tr -cd '\11\12\40-\176' >&2
   if grep -q 'fluidng_client_addr' "$1"; then
@@ -159,14 +159,14 @@ recharger_nginx() {
   en_zimbra "$ZMPROXYCTL reload" >/dev/null 2>&1
 }
 
-# Sous l'utilisateur du service, pas en root : la réponse vient du service, et un défaut de celui-ci
-# ne doit pas devenir celui de root. Ce compte possède le socket, il peut s'y connecter.
+# As the service's user, not as root: the answer comes from the service, and a defect of the latter
+# must not become root's. This account owns the socket, it can connect to it.
 sain() {
   timeout -k 2 5 setpriv --reuid="$UTILISATEUR" --regid="$UTILISATEUR" --clear-groups --no-new-privs \
     "$BINAIRE" -health "unix:$SOCKET" </dev/null >/dev/null 2>&1 9>&-
 }
 
-# Le socket démarrerait un service arrêté : on ne l'interroge que si le service tourne.
+# The socket would start a stopped service: it is queried only if the service is running.
 service_repond() {
   systemctl is-active --quiet "$UNITE" && sain
 }
@@ -180,9 +180,9 @@ attendre_sante() {
   return 1
 }
 
-# Un service lancé sans son socket empêche systemd de prendre le socket (« Socket service
-# fluid-ng-admin.service already active, refusing ») : un service démarré à la main, par exemple. On
-# l'arrête d'abord. Un service déjà tenu par son socket n'est pas touché.
+# A service started without its socket prevents systemd from taking the socket ("Socket service
+# fluid-ng-admin.service already active, refusing"): a service started by hand, for example. It is
+# stopped first. A service already held by its socket is not touched.
 demarrer_socket() {
   if ! systemctl is-active --quiet "$UNITE_SOCKET" && systemctl is-active --quiet "$UNITE"; then
     systemctl stop "$UNITE" || return 1
@@ -190,8 +190,8 @@ demarrer_socket() {
   systemctl start "$UNITE_SOCKET"
 }
 
-# La santé de l'agent, sous son utilisateur, comme celle de la console : fluid-ng-acme possède
-# console.sock. Le socket démarrerait un agent arrêté : on ne l'interroge que s'il tourne.
+# The agent's health, as its user, like the console's: fluid-ng-acme owns
+# console.sock. The socket would start a stopped agent: it is queried only if it is running.
 sain_agent() {
   timeout -k 2 5 setpriv --reuid="$AGENT_UTILISATEUR" --regid="$AGENT_UTILISATEUR" --clear-groups --no-new-privs \
     "$AGENT_BINAIRE" -health "unix:$AGENT_SOCKET" </dev/null >/dev/null 2>&1 9>&-
@@ -210,7 +210,7 @@ attendre_sante_agent() {
   return 1
 }
 
-# Comme demarrer_socket : un agent lancé sans ses sockets empêche systemd de les prendre.
+# Like demarrer_socket: an agent started without its sockets prevents systemd from taking them.
 demarrer_sockets_agent() {
   local s seul=non
   for s in "${AGENT_SOCKETS[@]}"; do
@@ -222,18 +222,18 @@ demarrer_sockets_agent() {
   systemctl start "${AGENT_SOCKETS[@]}" "${GESTES_SOCKETS[@]}"
 }
 
-# Une seule machine pour l'instant : la console parle au mailboxd local, et l'unité ne lui permet pas
-# d'autre adresse (IPAddressAllow=localhost). Le multiserveur élargira les deux ensemble.
+# A single machine for now: the console talks to the local mailboxd, and the unit allows it
+# no other address (IPAddressAllow=localhost). Multi-server will widen both together.
 adresse_valide() { [[ $1 =~ ^https://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}/?$ ]]; }
 nom_valide() { [[ $1 =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,252})$ ]]; }
 chemin_valide() { [[ $1 =~ ^/[A-Za-z0-9._/-]+$ ]]; }
 retention_valide() { [[ $1 =~ ^[1-9][0-9]?$|^1[01][0-9]$|^120$ ]]; }
 
-# Le portail d'administration de nginx (9071) doit être ouvert, et ses gabarits doivent inclure
-# *.admin.conf : sinon la route serait posée sans erreur, et la console resterait injoignable.
-# Lecture seule de fichiers générés par zmproxyconfgen, rien n'y est exécuté.
-# Le port fermé, ce script ne l'ouvre pas : le réglage vaut pour tout le serveur, demande de régénérer
-# nginx pour tous, et ouvre aussi la console de Zimbra ; c'est à l'installeur, qui tient le pare-feu.
+# nginx's administration portal (9071) must be open, and its templates must include
+# *.admin.conf: otherwise the route would be placed without error, and the console would stay unreachable.
+# Read-only access to files generated by zmproxyconfgen, nothing is executed there.
+# With the port closed, this script does not open it: the setting applies to the whole server, requires regenerating
+# nginx for everyone, and also opens Zimbra's console; that is for the installer, which holds the firewall.
 portail_admin() {
   local hote
   if ! grep -Eqs '^[[:space:]]*include[[:space:]]+[^#;]*nginx\.conf\.web\.admin\.default;' "$NGINX_INCLUDES/nginx.conf.web"; then
@@ -251,10 +251,10 @@ portail_admin() {
   fi
 }
 
-# Les routes du défi vont dans les blocs des ports 80 et 443 : leurs gabarits doivent inclure
-# nginx.d/*.http.conf et nginx.d/*.https.conf, sinon elles seraient posées sans effet. Lecture seule de
-# fichiers générés par zmproxyconfgen. Le mode du proxy n'est pas jugé ici : la console dit quand
-# HTTP-01 est impossible.
+# The challenge routes go in the blocks of ports 80 and 443: their templates must include
+# nginx.d/*.http.conf and nginx.d/*.https.conf, otherwise they would be placed to no effect. Read-only access to
+# files generated by zmproxyconfgen. The proxy's mode is not judged here: the console says when
+# HTTP-01 is impossible.
 points_defi() {
   local port
   for port in http https; do
@@ -265,9 +265,9 @@ points_defi() {
   done
 }
 
-# Remet les routes, la configuration, la rotation et l'état des services d'avant, console et agent.
-# Les journaux restent : on n'efface jamais une ligne d'audit. Seul ce qu'install a créé vide est
-# retiré, et acme.conf seulement s'il l'a créé.
+# Puts back the previous routes, configuration, rotation and state of the services, console and agent.
+# The logs stay: an audit line is never erased. Only what install created empty is
+# removed, and acme.conf only if it created it.
 restaurer() {
   local bon=oui f
   for f in route:"$ROUTE" route_defi_http:"$ROUTE_DEFI_HTTP" route_defi_https:"$ROUTE_DEFI_HTTPS" conf:"$CONF" \
@@ -283,7 +283,7 @@ restaurer() {
   done
   if [ "$AVAIT_ACME_CONF" = non ]; then rm -f "$ACME_CONF" || bon=non; fi
   if [ "$AVAIT_CONF_DIR" = non ]; then rmdir "$CONF_DIR" 2>/dev/null; fi
-  # Un service qu'install n'a pas encore touché reste comme il est.
+  # A service that install has not yet touched stays as it is.
   if [ "$SERVICE_TOUCHE" = non ]; then
     :
   elif [ "$AVAIT_SERVICE" = oui ]; then
@@ -294,7 +294,7 @@ restaurer() {
     systemctl stop "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
     systemctl disable "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
   fi
-  # L'agent de même, avec ses sockets et ceux des gestes et de la relance.
+  # The agent likewise, with its sockets and the operations' and the restart's.
   if [ "$AGENT_TOUCHE" = non ]; then
     :
   elif [ "$AVAIT_AGENT" = oui ]; then
@@ -305,7 +305,7 @@ restaurer() {
     systemctl stop "$AGENT" "${AGENT_SOCKETS[@]}" "${GESTES_SOCKETS[@]}" >/dev/null 2>&1
     systemctl disable "$AGENT" "${AGENT_SOCKETS[@]}" "${GESTES_SOCKETS[@]}" >/dev/null 2>&1
   fi
-  # Celui de l'agent d'abord : son répertoire est sous le parent commun.
+  # The agent's first: its directory is under the common parent.
   if [ "$AVAIT_JOURNAL_ACME" = non ] && [ -f "$JOURNAL_ACME" ] && [ ! -s "$JOURNAL_ACME" ]; then
     chattr -a "$JOURNAL_ACME" 2>/dev/null
     rm -f "$JOURNAL_ACME"
@@ -337,7 +337,7 @@ installer() {
     esac
   done
 
-  # Répertoire partagé, lu par nginx : root seul y écrit, parents compris (leçon ZS-176).
+  # Shared directory, read by nginx: only root writes there, parents included (lesson ZS-176).
   if [ ! -d "$FLUID_NG_D" ]; then
     erreur "$FLUID_NG_D absent: the Fluid-NG zimbra-proxy is needed"
     exit 3
@@ -353,7 +353,7 @@ installer() {
   fi
   portail_admin || exit 3
   points_defi || exit 3
-  # Le socket est au groupe zimbra, celui de nginx.
+  # The socket belongs to the zimbra group, nginx's.
   if ! getent group zimbra >/dev/null; then
     erreur "zimbra group absent: Zimbra must be installed"
     exit 3
@@ -368,7 +368,7 @@ installer() {
   [ -n "$nom" ] || nom=$(lire_conf ADMIN_ZIMBRA_NOM)
   [ -n "$retention" ] || retention=$(lire_conf ADMIN_RETENTION)
   [ -n "$retention" ] || retention=$RETENTION_DEFAUT
-  # false par défaut ; l'exploitant y pose true pour exiger le second facteur des administrateurs.
+  # false by default; the operator sets true there to require the administrators' second factor.
   second=$(lire_conf ADMIN_SECOND_FACTOR)
   [ -n "$second" ] || second=false
   if [ "$ca_donnee" = non ]; then
@@ -378,12 +378,12 @@ installer() {
   if [ -z "$nom" ]; then
     nom=$(nom_zimbra) || exit 1
   fi
-  # Ces valeurs finissent dans un fichier d'environnement, et l'une vient du compte zimbra.
+  # These values end up in an environment file, and one comes from the zimbra account.
   if ! adresse_valide "$zimbra"; then
     erreur "address refused: https://127.0.0.1:port or https://[::1]:port, the mailboxd of this machine"
     exit 2
   fi
-  # Le port de mailboxd pour l'agent : celui de l'adresse validée, lu en base 10.
+  # The mailboxd port for the agent: that of the validated address, read in base 10.
   port=${zimbra%/}
   port=${port##*:}
   if ! [[ $port =~ ^[0-9]{1,5}$ ]] || [ $((10#$port)) -lt 1 ] || [ $((10#$port)) -gt 65535 ]; then
@@ -426,7 +426,7 @@ installer() {
 
   AVANT=$(mktemp -d) || exit 1
   trap 'rm -rf "$AVANT"' EXIT
-  # Rien n'est touché tant que l'état d'avant n'est pas sauvé.
+  # Nothing is touched until the previous state is saved.
   if [ -f "$ROUTE" ]; then cp -p "$ROUTE" "$AVANT/route" || exit 1; fi
   if [ -f "$CONF" ]; then cp -p "$CONF" "$AVANT/conf" || exit 1; fi
   if [ -f "$ROTATION" ]; then cp -p "$ROTATION" "$AVANT/rotation" || exit 1; fi
@@ -451,7 +451,7 @@ installer() {
   fi
   AGENT_TOUCHE=non
 
-  # Le journal d'abord : sans ajout seul, la console ne démarre pas, et rien d'autre n'est posé.
+  # The log first: without append-only, the console does not start, and nothing else is put in place.
   if ! "$JOURNAL_OUTIL" preparer; then
     restaurer
     erreur "audit log cannot be made append-only: nothing is installed"
@@ -482,7 +482,7 @@ installer() {
     exit 1
   fi
 
-  # Avant restaurer, qui sort en 1 si la restauration échoue : la cause du refus reste dite.
+  # Before restore, which exits with 1 if the restoration fails: the cause of the refusal is still reported.
   if ! nginx_valide "$AVANT/nginx-t"; then
     expliquer_refus "$AVANT/nginx-t"
     restaurer
@@ -490,7 +490,7 @@ installer() {
     exit 4
   fi
 
-  # Le socket d'abord : il reste en place pendant la relance du service.
+  # The socket first: it stays in place while the service restarts.
   SERVICE_TOUCHE=oui
   systemctl daemon-reload
   if ! systemctl enable "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1 || ! demarrer_socket \
@@ -500,7 +500,7 @@ installer() {
     exit 5
   fi
 
-  # L'agent ensuite, avec ses sockets et ceux des gestes et de la relance.
+  # The agent next, with its sockets and the operations' and the restart's.
   AGENT_TOUCHE=oui
   if systemctl is-active --quiet "$AGENT"; then
     dire "restarting the Let's Encrypt agent: a deployment in progress finishes first (15 min at most)"
@@ -518,22 +518,22 @@ installer() {
     exit 4
   fi
   dire "active, on the proxy administration port, path /ngadmin/; audit log $JOURNAL, $retention months kept"
-  dire "agent Let's Encrypt actif ; son journal $JOURNAL_ACME ; ses annuaires $ACME_CONF"
+  dire "Let's Encrypt agent active; its log $JOURNAL_ACME; its directories $ACME_CONF"
 }
 
-# Coupure d'urgence. Couper d'abord : rien de ce qui suit ne doit pouvoir l'empêcher, ni le verrou,
-# ni un profil zimbra qui bloque, ni /tmp plein. Disable à part : s'il échoue, l'arrêt est acquis.
-# Retirer un location ne peut pas invalider nginx : un refus vient d'ailleurs, et la route ne revient
-# pas, sinon une mise à jour rallumerait un module coupé.
+# Emergency cut. Cut first: nothing that follows must be able to prevent it, neither the lock,
+# nor a zimbra profile that blocks, nor a full /tmp. Disable apart: if it fails, the stop is secured.
+# Removing a location cannot invalidate nginx: a refusal comes from elsewhere, and the route does not come
+# back, otherwise an upgrade would switch a cut module back on.
 retirer() {
   etre_root
   local code=0 retiree r u
-  # Le socket avec le service : laissé seul, il relancerait le service à la première connexion.
+  # The socket with the service: left alone, it would restart the service at the first connection.
   timeout -k 5 40 systemctl stop "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
 
-  # Un install en cours peut relancer le service : on l'attend, puis on coupe de nouveau.
-  # Les accolades bornent la redirection à l'ouverture du verrou : sans elles, un « exec » sans
-  # commande applique 2>/dev/null à tout le shell, et les erreurs suivantes se perdraient.
+  # An install in progress may restart the service: we wait for it, then cut again.
+  # The braces confine the redirection to the opening of the lock: without them, an "exec" with no
+  # command applies 2>/dev/null to the whole shell, and the following errors would be lost.
   { exec 9>"$VERROU"; } 2>/dev/null
   flock -w 30 9 2>/dev/null || erreur "verrou non obtenu, on continue"
   timeout -k 5 40 systemctl stop "$UNITE_SOCKET" "$UNITE" >/dev/null 2>&1
@@ -543,8 +543,8 @@ retirer() {
     code=1
   fi
 
-  # L'agent ensuite. Son arrêt attend un déploiement en cours (TimeoutStopSec=930s) : il va au bout.
-  # Les sockets des gestes et de la relance après lui : ce déploiement en a besoin jusqu'à la fin.
+  # The agent next. Its stop waits for a deployment in progress (TimeoutStopSec=930s): it goes to the end.
+  # The operations' and the restart's sockets after it: that deployment needs them until the end.
   if systemctl is-active --quiet "$AGENT"; then
     dire "stopping the Let's Encrypt agent: a deployment in progress finishes first (15 min at most)"
   fi
@@ -558,7 +558,7 @@ retirer() {
     fi
   done
 
-  # Plus rien n'écrit les journaux : leur rotation n'a plus lieu d'être. Les journaux restent tels quels.
+  # Nothing writes the logs any more: their rotation has no reason to stay. The logs stay as they are.
   if ! rm -f "$ROTATION"; then
     erreur "rotation not removed"
     code=1
@@ -588,16 +588,16 @@ retirer() {
   exit "$code"
 }
 
-# Attribut « a » de chattr : le premier champ de lsattr, avant le nom.
+# Attribute "a" of chattr: the first field of lsattr, before the name.
 ajout_seul() {
   local attributs
   attributs=$(lsattr -d "$1" 2>/dev/null) || return 1
   [[ ${attributs%% *} == *a* ]]
 }
 
-# Une écoute sur le port 80, en IPv4 ou en IPv6 : une ligne de /proc/net/tcp ou tcp6 dont le port local
-# est 0050 et l'état 0A (LISTEN). Lu là, et pas par ss : iproute2 n'est pas une dépendance du paquet.
-# tcp6 manque sur un noyau sans IPv6.
+# A listener on port 80, in IPv4 or IPv6: a line of /proc/net/tcp or tcp6 whose local port
+# is 0050 and whose state is 0A (LISTEN). Read there, and not by ss: iproute2 is not a dependency of the package.
+# tcp6 is missing on a kernel without IPv6.
 ecoute_port_80() {
   local f sl adresse distante st reste
   for f in /proc/net/tcp /proc/net/tcp6; do
@@ -620,9 +620,9 @@ etat() {
   if agent_repond; then acme=yes; fi
   if systemctl is-active --quiet "${GESTES_SOCKETS[0]}"; then gestes=yes; fi
   if systemctl is-active --quiet "${GESTES_SOCKETS[1]}"; then relance=yes; fi
-  # Les deux routes du défi, ou aucune ; une seule est un état partiel. Posées sans rien qui écoute sur le
-  # port 80, comme avec le proxy de Zimbra en mode https, Let's Encrypt ne joint pas le serveur en HTTP-01 :
-  # état partiel aussi.
+  # The two challenge routes, or none; only one is a partial state. Placed with nothing listening on
+  # port 80, as with Zimbra's proxy in https mode, Let's Encrypt does not reach the server in HTTP-01:
+  # a partial state too.
   if [ -f "$ROUTE_DEFI_HTTP" ] && [ -f "$ROUTE_DEFI_HTTPS" ]; then
     route_acme=yes
     ecoute_port_80 || route_acme=no-port-80
@@ -646,7 +646,7 @@ etat() {
   echo "renewal=$relance"
   echo "acme_route=$route_acme"
   echo "acme_journal_append_only=$journal_acme"
-  # Les journaux restent après remove : ils ne comptent pas pour dire le module inactif.
+  # The logs stay after remove: they do not count towards saying the module inactive.
   [ "$route_ancienne" = no ] || exit 1
   case "$route$socket$service$sante$acme$gestes$relance$route_acme" in
     yesyesyesyesyesyesyesyes) [ "$journal" = yes ] && [ "$journal_acme" = yes ] && exit 0; exit 1 ;;

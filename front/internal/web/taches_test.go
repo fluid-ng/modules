@@ -3,6 +3,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/fluid-ng/modules/front/internal/demo"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -288,5 +290,33 @@ func TestTasksInEnglish(t *testing.T) {
 	}
 	if got := french.Tf("%d tasks moved to the trash of their owner.", 2); got != "2 tâches mises à la corbeille de son propriétaire." {
 		t.Errorf("%q", got)
+	}
+}
+
+// readOnlyLists gives the task lists as shared with the right to read only.
+type readOnlyLists struct{ mail.Store }
+
+func (r readOnlyLists) ListsTasks(ctx context.Context) ([]mail.Folder, error) {
+	ls, err := r.Store.ListsTasks(ctx)
+	for i := range ls {
+		ls[i].Share, ls[i].Rights = true, "r"
+	}
+	return ls, err
+}
+
+// A form refused to a GET is not a 422 (RFC 9110, 15.5.21: the request has no content to process): not being allowed to add a task
+// here is a 403, in the same words.
+func TestNewTaskInAReadOnlyListIsForbiddenNotUnprocessable(t *testing.T) {
+	h := serverWith(t, readOnlyLists{demo.New(time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC))})
+	res, body := get(t, h, "/ng/taches/l/15/nouvelle", nil)
+	if res.StatusCode != http.StatusForbidden || !strings.Contains(body, "ajouter") {
+		t.Errorf("nouvelle tâche, liste en lecture seule : %d %.200s", res.StatusCode, body)
+	}
+	l, _ := demo.New(time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)).ListTasks(context.Background(), "15", mail.TasksToDo)
+	if len(l) == 0 {
+		t.Fatal("no task in the list")
+	}
+	if res, body = get(t, h, "/ng/taches/l/15/t/"+url.PathEscape(l[0].ID)+"/modifier", nil); res.StatusCode != http.StatusForbidden || !strings.Contains(body, "modifier") {
+		t.Errorf("modifier une tâche, liste en lecture seule : %d %.200s", res.StatusCode, body)
 	}
 }

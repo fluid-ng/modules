@@ -1,9 +1,9 @@
-# fluid-ng-admin : console d'administration de Zimbra, derrière le nginx de Zimbra, sur son port
-# d'administration. Elle n'écoute pas elle-même : elle prend le socket de fluid-ng-admin.socket, et ne
-# croit X-Forwarded-For que de qui l'atteint. Elle ne parle qu'au mailboxd de cette machine, et à fluid-ng-eas
-# par le socket qu'il ouvre au groupe fluid-ng-admin (les appareils ActiveSync), et à fluid-ng-gateway par le socket
-# qu'il ouvre au même groupe (la porte MCP) : l'un absent, elle n'en montre rien.
-# Ni activée ni démarrée par le paquet : voir fluid-ng-admin-config.
+# fluid-ng-admin: Zimbra's administration console, behind Zimbra's nginx, on its
+# administration port. It does not listen itself: it takes the socket of fluid-ng-admin.socket, and
+# trusts X-Forwarded-For only from whoever reaches it. It talks only to this machine's mailboxd, and to fluid-ng-eas
+# by the socket it opens to the fluid-ng-admin group (the ActiveSync devices), and to fluid-ng-gateway by the socket
+# it opens to the same group (the MCP door): if one is absent, it shows nothing of it.
+# Neither enabled nor started by the package: see fluid-ng-admin-config.
 [Unit]
 Description=fluid-ng-admin: administration console of Zimbra
 Requires=fluid-ng-admin.socket
@@ -15,18 +15,18 @@ ConditionPathExists=/etc/fluid-ng-admin/fluid-ng-admin.conf
 Type=simple
 User=fluid-ng-admin
 Group=fluid-ng-admin
-# Valeur par défaut ; le fichier qui suit l'emporte. Sans elle, une configuration d'avant le réglage
-# ferait passer « -require-second-factor= » à la console, qui ne démarrerait plus.
+# Default value; the file that follows wins. Without it, a configuration from before the setting
+# would pass "-require-second-factor=" to the console, which would no longer start.
 Environment=ADMIN_SECOND_FACTOR=false
 EnvironmentFile=/etc/fluid-ng-admin/fluid-ng-admin.conf
-# En root, hors du bac à sable (+) : remet le journal d'audit en ajout seul avant chaque démarrage.
-# S'il n'y parvient pas, la console ne démarre pas.
+# As root, outside the sandbox (+): puts the audit log back to append-only before each start.
+# If it does not succeed, the console does not start.
 ExecStartPre=+/usr/lib/fluid-ng-admin/fluid-ng-admin-journal preparer
 ExecStart=/usr/lib/fluid-ng-admin/fluid-ng-admin -listen systemd -proxy unix -audit /var/log/fluid-ng/admin/audit.jsonl -zimbra ${ADMIN_ZIMBRA} -zimbra-name ${ADMIN_ZIMBRA_NOM} -zimbra-ca ${ADMIN_ZIMBRA_CA} -eas unix:/run/fluid-ng-eas/admin.sock -gateway-admin unix:/run/fluid-ng-gateway/admin.sock -require-second-factor=${ADMIN_SECOND_FACTOR}
-# logrotate : la console rouvre son journal d'audit
+# logrotate: the console reopens its audit log
 ExecReload=/bin/kill -HUP $MAINPID
-# Seule écriture permise : le journal d'audit, où les droits du répertoire et l'ajout seul ne lui
-# laissent qu'ajouter des lignes.
+# The only write allowed: the audit log, where the directory's permissions and append-only leave it
+# nothing but adding lines.
 ReadWritePaths=/var/log/fluid-ng/admin
 UMask=0077
 Restart=on-failure
@@ -46,7 +46,7 @@ ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-# Une seule machine : mailboxd sur 127.0.0.1. Le multiserveur élargira cette liste.
+# A single machine: mailboxd on 127.0.0.1. Multi-server will widen this list.
 IPAddressDeny=any
 IPAddressAllow=localhost
 RestrictNamespaces=yes

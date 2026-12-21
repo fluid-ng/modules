@@ -3,6 +3,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"html"
 	"net/http"
@@ -170,6 +171,39 @@ func TestSameAttachment(t *testing.T) {
 		a, ok := sameAttachment(draft, c.x, map[string]bool{c.taken: c.taken != ""})
 		if got := map[bool]string{true: a.Part, false: ""}[ok]; got != c.want {
 			t.Errorf("%+v, prise %q : partie %q, attendue %q", c.x, c.taken, got, c.want)
+		}
+	}
+}
+
+// withOrigin tells what a draft answers, as the store does when it opens one.
+type withOrigin struct {
+	mail.Store
+	origin, kind, irt string
+}
+
+func (s withOrigin) Message(ctx context.Context, id string) (*mail.Message, error) {
+	m, err := s.Store.Message(ctx, id)
+	if err == nil && m.Draft {
+		m.Origin, m.OriginType, m.InReplyTo = s.origin, s.kind, s.irt
+	}
+	return m, err
+}
+
+// A draft opened again says what it answers or forwards, as its form: the message is sent as such (the original marked) and can be
+// archived with it, a reply keeping the identifier it answers in its headers.
+func TestReopenedDraftKnowsWhatItAnswers(t *testing.T) {
+	account, _ := serverAccount(t)
+	draft, err := account.Save(t.Context(), &mail.Compose{To: []mail.Address{{Email: "julien.roux@exemple.fr"}}, Subject: "Re: Lettre", Text: "À relire", Plain: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ kind, irt string }{{"r", "abc@exemple.fr"}, {"w", ""}} {
+		h := serverWith(t, withOrigin{account, "7", c.kind, c.irt})
+		_, body := get(t, h, "/ng/nouveau?type=brouillon&m="+draft, map[string]string{"HX-Request": "true"})
+		for _, want := range []string{`name="origine" value="7"`, `name="rt" value="` + c.kind + `"`, `name="irt" value="` + c.irt + `"`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: %q manque", c.kind, want)
+			}
 		}
 	}
 }

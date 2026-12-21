@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/fluid-ng/modules/front/internal/demo"
+	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -91,5 +92,40 @@ func TestQuickReplyToVanishedMessage(t *testing.T) {
 	res, body := sendForm(t, h, "/ng/redaction/rapide", url.Values{"m": {"999999"}, "type": {"r"}, "texte": {"Merci."}})
 	if res.StatusCode != http.StatusNotFound || strings.TrimSpace(body) != "Ce message n’existe plus." {
 		t.Errorf("%d %q", res.StatusCode, body)
+	}
+}
+
+// A message the server refuses, with a reason of the front's own words, is said as it is (422, in the reader's language) and
+// names the draft that keeps its text: the composer takes it as its own, and the page without script says the sentence.
+func TestARefusedMessageSaysWhyAndNamesItsDraft(t *testing.T) {
+	h := refusing(t, &mail.SendRefused{Err: i18n.New("The account has reached its limit of recipients for the day."), Draft: "d9", Said: true})
+	form := url.Values{"a": {"compta@exemple.fr"}, "objet": {"Vu"}, "texte": {"Vu."}, "format": {"texte"}}
+	res, body := sendForm(t, h, "/ng/redaction/envoyer", form)
+	if res.StatusCode != http.StatusUnprocessableEntity || res.Header.Get("X-Draft") != "d9" ||
+		strings.TrimSpace(body) != "Le compte a atteint sa limite de destinataires pour la journée." {
+		t.Errorf("scripted: %d %q %q", res.StatusCode, res.Header.Get("X-Draft"), body)
+	}
+	res, body = sendPlain(t, h, "/ng/redaction/envoyer", form)
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "limite de destinataires pour la journée") {
+		t.Errorf("without script: %d, the sentence is expected in the page", res.StatusCode)
+	}
+	// What is not a sentence of the front's stays a failure of the server, and still names the draft.
+	h = refusing(t, &mail.SendRefused{Err: fmt.Errorf("core: something"), Draft: "d9"})
+	res, _ = sendForm(t, h, "/ng/redaction/envoyer", form)
+	if res.StatusCode != http.StatusInternalServerError || res.Header.Get("X-Draft") != "d9" {
+		t.Errorf("a failure: %d %q", res.StatusCode, res.Header.Get("X-Draft"))
+	}
+}
+
+// A refusal in the front's own words (a file that is gone, a folder that is missing) is said as it is, in the reader's language,
+// with a 422: it is what the person asked that is refused, not a failure of the server.
+func TestARefusalInTheFrontsWordsIsSaid(t *testing.T) {
+	h := refusing(t, mail.Say(i18n.New("A file of the message is no longer there: attach it again.")))
+	form := url.Values{"a": {"compta@exemple.fr"}, "objet": {"Vu"}, "texte": {"Vu."}, "format": {"texte"}}
+	for _, target := range []string{"/ng/redaction/envoyer", "/ng/redaction/brouillon"} {
+		res, body := sendForm(t, h, target, form)
+		if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "n’est plus là") {
+			t.Errorf("%s: %d %q", target, res.StatusCode, body)
+		}
 	}
 }

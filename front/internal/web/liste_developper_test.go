@@ -41,13 +41,16 @@ func TestExpandList(t *testing.T) {
 	if m := members("afterwork@exemple.fr"); len(m) != 3 { // not its owner, seen in the directory
 		t.Errorf("afterwork : %v", m)
 	}
-	for address, want := range map[string]string{
-		"direction@exemple.fr":         "direction@exemple.fr n’est pas une liste de distribution.", // hidden, not its owner
-		"inconnue@exemple.fr":          "inconnue@exemple.fr n’est pas une liste de distribution.",
-		"pas une adresse":              "Adresse illisible.",
-		"Liste <afterwork@exemple.fr>": "Adresse illisible.",
+	for address, want := range map[string]struct {
+		code int
+		body string
+	}{
+		"direction@exemple.fr":         {http.StatusNotFound, "direction@exemple.fr n’est pas une liste de distribution."}, // hidden, not its owner
+		"inconnue@exemple.fr":          {http.StatusNotFound, "inconnue@exemple.fr n’est pas une liste de distribution."},
+		"pas une adresse":              {http.StatusBadRequest, "Adresse illisible."},
+		"Liste <afterwork@exemple.fr>": {http.StatusBadRequest, "Adresse illisible."},
 	} {
-		if st, body := expand(address); st != http.StatusUnprocessableEntity || body != want {
+		if st, body := expand(address); st != want.code || body != want.body {
 			t.Errorf("%s : %d %q", address, st, body)
 		}
 	}
@@ -66,14 +69,14 @@ func TestExpandList(t *testing.T) {
 	if err := account.ChangeMembers(t.Context(), "remplacements@exemple.fr", []string{"dernier@exemple.fr"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if st, body := expand("remplacements@exemple.fr"); st != http.StatusUnprocessableEntity || body != "Cette liste compte plus de 100 membres : elle reste telle quelle." {
+	if st, body := expand("remplacements@exemple.fr"); st != http.StatusConflict || body != "Cette liste compte plus de 100 membres : elle reste telle quelle." {
 		t.Errorf("cent un membres : %d %q", st, body)
 	}
 	all := append(members("afterwork@exemple.fr"), more...)
 	if err := account.ChangeMembers(t.Context(), "remplacements@exemple.fr", nil, append(all, "dernier@exemple.fr", "camille.bernard@exemple.fr", "claire.martin@exemple.fr", "nadia.ferreira@exemple.fr")); err != nil {
 		t.Fatal(err)
 	}
-	if st, body := expand("remplacements@exemple.fr"); st != http.StatusUnprocessableEntity || body != "Cette liste n’a aucun membre : elle reste telle quelle." {
+	if st, body := expand("remplacements@exemple.fr"); st != http.StatusConflict || body != "Cette liste n’a aucun membre : elle reste telle quelle." {
 		t.Errorf("liste vide : %d %q", st, body)
 	}
 
@@ -137,7 +140,7 @@ func TestExpandListIndistinguishable(t *testing.T) {
 		return res.StatusCode, res.Header.Get("Content-Type"), body
 	}
 	st, ct, absent := answer(listAnswers{demo.New(now), mail.ErrNotFound})
-	if st != http.StatusUnprocessableEntity || absent != "afterwork@exemple.fr n’est pas une liste de distribution.\n" {
+	if st != http.StatusNotFound || absent != "afterwork@exemple.fr n’est pas une liste de distribution.\n" {
 		t.Fatalf("absente : %d %q", st, absent)
 	}
 	for name, store := range map[string]mail.Store{

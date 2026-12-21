@@ -3,6 +3,8 @@
 package mail
 
 import (
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -126,7 +128,7 @@ func TestTextBlocks(t *testing.T) {
 // The reading is linear: a body made of blank lines between quoted lines, or of very many lines, is read at once
 // (B1: a blank row was once judged again and again, n²/2 steps). The proof is a ratio, not a bound in seconds: the
 // time of 2n lines over the time of n is about 2 when the reading is linear and about 4 when it is quadratic, on any
-// machine, with or without the race detector. Each time is the best of three, and n doubles until a reading lasts long
+// machine, with or without the race detector. Each time is the best of five, taken with the collector still, and n doubles until a reading lasts long
 // enough (30 ms) to be told from the noise.
 func TestTextBlocksLinear(t *testing.T) {
 	cases := map[string]func(n int) string{
@@ -137,8 +139,12 @@ func TestTextBlocksLinear(t *testing.T) {
 		"règles en rafale":                  func(n int) string { return strings.Repeat("----------\n", n) },
 	}
 	best := func(text string) time.Duration {
+		// A collection that falls in a reading is what makes the ratio of two readings drift on a loaded machine (it reached 3.5
+		// where 2 is what linear gives): the memory is collected before each reading and left alone during it.
+		defer debug.SetGCPercent(debug.SetGCPercent(-1))
 		d := time.Duration(1<<63 - 1)
-		for i := 0; i < 3; i++ {
+		for i := 0; i < 5; i++ {
+			runtime.GC()
 			start := time.Now()
 			TextBlocks(text)
 			if e := time.Since(start); e < d {

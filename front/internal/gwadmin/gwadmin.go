@@ -46,6 +46,11 @@ const (
 	CodeAudit         = "audit"
 	CodeTooLarge      = "door_too_large"
 	CodeBadRequest    = "bad_request"
+	// What a delegated administrator is told: an object outside its reach says the same as one that is not there.
+	CodeUnknown   = "unknown"
+	CodeForbidden = "forbidden"
+	CodeScopeDown = "scope_unavailable" // the gateway could not read the administrator's rights
+	CodeTooMany   = "too_large"         // more objects to judge than a request may
 )
 
 // Error is a refusal or a failure of the gateway. Status is its HTTP status, 0 when it did not answer. Code is what the gateway

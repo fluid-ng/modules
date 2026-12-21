@@ -75,7 +75,7 @@ func TestSharesGivenPage(t *testing.T) {
 	_, card, _ := strings.Cut(page, `<section class="carte" id="partages-donnes"><h2>Partagés par moi</h2>`)
 	card, _, _ = strings.Cut(card, "</section>")
 	order := []string{"<strong>Contacts</strong><span class=\"secondaire\">Contacts · ami@ailleurs.invalid (extérieur) · Lecture</span>",
-		"<strong>Agenda</strong><span class=\"secondaire\">Agenda · Compte ou liste supprimé · Lecture</span>",
+		"<strong>Agenda</strong><span class=\"secondaire\">Agenda · Compte ou liste absent de l’annuaire · Lecture</span>",
 		"<strong>Boîte de réception</strong><span class=\"secondaire\">Courrier · julien.roux@exemple.fr · Lecture et écriture</span>",
 		"<strong>Maison</strong><span class=\"secondaire\">Tâches · julien.roux@exemple.fr · Lecture</span>",
 		"<strong>Agenda</strong><span class=\"secondaire\">Agenda · Public · Lecture</span>"}
@@ -210,7 +210,7 @@ func TestAccessLabel(t *testing.T) {
 		{mail.Access{Type: mail.GranteePublic}, "Public", false},
 		{mail.Access{Type: mail.GranteeAll}, "Tous les utilisateurs authentifiés", false},
 		{mail.Access{Name: "exemple.fr", Type: mail.GranteeDomain}, "Le domaine exemple.fr", false},
-		{mail.Access{Name: "zid", Type: mail.GranteeUser, Gone: true}, "Compte ou liste supprimé", false},
+		{mail.Access{Name: "zid", Type: mail.GranteeUser, Gone: true}, "Compte ou liste absent de l’annuaire", false},
 	} {
 		if c.a.Label(french) != c.label || c.a.Notifiable() != c.notify {
 			t.Errorf("%+v : %q %v", c.a, c.a.Label(french), c.a.Notifiable())

@@ -40,19 +40,17 @@ const (
 func HighlightOf(query string) Highlight {
 	var h Highlight
 	seen := map[string]bool{}
-	negated := false
+	var ex Excluding
 	for _, tok := range queryTokens(query) {
 		quoted := strings.HasPrefix(tok, `"`)
 		low := strings.ToLower(tok)
 		switch {
-		case !quoted && (low == "not" || low == "-"):
-			negated = true
+		case ex.Operator(tok):
 			continue
 		case !quoted && (low == "and" || low == "or"):
 			continue
 		}
-		skip := negated
-		negated = false
+		skip := ex.Word(tok)
 		if !quoted && strings.HasPrefix(tok, "-") {
 			skip = true
 		}

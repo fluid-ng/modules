@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/fluid-ng/modules/front/internal/httpauth"
 	"github.com/fluid-ng/modules/front/internal/httpsec"
 	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/mail"
@@ -38,13 +39,25 @@ var staticFS embed.FS
 
 // Server serves the front under a prefix (for example « /ng »).
 type Server struct {
-	step   int // conversations loaded at a time
-	store  mail.Store
-	auth   mail.Auth // nil when the source has no session (demo)
-	prefix string
-	now    func() time.Time
-	tpl    *i18n.Set
-	log    *slog.Logger
+	step        int // conversations loaded at a time
+	store       mail.Store
+	undoer      mail.UndoSender        // the source, when it holds what it sends for the writer to take back
+	vcardFile   mail.VCardFile         // the source, when it imports a whole vCard file at once
+	csvFile     mail.CSVFile           // the source, when it says what became of the records of a CSV file
+	hooks       mail.Hooks             // the source, when plugins have points in the client (plugins.go)
+	hookRate    hookLimiter            // the calls to plugins, by session
+	asides      *asides                // the names of the columns an import left aside, for one reading (aparte.go)
+	hookStreams *holds                 // the answers of plugins open at once, by account and in all
+	hookTimes   hookTimes              // the delays of a call (plugins.go)
+	unsent      mail.InvitationsUnsent // the source, when the attendees of the events it writes are not told
+	noAway      any                    // the source, for mail.NoAway
+	terms       mail.ShareTerms        // the source, when it says what its shares offer (the rights, and whether it tells the grantee itself)
+	photoSetter mail.ContactImages     // the source, when it keeps a record's photo in the record and takes the image itself
+	auth        mail.Auth              // nil when the source has no session (demo)
+	prefix      string
+	now         func() time.Time
+	tpl         *i18n.Set
+	log         *slog.Logger
 
 	office       *office.Office // nil: editing goes through Zimbra's extension, if it has one
 	convert      *http.Client   // fluid-ng-convert, by its socket (convert.go): the preview, before Document Server
@@ -103,6 +116,14 @@ func (s *Server) UseClassic(path string) error {
 func New(store mail.Store, prefix string, log *slog.Logger) (*Server, error) {
 	s := &Server{step: 100, eventPace: eventPace, importMax: defaultImportMax, store: zonedStore{store}, prefix: strings.TrimRight(prefix, "/"), now: time.Now, log: slog.New(quiet{log.Handler()})}
 	s.auth, _ = store.(mail.Auth)
+	s.undoer, _ = store.(mail.UndoSender)
+	s.photoSetter, _ = store.(mail.ContactImages)
+	s.terms, _ = store.(mail.ShareTerms)
+	s.vcardFile, _ = store.(mail.VCardFile)
+	s.csvFile, _ = store.(mail.CSVFile)
+	s.hooks, _ = store.(mail.Hooks)
+	s.unsent, _ = store.(mail.InvitationsUnsent)
+	s.noAway = store
 	s.reauth, _ = store.(mail.Reauther)
 	if err := s.UseSessionKeys(newSessionKey()); err != nil {
 		return nil, err
@@ -112,6 +133,9 @@ func New(store mail.Store, prefix string, log *slog.Logger) (*Server, error) {
 	s.uploads = newHolds(maxUploads, maxAllUploads)
 	s.imports = newHolds(maxImports, maxAllImports)
 	s.callbacks = newHolds(maxOfficeCallbacks, maxOfficeCallbacks)
+	s.hookStreams = newHolds(maxHookStreams, maxAllHookStreams)
+	s.asides = newAsides()
+	s.hookTimes = defaultHookTimes
 	s.sources = newSourcePolicy()
 	s.remote = httpsec.NewLoginLimiter(remoteRules, maxRemoteEntries, func() time.Time { return s.now() })
 	s.source, _ = sourceLink(DefaultSource, "")
@@ -203,6 +227,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST "+s.prefix+"/redaction/brouillon", s.require(s.save))
 	mux.HandleFunc("POST "+s.prefix+"/redaction/envoyer", s.require(s.submit))
 	mux.HandleFunc("POST "+s.prefix+"/redaction/rapide", s.require(s.quick))
+	mux.HandleFunc("POST "+s.prefix+"/redaction/annuler", s.require(s.undo))
 	mux.HandleFunc("POST "+s.prefix+"/absence/rappel", s.require(s.absenceReminder))
 	mux.HandleFunc("POST "+s.prefix+"/redaction/abandonner", s.require(s.abandon))
 	mux.HandleFunc("POST "+s.prefix+"/redaction/joindre", s.require(s.attach))
@@ -334,6 +359,8 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET "+s.prefix+"/fichiers/d/{dossier}/f/{id}/contenu", s.require(s.contentFile))
 	mux.HandleFunc("GET "+s.prefix+"/fichiers/d/{dossier}/f/{id}/editer", s.require(s.editFile))
 	mux.HandleFunc("GET "+s.prefix+"/fichiers/d/{dossier}/f/{id}/editer/config", s.require(s.editorConfig))
+	mux.HandleFunc("POST "+s.prefix+"/fichiers/d/{dossier}/f/{id}/editer/copie", s.require(s.saveEditorCopy))
+	mux.HandleFunc("POST "+s.prefix+"/fichiers/d/{dossier}/f/{id}/editer/renommer", s.require(s.renameEditor))
 	mux.HandleFunc("GET "+s.prefix+"/fichiers/d/{dossier}/f/{id}/texte", s.require(s.editText))
 	mux.HandleFunc("POST "+s.prefix+"/fichiers/d/{dossier}/f/{id}/texte", s.require(s.saveText))
 	mux.HandleFunc("POST "+s.prefix+"/fichiers/apercu", s.require(s.previewTyped))
@@ -343,6 +370,9 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST "+s.prefix+"/d/{dossier}/m/{id}/msg/{msg}/pj/{part}/fichiers", s.require(s.saveAttachment))
 	mux.HandleFunc("GET "+s.prefix+"/d/{dossier}/m/{id}/msg/{msg}/pj/{part}/importer", s.require(s.importPart))
 	mux.HandleFunc("POST "+s.prefix+"/d/{dossier}/m/{id}/msg/{msg}/pj/{part}/importer", s.require(s.importPart))
+	mux.HandleFunc("GET "+s.prefix+"/plugins/menu", s.require(s.pluginMenu))
+	mux.HandleFunc("GET "+s.prefix+"/plugins/panneaux", s.require(s.pluginPanels))
+	mux.HandleFunc("POST "+s.prefix+"/plugins/{plugin}/{hook}", s.require(s.pluginCall))
 	mux.HandleFunc("GET "+s.prefix+"/taches", s.require(s.tasksHome))
 	mux.HandleFunc("POST "+s.prefix+"/taches/listes", s.require(s.newList))
 	mux.HandleFunc("GET "+s.prefix+"/taches/l/{liste}", s.require(s.listTasks))
@@ -410,6 +440,7 @@ type View struct {
 	Folder          mail.Folder
 	List            []mail.Conversation
 	Current         *mail.Thread
+	QuickHeld       int             // how many seconds the source holds what the quick reply sends (zero: the browser does)
 	NewestFirst     bool            // the thread shows its most recent message first, the quick reply above
 	Front           mail.FrontPrefs // the front's own settings of the account: the quick reply (QuickAbove, QuickBelow)
 	MiniCalendar    bool            // the small calendar at the bottom of Courrier's folders (mini_calendrier.go)
@@ -543,6 +574,7 @@ func (s *Server) open(ctx context.Context, v *View, navigation bool) (bool, erro
 		return false, err
 	}
 	v.Current, v.NewestFirst, v.Front = f, mail.NewestFirst(ctx), frontOf(ctx)
+	v.QuickHeld = s.heldSeconds(ctx)
 	s.markTrustedSenders(ctx, f.Messages)
 	s.markReceipts(ctx, f.Messages)
 	if err := s.loadAttached(ctx, f.Messages); err != nil {
@@ -903,7 +935,19 @@ func (s *Server) failure(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	code := http.StatusInternalServerError
 	title := lang(r).T("The mail server could not answer")
-	if errors.Is(err, mail.ErrNotFound) {
+	var kept *mail.SendRefused
+	if errors.As(err, &kept) && kept.Draft != "" {
+		// The text of a message the server did not take is in this draft: the composer takes it as its own.
+		w.Header().Set("X-Draft", kept.Draft)
+	}
+	var said *mail.Said
+	if errors.As(err, &said) {
+		// What the person asked is refused, with a reason in the front's own words: said as it is, not a failure.
+		code, title = http.StatusUnprocessableEntity, i18n.In(lang(r), said.Err)
+	} else if errors.As(err, &kept) && kept.Said {
+		// What the person asked is refused, with a reason of the front's own words: not a failure.
+		code, title = http.StatusUnprocessableEntity, i18n.In(lang(r), kept.Err)
+	} else if errors.Is(err, mail.ErrNotFound) {
 		code, title = http.StatusNotFound, lang(r).T("This page no longer exists")
 	} else if errors.Is(err, mail.ErrRefused) {
 		code, title = http.StatusForbidden, lang(r).T("You do not have this right on this shared folder.")
@@ -1235,7 +1279,7 @@ const csp = "default-src 'self'; script-src 'self'; style-src 'self'; style-src-
 // security sets the common headers: a strict CSP (no inline script, no third-party domain), no
 // iframe of our interface elsewhere, no type sniffing.
 func security(prefix string, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return httpauth.Challenge("webmail", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		// htmx and the whole page share their addresses: without Vary, going back can bring out a
 		// fragment. And mail has no business in a disk cache.
@@ -1256,13 +1300,29 @@ func security(prefix string, next http.Handler) http.Handler {
 			h.Set("Strict-Transport-Security", "max-age=15552000")
 		}
 		next.ServeHTTP(w, r)
-	})
+	}))
 }
 
 // funcMap is the template functions for the language l: those that say a word of the interface say it in l.
 func (s *Server) funcMap(l *i18n.Lang) template.FuncMap {
 	return template.FuncMap{
 		"plusun": func(i int) int { return i + 1 },
+		// unsent says that the attendees of an event written here are not told of it (mail.InvitationsUnsent).
+		// noaway says that the source has no word for « away » (mail.NoAway): the form does not offer it.
+		// hasplugins says that the source has plugin points: the pages draw their menu entry and their panel.
+		"hasplugins": func() bool { return s.hooks != nil },
+		// blocde gives the template of a block the message the call was about.
+		"blocde": blocde,
+		"noaway": func() bool { u, ok := s.noAway.(mail.NoAway); return ok && u.NoAway() },
+		// hascalendar says that a message carries a calendar file (an invitation): its type, or its name.
+		"hascalendar": func(as []mail.Attachment) bool {
+			return slices.ContainsFunc(as, func(a mail.Attachment) bool {
+				return strings.HasPrefix(strings.ToLower(a.Type), "text/calendar") || strings.EqualFold(a.Ext, "ICS")
+			})
+		},
+		"unsent": func() bool { return s.unsent != nil && s.unsent.InvitationsUnsent() },
+		// dav says that the profiles of the Apple devices also carry the calendar and the contacts, by CalDAV and CardDAV (-clients dav=).
+		"dav": func() bool { return s.clients != nil && s.clients.DAV.Host != "" },
 		// lang is the code of the language of the page, for the lang attribute of its html element.
 		"lang": l.Code,
 		// say translates a key, and leaves a text already made as it is.

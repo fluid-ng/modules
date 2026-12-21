@@ -77,7 +77,7 @@ func TestTextAttachmentEncodings(t *testing.T) {
 		{"UTF-16", []byte("\xFF\xFEC\x00r\x00\xE9\x00"), http.StatusOK, "Cré", false},
 		{"Windows-1252", []byte("Cr\xE9neau;Rempla\xE7ant \x80"), http.StatusOK, "Créneau;Remplaçant €", false},
 		{"vide", nil, http.StatusOK, "", false},
-		{"pas du texte", []byte("PK\x03\x04\x00\x00"), http.StatusUnsupportedMediaType, "Cette pièce n’a pas d’aperçu : ce n’est pas du texte.\n", false},
+		{"pas du texte", []byte("PK\x03\x04\x00\x00"), http.StatusConflict, "Cette pièce n’a pas d’aperçu : ce n’est pas du texte.\n", false},
 		{"256 Ko tout juste", []byte(strings.Repeat("a", maxTextPreview)), http.StatusOK, strings.Repeat("a", maxTextPreview), false},
 		{"coupé dans un caractère", []byte("a" + accents), http.StatusOK, "a" + accents[:len(accents)-2], true},
 		{"Windows-1252 coupé", bytes.Repeat([]byte{0xE9}, maxTextPreview+10), http.StatusOK, strings.Repeat("é", maxTextPreview), true},

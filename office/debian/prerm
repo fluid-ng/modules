@@ -5,7 +5,7 @@ set -e
 case "$1" in
   remove)
     /usr/sbin/fluid-ng-office-config remove \
-      || echo "fluid-ng-office : retrait incomplet, voir fluid-ng-office-config status et fluid-ng-front-config status" >&2
+      || echo "fluid-ng-office: removal incomplete, see fluid-ng-office-config status and fluid-ng-front-config status" >&2
     ;;
 esac
 

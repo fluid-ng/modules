@@ -1,6 +1,6 @@
 """Builds fluid-ng-office: the /ds/ route and the webmail's OnlyOffice settings, on the mail server side.
 
-Usage : python3 -I office/construire.py <répertoire_sortie>
+Usage: python3 -I office/construire.py <output_directory>
 
 The package holds only scripts and text files (racine/), plus its maintainer scripts (debian/):
 Architecture: all. Modes come from the repository: executable 0755, otherwise 0644.
@@ -97,7 +97,7 @@ def main():
             for f in sorted(p for p in root.rglob("*") if p.is_file() and p.name != ".DS_Store"):
                 rel = f.relative_to(root).as_posix()
                 if not rel.startswith(ALLOWED_PREFIXES):
-                    raise SystemExit(f"hors périmètre : {rel}")
+                    raise SystemExit(f"out of scope: {rel}")
                 archive.add_file(rel, f.read_bytes(), 0o755 if os.access(f, os.X_OK) else 0o644)
         control = (HERE / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=PACKAGE["mainteneur"],

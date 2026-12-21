@@ -543,43 +543,7 @@ func tint(index int, rgb, byDefault string) (name, free string) {
 }
 
 // nearest gives the palette color closest to an rgb one, by its hue; a grey without hue is « gris ».
-func nearest(rgb string) string {
-	v, _ := strconv.ParseUint(rgb[1:], 16, 32)
-	r, g, b := float64(v>>16&0xff)/255, float64(v>>8&0xff)/255, float64(v&0xff)/255
-	mx, mn := max(r, g, b), min(r, g, b)
-	if mx-mn < 0.12 {
-		return "gris"
-	}
-	var h float64
-	switch mx {
-	case r:
-		h = 60 * (g - b) / (mx - mn)
-	case g:
-		h = 60*(b-r)/(mx-mn) + 120
-	default:
-		h = 60*(r-g)/(mx-mn) + 240
-	}
-	if h < 0 {
-		h += 360
-	}
-	switch {
-	case h < 15 || h >= 345:
-		return "rouge"
-	case h < 40:
-		return "orange"
-	case h < 70:
-		return "jaune"
-	case h < 165:
-		return "vert"
-	case h < 200:
-		return "cyan"
-	case h < 255:
-		return "bleu"
-	case h < 290:
-		return "violet"
-	}
-	return "rose"
-}
+func nearest(rgb string) string { return mail.NearestColor(rgb) }
 
 // --- Conversations ---
 
@@ -910,13 +874,12 @@ func sizeTerm(v string) (string, bool) {
 // A quoted value stays one word (mail.QueryWords): what it holds is text, never an operator.
 func translate(q string) string {
 	words := mail.QueryWords(q)
-	negated := false // the word after NOT, or after a minus standing alone, is excluded as one after a minus
+	var ex mail.Excluding // what NOT, or a minus standing alone, excludes: a word, or a group in parentheses
 	for i, m := range words {
-		if low := strings.ToLower(m); low == "not" || low == "-" {
-			negated = true
+		if ex.Operator(m) {
 			continue
 		}
-		words[i], negated = translateWord(m, negated), false
+		words[i] = translateWord(m, ex.Word(m))
 	}
 	return strings.Join(words, " ")
 }
@@ -1255,6 +1218,8 @@ func (s *Store) Message(ctx context.Context, id string) (*mail.Message, error) {
 			out.ListTo = append(out.ListTo, a)
 		case "c":
 			out.ListCc = append(out.ListCc, a)
+		case "b":
+			out.ListBcc = append(out.ListBcc, a)
 		case "n": // Disposition-Notification-To; absent when the server reads it for someone else
 			out.ReceiptTo = append(out.ReceiptTo, a)
 		case "r":

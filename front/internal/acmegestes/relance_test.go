@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/fluid-ng/modules/front/internal/fakeexec"
 )
 
 // running: a fake tool whose every verb works, status included.
@@ -26,7 +28,7 @@ func fakeBin(t *testing.T, tools map[string]string) (dir, log string) {
 	log = filepath.Join(dir, "journal")
 	for name, body := range tools {
 		script := "#!/bin/sh\necho \"" + name + " $*\" >> '" + log + "'\n" + body + "\n"
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
+		if err := fakeexec.WriteFile(filepath.Join(dir, name), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

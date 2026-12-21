@@ -14,7 +14,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -1185,6 +1187,9 @@ func TestStopBound(t *testing.T) {
 	worst := gesture + 2*(reload+checkFor+time.Duration(len(AfterReload))*probeTimeout)
 	b, err := os.ReadFile(filepath.Join("..", "..", "..", "admin", "paquet", "racine", "usr", "lib", "systemd", "system",
 		"fluid-ng-admin-acme.service"))
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("la recette du paquet n'est pas dans cet arbre : l'essai saute")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

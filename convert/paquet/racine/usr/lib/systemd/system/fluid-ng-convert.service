@@ -1,8 +1,8 @@
-# fluid-ng-convert : service de conversion des pièces jointes (texte pour l'index, PDF pour l'aperçu).
-# Il n'écoute pas lui-même : il prend le socket de fluid-ng-convert.socket. Il convertit des documents
-# venus de n'importe qui, donc il tourne enfermé : pas de réseau du tout, /tmp privé, mémoire bornée,
-# arbre système en lecture seule, et le noyau le tue avant mailboxd s'il manque de mémoire.
-# Ni activé ni démarré par le paquet : voir fluid-ng-convert-config.
+# fluid-ng-convert: attachment conversion service (text for the index, PDF for the preview).
+# It does not listen itself: it takes the socket of fluid-ng-convert.socket. It converts documents
+# that come from anyone, so it runs sandboxed: no network at all, private /tmp, bounded memory,
+# read-only system tree, and the kernel kills it before mailboxd if memory runs short.
+# Neither enabled nor started by the package: see fluid-ng-convert-config.
 [Unit]
 Description=fluid-ng-convert: attachment conversion for the index and the preview
 Requires=fluid-ng-convert.socket
@@ -12,28 +12,28 @@ After=fluid-ng-convert.socket fluid-ng-convert-front.socket
 Type=simple
 User=fluid-ng-convert
 Group=fluid-ng-convert
-# Deux écoutes nourrissent ce service (Sockets=) : « mbox » (nginx-less, pour mailboxd et l'extension
-# d'index) et « front » (le webmail, aperçu seul). Le service ne REQUIERT que « mbox » (Requires=
-# ci-dessus) : l'écoute du webmail est optionnelle, son absence (groupe fluid-ng-front absent) n'empêche
-# pas le service de démarrer. Le code sert /pdf seul sur « front », tout sur « mbox ».
+# Two listeners feed this service (Sockets=): "mbox" (no nginx, for mailboxd and the indexing
+# extension) and "front" (the webmail, preview only). The service REQUIRES only "mbox" (Requires=
+# above): the webmail listener is optional, its absence (fluid-ng-front group missing) does not keep
+# the service from starting. The code serves /pdf alone on "front", everything on "mbox".
 Sockets=fluid-ng-convert.socket fluid-ng-convert-front.socket
 ExecStart=/usr/lib/fluid-ng-convert/fluid-ng-convert -listen systemd -soffice /usr/bin/soffice -pdftotext /usr/bin/pdftotext -workers 2 -queue 8 -timeout 45s -max-input 52428800
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=20s
 
-# Mémoire : une conversion LibreOffice peut prendre quelques centaines de Mo ; deux à la fois tiennent
-# sous 2 Go. Au-delà, le noyau tue ce groupe (une conversion échoue, c'est tout), jamais mailboxd.
+# Memory: a LibreOffice conversion can take a few hundred MB; two at a time fit
+# under 2 GB. Beyond that, the kernel kills this group (a conversion fails, that is all), never mailboxd.
 MemoryHigh=1536M
 MemoryMax=2G
 TasksMax=512
 OOMScoreAdjust=500
 
-# Enfermement. PAS de réseau : ni le service ni LibreOffice n'en ont besoin, et un document piégé ne
-# doit pas pouvoir sortir (SSRF, exfiltration). /tmp privé reçoit les répertoires jetables par
-# document. MemoryDenyWriteExecute n'est PAS posé : LibreOffice a besoin de pages W^X (à la différence
-# d'un service Go pur). SystemCallFilter @system-service couvre fork/exec de LibreOffice ; à desserrer
-# si une conversion est refusée par le filtre (journalisée par le noyau).
+# Sandboxing. NO network: neither the service nor LibreOffice needs one, and a booby-trapped document must not
+# be able to get out (SSRF, exfiltration). A private /tmp receives the throwaway directories, one per
+# document. MemoryDenyWriteExecute is NOT set: LibreOffice needs W^X pages (unlike
+# a pure Go service). SystemCallFilter @system-service covers LibreOffice's fork/exec; to loosen
+# if a conversion is refused by the filter (logged by the kernel).
 NoNewPrivileges=yes
 PrivateNetwork=yes
 PrivateTmp=yes
@@ -41,10 +41,10 @@ PrivateDevices=yes
 ProtectSystem=strict
 ProtectHome=yes
 ProtectProc=invisible
-# ProcSubset reste « all » (le défaut) : LibreOffice lit /proc (meminfo, self/…) et, avec ProcSubset=pid,
-# refuse de démarrer (« /proc not mounted - LibreOffice is unlikely to work well if at all »), vu en systemd
-# natif (VM noble GA.9, T76). ProtectProc=invisible (masque les processus des autres comptes) suffit au
-# cloisonnement ; cacher en plus les fichiers non-pid de /proc casse soffice sans gain réel ici.
+# ProcSubset stays "all" (the default): LibreOffice reads /proc (meminfo, self/…) and, with ProcSubset=pid,
+# refuses to start ("/proc not mounted - LibreOffice is unlikely to work well if at all"), seen with native systemd
+# (noble VM, GA.9). ProtectProc=invisible (hides the processes of other accounts) is enough for
+# partitioning; hiding the non-pid files of /proc as well breaks soffice with no real gain here.
 ProcSubset=all
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
@@ -60,12 +60,12 @@ LockPersonality=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
-# Rendre @chown seul (retiré ci-dessus par ~@privileged) : LibreOffice en a besoin, sinon le noyau le tue
-# par SIGSYS (code 159 = 128+31) dès le démarrage, vu en systemd natif (VM noble GA.9, T76). Bissection en
-# rendant chaque sous-groupe un par un : des membres de @privileged (@clock, @module, @raw-io, @reboot,
-# @swap, les set*id/capset, chroot/pivot_root/bpf…), seul @chown sauve le démarrage. Sans risque :
-# CapabilityBoundingSet est vide (pas de CAP_CHOWN), donc le service ne peut pas donner un fichier à un
-# autre compte ; chown vers soi-même est un no-op.
+# Give back @chown alone (removed above by ~@privileged): LibreOffice needs it, otherwise the kernel kills it
+# with SIGSYS (code 159 = 128+31) right at startup, seen with native systemd (noble VM, GA.9). Bisection by
+# giving back each subgroup one by one: of the members of @privileged (@clock, @module, @raw-io, @reboot,
+# @swap, the set*id/capset, chroot/pivot_root/bpf…), only @chown saves the startup. No risk:
+# CapabilityBoundingSet is empty (no CAP_CHOWN), so the service cannot give a file to another
+# account; chown to oneself is a no-op.
 SystemCallFilter=@chown
 UMask=0077
 CapabilityBoundingSet=

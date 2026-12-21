@@ -2,6 +2,34 @@
 
 Les modules et leurs limites sont décrits dans le [README](README.md).
 
+## Webmail : une partie HTML sans charset se lit dans l'ordre du HTML
+
+Une partie `text/html` sans charset dans son en-tête (ou en US-ASCII) dont les octets sont de l'UTF-8 valide au-dessus de 127 est lue en UTF-8 : un navigateur la prendrait pour du windows-1252 et montrerait « gÃ©rer ». La détection suit l'ordre d'un navigateur : l'en-tête, puis la balise `meta` du premier Kio, puis la détection. Une partie dont le `meta` annonce un charset (windows-1252, par exemple) est lue comme il le dit ; un texte sur 7 bits, ou dont les octets ne sont pas de l'UTF-8, est lu comme avant. La borne de huit Mio porte sur les octets et sur le texte décodé.
+
+## Console : l'administrateur de domaine gère la porte MCP de son domaine
+
+Un administrateur délégué ouvre, règle et ferme la porte MCP des domaines où le serveur lui en donne le droit (`modifyDomain` pour ouvrir ou régler, `getDomain` pour voir), et fermer un domaine demande aussi le droit de lister ses comptes (`listAccount`). La passerelle juge chaque objet avec le jeton du délégué, d'après ce que le serveur dit de sa portée : ses domaines, les comptes qu'ils ont aujourd'hui (la recherche est lue jusqu'au bout), un droit par compte. Un objet hors de sa portée répond comme un objet absent. La liste dit au délégué ce qu'il peut faire de chaque domaine (`can`), et la console ne propose que cela. Un domaine de plus de 5 000 comptes dit « trop d'objets » (413) au lieu d'un 503 ; une porte illisible échoue. La fermeture dit ce qui reste dans le compte selon la sorte de l'accès (mot de passe d'application ou secret MCP), en français et en anglais ; un réglage de second facteur qui change dit sa nouvelle valeur. Le rôle d'un administrateur global ne change pas.
+
+## Profils Apple : l'agenda et les contacts par CalDAV et CardDAV
+
+Une clé `dav=` de `-clients` nomme le serveur du calendrier et des contacts. Avec elle, le profil du Mac et celui d'un iPhone en IMAP portent, après le compte de courrier, un compte CalDAV et un compte CardDAV, chacun avec le mot de passe d'application de l'appareil ; la page dit ce que le profil installe. Sans `dav=`, les trois profils (Mac, iPhone en IMAP, iPhone en ActiveSync) restent octet pour octet ce qu'ils étaient. Le profil d'un iPhone en ActiveSync ne promet plus les contacts : le serveur ActiveSync de cette version porte le courrier et l'agenda.
+
+## Plugins : blocs 1.0, points d'accroche et réponse en flux
+
+Le format des blocs passe à la version 1.0 de l'API des plugins, avec un type `url` (un lien vers une adresse HTTPS hors du webmail : refusée sans HTTPS, avec un nom ou un mot de passe, avec une adresse de chiffres comme hôte). Le contrat : un plugin inscrit au cœur ajoute une entrée au menu « Plus » d'un message (`message.action`) et un panneau latéral (`panel`) ; le navigateur n'appelle que le webmail, qui appelle le relais du cœur avec la session de l'usager, et le plugin ne reçoit jamais la session. À cette version, seule la démo l'implémente : le webmail sur le cœur n'a pas encore de relais. Une réponse se donne en blocs d'un coup ou en flux (`block`, `text.delta`, `end`, `problem`), que le webmail rejuge et relaie à mesure. Le titre et l'action d'un bloc passent par `json.Marshal` (un guillemet n'ajoute plus de clé au clic suivant). Sans plugin inscrit, rien ne change.
+
+## Webmail sur le cœur : les contacts, les partages et la recherche
+
+Sur le cœur (`-core`, jamais par défaut), le webmail lit les contacts (RFC 9610 : carnets, fiches JSContact, annuaire par les principaux de la RFC 9670), importe une vCard, donne des partages, et sait la recherche avec NON. Les touches d'envoi (Cmd+Entrée, Cmd+Maj+Entrée) ne sont nommées que dans un message écrit en texte, parce que Safari ne donne pas à la page une touche tapée dans le cadre du message en HTML. Sur Zimbra (sans `-core`), trois choses changent aussi : la recherche avec NON dans un groupe, les touches d'envoi cachées dans un message en HTML, et les membres d'un groupe sans adresse ; le reste n'est vu que sur le cœur.
+
+## Webmail : les fichiers se renomment et se dupliquent, les raccourcis à une touche s'éteignent
+
+Les outils d'un fichier disent « Renommer » et « Dupliquer » ; l'éditeur de documents offre « Enregistrer une copie sous… » et « Renommer… ». La copie d'un fichier d'un partage monté ici est classée dans le montage, non sous le numéro du dossier du propriétaire, et rien n'est offert là où une copie ne peut être classée. Réglages › Général a une carte « Raccourcis clavier » : allumés par défaut, éteignables (WCAG 2.1, critère 2.1.4), le témoin de l'extinction est posé quelle que soit la place que prend la copie des réglages.
+
+## Webmail : lecture et « Envoyer à nouveau »
+
+Une adresse de lien ou d'image avec une espace dans son chemin, sa requête ou son fragment, et un lien `mailto:` avec une espace dans sa requête (les liens de désabonnement), gardent leur `href` : les adresses sont écrites comme un navigateur les lit, avant le filtre. « Envoyer à nouveau » (qui remplace « Modifier comme nouveau », offert sur tout message qui n'est pas un brouillon : sous le message dans Envoyés, dans « Plus » ailleurs) ouvre le message comme un nouveau brouillon (destinataires avec les copies cachées, objet, corps, pièces, tout modifiable, rien qui le lie au message) ; W fait de même pour le dernier message de la conversation ouverte qui n'est pas un brouillon, dans le dossier d'où elle est lue. L'en-tête `X-Mailer` d'un message envoyé est, sur un serveur qui porte la correction, exactement « Fluid-NG » ; sur un serveur d'origine, Zimbra y recopie le nom que le webmail se donne.
+
 ## Noms de la version : la fin du jeton MCP sous un nom neuf, dossiers et noms du navigateur
 
 - **Passerelle MCP.** Chaque réponse à une requête authentifiée porte la fin de l'accès dans `Fluid-Ng-Token-Expires`, et, avec la même valeur, dans `Zcs-Ng-Token-Expires`, le nom que les clients MCP lisent déjà. L'ancien en-tête sera retiré deux GA après le renommage : les clients qui le lisent passent au nouveau d'ici là. Un 401 ne porte ni l'un ni l'autre, comme avant.
@@ -9,15 +37,48 @@ Les modules et leurs limites sont décrits dans le [README](README.md).
 - **Noms que seuls le navigateur ou le module comparent.** Le canal et l'étiquette des notifications (`fluid-ng-courrier`), le verrou (`fluid-ng-avis`), les repères de la source HTML (`cid:fluid-ng-source-N`), la police sentinelle (`fluid-ng-defaut`), l'hôte virtuel des requêtes vers fluid-ng-eas, le domaine de l'empreinte qui scelle les adresses d'images et l'émetteur du QR d'EAS pour un compte sans domaine portent le nom du module. Un onglet resté ouvert pendant la mise à jour ne partage plus le canal avec les nouveaux, et une image scellée avant la mise à jour se recharge, jusqu'au rechargement de la page.
 - **Gardés, avec leur raison dans le code.** Les étiquettes de dérivation des clés de la passerelle, les sections de métadonnées `zwc:zcsng…` des boîtes, l'identifiant des profils des iPhone et des Mac, et les anciens champs `ZCSNG_AUDIT_…` des journaux passés gardent le nom d'avant le renommage : les changer rendrait illisible ce qui est déjà scellé ou écrit, ou poserait un second compte sur les appareils.
 
+
+## Webmail : les refus d'une lecture ne parlent plus d'un contenu qu'elle n'a pas
+
+Une requête GET n'a pas de contenu : le webmail la refusait pourtant par un 413 ou un 415 (l'aperçu d'une pièce bureautique que fluid-ng-convert trouve trop grosse ou d'un autre type, ou l'aperçu texte d'une pièce qui n'est pas du texte : maintenant 409, avec les mêmes mots) ou par un 422 (ajouter ou modifier une tâche dans une liste en lecture seule : 403 ; ouvrir dans l'éditeur un fichier de plus de 1 Mo, ou pas en UTF-8, ou qui n'est pas du texte : 409, ou 403 en lecture seule ; développer une liste de diffusion : 400 pour une adresse illisible, 404 pour une adresse qui n'est pas une liste, 409 pour une liste vide ou de plus de 100 membres). Les formulaires envoyés par POST gardent leur 422. Les scripts de la page lisent les nouveaux codes. Le commentaire du refus d'un partage dit pourquoi son type `xml/x-zimbra-share` reste tel que Classic l'écrit (RFC 2045, 5.1).
+
+## Webmail et console : un 401 porte son défi
+
+Les 401 du webmail et de la console (session expirée, mot de passe ou code refusé, preuve fraîche) partaient sans `WWW-Authenticate`, que la RFC 9110 (15.5.2) exige. Le code reste 401, pour que les scripts des pages le lisent comme avant ; chaque 401 porte maintenant un défi du produit : `Session realm="webmail"` ou `Session realm="console"` (aucun schéma n'est enregistré pour une session à cookie, le nom d'un schéma est un mot libre, RFC 9110, 11.1). Un module aide à tous les poser d'un coup (`internal/httpauth`).
+
+## Console 2 : l'accueil dit les comptes qui ont une alerte
+
+La section des alertes de l'accueil dit aussi les comptes dont un verrou tient ou qui ont eu un événement dans l'heure : le mot de passe verrouillé après des essais ratés, les connexions verrouillées depuis des adresses de clients, le second facteur bloqué après des codes faux. Chaque ligne donne l'adresse du compte (un lien vers sa page), depuis le premier événement et jusqu'à quand le verrou tient, et, à l'administrateur du serveur seulement, les préfixes des clients. Un délégué voit celles de ses domaines. Elle lit `GET /alerts` du cœur ; avec un cœur qui ne le connaît pas, la section est laissée de côté sans message. Au-delà de 200 alertes (une par compte et par sorte) la page le dit, et elle dit une liste incomplète quand le cœur n'a pas pu tout lire.
+
+## Console 2 : l'accueil dit les alertes en cours
+
+L'accueil de la console 2 a une section « Alertes en cours » : « Aucune alerte en cours. » quand le cœur sert et que ses serveurs surveillés sont tous en marche ; sinon, une ligne par alerte : le cœur qui ne sert pas, avec sa raison, et chaque serveur arrêté, avec la date où son état a commencé quand le cœur la donne. Elle lit l'état du serveur (`/status`) ; la liste des alertes de la supervision elle-même n'est pas dans le contrat 1.4.
+
+## Console 2 : un démarrage de la sauvegarde refusé dit que la sauvegarde tourne déjà
+
+Quand la mise en marche de la sauvegarde est refusée parce qu'elle n'est pas à l'arrêt (elle copie déjà, ou elle est en marche), la page dit « La sauvegarde tourne déjà sur une cible : pour la mettre ailleurs, déplacez-la. », et non plus la phrase générale « Cela n'est pas dans un état qui le permet. ». Les autres gestes gardent la phrase générale.
+
+## fluid-ng-gateway 0.5.1, console 0.14.0, webmail 0.10.0 et convert 0.3.1 — GA 150
+
+Le webmail 0.10.0 et la console 0.14.0 reprennent les changements ci-dessous, du plus récent au plus ancien, jusqu'à la GA 149 ; la passerelle 0.5.1 et le convertisseur 0.3.1 ne changent que par ce qu'ils partagent avec eux (les textes et les clients du serveur de courrier), leur comportement reste celui de la 149. La console 2 est de la v2 et n'en fait pas partie.
+
+## Webmail : un brouillon programmé se lit avec sa date et se retient
+
+Le webmail lit la date d'envoi d'un brouillon programmé : en l'ouvrant, un bandeau dit « Ce message doit partir le … ». Un lien « Annuler la programmation » le retient ; le reprendre et l'enregistrer annule aussi l'envoi.
+
+## Webmail : les pièces d'un message joint s'importent et s'ouvrent en aperçu
+
+Une pièce portée par un message joint à un autre s'ajoute à l'agenda ou aux contacts (.ics, .vcf) et s'ouvre en aperçu (texte, document bureautique converti, Document Server), jusqu'à trois messages joints les uns dans les autres ; au-delà, elle n'est pas trouvée.
+
+## Webmail : « day » et « Emailed contacts » en anglais
+
+En anglais, la ligne de la journée entière de la grille de l'agenda dit « day » (elle disait « jour »), et le carnet des adresses écrites s'appelle « Emailed contacts » (il s'appelait « Emitted Contacts »). En français, rien ne change.
+
 ## Console : les textes sur le second facteur suivent l'option et le compte
 
 La page de connexion disait toujours « La double authentification est exigée. », alors que l'option `-require-second-factor` est éteinte par défaut : un administrateur sans second facteur entre alors avec son mot de passe seul, sauf si le serveur le lui exige, et confirme ses gestes de même ; un compte qui a un second facteur donne toujours son code. La phrase ne s'affiche plus que si l'option est allumée ; sinon la page dit seulement « Console d'administration du service de courrier. ».
 
 Les textes fixes qui disaient « votre mot de passe et un code » disent maintenant « votre mot de passe, et un code si votre compte a un second facteur » : page de lot, pages de confirmation, suppression d'une liste, configuration globale, certificats, remise à zéro du second facteur. Le formulaire qui nomme un administrateur délégué dit « Il entre dans la console avec son mot de passe, et son code s'il a un second facteur » quand l'option est éteinte, et garde « Il lui faudra un second facteur actif pour entrer dans la console » quand elle est allumée.
-
-## Console : un démarrage de la sauvegarde refusé dit que la sauvegarde tourne déjà
-
-Quand la mise en marche de la sauvegarde est refusée parce qu'elle n'est pas à l'arrêt (elle copie déjà, ou elle est en marche), la page dit « La sauvegarde tourne déjà sur une cible : pour la mettre ailleurs, déplacez-la. », et non plus la phrase générale « Cela n'est pas dans un état qui le permet. ». Les autres gestes gardent la phrase générale.
 
 ## Webmail : sur un téléphone, le chevron d'un dossier ne recouvre plus son icône
 
@@ -52,7 +113,7 @@ Dans les formulaires qui connectent ou renouvellent une application (MCP), la ph
 
 Dans le journal du webmail, six lignes de la page des applications connectées passent du niveau WARN au niveau ERROR : celles qui disent qu'un accès reste ouvert dans le compte (une application ou son mot de passe qu'on n'a pas pu retirer). Qui filtre le journal par niveau doit les chercher en ERROR.
 
-La recherche du webmail trouve aussi les mots qui commencent par ce qu'on tape : « crédit agricol » trouve le mail de « Crédit Agricole ». Le webmail ajoute une étoile à chaque mot simple (lettres et chiffres, trois caractères au moins dont une lettre) ; il laisse tels quels les opérateurs (`de:`, `a:pj`…), les mots entre guillemets (recherche exacte), les mots qui ont déjà une étoile, les mots exclus par un moins, les adresses et les dates. Le surlignage des mots trouvés dans les messages suit la même règle. Les mots vides de l'index (« the », « for », « with »…) restent tels quels : étoilés, ils feraient perdre le message (« invoice for the client »). Essayé contre un Zimbra réel : la recherche d'un préfixe n'est ni refusée ni tronquée sur une boîte de 10 000 messages, ni pour « tok* » sur 250 messages d'un terme chacun, ni pour « big* » sur deux messages de 5 000 et de 30 000 mots distincts.
+La recherche du webmail trouve aussi les mots qui commencent par ce qu'on tape : « crédit agricol » trouve le mail de « Crédit Agricole ». Le webmail ajoute une étoile à chaque mot simple (lettres et chiffres, trois caractères au moins dont une lettre) ; il laisse tels quels les opérateurs (`de:`, `a:pj`…), les mots entre guillemets (recherche exacte), les mots qui ont déjà une étoile, les mots exclus (par un moins, par NOT, ou dans un groupe entre parenthèses que NOT ou un moins exclut), les adresses et les dates. Le surlignage des mots trouvés dans les messages suit la même règle. Les mots vides de l'index (« the », « for », « with »…) restent tels quels : étoilés, ils feraient perdre le message (« invoice for the client »). Essayé contre un Zimbra réel : la recherche d'un préfixe n'a été ni refusée ni tronquée, à ce que l'essai a pu observer, sur une boîte de 10 000 messages, ni pour « tok* » sur 250 messages d'un terme chacun, ni pour « big* » sur deux messages de 5 000 et de 30 000 mots distincts.
 
 La croix du champ de recherche efface la recherche au lieu de rouvrir la palette : quand une recherche est affichée, une croix à nous (un lien vers la boîte de réception, sans la recherche, qui marche sans JavaScript et s'atteint au clavier) remplace celle du navigateur, que la feuille de style masque. Un clic ailleurs dans le champ ouvre toujours la palette. Essayé dans WebKit ; Chrome n'est pas mesuré.
 

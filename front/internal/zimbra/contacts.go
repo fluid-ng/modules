@@ -572,12 +572,14 @@ func membersChanges(old, c *mail.Contact) []any {
 	}
 	refs := map[string]mail.Member{}
 	for _, m := range old.Members {
-		refs[strings.ToLower(m.Email)] = m
+		if m.Email != "" { // a member with no address is not found by it
+			refs[strings.ToLower(m.Email)] = m
+		}
 	}
 	out := []any{map[string]any{"op": "reset"}}
 	for _, m := range c.Members {
 		e := map[string]any{"op": "+", "type": "I", "value": mail.WriteAddress(m.Name, m.Email)}
-		if r, ok := refs[strings.ToLower(m.Email)]; ok && r.Value != "" && r.Type != "I" {
+		if r, ok := refs[strings.ToLower(m.Email)]; ok && m.Email != "" && r.Value != "" && r.Type != "I" {
 			e["type"], e["value"] = r.Type, r.Value
 		} else if m.Value != "" && m.Type != "" && m.Type != "I" {
 			e["type"], e["value"] = m.Type, m.Value

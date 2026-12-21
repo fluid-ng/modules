@@ -12,10 +12,12 @@ import (
 
 // The keywords of a message (RFC 8621, 4.1.1).
 const (
-	kwSeen    = "$seen"
-	kwDraft   = "$draft"
-	kwFlagged = "$flagged"
-	kwMDNSent = "$mdnsent"
+	kwSeen      = "$seen"
+	kwDraft     = "$draft"
+	kwFlagged   = "$flagged"
+	kwMDNSent   = "$mdnsent"
+	kwAnswered  = "$answered"
+	kwForwarded = "$forwarded"
 )
 
 // coreAddress is an address of a header (RFC 8621, 4.1.2.3).
@@ -89,6 +91,10 @@ func (s *Store) listFilter(m *folderMap, folderID string, f mail.Filter) (filter
 	case "flag":
 		conds = append(conds, map[string]any{"hasKeyword": kwFlagged})
 	default:
+		if t, isTag := m.tagByFolder(folderID); isTag { // a label: the mail of all the folders that wears it
+			conds = append(conds, map[string]any{"hasKeyword": t.Keyword})
+			break
+		}
 		b, found := m.core(folderID)
 		if !found {
 			return nil, "", false
@@ -190,9 +196,11 @@ func (s *Store) page(ctx context.Context, j *jmapSession, m *folderMap, acct str
 		names, email, ini := sendersOf(e.From)
 		c := mail.Conversation{ID: joinID(acct, e.ThreadID), FolderID: cmpFolder(m, e, folderID), From: names, Email: email, Initials: ini, Subject: e.Subject,
 			Snippet: e.Preview, Date: e.date(), Count: 1, Unread: e.unread(), Flagged: e.Keywords[kwFlagged], HasAtt: e.HasAttachment}
+		kws := []map[string]bool{e.Keywords} // the labels of the conversation: those its messages wear
 		if byMessage {
 			c.ID = joinID(acct, e.ID)
 		} else if all := whole[e.ThreadID]; len(all) > 0 {
+			kws = kws[:0]
 			c.Count = 0
 			c.Unread, c.Flagged, c.HasAtt = false, false, false
 			for _, x := range all {
@@ -200,6 +208,7 @@ func (s *Store) page(ctx context.Context, j *jmapSession, m *folderMap, acct str
 					continue
 				}
 				c.Count++
+				kws = append(kws, x.Keywords)
 				c.Unread = c.Unread || x.unread()
 				c.Flagged = c.Flagged || x.Keywords[kwFlagged]
 				c.HasAtt = c.HasAtt || x.HasAttachment
@@ -207,12 +216,14 @@ func (s *Store) page(ctx context.Context, j *jmapSession, m *folderMap, acct str
 			if c.Count == 0 { // a thread never stays empty: all of it is shown, as visibles does
 				c.Count = len(all)
 				for _, x := range all {
+					kws = append(kws, x.Keywords)
 					c.Unread = c.Unread || x.unread()
 					c.Flagged = c.Flagged || x.Keywords[kwFlagged]
 					c.HasAtt = c.HasAtt || x.HasAttachment
 				}
 			}
 		}
+		c.Tags = tagsOf(m, acct, kws...)
 		out = append(out, c)
 	}
 	return out, nil
@@ -221,7 +232,8 @@ func (s *Store) page(ctx context.Context, j *jmapSession, m *folderMap, acct str
 // cmpFolder is the folder a conversation is shown in: the one it is listed from, or, in the flagged mail of all
 // folders and in a search, that of its newest message.
 func cmpFolder(m *folderMap, e coreEmail, from string) string {
-	if from == "" || from == "flag" {
+	_, label := m.tagByFolder(from)
+	if from == "" || from == "flag" || label {
 		return firstFolder(m, e.acct, e.MailboxIDs, "")
 	}
 	return from
