@@ -20,23 +20,37 @@ case "$1" in
     # The module has changed its name: the migrator redoes what the old name left (extensions, activation
     # links, units under the new name). Nothing to do on a first installation.
     /usr/lib/fluid-ng/fluid-ng-migrer apres fluid-ng-front
+    # Some units, sockets and the agent's binary have changed names inside the module (#328): the migrator takes the
+    # old links away, enables the new units where the old were enabled, and, once the configuration below has started
+    # them, stops the old ones that were running. Nothing to do on a first installation.
+    /usr/lib/fluid-ng/fluid-ng-migrer interne-apres fluid-ng-front /usr/lib/fluid-ng/noms-internes.tsv
     # An empty $2 does not mean "first installation": for dpkg, the new package is always new, even when the
     # module ran under the old name. The migrator knows: suite answers 0 if it moved it, 1 for a
     # first installation, 3 if it cannot know (then the installation fails).
     # Update of an active module: new binary, and the new package's route. The route
     # decides, not the configuration: a module cut by "remove" must not come back by itself.
     voie=0
+    fin=oui
     [ -n "${2:-}" ] || /usr/lib/fluid-ng/fluid-ng-migrer suite fluid-ng-front || voie=$?
     case $voie in
       0)
         if { [ -f /etc/fluid-ng/nginx.d/fluid-ng-front.https.conf ] || [ -f /etc/zcs-ng/nginx.d/zcs-ng-front.https.conf ]; }; then
-          /usr/sbin/fluid-ng-front-config install \
-            || echo "fluid-ng-front: update not applied, run again: fluid-ng-front-config install" >&2
+          /usr/sbin/fluid-ng-front-config install || {
+            echo "fluid-ng-front: update not applied, run again: fluid-ng-front-config install" >&2
+            echo "fluid-ng-front: then stop the old units: /usr/lib/fluid-ng/fluid-ng-migrer interne-fin fluid-ng-front /usr/lib/fluid-ng/noms-internes.tsv" >&2
+            fin=non
+          }
         fi
         ;;
       1) ;; # first installation: nothing is turned on, fluid-ng-front-config install does it
       *) exit 1 ;; # suite refused (3) or could not tell: its output says why
     esac
+    # The old units stop only if the configuration succeeded: it is what starts the new ones and moves the proxy's route
+    # (the channel of an order in progress). Otherwise they run on, and the two commands above say what to run.
+    if [ "$fin" = oui ]; then
+      /usr/lib/fluid-ng/fluid-ng-migrer interne-fin fluid-ng-front /usr/lib/fluid-ng/noms-internes.tsv \
+        || echo "fluid-ng-front: old units not stopped, run again: /usr/lib/fluid-ng/fluid-ng-migrer interne-fin fluid-ng-front /usr/lib/fluid-ng/noms-internes.tsv" >&2
+    fi
     ;;
 esac
 

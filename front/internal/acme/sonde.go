@@ -53,17 +53,17 @@ const (
 type Routed struct {
 	OK bool `json:"ok"`
 	// Addr is the address that answered, or the last one tried.
-	Addr string `json:"adresse,omitempty"`
+	Addr string `json:"address,omitempty" former:"adresse"`
 	// Redirected: the value came from 443, after the proxy's redirection.
-	Redirected bool   `json:"redirige,omitempty"`
-	Error      string `json:"erreur,omitempty"`
+	Redirected bool   `json:"redirected,omitempty" former:"redirige"`
+	Error      string `json:"error,omitempty" former:"erreur"`
 }
 
 // NameRoute is both probes of one name.
 type NameRoute struct {
-	Name   string `json:"nom"`
-	Local  Routed `json:"locale"`
-	Public Routed `json:"publique"`
+	Name   string `json:"name" former:"nom"`
+	Local  Routed `json:"local" former:"locale"`
+	Public Routed `json:"public" former:"publique"`
 }
 
 // Route probes the challenge route.

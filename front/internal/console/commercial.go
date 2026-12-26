@@ -323,14 +323,14 @@ type commercialView struct {
 // ownServerOnly loads the server of the path, and goes on only if it is the one the console talks
 // to, known as such.
 func (s *Server) ownServerOnly(w http.ResponseWriter, r *http.Request, se *session) (*admin.Server, bool) {
-	return s.ownServerPage(w, r, se, i18n.Mark("Commercial certificate"), func(name string) string {
-		return lang(r).Tf("The console deploys a certificate only on the server it talks to: Zimbra deploys it from the files of the mailboxd that receives the request. For %s, use the console of that server, or zmcertmgr.", name)
+	return s.ownServerPage(w, r, se, i18n.Mark("Commercial certificate"), func(own, name string) string {
+		return lang(r).Tf("The console deploys a certificate only on %s: Zimbra deploys it from the files of the mailboxd that receives the request. For %s, use the console of that server, or zmcertmgr.", own, name)
 	}, i18n.Mark("The console does not know which server it talks to (-zimbra-name): it deploys no certificate anywhere."))
 }
 
-// ownServerPage is ownServerOnly for the page titled title: elsewhere says why for another server,
+// ownServerPage is ownServerOnly for the page titled title: elsewhere says why for another server than own,
 // unknown why when the console does not know its own.
-func (s *Server) ownServerPage(w http.ResponseWriter, r *http.Request, se *session, title string, elsewhere func(name string) string,
+func (s *Server) ownServerPage(w http.ResponseWriter, r *http.Request, se *session, title string, elsewhere func(own, name string) string,
 	unknown string) (*admin.Server, bool) {
 	sv, err := s.dir.Server(r.Context(), r.PathValue("serveur"))
 	if err != nil {
@@ -341,7 +341,7 @@ func (s *Server) ownServerPage(w http.ResponseWriter, r *http.Request, se *sessi
 	if own, known := s.ownServer(*sv, all, listErr); !own || !known {
 		why := unknown
 		if known {
-			why = elsewhere(sv.Name)
+			why = elsewhere(s.hereAmong(all).Name, sv.Name)
 		}
 		s.render(w, r, se, http.StatusConflict, "erreur", page{Section: "certificats", Title: title, Problem: &problem{why, ""}})
 		return nil, false
@@ -438,7 +438,7 @@ func (s *Server) generateCSR(w http.ResponseWriter, r *http.Request, se *session
 		return
 	}
 	summary := lang(r).Tf("New certificate request on %s for %s: a new key replaces the previous one there.", sv.Name, strings.Join(req.Names, ", "))
-	if !s.secondConfirmation(w, r, se, confirmable{Section: "certificats", Back: back, Fields: csrFormFields}, summary) {
+	if !s.secondConfirmation(w, r, se, confirmable{Section: "certificats", Back: back, Fields: csrFormFields, Wait: lang(r).T(waitRequest)}, summary) {
 		return
 	}
 	asked := admin.Attrs{"cn": {req.CN}, "noms": req.Names, "taille": {in.KeySize}, "digest": {req.Digest}}
@@ -484,6 +484,8 @@ type deployRecapView struct {
 	Back    string
 	Fresh   int
 	Agent   bool // as commercialView.Agent
+	// CurrentPending: the certificate in service is not read yet; the page asks for it.
+	CurrentPending bool
 }
 
 func (s *Server) deployCommercial(w http.ResponseWriter, r *http.Request, se *session) {
@@ -524,18 +526,20 @@ func (s *Server) deployCommercial(w http.ResponseWriter, r *http.Request, se *se
 	if r.PostFormValue("certain") == "" {
 		v := deployRecapView{Server: sv.Name, Check: chk, Soon: chk.Days <= soonDays, Back: back, Fresh: s.fresh(se),
 			Fields: [][2]string{{"pem", text}}, Agent: s.acmeThere()}
-		if certs, err := s.dir.Certificates(ctx, sv.ID); err == nil {
-			for i := range certs {
-				if certs[i].Service == "mailboxd" {
-					v.Current = &certs[i]
-				}
+		wait, cancel := s.patience(r)
+		defer cancel()
+		c := s.readCertificates(r, se, sv.ID)
+		if v.CurrentPending = !c.ready(wait); !v.CurrentPending {
+			s.shown(se, sv.ID, c)
+			if c.err == nil {
+				v.Current = mailboxdCert(c.certs)
 			}
 		}
 		s.render(w, r, se, http.StatusOK, "certificat-recap", page{Section: "certificats", Title: "Check the certificate", Data: v})
 		return
 	}
 	summary := lang(r).Tf("Deploy on %s the certificate of %s, issued by %s, valid until %s (SHA-256 %s…).", sv.Name, strings.Join(chk.Leaf.Names, ", "), chk.Leaf.Issuer, chk.Leaf.Expiry.Local().Format("02/01/2006"), chk.Leaf.SHA256[:23])
-	if !s.secondConfirmation(w, r, se, confirmable{Section: "certificats", Back: back, Fields: []string{"pem", "certain"}}, summary) {
+	if !s.secondConfirmation(w, r, se, confirmable{Section: "certificats", Back: back, Fields: []string{"pem", "certain"}, Wait: lang(r).T(waitDeploy)}, summary) {
 		return
 	}
 	chain := []string{}
@@ -552,6 +556,7 @@ func (s *Server) deployCommercial(w http.ResponseWriter, r *http.Request, se *se
 	}
 	err = s.dir.DeployCommercial(ctx, sv.ID, chk.Chain)
 	act.End(err, nil)
+	s.dropCertReadings(sv.ID)
 	if err != nil {
 		if status, pb, ok := s.fail(w, r, se, err); ok {
 			s.renderCommercial(w, r, se, sv, status, pb, defaults, text)

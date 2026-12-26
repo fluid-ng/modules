@@ -189,6 +189,14 @@ func (f *fakeCore) calendarMethod(name string, args map[string]any) (any, bool) 
 					continue
 				}
 			}
+			if cf, ok := patch["composeFormat"]; ok && cf != "html" && cf != "text" {
+				notUpdated[id] = map[string]any{"type": "invalidProperties", "properties": []string{"composeFormat"}}
+				continue
+			}
+			if l, ok := patch["trustedSenders"].([]any); ok && len(l) > 500 {
+				notUpdated[id] = map[string]any{"type": "tooLarge", "properties": []string{"trustedSenders"}}
+				continue
+			}
 			if ref, ok := patch["emailedAddressBookId"].(string); ok {
 				// A creation id of the request, or one of the account's own address books.
 				if made, isRef := f.cids[strings.TrimPrefix(ref, "#")]; isRef && strings.HasPrefix(ref, "#") {

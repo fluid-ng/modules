@@ -23,9 +23,10 @@ var (
 // Store is the core as a source of mail. What it does not offer yet comes from unoffered.
 type Store struct {
 	unoffered
-	c    *Client
-	sess sessions
-	send sendLocks // the sendings of one composition in flight, one at a time (see Send)
+	c     *Client
+	sess  sessions
+	hooks hookCache // the points of the plugins, by session, account and type (hooks.go)
+	send  sendLocks // the sendings of one composition in flight, one at a time (see Send)
 }
 
 // NewStore is the source that reads the core by c.

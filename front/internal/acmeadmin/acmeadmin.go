@@ -28,18 +28,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fluid-ng/modules/front/internal/dialect"
 	"github.com/fluid-ng/modules/front/internal/httpsec"
 )
 
 // Paths of the agent's interface.
 const (
-	StatePath    = "/etat"
-	EventsPath   = "/evenements"
-	AccountPath  = "/compte"
-	ControlsPath = "/controles"
-	TryPath      = "/essai"
-	ObtainPath   = "/obtenir"
-	RenewPath    = "/renouveler"
+	StatePath    = "/state"
+	EventsPath   = "/events"
+	AccountPath  = "/account"
+	ControlsPath = "/checks"
+	TryPath      = "/try"
+	ObtainPath   = "/obtain"
+	RenewPath    = "/renew"
 )
 
 // TokenHeader carries the administrator's token, as for fluid-ng-eas.
@@ -53,30 +54,30 @@ type Caller struct {
 
 // Reasons the agent gives with a refusal (§ 3.7), and two of the console's own.
 const (
-	ReasonSession     = "session"       // no token, or Zimbra refuses it: sign in again
-	ReasonRight       = "droit"         // a right is missing, named
-	ReasonZimbra      = "zimbra"        // the rights could not be checked
-	ReasonRequest     = "requete"       // not a request the agent takes
-	ReasonBusy        = "occupe"        // another action is under way
-	ReasonTerms       = "conditions"    // the terms accepted are no longer those of the moment
-	ReasonNoAccount   = "compte"        // no account for the environment
-	ReasonNames       = "noms"          // the server's name does not pass the rule
-	ReasonPrevious    = "precedent"     // not a previous set the gestures keep
-	ReasonRoute       = "route"         // the local probe of the server's name fails
-	ReasonSummary     = "recapitulatif" // the summary is not in the agent
-	ReasonLimit       = "limite"        // the limit of § 6.4
-	ReasonGestures    = "gestes"        // a gesture failed
-	ReasonACME        = "acme"          // the directory does not answer, or refuses
-	ReasonChain       = "chaine"        // the certificate or its chain is not what was asked
-	ReasonCheck       = "verification"  // ports still serve the old certificate
-	ReasonChallenges  = "defis"         // the challenge server is full
-	ReasonState       = "etat"          // the agent's state could not be read or written
-	ReasonJournal     = "journal"       // the agent's journal no longer writes: it stops
-	ReasonStop        = "arret"         // the agent stopped during the action: the step under way is cut
-	ReasonMode        = "mode"          // the mode cannot be set: no record, a drift, or a withdrawal
-	ReasonRead        = "lecture"       // the agent's journal could not be read
-	ReasonUnreachable = "injoignable"   // nothing answers on the socket
-	ReasonAnswer      = "reponse"       // an answer the console cannot read
+	ReasonSession     = "session"      // no token, or Zimbra refuses it: sign in again
+	ReasonRight       = "right"        // a right is missing, named
+	ReasonZimbra      = "zimbra"       // the rights could not be checked
+	ReasonRequest     = "request"      // not a request the agent takes
+	ReasonBusy        = "busy"         // another action is under way
+	ReasonTerms       = "terms"        // the terms accepted are no longer those of the moment
+	ReasonNoAccount   = "account"      // no account for the environment
+	ReasonNames       = "names"        // the server's name does not pass the rule
+	ReasonPrevious    = "previous"     // not a previous set the gestures keep
+	ReasonRoute       = "route"        // the local probe of the server's name fails
+	ReasonSummary     = "summary"      // the summary is not in the agent
+	ReasonLimit       = "limit"        // the limit of § 6.4
+	ReasonGestures    = "actions"      // a gesture failed
+	ReasonACME        = "acme"         // the directory does not answer, or refuses
+	ReasonChain       = "chain"        // the certificate or its chain is not what was asked
+	ReasonCheck       = "verification" // ports still serve the old certificate
+	ReasonChallenges  = "challenges"   // the challenge server is full
+	ReasonState       = "state"        // the agent's state could not be read or written
+	ReasonJournal     = "journal"      // the agent's journal no longer writes: it stops
+	ReasonStop        = "stop"         // the agent stopped during the action: the step under way is cut
+	ReasonMode        = "mode"         // the mode cannot be set: no record, a drift, or a withdrawal
+	ReasonRead        = "read"         // the agent's journal could not be read
+	ReasonUnreachable = "unreachable"  // nothing answers on the socket
+	ReasonAnswer      = "answer"       // an answer the console cannot read
 )
 
 const (
@@ -206,60 +207,60 @@ func message(s string) string {
 
 // Window is the window of the restarts of LDAP and mailboxd (§ 6.10).
 type Window struct {
-	Hour  int `json:"heure"`
-	Hours int `json:"duree"`
+	Hour  int `json:"hour" former:"heure"`
+	Hours int `json:"hours" former:"duree"`
 }
 
 // Restart is the restart of LDAP and mailboxd that waits for the window.
 type Restart struct {
-	Since   time.Time `json:"depuis"`
-	Expires time.Time `json:"expire"`
-	Cert    string    `json:"certificat,omitempty"`
-	Tried   time.Time `json:"essaye,omitzero"`
-	Forced  bool      `json:"force,omitempty"`
-	Missed  time.Time `json:"manquee,omitzero"`
+	Since   time.Time `json:"since" former:"depuis"`
+	Expires time.Time `json:"expires" former:"expire"`
+	Cert    string    `json:"certificate,omitempty" former:"certificat"`
+	Tried   time.Time `json:"tried,omitzero" former:"essaye"`
+	Forced  bool      `json:"forced,omitempty" former:"force"`
+	Missed  time.Time `json:"missed,omitzero" former:"manquee"`
 }
 
 // Rollback is what a failed deployment put back.
 type Rollback struct {
-	To          string `json:"vers"`
-	Fingerprint string `json:"empreinte,omitempty"`
+	To          string `json:"to" former:"vers" vocab:"to"`
+	Fingerprint string `json:"fingerprint,omitempty" former:"empreinte"`
 	OK          bool   `json:"ok"`
 }
 
 // Checked is one port, after a gesture.
 type Checked struct {
 	Port        int       `json:"port"`
-	Fingerprint string    `json:"empreinte,omitempty"`
-	NotAfter    time.Time `json:"fin,omitzero"`
-	Error       string    `json:"erreur,omitempty"`
+	Fingerprint string    `json:"fingerprint,omitempty" former:"empreinte"`
+	NotAfter    time.Time `json:"not_after,omitzero" former:"fin"`
+	Error       string    `json:"error,omitempty" former:"erreur"`
 	OK          bool      `json:"ok"`
-	Skipped     bool      `json:"ecarte,omitempty"`
+	Skipped     bool      `json:"skipped,omitempty" former:"ecarte"`
 }
 
 // Operation is the last action the agent ran in the background.
 type Operation struct {
-	Command  string    `json:"commande"`
+	Command  string    `json:"command" former:"commande"`
 	Action   string    `json:"action"`
-	Env      string    `json:"environnement,omitempty"`
-	Names    []string  `json:"noms,omitempty"`
-	Started  time.Time `json:"debut"`
-	Step     string    `json:"etape"`
-	Ended    time.Time `json:"fin,omitzero"`
-	Result   string    `json:"resultat,omitempty"`
-	Reason   string    `json:"raison,omitempty"`
+	Env      string    `json:"environment,omitempty" former:"environnement" vocab:"env"`
+	Names    []string  `json:"names,omitempty" former:"noms"`
+	Started  time.Time `json:"started" former:"debut"`
+	Step     string    `json:"step" former:"etape" vocab:"step"`
+	Ended    time.Time `json:"ended,omitzero" former:"fin"`
+	Result   string    `json:"result,omitempty" former:"resultat" vocab:"result"`
+	Reason   string    `json:"reason,omitempty" former:"raison" vocab:"reason"`
 	Message  string    `json:"message,omitempty"`
-	Cert     string    `json:"certificat,omitempty"`
-	Previous string    `json:"precedent,omitempty"`
-	Rollback *Rollback `json:"retour,omitempty"`
+	Cert     string    `json:"certificate,omitempty" former:"certificat"`
+	Previous string    `json:"previous,omitempty" former:"precedent"`
+	Rollback *Rollback `json:"rollback,omitempty" former:"retour"`
 	Ports    []Checked `json:"ports,omitempty"`
 }
 
 // State is GET /etat. Renewal is the record of the agent's last certificate, nil without one.
 type State struct {
-	Window    Window     `json:"fenetre"`
-	Restart   *Restart   `json:"redemarrage,omitempty"`
-	Renewal   *Renewal   `json:"renouvellement,omitempty"`
+	Window    Window     `json:"window" former:"fenetre"`
+	Restart   *Restart   `json:"restart,omitempty" former:"redemarrage"`
+	Renewal   *Renewal   `json:"renewal,omitempty" former:"renouvellement"`
 	Operation *Operation `json:"operation,omitempty"`
 }
 
@@ -290,8 +291,8 @@ type Event struct {
 // Events is GET /evenements: the last lines of the journal, the latest first, and how many lines
 // read were not lines of the journal.
 type Events struct {
-	List   []Event `json:"evenements"`
-	Unread int     `json:"illisibles"`
+	List   []Event `json:"events" former:"evenements"`
+	Unread int     `json:"unreadable" former:"illisibles"`
 }
 
 // Service is the agent as the console sees it.
@@ -319,7 +320,7 @@ type Service interface {
 	// The agent answers at once, with the operation it runs in the background, and its id of the
 	// request.
 	Put(ctx context.Context, c Caller, action string, r PutRequest) (Operation, string, error)
-	// Certificates reads, by the gesture etat, what a withdrawal would put in service.
+	// Certificates reads, by the gesture state, what a withdrawal would put in service.
 	Certificates(ctx context.Context, c Caller) (Certificates, error)
 	// SetMode sets the mode of the agent's certificate, and returns its record as the agent kept it,
 	// with its id of the request.
@@ -452,26 +453,26 @@ func (c *Client) exchange(ctx context.Context, limit time.Duration, want int, me
 		return command, &Error{Status: res.StatusCode, Reason: ReasonAnswer}
 	}
 	if res.StatusCode == want {
-		if json.Unmarshal(raw, out) != nil {
+		if dialect.Unmarshal(raw, out, dialect.Both, false) != nil {
 			return command, &Error{Status: res.StatusCode, Reason: ReasonAnswer}
 		}
 		return command, nil
 	}
 	var refusal struct {
-		Raison     string `json:"raison"`
-		Droit      string `json:"droit"`
-		Message    string `json:"message"`
-		Conditions string `json:"conditions"`
+		Reason  string `json:"reason" former:"raison" vocab:"reason"`
+		Right   string `json:"right" former:"droit"`
+		Message string `json:"message"`
+		Terms   string `json:"terms" former:"conditions"`
 	}
-	if json.Unmarshal(raw, &refusal) != nil || !knownReasons[refusal.Raison] {
+	if dialect.Unmarshal(raw, &refusal, dialect.Both, false) != nil || !knownReasons[refusal.Reason] {
 		return command, &Error{Status: res.StatusCode, Reason: ReasonAnswer}
 	}
-	e := &Error{Status: res.StatusCode, Reason: refusal.Raison, Message: message(refusal.Message)}
-	switch refusal.Raison {
+	e := &Error{Status: res.StatusCode, Reason: refusal.Reason, Message: message(refusal.Message)}
+	switch refusal.Reason {
 	case ReasonRight:
-		e.Right = rightName(refusal.Droit)
+		e.Right = rightName(refusal.Right)
 	case ReasonTerms:
-		e.Terms = TermsURL(refusal.Conditions)
+		e.Terms = TermsURL(refusal.Terms)
 	}
 	return command, e
 }

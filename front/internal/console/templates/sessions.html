@@ -49,7 +49,7 @@
     </tbody>
   </table>
   {{else}}<p class="vide">{{t "No open session."}}</p>{{end}}
-  <p class="aide">{{t "The sessions of the mailboxd the console talks to (GetSessions). In a multiserver, those of another mailbox server are not there; nor are those of imapd, the IMAP service apart from mailboxd when it is installed. A closed session can stay listed until it expires, without opening anything any more."}}</p>{{end}}
+  <p class="aide">{{if $v.Here.Others}}{{if $v.Here.Name}}{{tf "Only the sessions on %s are listed, not those of another mailbox server." $v.Here.Name}}{{else}}{{t "Only the sessions of one mailbox server are listed, not those of another."}}{{end}} {{end}}{{if $v.Here.Imapd}}{{t "The sessions listed are those of mailboxd; those of imapd, the IMAP service apart, are not."}} {{end}}{{t "A closed session can stay listed until it expires, without opening anything any more."}}</p>{{end}}
 </div>
 </div>
 {{template "fin" .}}{{end}}

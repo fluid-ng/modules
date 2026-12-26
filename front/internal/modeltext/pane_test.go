@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 func textNodes(ss ...string) []*html.Node {
@@ -84,10 +84,10 @@ func TestPaneReach(t *testing.T) {
 		b.WriteString("<p>abcdefghij</p>")
 	}
 	mail := b.String()
-	body, _ := web.BodyOf(mail)
+	body, _ := lecture.BodyOf(mail)
 	raw := texts(documentOf(body), true)
 	const budget = 100
-	v := web.Pane(mail)
+	v := lecture.Pane(mail)
 	j := judge(context.Background(), v.Document("light"), v.Sheet, "light", v.Simple, raw, budget, newBudgets(1))
 	reached, last := 0, -1
 	for i, n := range raw {
@@ -211,9 +211,9 @@ func TestPaneUnsizedLeftward(t *testing.T) {
 		{"<style>img{max-width:none !important}</style>", "float:right;width:200px", img, seen},
 	} {
 		mail := c.head + `<div style="width:300px"><div style="` + c.float + `">` + c.img + `<br>QXZMARKER</div></div>`
-		body, _ := web.BodyOf(mail)
+		body, _ := lecture.BodyOf(mail)
 		raw := texts(documentOf(body), true)
-		v := web.Pane(mail)
+		v := lecture.Pane(mail)
 		j := judge(context.Background(), v.Document("light"), v.Sheet, "light", v.Simple, raw, MaxChars, newBudgets(1))
 		found := false
 		for _, n := range raw {

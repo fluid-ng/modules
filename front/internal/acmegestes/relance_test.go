@@ -60,7 +60,7 @@ func zimbra(bodies map[string]string) map[string]string {
 // relance: the set of the relance on the fake tools of dir, alone in a fake group of its own.
 func relance(dir string) *Gestures {
 	self, root := fakeCgroup(dir, "0::"+testGroup+"\n", strconv.Itoa(os.Getpid())+"\n")
-	return &Gestures{Set: SetRelance, Bin: dir, Sudo: filepath.Join(dir, "sudo"), ProcSelf: self, Cgroup: root,
+	return &Gestures{Set: SetRelance, Bin: dir, Sudo: filepath.Join(dir, "sudo"), Libexec: dir, ProcSelf: self, Cgroup: root,
 		outputWait: 200 * time.Millisecond}
 }
 
@@ -138,7 +138,7 @@ func TestRestart(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			dir, log := fakeBin(t, zimbra(c.bodies))
-			resp, _ := serve(t, relance(dir), map[string]string{"geste": GestureRestart})
+			resp, _ := serve(t, relance(dir), map[string]string{"gesture": GestureRestart})
 			if got := calls(t, log); !reflect.DeepEqual(got, c.calls) {
 				t.Errorf("commandes\n%q\nattendu\n%q", got, c.calls)
 			}
@@ -172,7 +172,7 @@ func TestRestartOutputKept(t *testing.T) {
 	dir, _ := fakeBin(t, zimbra(map[string]string{
 		"zmmailboxdctl": `[ "$1" = restart ] && echo "Starting mailboxd...done."; exit 0`,
 	}))
-	resp, _ := serve(t, relance(dir), map[string]string{"geste": GestureRestart})
+	resp, _ := serve(t, relance(dir), map[string]string{"gesture": GestureRestart})
 	if !resp.OK {
 		t.Fatal(resp.Error)
 	}
@@ -186,7 +186,7 @@ const postfixReload = "sudo -n /opt/zimbra/common/sbin/postfix reload"
 
 func TestReload(t *testing.T) {
 	dir, log := fakeBin(t, zimbra(nil))
-	resp, _ := serve(t, relance(dir), map[string]string{"geste": GestureReload})
+	resp, _ := serve(t, relance(dir), map[string]string{"gesture": GestureReload})
 	if !resp.OK || len(resp.Steps) != 2 || resp.Steps[0].Command != "zmproxyctl reload" || resp.Steps[1].Command != postfixReload {
 		t.Fatalf("réponse %+v", resp)
 	}
@@ -195,7 +195,7 @@ func TestReload(t *testing.T) {
 	}
 	// The proxy fails: the MTA is not reloaded.
 	dir, log = fakeBin(t, zimbra(map[string]string{"zmproxyctl": "echo nginx: failed; exit 1"}))
-	resp, _ = serve(t, relance(dir), map[string]string{"geste": GestureReload})
+	resp, _ = serve(t, relance(dir), map[string]string{"gesture": GestureReload})
 	if resp.OK || !strings.Contains(resp.Error, "code 1") || !strings.Contains(resp.Error, "the MTA was not reloaded") ||
 		len(resp.Steps) != 1 || resp.Steps[0].Output != "nginx: failed" {
 		t.Fatalf("réponse %+v", resp)
@@ -205,9 +205,30 @@ func TestReload(t *testing.T) {
 	}
 	// sudo asks for a password: -n makes it fail at once, and the gesture says so.
 	dir, _ = fakeBin(t, zimbra(map[string]string{"sudo": "echo 'sudo: a password is required' >&2; exit 1"}))
-	resp, _ = serve(t, relance(dir), map[string]string{"geste": GestureReload})
+	resp, _ = serve(t, relance(dir), map[string]string{"gesture": GestureReload})
 	if resp.OK || !strings.HasPrefix(resp.Error, "Reloading the MTA failed (\""+postfixReload+"\", code 1)") ||
 		len(resp.Steps) != 2 || resp.Steps[1].Output != "sudo: a password is required" {
+		t.Fatalf("réponse %+v", resp)
+	}
+}
+
+// On the product's Zimbra, sudoers grants zimbra the wrapper zmpostfix and not Postfix: the reload goes through it, and "sudo -n postfix
+// reload" would be refused (the MTA would keep serving the old certificate). Without the wrapper (stock Zimbra), Postfix's own command.
+func TestReloadUsesTheWrapperOfTheProduct(t *testing.T) {
+	dir, log := fakeBin(t, zimbra(map[string]string{"zmpostfix": "exit 0"}))
+	resp, _ := serve(t, relance(dir), map[string]string{"gesture": GestureReload})
+	want := "sudo -n " + filepath.Join(dir, "zmpostfix") + " reload"
+	if !resp.OK || len(resp.Steps) != 2 || resp.Steps[1].Command != want {
+		t.Fatalf("réponse %+v, attendu l'étape %q", resp, want)
+	}
+	// Nothing else ran: the proxy's reload, then sudo with the wrapper.
+	if got := calls(t, log); len(got) < 2 || got[1] != want {
+		t.Errorf("commandes %q", got)
+	}
+	// The wrapper refuses (its own checks): the answer says it, as for any step.
+	dir, _ = fakeBin(t, zimbra(map[string]string{"zmpostfix": "echo 'zmpostfix: REFUSED' >&2; exit 1", "sudo": "exec \"$2\" \"$3\""}))
+	resp, _ = serve(t, relance(dir), map[string]string{"gesture": GestureReload})
+	if resp.OK || !strings.Contains(resp.Error, "Reloading the MTA failed") || len(resp.Steps) != 2 {
 		t.Fatalf("réponse %+v", resp)
 	}
 }
@@ -220,21 +241,21 @@ func TestSets(t *testing.T) {
 		g   *Gestures
 		req string
 	}{
-		{relance(dir), `{"geste":"demande","noms":["mail.example.org"]}`},
-		{relance(dir), `{"geste":"demande"}`},
-		{relance(dir), `{"geste":"redemarrer","noms":[]}`},
-		{relance(dir), `{"geste":"recharger","taille":2048}`},
-		{relance(dir), `{"geste":"recharger","autre":1}`},
-		{relance(dir), `{"geste":""}`},
-		{relance(dir), `{"geste":"deployer"}`},
-		{relance(dir), `{"geste":"revenir"}`},
-		{relance(dir), `{"geste":"etat"}`},
-		{relance(dir), `{"geste":"auto-signe"}`},
-		{relance(dir), `{"geste":"domaines"}`},
-		{&Gestures{Set: SetGestures, Store: newStore(t), Bin: dir}, `{"geste":"redemarrer"}`},
-		{&Gestures{Set: SetGestures, Store: newStore(t), Bin: dir}, `{"geste":"recharger"}`},
-		{&Gestures{Bin: dir}, `{"geste":"recharger"}`},
-		{&Gestures{Set: "autre", Bin: dir}, `{"geste":"recharger"}`},
+		{relance(dir), `{"gesture":"request","names":["mail.example.org"]}`},
+		{relance(dir), `{"gesture":"request"}`},
+		{relance(dir), `{"gesture":"restart","names":[]}`},
+		{relance(dir), `{"gesture":"reload","key_bits":2048}`},
+		{relance(dir), `{"gesture":"reload","autre":1}`},
+		{relance(dir), `{"gesture":""}`},
+		{relance(dir), `{"gesture":"deploy"}`},
+		{relance(dir), `{"gesture":"revert"}`},
+		{relance(dir), `{"gesture":"state"}`},
+		{relance(dir), `{"gesture":"self-signed"}`},
+		{relance(dir), `{"gesture":"domains"}`},
+		{&Gestures{Set: SetGestures, Store: newStore(t), Bin: dir}, `{"gesture":"restart"}`},
+		{&Gestures{Set: SetGestures, Store: newStore(t), Bin: dir}, `{"gesture":"reload"}`},
+		{&Gestures{Bin: dir}, `{"gesture":"reload"}`},
+		{&Gestures{Set: "autre", Bin: dir}, `{"gesture":"reload"}`},
 	}
 	for _, r := range refused {
 		resp, _ := serve(t, r.g, r.req)
@@ -263,7 +284,7 @@ func TestSets(t *testing.T) {
 	if g := relance(dir); g.Store != nil {
 		t.Fatal("magasin")
 	}
-	if resp, _ := serve(t, relance(dir), `{"geste":"recharger"}`); !resp.OK {
+	if resp, _ := serve(t, relance(dir), `{"gesture":"reload"}`); !resp.OK {
 		t.Errorf("recharger : %+v", resp)
 	}
 }
@@ -272,7 +293,7 @@ func TestSets(t *testing.T) {
 func TestOutputHeld(t *testing.T) {
 	dir, _ := fakeBin(t, zimbra(map[string]string{"zmproxyctl": "sleep 3 &\necho rechargé\nexit 0"}))
 	start := time.Now()
-	resp, _ := serve(t, relance(dir), map[string]string{"geste": GestureReload})
+	resp, _ := serve(t, relance(dir), map[string]string{"gesture": GestureReload})
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("geste rendu en %v", d)
 	}
@@ -287,7 +308,7 @@ func TestBound(t *testing.T) {
 	g := relance(dir)
 	g.bounds = map[string]time.Duration{GestureRestart: 300 * time.Millisecond}
 	start := time.Now()
-	resp, _ := serve(t, g, map[string]string{"geste": GestureRestart})
+	resp, _ := serve(t, g, map[string]string{"gesture": GestureRestart})
 	if d := time.Since(start); d > 3*time.Second {
 		t.Errorf("geste rendu en %v", d)
 	}
@@ -304,7 +325,7 @@ func TestBound(t *testing.T) {
 
 func TestNotStarted(t *testing.T) {
 	g := relance(t.TempDir())
-	resp, _ := serve(t, g, map[string]string{"geste": GestureReload})
+	resp, _ := serve(t, g, map[string]string{"gesture": GestureReload})
 	if resp.OK || resp.Steps[0].Code != -1 || !strings.Contains(resp.Steps[0].Output, "[not started") {
 		t.Fatalf("réponse %+v", resp)
 	}

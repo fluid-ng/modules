@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // decl is one CSS declaration, lower case, escapes decoded, !important dropped: of the cascade of
@@ -418,7 +418,7 @@ func newDecl(prop, value string) (decl, bool) {
 		}
 	}
 	// A remote image loads or not, as the reader chooses: what the value says may apply or not.
-	return decl{prop: prop, value: value, filled: substitution(value), cond: web.LoadsRemote(value), weight: weight,
+	return decl{prop: prop, value: value, filled: substitution(value), cond: lecture.LoadsRemote(value), weight: weight,
 		schemed: schemed(value), system: systemOf(value), alias: alias}, true
 }
 

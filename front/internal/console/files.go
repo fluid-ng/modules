@@ -204,6 +204,7 @@ type queueView struct {
 	// Stuck: the server has said it reads this queue for longer than queueStuck, Minutes of it.
 	Stuck   bool
 	Minutes int
+	Here    hereView // read when Stuck: the server whose mailboxd is to restart
 }
 
 func (s *Server) queuePage(w http.ResponseWriter, r *http.Request, se *session) {
@@ -248,6 +249,9 @@ func (s *Server) queuePage(w http.ResponseWriter, r *http.Request, se *session) 
 	v := queueView{Server: server, Queue: queue, Label: lang(r).T(queueLabels[queue]), Page: p, Filter: f, FilterLabel: label,
 		Offset: offset, Prev: max(offset-queuePageSize, 0), Next: offset + queuePageSize, Fresh: s.fresh(se), Ops: queueOpsIn(lang(r)),
 		Stuck: reading > queueStuck, Minutes: int(reading / time.Minute)}
+	if v.Stuck {
+		v.Here = s.here(r.Context(), se)
+	}
 	for _, sf := range summaryFields {
 		if terms := p.Summary[sf.Field]; len(terms) > 0 {
 			v.Summary = append(v.Summary, summaryBlock{Field: sf.Field, Label: lang(r).T(sf.Label), Terms: terms[:min(len(terms), 5)]})

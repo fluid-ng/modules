@@ -1,0 +1,23 @@
+# Noms internes de l'agent des certificats et de la santé du webmail : l'ancien, le nouveau, une ligne par nom.
+# Genre, ancien, nouveau. Lu par le migrateur de la GA qui renomme les unités à la mise à jour ; une ligne « garde » est un nom qui ne bouge pas.
+unité	fluid-ng-admin-acme-defi.socket	fluid-ng-admin-acme-challenge.socket
+unité	fluid-ng-admin-acme-gestes.socket	fluid-ng-admin-acme-actions.socket
+unité	fluid-ng-admin-acme-gestes@.service	fluid-ng-admin-acme-actions@.service
+unité	fluid-ng-admin-acme-relance.socket	fluid-ng-admin-acme-renewal.socket
+unité	fluid-ng-admin-acme-relance@.service	fluid-ng-admin-acme-renewal@.service
+unité	fluid-ng-front-sante.socket	fluid-ng-front-health.socket
+répertoire d'exécution	/run/fluid-ng-admin-acme-gestes	/run/fluid-ng-admin-acme-actions
+socket	/run/fluid-ng-admin-acme/defi.sock	/run/fluid-ng-admin-acme/challenge.sock
+socket	/run/fluid-ng-admin-acme-gestes/gestes.sock	/run/fluid-ng-admin-acme-actions/actions.sock
+socket	/run/fluid-ng-admin-acme-gestes/relance.sock	/run/fluid-ng-admin-acme-actions/renewal.sock
+socket	/run/fluid-ng-front/sante.sock	/run/fluid-ng-front/health.sock
+descripteur	defi	challenge
+descripteur	sante	health
+binaire	fluid-ng-admin-acme-gestes	fluid-ng-admin-acme-actions
+option du binaire	-set gestes	-set actions
+option du binaire	-set relance	-set renewal
+garde	StateDirectory fluid-ng-admin-acme-gestes	StateDirectory fluid-ng-admin-acme-gestes
+garde	acme.conf (clés annuaire_production, annuaire_essai, racines lues sous les deux noms)	acme.conf
+garde	etat.json (la version 3 s'écrit au premier enregistrement ; etat.json.v2 garde la 2)	etat.json
+# À écrire par la recette du paquet : les fichiers qu'elle dépose et qui citent un socket ci-dessus (le relais du défi du proxy, sous ses deux noms .http.conf et .https.conf, vise challenge.sock), et le moment de leur réécriture : le nouveau socket écoute, le relais est réécrit, le proxy rechargé, puis l'ancien s'arrête.
+# Ordre : les sockets actions et renewal écoutent avant que l'agent redémarre. Le binaire des gestes change de nom, et l'agent ne va à gestes.sock que si actions.sock manque : une ancienne unité de gestes encore chargée, son binaire retiré par dpkg, ne lance plus rien.

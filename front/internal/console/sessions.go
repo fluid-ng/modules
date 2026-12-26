@@ -51,6 +51,7 @@ type sessionsView struct {
 	Lock          lockView
 	Sessions      []sessionRow
 	SessionsError *problem
+	Here          hereView
 }
 
 // ldapTime reads a generalized time of Zimbra, with or without its milliseconds.
@@ -124,7 +125,7 @@ func (s *Server) renderSessions(w http.ResponseWriter, r *http.Request, se *sess
 	ctx := r.Context()
 	a, err := s.dir.Account(ctx, name)
 	if err != nil {
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	v := sessionsView{Account: a, Domain: domainPart(a.Name), Self: a.ID == se.who.ID,
@@ -146,6 +147,7 @@ func (s *Server) renderSessions(w http.ResponseWriter, r *http.Request, se *sess
 		}
 	}
 	slices.SortStableFunc(v.Sessions, func(x, y sessionRow) int { return y.Accessed.Compare(x.Accessed) })
+	v.Here = s.here(ctx, se)
 	s.readRecord(r, se, "account.sessions.view", &Target{Type: "account", ID: a.ID, Name: a.Name})
 	s.render(w, r, se, status, "sessions", page{Section: "domaines", Title: "Sessions de " + a.Name, Problem: pb, Data: v})
 }
@@ -156,7 +158,7 @@ func (s *Server) unlock(w http.ResponseWriter, r *http.Request, se *session) {
 	ctx := r.Context()
 	a, err := s.dir.Account(ctx, r.PathValue("compte"))
 	if err != nil {
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	back := s.prefix + "/comptes/" + url.PathEscape(a.Name) + "/sessions"
@@ -199,7 +201,7 @@ func (s *Server) closeSessions(w http.ResponseWriter, r *http.Request, se *sessi
 	ctx := r.Context()
 	a, err := s.dir.Account(ctx, r.PathValue("compte"))
 	if err != nil {
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	back := s.prefix + "/comptes/" + url.PathEscape(a.Name) + "/sessions"

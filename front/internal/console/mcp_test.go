@@ -4,10 +4,12 @@ package console
 
 import (
 	"context"
+	"encoding/json"
 	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -510,5 +512,92 @@ func TestClosureMessageFollowsTheKindOfAccess(t *testing.T) {
 				t.Errorf("the message after the closure:\n%s", flash)
 			}
 		})
+	}
+}
+
+// orderGateway is the demonstration gateway as the real client is toward the console: each order it sends is told to the caller
+// before it goes (Caller.OnOrder), with an identifier, and a closure may say accounts remain.
+type orderGateway struct {
+	*gwadmin.Demo
+	n         int
+	remaining int
+}
+
+func (g *orderGateway) tell(c gwadmin.Caller, act string) error {
+	g.n++
+	if c.OnOrder == nil {
+		return nil
+	}
+	return c.OnOrder(act, "jti-"+strconv.Itoa(g.n))
+}
+
+func (g *orderGateway) List(ctx context.Context, c gwadmin.Caller) (wire.ListAnswer, error) {
+	if err := g.tell(c, "list"); err != nil {
+		return wire.ListAnswer{}, err
+	}
+	return g.Demo.List(ctx, c)
+}
+
+func (g *orderGateway) Door(ctx context.Context, c gwadmin.Caller, verb string, b wire.DoorBody) (wire.DoorAnswer, error) {
+	if err := g.tell(c, "door."+verb); err != nil {
+		return wire.DoorAnswer{}, &gwadmin.Error{Status: http.StatusServiceUnavailable, Code: gwadmin.CodeAudit}
+	}
+	a, err := g.Demo.Door(ctx, c, verb, b)
+	a.Remaining = g.remaining
+	return a, err
+}
+
+// A gesture is three lines of the console's journal under one identifier: the intention, the order (the gesture it is for, and the
+// identifier the gateway writes to its own lines), the result. A page that only reads writes no line of order.
+func TestMCPGestureIsThreeLinesUnderOneIdentifier(t *testing.T) {
+	h := newHarness(t)
+	h.signIn("admin@exemple.test")
+	g := &orderGateway{Demo: h.withGateway()}
+	h.server.UseGateway(g)
+	h.get("/ngadmin/mcp") // reads: the list is an order, and is not written
+	if strings.Contains(h.auditLines(), `"phase":"ordre"`) {
+		t.Fatalf("a page that lists writes a line of order:\n%s", h.auditLines())
+	}
+	path := "/ngadmin/mcp/domains/exemple.test/close"
+	if res, _ := h.post(path, h.mcpForm("/ngadmin/mcp", url.Values{"expected": {"2"}})); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("close: %d", res.StatusCode)
+	}
+	var phases []string
+	var id string
+	for _, l := range strings.Split(strings.TrimSpace(h.auditLines()), "\n") {
+		var e struct{ ID, Phase, Action, Detail string }
+		if err := json.Unmarshal([]byte(l), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Action != "mcp.domain.close" && e.Action != "mcp.order" {
+			continue
+		}
+		if id == "" {
+			id = e.ID
+		}
+		if e.ID != id {
+			t.Errorf("another identifier: %s / %s", e.ID, id)
+		}
+		phases = append(phases, e.Phase)
+		if e.Phase == "ordre" && !strings.HasPrefix(e.Detail, "door.close jti-") {
+			t.Errorf("the line of the order: %q", e.Detail)
+		}
+	}
+	if strings.Join(phases, ",") != "intention,ordre,resultat" {
+		t.Errorf("the lines of the gesture: %v\n%s", phases, h.auditLines())
+	}
+}
+
+// The closure says how many accounts it could not take again, in words, and the domain is closed all the same.
+func TestMCPCloseSaysWhatRemains(t *testing.T) {
+	h := newHarness(t)
+	h.signIn("admin@exemple.test")
+	g := &orderGateway{Demo: h.withGateway(), remaining: 3}
+	h.server.UseGateway(g)
+	if res, _ := h.post("/ngadmin/mcp/domains/exemple.test/close", h.mcpForm("/ngadmin/mcp", url.Values{"expected": {"2"}})); res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("close: %d", res.StatusCode)
+	}
+	if msg := h.lastFlash(t); !strings.Contains(msg, "3 comptes qui ont pu être renommés") || !strings.Contains(msg, "Fermez de nouveau le domaine") {
+		t.Errorf("the message does not say what remains: %s", msg)
 	}
 }

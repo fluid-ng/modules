@@ -1,23 +1,7 @@
 # French that stays, with its reason and its date: see attente_test.go. One line for each literal.
-internal/acme/agent.go	"droit"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acme/agent.go	"erreur"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acme/agent.go	"{\"raison\":\"etat\",\"message\":\"response impossible\"}"	answer of the agent protocol, carrying its French key: renamed in one block by	2026-12-09
 internal/acme/compte.go	"compte-"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acme/controles.go	"domaines"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acme/controles.go	"noms"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acme/controles.go	"noms"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acme/emission.go	"compte"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
 internal/acme/etatagent.go	"etat.json"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acme/journal.go	"erreur"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
 internal/acme/journal.go	"ligne"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acme/obtenir.go	"attente"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acme/obtenir.go	"avant"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acme/obtenir.go	"limite"	internal identifier of the agent: a gesture, a reason, a state, a file name of its state, renamed in one block by	2026-12-09
-internal/acmeadmin/acmeadmin.go	"compte"	internal identifier of the agent's protocol, renamed in one block by	2026-12-09
-internal/acmeadmin/acmeadmin.go	"droit"	internal identifier of the agent's protocol, renamed in one block by	2026-12-09
-internal/acmeadmin/acmeadmin.go	"injoignable"	internal identifier of the agent's protocol, renamed in one block by	2026-12-09
-internal/acmeadmin/acmeadmin.go	"limite"	internal identifier of the agent's protocol, renamed in one block by	2026-12-09
-internal/acmeadmin/acmeadmin.go	"noms"	internal identifier of the agent's protocol, renamed in one block by	2026-12-09
 internal/acmeadmin/demo.go	" : http-01 validé"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	" : il faut d'abord accepter les conditions"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	" : locale ok, publique ok ; autodiscover.exemple.test : locale ok, "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
@@ -34,17 +18,13 @@ internal/acmeadmin/demo.go	"25 ok ; 587 ok"	demo agent of the console: its answe
 internal/acmeadmin/demo.go	"3 noms gardés sur 3"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"443 ok ; 9071 écarté ; 993 ok ; 995 ok ; 465 ok ; 143 ok ; 110 ok ; "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"La ligne de zmprov qui n'est pas un domaine est écartée."	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo.go	"Le nom du serveur et un nom autodiscover par domaine sont proposés d'office."	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
+internal/acmeadmin/demo.go	"Le nom du serveur, un nom autodiscover et un nom autoconfig par domaine sont proposés d'office."	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"attendent la fenêtre"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo.go	"attente"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo.go	"attente"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"aucun compte n'est "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo.go	"avant"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"clé en attente 6c1e0a9b2d4f4e8a9c3b5d7f1a2c4e6b"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"compté pour la limite du § 6.4"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"contact %q : une seule adresse, sans nom"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"demande de contrôles hors des bornes de l'agent"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo.go	"domaines"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"déployé "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"déployé ; le jeu en service est gardé comme précédent : "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"déployé, rechargé et servi sur les ports du rechargement ; LDAP et mailboxd "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
@@ -55,7 +35,6 @@ internal/acmeadmin/demo.go	"il manque le droit "	demo agent of the console: its 
 internal/acmeadmin/demo.go	"le droit "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"les conditions ont changé depuis leur affichage : il faut accepter celles du moment, "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"ne pointe pas sur ce serveur : la vue publique donne 198.51.100.7, le serveur a 192.0.2.10"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo.go	"noms"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"publique ok ; webmail.exemple.test : locale ok, publique ok"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"qui entrent : 2, qui sortent : 0"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo.go	"redémarrage de LDAP et de mailboxd laissé à la fenêtre du "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
@@ -71,10 +50,7 @@ internal/acmeadmin/demo_commande.go	"%d noms choisis : de 1 à %d"	demo agent of
 internal/acmeadmin/demo_commande.go	"2 certificats jusqu'à la racine"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_commande.go	"443 ok ; 993 ok ; 995 ok ; 465 ok ; 143 ok ; 110 ok ; 25 ok ; 587 ok"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_commande.go	"action inconnue : "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_commande.go	"attente"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_commande.go	"attente"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_commande.go	"aucun compte "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_commande.go	"avant"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_commande.go	"ce récapitulatif "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_commande.go	"clé en attente "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_commande.go	"compté pour la limite du § 6.4"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
@@ -118,14 +94,6 @@ internal/acmeadmin/demo_poser.go	",OU=Zimbra Collaboration Server"	demo agent of
 internal/acmeadmin/demo_poser.go	"LDAP et mailboxd redémarrés : ils servent le certificat déployé"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_poser.go	"LDAP et mailboxd servent déjà le déployé : rien n'attend la fenêtre"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_poser.go	"action inconnue : "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_poser.go	"attente"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_poser.go	"attente"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_poser.go	"attente"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_poser.go	"attente"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_poser.go	"avant"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_poser.go	"avant"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_poser.go	"avant"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmeadmin/demo_poser.go	"avant"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_poser.go	"dans moins de 7 jours"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_poser.go	"demande illisible : un objet vide attendu"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_poser.go	"demande illisible pour %s"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
@@ -163,7 +131,6 @@ internal/acmeadmin/demo_poser.go	"« %s » est donné deux fois"	demo agent of t
 internal/acmeadmin/demo_poser.go	"« Maintenant », à la demande de la console"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_retirer.go	" ; rien n'est fait"	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
 internal/acmeadmin/demo_retirer.go	"les noms du certificat déployé ne vont pas à un auto-signé : "	demo agent of the console: its answers are French data, like the demo corpus	2026-12-09
-internal/acmegestes/acmegestes.go	"domaines"	name of a file or directory of the gestures' store, or of a gesture: internal identifier, renamed in one block with a migration of the store	2026-12-09
 internal/acmegestes/autosigne.go	" Its copy stays in the gestures store, under retour/, until the next self-signed one."	names the store's directory retour/: internal identifier, renamed in one block by	2026-12-09
 internal/acmegestes/autosigne.go	"retour"	name of a file or directory of the gestures' store, or of a gesture: internal identifier, renamed in one block with a migration of the store	2026-12-09
 internal/acmegestes/deploiement.go	"-certificat.pem"	name of a file or directory of the gestures' store, or of a gesture: internal identifier, renamed in one block with a migration of the store	2026-12-09
@@ -256,7 +223,6 @@ internal/admin/demo/supervision.go	"mx.ancien-hebergeur.test"	demo directory of 
 internal/auditchain/auditchain.go	"journal.reprise"	former name of journal.resume, read by the verifier: the logs already written hold it	2026-12-09
 internal/console/lang.go	"domaines"	menu section identifier of the account and domain pages, never shown: shared with the console pages that wait for their translation, renamed with them	2026-12-09
 internal/console/lang.go	"erreur"	name of the error page template, an identifier never shown: shared with the console pages that wait for their translation, renamed with them	2026-12-09
-internal/console/letsencrypt.go	"attente"	name of a step of the agent, a word it writes to its journal and its state, an identifier: renamed with the agent's other words in one block by	2026-12-12
 internal/console/letsencrypt.go	"certificat-letsencrypt"	name of a console page template, of a section or of a block of the page, an identifier never shown: renamed with the pages in one block by	2026-12-12
 internal/console/letsencrypt.go	"certificat-letsencrypt"	name of a console page template, of a section or of a block of the page, an identifier never shown: renamed with the pages in one block by	2026-12-12
 internal/console/letsencrypt.go	"certificats"	name of a console page template, of a section or of a block of the page, an identifier never shown: renamed with the pages in one block by	2026-12-12
@@ -292,6 +258,11 @@ internal/console/letsencrypt_compte.go	"noms_proposes"	name of a form field or o
 internal/console/letsencrypt_compte.go	"taille"	name of a form field or of a value the agent exchanges, an identifier never shown: renamed in one block by	2026-12-12
 internal/console/letsencrypt_mode.go	"certificats"	name of a console page template, of a section or of a block of the page, an identifier never shown: renamed with the pages in one block by	2026-12-12
 internal/console/letsencrypt_mode.go	"certificats"	name of a console page template, of a section or of a block of the page, an identifier never shown: renamed with the pages in one block by	2026-12-12
+internal/console/letsencrypt_parcours.go	"certificat-letsencrypt-obtenir"	name of a console page template, of a section or of a block of the page, an identifier never shown	2026-12-26
+internal/console/letsencrypt_parcours.go	"certificats"	name of a console page template, of a section or of a block of the page, an identifier never shown	2026-12-26
+internal/console/letsencrypt_parcours.go	"certificats"	name of a console page template, of a section or of a block of the page, an identifier never shown	2026-12-26
+internal/console/letsencrypt_parcours.go	"noms"	name of a form field or of a value the agent exchanges, an identifier never shown	2026-12-26
+internal/console/letsencrypt_parcours.go	"taille"	name of a form field or of a value the agent exchanges, an identifier never shown	2026-12-26
 internal/console/letsencrypt_poser.go	"certificats"	name of a console page template, of a section or of a block of the page, an identifier never shown: renamed with the pages in one block by	2026-12-12
 internal/console/letsencrypt_poser.go	"certificats"	name of a console page template, of a section or of a block of the page, an identifier never shown: renamed with the pages in one block by	2026-12-12
 internal/console/letsencrypt_poser.go	"certificats"	name of a console page template, of a section or of a block of the page, an identifier never shown: renamed with the pages in one block by	2026-12-12
@@ -488,8 +459,6 @@ internal/console/pages.go	"domaines"	name of a console page template, of a secti
 internal/console/pages.go	"domaines"	name of a console page template, of a section or of a form field, an identifier never shown: renamed with the pages in one block by	2026-12-12
 internal/console/pages.go	"domaines"	name of a console page template, of a section or of a form field, an identifier never shown: renamed with the pages in one block by	2026-12-12
 internal/console/pages.go	"domaines"	name of a console page template, of a section or of a form field, an identifier never shown: renamed with the pages in one block by	2026-12-12
-internal/console/pages.go	"domaines"	name of a console page template, of a section or of a form field, an identifier never shown: renamed with the pages in one block by	2026-12-12
-internal/console/pages.go	"erreur"	name of a console page template, of a section or of a form field, an identifier never shown: renamed with the pages in one block by	2026-12-12
 internal/console/pages.go	"heure"	name of a template function, an identifier never shown: renamed with the pages in one block by	2026-12-12
 internal/console/pages.go	"nom"	name of a console page template, of a section or of a form field, an identifier never shown: renamed with the pages in one block by	2026-12-12
 internal/console/pages.go	"nouveau-compte"	name of a console page template, of a section or of a form field, an identifier never shown: renamed with the pages in one block by	2026-12-12
@@ -1425,13 +1394,13 @@ internal/web/aide.go	"à:"	example of a search operator of the help, written in 
 internal/web/aide.go	"à:compta"	example of a search operator of the help, written in French as Classic does, with its English twin: shown as an example, and sent to the search as it stands	2026-12-11
 internal/web/aide.go	"étiquette:"	example of a search operator of the help, written in French as Classic does, with its English twin: shown as an example, and sent to the search as it stands	2026-12-11
 internal/web/aide.go	"étiquette:Finance"	example of a search operator of the help, written in French as Classic does, with its English twin: shown as an example, and sent to the search as it stands	2026-12-11
-internal/web/cite.go	"(?i)(a\\s+écrit|wrote)\\s*:\\s*$"	pattern that reads the words of the quote and forward lines people write, French and English: reads a text, shows nothing	2026-12-11
-internal/web/cite.go	"(?i)(mail transféré|message transféré|forwarded message)"	pattern that reads the words of the quote and forward lines people write, French and English: reads a text, shows nothing	2026-12-11
-internal/web/cliquables.go	"août"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
-internal/web/cliquables.go	"décembre"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
-internal/web/cliquables.go	"février"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
-internal/web/liens.go	"(«<[\"' "	typographic characters trimmed around an address: never shown	2026-12-11
-internal/web/liens.go	".,;:!?)»>]\"'… "	typographic characters trimmed around an address: never shown	2026-12-11
+internal/lecture/cite.go	"(?i)(a\\s+écrit|wrote)\\s*:\\s*$"	pattern that reads the words of the quote and forward lines people write, French and English: reads a text, shows nothing	2026-12-11
+internal/lecture/cite.go	"(?i)(mail transféré|message transféré|forwarded message)"	pattern that reads the words of the quote and forward lines people write, French and English: reads a text, shows nothing	2026-12-11
+internal/lecture/cliquables.go	"août"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
+internal/lecture/cliquables.go	"décembre"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
+internal/lecture/cliquables.go	"février"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
+internal/lecture/liens.go	"(«<[\"' "	typographic characters trimmed around an address: never shown	2026-12-11
+internal/lecture/liens.go	".,;:!?)»>]\"'… "	typographic characters trimmed around an address: never shown	2026-12-11
 internal/web/outils.go	"Sans Serif"	font name or font family of the composer, Classic's own: CSS values, the same in every language	2026-12-11
 internal/web/outils.go	"arial black, avant garde"	font name or font family of the composer, Classic's own: CSS values, the same in every language	2026-12-11
 internal/web/outils.go	"arial, helvetica, sans-serif"	font name or font family of the composer, Classic's own: CSS values, the same in every language	2026-12-11
@@ -1446,9 +1415,9 @@ internal/web/police.go	"arial, helvetica, sans-serif"	font family of the compose
 internal/web/plafonds.go	"compte "	key of a limiter, built from the account's name: an identifier, never shown	2026-12-11
 internal/web/plafonds.go	"jeton "	key of a limiter, built from the session's token: an identifier, never shown	2026-12-11
 internal/web/zone.go	"<!doctype html>\n<html lang=\"{{lang}}\"><head><meta charset=\"utf-8\"><title>Message</title><style>\n:root { color-scheme: light; color: #16161B; --lien: #3B5BDB; --trait: #E4E4EA; --cite: #555561; }\n@media (prefers-color-scheme: dark) {\n  :root:not([data-theme=\"light\"]) { color-scheme: dark; color: #EDEDF1; --lien: #8EA2FF; --trait: #2A2A32; --cite: #B0B0BB; }\n}\n:root[data-theme=\"dark\"] { color-scheme: dark; color: #EDEDF1; --lien: #8EA2FF; --trait: #2A2A32; --cite: #B0B0BB; }\nhtml, body { margin: 0; background: transparent; }\nbody { min-height: 100vh; box-sizing: border-box; padding: 0 0 24px; outline: none; overflow-wrap: anywhere;\n  font: 15px/1.65 Inter, system-ui, -apple-system, \"Segoe UI\", sans-serif; }\np { margin: 0 0 12px; }\nblockquote:not([style*=\"border: none\"]) { margin: 0 0 0 4px; padding-left: 12px; border-left: 3px solid var(--trait); color: var(--cite); } /* a quote, not an indent */\na { color: var(--lien); }\nimg { max-width: 100%; height: auto; }\nimg.r-image-envoi { opacity: .45; } /* on its way to the server: shown, not yet part of the message */\n.signature { color: var(--cite); font-size: 14px; border-top: 1px solid var(--trait); padding-top: 12px; margin-top: 12px; }\n</style></head>\n<body class=\"zone\" contenteditable=\"true\" role=\"textbox\" aria-multiline=\"true\" aria-label=\"Message\" spellcheck=\"true\"></body></html>\n"	document of the composer's editing frame: its CSS names (--lien, --trait, --cite) are identifiers, never shown	2026-12-11
-internal/web/cliquables.go	" .-/\u00a0:"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
-internal/web/cliquables.go	"(?i)^[ \\x{A0}]*,?[ \\x{A0}]*(?:(?:à|a|vers|at)[ \\x{A0}]+)?([01]?\\d|2[0-3])(?:[ \\x{A0}]?h(?:eures?)?(?:[ \\x{A0}]?([0-5]\\d))?|:([0-5]\\d))\\b"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
-internal/web/cliquables.go	"(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre|january|february|march|april|may|june|july|august|september|october|november|december)\\b(?:[ \\x{A0}]+(\\d{4})\\b)?"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
+internal/lecture/cliquables.go	" .-/\u00a0:"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
+internal/lecture/cliquables.go	"(?i)^[ \\x{A0}]*,?[ \\x{A0}]*(?:(?:à|a|vers|at)[ \\x{A0}]+)?([01]?\\d|2[0-3])(?:[ \\x{A0}]?h(?:eures?)?(?:[ \\x{A0}]?([0-5]\\d))?|:([0-5]\\d))\\b"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
+internal/lecture/cliquables.go	"(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre|january|february|march|april|may|june|july|august|september|october|november|december)\\b(?:[ \\x{A0}]+(\\d{4})\\b)?"	pattern or table that reads the dates people write, French and English: reads a text, shows nothing	2026-12-11
 internal/demo/demo.go	"<html><head><style>body{background:#fff}</style><script>alert('piège')</script></head>\n<body><table width=\"100%\" style=\"font-family: Georgia, serif; color: #1f2937\">\n<tr><td style=\"padding: 16px; background-color: #eef2ff\"><h1 style=\"margin: 0; font-size: 22px\">Lettre d’information — novembre</h1></td></tr>\n<tr><td style=\"padding: 16px\">\n<p>Bonjour,</p>\n<p>Au programme ce mois-ci : la <b>nouvelle convention</b> de remplacement, le calendrier des formations et le bilan de l’assemblée générale.</p>\n<p>Prochaine réunion du bureau : le 28 novembre à 18 h. Une question ? Le secrétariat répond au 01 23 45 67 89.</p>\n<p><img src=\"https://images.exemple.fr/bandeau.jpg\" alt=\"Bandeau de la lettre\" width=\"560\" onerror=\"alert(1)\"></p>\n<p><img src=\"cid:logo@exemple\" alt=\"Logo de la fédération\" width=\"160\"></p>\n<p>Le site de la fédération : <a href=\"https://exemple.us1.list-manage.com/track/click?u=4f2a9c&amp;id=91c3e0\">www.exemple.fr</a>. Pour renouveler votre adhésion, connectez-vous sur <a href=\"https://exemple-adhesion.net/connexion\">www.exemple.fr/adherents</a>.</p>\n<p><a href=\"https://exemple-adhesion.net/paiement\" title=\"https://www.exemple.fr/paiement\">Régler la cotisation</a></p>\n<p><a href=\"https://www.exemple.fr/lettre/novembre\">Lire la lettre en ligne</a> · <a href=\"javascript:alert(2)\">Se désinscrire</a></p>\n</td></tr></table><img src=\"https://lettre.exemple.fr/o/7c1e2a.gif\" width=\"1\" height=\"1\" border=\"0\" style=\"height:1px !important;width:1px !important\" alt=\"\"></body></html>"	sample content of the demonstration store (a mail, a PDF): data the tests read, not a text of the page	2026-12-11
 internal/demo/demo.go	"BT /F1 22 Tf 72 760 Td (Pi\\350ce jointe de d\\351monstration) Tj 0 -34 Td /F1 14 Tf (%s) Tj ET"	sample content of the demonstration store (a mail, a PDF): data the tests read, not a text of the page	2026-12-11
 internal/mail/blocs.go	"(?i)^\\s*(envoyé|sent|date)\\s*:"	pattern that reads the quote, forward and header lines people write, French and English: reads a text, shows nothing	2026-12-11
@@ -1532,15 +1501,8 @@ internal/marque/marque.go	"</span><span class=\"nom\" role=\"img\" aria-label=\"
 internal/office/office.go	"aperçu"	prefix of a key the front gives the document server, part of an identifier: never shown	2026-12-11
 cmd/fluid-ng-gateway/serve.go	"; the day's bytes of each grant start again from zero"	English text: "zero" is the English word, the catalogue translates it as a French one	2026-12-12
 cmd/fluid-ng-gateway/serve.go	"mcp: daily byte counts start from zero at this start"	English text: "zero" is the English word, the catalogue translates it as a French one	2026-12-12
-internal/acme/automatique.go	"the demande gesture did not leave, and the state is not written: the attempt stays counted: "	English text that names a French gesture or setting of the agent: an identifier, renamed in one block by	2026-12-12
-internal/acme/automatique.go	"the demande gesture did not leave: the attempt is not counted"	English text that names a French gesture or setting of the agent: an identifier, renamed in one block by	2026-12-12
 internal/acme/automatique.go	"the new certificate is deployed and recorded, its failures at zero"	English text: "zero" is the English word, the catalogue translates it as a French one	2026-12-12
-internal/acme/compte.go	"acme.conf: annuaire_production and annuaire_essai are required"	English text that names a French gesture or setting of the agent: an identifier, renamed in one block by	2026-12-12
-internal/acme/compte.go	"environment %q: production or essai"	English text that names a French gesture or setting of the agent: an identifier, renamed in one block by	2026-12-12
 internal/acme/noms.go	"no A or AAAA address"	English text: AAAA is the type of a DNS record, a word of the catalogue only through the date layout AAAA-MM-JJ	2026-12-12
-internal/acme/obtenir.go	"the demande gesture returned neither the id of a pending key, nor its CSR"	English text that names a French gesture or setting of the agent: an identifier, renamed in one block by	2026-12-12
-internal/acme/obtenir.go	"the deployer gesture says it deployed %.64q, not the certificate obtained"	English text that names a French gesture or setting of the agent: an identifier, renamed in one block by	2026-12-12
-internal/acme/poser.go	"the revenir gesture says it put back %.64q, not the "	English text that names a French gesture or setting of the agent: an identifier, renamed in one block by	2026-12-12
 internal/acme/verification.go	"element 0x%02x, 0x%02x expected"	English text: "element" is an English word	2026-12-12
 internal/acme/verification.go	"element of %d bytes, at most %d"	English text: "element" is an English word	2026-12-12
 internal/acme/journal.go	"FLUIDNG_ACME_CERTIFICAT"	journald field name of the agent, renamed with the other field keys in one block by	2026-12-12
@@ -1598,7 +1560,6 @@ internal/modeltext/style.go	"auto auto"	CSS value read by the text model: a keyw
 internal/modeltext/style.go	"lucida grande"	CSS value read by the text model: a keyword, not a word	2026-12-12
 internal/web/agenda.go	" ev-provisoire"	CSS class name of the page, an identifier	2026-12-12
 internal/web/avis.go	"event: courrier\ndata: "	name of a server-sent event, an identifier read by the page script	2026-12-12
-internal/web/partage.go	"web: no template corps"	English text of a developer error: "corps" names a template, an identifier	2026-12-12
 internal/web/static/redaction.js	"pj piece"	CSS class names of the page, identifiers	2026-12-12
 internal/web/static/redaction.js	"pj piece"	CSS class names of the page, identifiers	2026-12-12
 internal/web/static/visionneuse.js	"apercu-texte vis-texte"	CSS class names of the page, identifiers	2026-12-12
@@ -1624,7 +1585,9 @@ internal/console/templates/certificats.html	"sha256"	word compared in the templa
 internal/console/templates/certificats.html	"sha384"	word compared in the template (a module, a list, a filter, a state): an identifier, never shown	2026-12-12
 internal/console/templates/certificats.html	"sha512"	word compared in the template (a module, a list, a filter, a state): an identifier, never shown	2026-12-12
 internal/console/templates/certificats.html	"production"	word compared in the template (a module, a list, a filter, a state): an identifier, never shown	2026-12-12
+internal/console/templates/certificats.html	"production"	word compared in the template (a module, a list, a filter, a state): an identifier, never shown	2026-12-26
 internal/console/templates/certificats.html	"essai"	word compared in the template (a module, a list, a filter, a state): an identifier, never shown	2026-12-12
+internal/console/templates/certificats.html	"essai"	word compared in the template (a module, a list, a filter, a state): an identifier, never shown	2026-12-26
 internal/coreweb/compteinfo.go	"octets"	the resourceType of a quota in JMAP (RFC 9425), compared and never shown	2026-12-16
 internal/coreweb/recherche.go	"apres"	French search operator of the webmail's input vocabulary, or the French name of a system folder it understands: the core's search reads the same words as the Zimbra one; only these tables of recherche.go are exempted	2026-12-16
 internal/coreweb/recherche.go	"après"	French search operator of the webmail's input vocabulary, or the French name of a system folder it understands: the core's search reads the same words as the Zimbra one; only these tables of recherche.go are exempted	2026-12-16
@@ -1685,3 +1648,29 @@ internal/console2/role.go	"erreur"	name of the error page template, an identifie
 internal/console2/delegues.go	"compte"	name of a field of a form, an identifier never shown	2026-12-17
 internal/console2/templates/console2.html	"Restoring, the backup of the database, the keys of the server and of the backup, the first access of the store, and the endpoint, the bucket and the prefix of an access stay with the operator: see the README of the server, « La sauvegarde des messages » (the restoring) and « La sauvegarde de la base »."	names of two sections of the README, which is in French: quoted as it names them	2026-12-17
 internal/console2/templates/console2.html	"The endpoint, the bucket, the prefix and the first access of the store stay with the operator: see the README of the server, « Les commandes de la console »."	names of two sections of the README, which is in French: quoted as it names them	2026-12-17
+internal/sieverules/parse.go	"%w: a comment that does not end, line %d"	Sieve syntax (RFC 5228) or an internal error that no one reads: words that look French to the guard, not French	2026-12-22
+internal/sieverules/parse.go	"a command ends with ; or a block"	Sieve syntax (RFC 5228) or an internal error that no one reads: words that look French to the guard, not French	2026-12-22
+internal/sieverules/rules.go	" :comparator \"i;octet\""	Sieve syntax (RFC 5228) or an internal error that no one reads: words that look French to the guard, not French	2026-12-22
+internal/sieverules/rules.go	" :contains "	Sieve syntax (RFC 5228) or an internal error that no one reads: words that look French to the guard, not French	2026-12-22
+internal/sieverules/rules.go	" :domain"	Sieve syntax (RFC 5228) or an internal error that no one reads: words that look French to the guard, not French	2026-12-22
+internal/sieverules/rules.go	" :localpart"	Sieve syntax (RFC 5228) or an internal error that no one reads: words that look French to the guard, not French	2026-12-22
+internal/sieverules/rules.go	"body :text"	Sieve syntax (RFC 5228) or an internal error that no one reads: words that look French to the guard, not French	2026-12-22
+internal/sieverules/rules.go	"header :contains \"Content-Type\" \"report-type=disposition-notification\""	Sieve syntax (RFC 5228) or an internal error that no one reads: words that look French to the guard, not French	2026-12-22
+internal/sieverules/rules.go	"header :is \"Precedence\" \"bulk\""	Sieve syntax (RFC 5228) or an internal error that no one reads: words that look French to the guard, not French	2026-12-22
+internal/sieverules/rules.go	"fileinto :create "	Sieve syntax (RFC 5228) or an internal error that no one reads: words that look French to the guard, not French	2026-12-22
+internal/mail/reglages.go	"apres"	name of the form of a settings card, as the page sends it (a key, not a sentence): words that look French to the guard	2026-12-22
+internal/mail/reglages.go	"envoi"	name of the form of a settings card, as the page sends it (a key, not a sentence): words that look French to the guard	2026-12-22
+internal/mail/reglages.go	"liste"	name of the form of a settings card, as the page sends it (a key, not a sentence): words that look French to the guard	2026-12-22
+internal/web/templates/page.html	"liste"	name of the form of a settings card, as the page sends it (a key, not a sentence): words that look French to the guard	2026-12-22
+internal/acme/agent.go	"{\"reason\":\"state\",\"message\":\"response impossible\"}"	fixed answer of the agent when it cannot write an answer: names of the JSON, not a sentence	2026-12-22
+internal/acmewords/acmewords.go	"attente"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
+internal/acmewords/acmewords.go	"avant"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
+internal/acmewords/acmewords.go	"compte"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
+internal/acmewords/acmewords.go	"domaines"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
+internal/acmewords/acmewords.go	"droit"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
+internal/acmewords/acmewords.go	"erreur"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
+internal/acmewords/acmewords.go	"injoignable"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
+internal/acmewords/acmewords.go	"limite"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
+internal/acmewords/acmewords.go	"noms"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
+internal/acmewords/acmewords.go	"noms"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
+internal/dialect/dialect.go	"dialect: Unmarshal wants a pointer"	English message of the dialect package that the guard takes for French	2026-12-22

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -65,6 +66,8 @@ func TestPoint(t *testing.T) {
 		"autodiscover.example.net": {"192.0.2.10", "2001:db8::10"},
 		"autodiscover.example.com": {"192.0.2.99"},
 		"autodiscover.example.edu": {"192.0.2.10", "2001:db8::99"},
+		"autoconfig.example.org":   {"192.0.2.10"},
+		"autoconfig.example.net":   {"192.0.2.99"},
 		"webmail.example.org":      {"::ffff:192.0.2.10"},
 	}
 	cands := Candidates("mail.example.org",
@@ -83,6 +86,12 @@ func TestPoint(t *testing.T) {
 		"autodiscover.example.edu":   "2001:db8::99 is not an address",
 		"autodiscover.example.info":  "the name does not exist in the DNS",
 		"autodiscover.panne.example": "the DNS did not answer",
+		"autoconfig.example.org":     "",
+		"autoconfig.example.net":     "192.0.2.99 is not an address",
+		"autoconfig.example.com":     "the name does not exist in the DNS",
+		"autoconfig.example.edu":     "the name does not exist in the DNS",
+		"autoconfig.example.info":    "the name does not exist in the DNS",
+		"autoconfig.panne.example":   "the DNS did not answer",
 		"webmail.example.org":        "",
 		"*.example.org":              "without a wildcard",
 	}
@@ -103,7 +112,7 @@ func TestPoint(t *testing.T) {
 			t.Errorf("%s : gardé %v, raison %q, attendu %q", n.Name, n.Kept, n.Reason, w)
 		}
 	}
-	if k := Kept(got); k[0] != "mail.example.org" || len(k) != 4 {
+	if k := Kept(got); k[0] != "mail.example.org" || len(k) != 5 {
 		t.Errorf("gardés %v", k)
 	}
 	if _, err := internalRule(r).Point(context.Background(), Candidates("absent.example.org", nil, nil)); !errors.Is(err, ErrServerName) {
@@ -121,6 +130,7 @@ func TestPointBound(t *testing.T) {
 		d := fmt.Sprintf("d%d.example.org", i)
 		domains = append(domains, d)
 		r["autodiscover."+d] = []string{"192.0.2.10"}
+		r["autoconfig."+d] = []string{"192.0.2.10"}
 	}
 	res, err := internalRule(r).Point(context.Background(), Candidates("mail.example.org", domains, nil))
 	if err != nil {
@@ -293,5 +303,78 @@ func TestDirectoryDestinations(t *testing.T) {
 		if _, err := DirectoryDestinations(dir); err == nil {
 			t.Errorf("%s accepté", dir)
 		}
+	}
+}
+
+// The candidates of a domain are its autodiscover name and its autoconfig name (the address Thunderbird asks first, which must have a
+// valid certificate for that name): each by the same rule, so a name that does not point to the server is left out with its reason, and one
+// that does is kept.
+func TestCandidatesAutoconfig(t *testing.T) {
+	c := Candidates("mail.example.org", []string{"example.org", "example.net."}, []string{"Autoconfig.Example.Org"})
+	var names []string
+	for _, n := range c {
+		names = append(names, n.Name)
+	}
+	want := []string{"mail.example.org", "autodiscover.example.org", "autodiscover.example.net", "autoconfig.example.org", "autoconfig.example.net"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("candidats %v, attendu %v (un nom saisi garde sa place de nom saisi, avant les autoconfig, et n'est pas répété)", names, want)
+	}
+	r := fakeResolver{
+		"mail.example.org":         {"192.0.2.10"},
+		"autodiscover.example.org": {"192.0.2.10"},
+		"autoconfig.example.org":   {"192.0.2.10"},
+		"autoconfig.example.net":   {"192.0.2.99"},
+	}
+	res, err := internalRule(r).Point(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := Kept(res.Names); !slices.Equal(k, []string{"mail.example.org", "autodiscover.example.org", "autoconfig.example.org"}) {
+		t.Errorf("gardés %v", k)
+	}
+	if v := verdicts(res.Names)["autoconfig.example.net"]; v.Kept || !strings.Contains(v.Reason, "192.0.2.99 is not an address") {
+		t.Errorf("%+v", v)
+	}
+}
+
+// The order of the candidates decides who passes the bounds the names share. 60 domains whose two names point, and a name typed that points: the
+// certificate carried 62 names; the 100 are the server's, the 60 autodiscover names, the name typed, and the autoconfig names that fit (38); the
+// 22 last go out with « beyond 100 », and no name that a phone depends on goes out for them.
+func TestAutoconfigNamesTakeTheRoomThatIsLeft(t *testing.T) {
+	r := fakeResolver{"mail.example.org": {"192.0.2.10"}, "typed.example.org": {"192.0.2.10"}}
+	var domains []string
+	for i := range 60 {
+		d := fmt.Sprintf("d%d.example.org", i)
+		domains = append(domains, d)
+		r["autodiscover."+d] = []string{"192.0.2.10"}
+		r["autoconfig."+d] = []string{"192.0.2.10"}
+	}
+	res, err := internalRule(r).Point(context.Background(), Candidates("mail.example.org", domains, []string{"typed.example.org"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := Kept(res.Names)
+	if len(kept) != 100 {
+		t.Fatalf("%d noms gardés, attendu 100", len(kept))
+	}
+	count := func(prefix string) (n int) {
+		for _, k := range kept {
+			if strings.HasPrefix(k, prefix) {
+				n++
+			}
+		}
+		return n
+	}
+	if count("autodiscover.") != 60 || !slices.Contains(kept, "typed.example.org") || count("autoconfig.") != 38 {
+		t.Errorf("autodiscover %d, saisi %v, autoconfig %d", count("autodiscover."), slices.Contains(kept, "typed.example.org"), count("autoconfig."))
+	}
+	out := 0
+	for _, n := range res.Names {
+		if !n.Kept && strings.HasPrefix(n.Name, "autoconfig.") && strings.Contains(n.Reason, "beyond 100") {
+			out++
+		}
+	}
+	if out != 22 {
+		t.Errorf("%d autoconfig écartés par la borne, attendu 22", out)
 	}
 }

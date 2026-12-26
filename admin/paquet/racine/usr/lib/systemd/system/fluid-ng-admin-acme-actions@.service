@@ -1,0 +1,37 @@
+# fluid-ng-admin-acme-actions@: one instance per connection on actions.sock. It reads an operation from the agent,
+# does it as zimbra, answers on the connection, then exits. None of these operations restarts a daemon: the
+# default KillMode kills with the instance anything that would outlive it.
+#
+# The sandbox keeps only the options that let sudo and Zimbra's tools work (V6):
+# NoNewPrivileges, and any option that sets it, breaks sudo; MemoryDenyWriteExecute breaks Java;
+# ProtectSystem breaks postalias (docs/admin/certificats.md, § 3.3).
+[Unit]
+Description=fluid-ng-admin-acme: one action under zimbra
+ConditionPathExists=/opt/zimbra/bin/zmcertmgr
+# A finished instance, even failed, is unloaded: the instances do not pile up.
+CollectMode=inactive-or-failed
+
+[Service]
+Type=simple
+User=zimbra
+Group=zimbra
+ExecStart=/usr/lib/fluid-ng-admin/fluid-ng-admin-acme-actions -set actions
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# The Perl paths of zimbra's login shell, without which the MTA's tools do not restart.
+Environment=PERLLIB=/opt/zimbra/common/lib/perl5/x86_64-linux-gnu-thread-multi:/opt/zimbra/common/lib/perl5
+Environment=PERL5LIB=/opt/zimbra/common/lib/perl5/x86_64-linux-gnu-thread-multi:/opt/zimbra/common/lib/perl5
+# The store: the pending keys and the previous ones, to zimbra alone. It keeps the old name of this unit (gestes):
+# renamed, the directory would start empty on an upgrade, and the previous sets and the pending keys would be lost.
+StateDirectory=fluid-ng-admin-acme-gestes
+StateDirectoryMode=0700
+UMask=0027
+# Stopped during a deployment, the operation still does its rollback, 300 s at most.
+TimeoutStopSec=330s
+# The longest operation: 300 s, then 300 s of rollback. Beyond that, it is a fault of the binary.
+RuntimeMaxSec=660s
+ProtectHome=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+PrivateIPC=yes

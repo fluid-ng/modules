@@ -301,7 +301,7 @@ func TestIterative(t *testing.T) {
 	cases := []struct {
 		what    string
 		host    string
-		want    string // the addresses, "erreur", or "absent" when the name itself does not exist
+		want    string // the addresses, "error", or "absent" when the name itself does not exist
 		never   string // a server that must not be asked
 		network string
 	}{
@@ -314,20 +314,20 @@ func TestIterative(t *testing.T) {
 		{"un nom sans adresse (NODATA)", "texte.example.org", "", "", "ip"},
 		{"un serveur sans colle", "www.test", "198.51.100.100", "", "ip4"},
 		{"une colle hors de la zone refusée", "www.colle.org", "198.51.100.100", "198.51.100.66", "ip4"},
-		{"un serveur non public n'est pas joint", "www.priv", "erreur", "10.0.0.53", "ip4"},
+		{"un serveur non public n'est pas joint", "www.priv", "error", "10.0.0.53", "ip4"},
 		{"une réponse sans autorité", "www.sansautorite.org", "198.51.100.100", "", "ip4"},
 		{"un autre identifiant, une autre question", "www.menteur.org", "198.51.100.100", "", "ip4"},
 		{"une boucle de compression, un paquet trop grand", "www.illisible.org", "198.51.100.100", "", "ip4"},
 		{"une délégation qui remonte", "www.remonte.org", "198.51.100.100", "", "ip4"},
 		{"NXDOMAIN without authority", "www.nxdomain.org", "198.51.100.100", "", "ip4"},
 		{"tronquée, reprise en TCP", "www.tronque.org", "198.51.100.100", "", "ip4"},
-		{"alias en boucle", "boucle1.example.org", "erreur", "", "ip4"},
-		{"neuf alias", "c0.example.org", "erreur", "", "ip4"},
-		{"des alias d'une zone à l'autre, en boucle", "x0.example.org", "erreur", "", "ip4"},
-		{"quatre serveurs par famille au plus", "www.cinq.org", "erreur", "198.51.100.144", "ip4"},
+		{"alias en boucle", "boucle1.example.org", "error", "", "ip4"},
+		{"neuf alias", "c0.example.org", "error", "", "ip4"},
+		{"des alias d'une zone à l'autre, en boucle", "x0.example.org", "error", "", "ip4"},
+		{"quatre serveurs par famille au plus", "www.cinq.org", "error", "198.51.100.144", "ip4"},
 		{"IPv6 après quatre IPv4", "www.deux.org", "198.51.100.100", "", "ip4"},
-		{"un serveur dans sa zone sans colle", "www.sanscolle.org", "erreur", "", "ip4"},
-		{"deux zones aux serveurs l'un chez l'autre", "www.aboucle.org", "erreur", "", "ip4"},
+		{"un serveur dans sa zone sans colle", "www.sanscolle.org", "error", "", "ip4"},
+		{"deux zones aux serveurs l'un chez l'autre", "www.aboucle.org", "error", "", "ip4"},
 		{"un TLD aux serveurs hors de lui, avec la colle de la racine", "www.exemple.com", "198.51.100.100", "198.51.100.20", "ip4"},
 	}
 	for _, c := range cases {

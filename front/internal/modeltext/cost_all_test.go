@@ -11,7 +11,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // allocated is what fn allocates, in bytes.
@@ -111,7 +111,7 @@ func TestAllBudget(t *testing.T) {
 	// What all puts is counted before it is put: an element's, and a box generated before it.
 	for _, c := range []struct{ sheet, style string }{{"", "all:unset"}, {"p::before{all:unset;content:'x'}", ""}} {
 		x := newExtractor(context.Background(), MaxChars, &r, newBudgets(1))
-		body, _ := web.BodyOf("<style>" + c.sheet + "</style><p style=\"" + c.style + "\">x</p>")
+		body, _ := lecture.BodyOf("<style>" + c.sheet + "</style><p style=\"" + c.style + "\">x</p>")
 		x.sheets(documentOf(body))
 		*x.applies = len(allResets()) - 2
 		var el *html.Node

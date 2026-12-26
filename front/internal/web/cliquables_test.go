@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
 // detectionAt reads as a message of folder 2, conversation 3, dated ref.
-func detectionAt(ref time.Time) *detection {
-	return &detection{l: french, ref: ref, text: maxDetectedText, links: maxDetected, event: func(day, hour string) string {
+func detectionAt(ref time.Time) *lecture.Detection {
+	return &lecture.Detection{L: french, Ref: ref, Text: maxDetectedText, Links: maxDetected, Event: func(day, hour string) string {
 		if hour != "" {
 			return "rdv " + day + " " + hour
 		}
@@ -78,8 +79,8 @@ func TestDetected(t *testing.T) {
 		{november, "code 0612345678AB", ""},
 	} {
 		var got []string
-		for _, f := range detectionAt(c.ref).find(c.text) {
-			got = append(got, c.text[f.start:f.end]+"="+f.href)
+		for _, f := range detectionAt(c.ref).Find(c.text) {
+			got = append(got, c.text[f.Start:f.End]+"="+f.Href)
 		}
 		if g := strings.Join(got, " | "); g != c.want {
 			t.Errorf("%q : %q, attendu %q", c.text, g, c.want)
@@ -87,8 +88,8 @@ func TestDetected(t *testing.T) {
 	}
 	// Without an agenda, dates stay text.
 	d := detectionAt(november)
-	d.event = nil
-	if f := d.find("le 12/11/2026 au 06 12 34 56 78"); len(f) != 1 || f[0].href != "tel:0612345678" {
+	d.Event = nil
+	if f := d.Find("le 12/11/2026 au 06 12 34 56 78"); len(f) != 1 || f[0].Href != "tel:0612345678" {
 		t.Errorf("sans agenda : %v", f)
 	}
 }
@@ -98,7 +99,7 @@ func TestDetected(t *testing.T) {
 func TestLinkDetectedHTML(t *testing.T) {
 	propre := `<p title="06 12 34 56 78">Tél. 06 12 34 56 78</p><p><a href="https://exemple.fr/rappel" rel="nofollow noreferrer noopener">06 98 76 54 32</a></p>` +
 		`<p>Rendez-vous le <b>12/11/2026</b> à 14 h.</p>`
-	got := forReading(inFrench(), propre, mail.Highlight{}, detectionAt(time.Date(2026, 11, 10, 10, 0, 0, 0, paris)))
+	got := lecture.ForReading(inFrench(), propre, mail.Highlight{}, detectionAt(time.Date(2026, 11, 10, 10, 0, 0, 0, paris)))
 	for _, want := range []string{
 		`<p title="06 12 34 56 78">Tél. <a href="tel:0612345678" data-tel="" title="Appeler ce numéro">06 12 34 56 78</a></p>`,
 		`<a href="https://exemple.fr/rappel" rel="nofollow noreferrer noopener">06 98 76 54 32</a>`,
@@ -112,12 +113,12 @@ func TestLinkDetectedHTML(t *testing.T) {
 		t.Errorf("trois liens : %s", got)
 	}
 	// The search's words, marked in a link made here too.
-	if got := forReading(inFrench(), `<p>Tél. 06 12 34 56 78</p>`, mail.HighlightOf("34"), detectionAt(time.Now())); !strings.Contains(got,
+	if got := lecture.ForReading(inFrench(), `<p>Tél. 06 12 34 56 78</p>`, mail.HighlightOf("34"), detectionAt(time.Now())); !strings.Contains(got,
 		`<a href="tel:0612345678" data-tel="" title="Appeler ce numéro">06 12 <mark class="trouve">34</mark> 56 78</a>`) {
 		t.Errorf("recherche : %s", got)
 	}
 	// Nothing found: the body as it came.
-	if plain := `<p>Bonjour.</p>`; forReading(inFrench(), plain, mail.Highlight{}, detectionAt(time.Now())) != plain {
+	if plain := `<p>Bonjour.</p>`; lecture.ForReading(inFrench(), plain, mail.Highlight{}, detectionAt(time.Now())) != plain {
 		t.Error("rien de trouvé : le corps tel quel")
 	}
 }
@@ -125,8 +126,8 @@ func TestLinkDetectedHTML(t *testing.T) {
 // A calling link written by the mail: the sanitizing keeps its text and drops the link, whatever
 // its scheme; a number there is then called through tel: alone.
 func TestMailCallLinks(t *testing.T) {
-	propre, _ := clean(`<p><a href="tel:+33187654321">Rappel</a> · <a href="callto:0612345678">06 12 34 56 78</a> · <a href="sip:x@exemple.fr">sip</a></p>`, false)
-	got := forReading(inFrench(), propre, mail.Highlight{}, detectionAt(time.Now()))
+	propre, _ := lecture.Clean(`<p><a href="tel:+33187654321">Rappel</a> · <a href="callto:0612345678">06 12 34 56 78</a> · <a href="sip:x@exemple.fr">sip</a></p>`, false)
+	got := lecture.ForReading(inFrench(), propre, mail.Highlight{}, detectionAt(time.Now()))
 	if want := `<p>Rappel · <a href="tel:0612345678" data-tel="" title="Appeler ce numéro">06 12 34 56 78</a> · sip</p>`; got != want {
 		t.Errorf("%s\nattendu %s", got, want)
 	}
@@ -183,17 +184,17 @@ func TestEventFromDetectedDate(t *testing.T) {
 func TestDetectionBounded(t *testing.T) {
 	d := detectionAt(time.Now())
 	many := strings.Repeat("<p>06 12 34 56 78</p>", maxDetected+50)
-	if got := forReading(inFrench(), many, mail.Highlight{}, d); strings.Count(got, `data-tel`) != maxDetected {
+	if got := lecture.ForReading(inFrench(), many, mail.Highlight{}, d); strings.Count(got, `data-tel`) != maxDetected {
 		t.Errorf("%d liens", strings.Count(got, `data-tel`))
 	}
 	for _, far := range []string{"<p>" + strings.Repeat("x", maxDetectedText) + "</p><p>06 12 34 56 78</p>",
 		"<p>" + strings.Repeat("x", maxDetectedText) + " 06 12 34 56 78</p>"} {
-		if got := forReading(inFrench(), far, mail.Highlight{}, detectionAt(time.Now())); strings.Contains(got, "data-tel") {
+		if got := lecture.ForReading(inFrench(), far, mail.Highlight{}, detectionAt(time.Now())); strings.Contains(got, "data-tel") {
 			t.Error("au-delà de la borne : du texte")
 		}
 	}
 	within(t, "8 Mo de chiffres", 3*time.Second, func() {
-		forReading(inFrench(), "<p>"+strings.Repeat("0 1 2 3 4 5 6 7 8 9 12/11/", maxOriginalBody/26)+"</p>", mail.Highlight{}, detectionAt(time.Now()))
+		lecture.ForReading(inFrench(), "<p>"+strings.Repeat("0 1 2 3 4 5 6 7 8 9 12/11/", maxOriginalBody/26)+"</p>", mail.Highlight{}, detectionAt(time.Now()))
 	})
 }
 
@@ -204,15 +205,15 @@ func BenchmarkDetection(b *testing.B) {
 	body := strings.Repeat(line, maxOriginalBody/len(line))
 	for _, c := range []struct {
 		name string
-		d    func() *detection
+		d    func() *lecture.Detection
 	}{
-		{"sans", func() *detection { return nil }},
-		{"bornee", func() *detection { return detectionAt(time.Now()) }},
-		{"sans-borne", func() *detection { d := detectionAt(time.Now()); d.text, d.links = 1<<40, 1<<40; return d }},
+		{"sans", func() *lecture.Detection { return nil }},
+		{"bornee", func() *lecture.Detection { return detectionAt(time.Now()) }},
+		{"sans-borne", func() *lecture.Detection { d := detectionAt(time.Now()); d.Text, d.Links = 1<<40, 1<<40; return d }},
 	} {
 		b.Run(c.name, func(b *testing.B) {
 			for b.Loop() {
-				forReading(inFrench(), body, mail.Highlight{}, c.d())
+				lecture.ForReading(inFrench(), body, mail.Highlight{}, c.d())
 			}
 		})
 	}

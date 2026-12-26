@@ -23,17 +23,17 @@ import (
 const (
 	ActionControls = "certificate.acme.checks"
 
-	StepDomains = "domaines"
-	StepNames   = "noms"
-	StepProbes  = "sondes"
-	StepState   = "etat"
+	StepDomains = "domains"
+	StepNames   = "names"
+	StepProbes  = "probes"
+	StepState   = "state"
 )
 
 // The reasons of the controls, besides those of agent.go and emission.go.
 const (
-	ReasonNames  = "noms"   // the server's own name does not pass the rule: nothing can be ordered
+	ReasonNames  = "names"  // the server's own name does not pass the rule: nothing can be ordered
 	ReasonRoute  = "route"  // the local probe of the server's name failed: the route is missing
-	ReasonClosed = "fermee" // the console closed its request: the controls stop, and nobody reads why
+	ReasonClosed = "closed" // the console closed its request: the controls stop, and nobody reads why
 )
 
 // statusClosed is the status of a request its client closed, as nginx writes it.
@@ -97,39 +97,39 @@ func (v Views) isPublic(a netip.Addr) bool {
 
 // ControlsRequest is the body of POST /controles.
 type ControlsRequest struct {
-	Env string `json:"environnement"`
-	// Names are those the administrator typed, besides the server's and the autodiscover names.
-	Names []string `json:"noms"`
+	Env string `json:"environment" former:"environnement" vocab:"env"`
+	// Names are those the administrator typed, besides the server's, the autodiscover and the autoconfig names.
+	Names []string `json:"names" former:"noms"`
 	// KeyBits: 0 is 2048.
-	KeyBits int `json:"taille"`
+	KeyBits int `json:"key_bits" former:"taille"`
 }
 
 // Summary is what the controls give the console, before the second confirmation (§ 6.3).
 type Summary struct {
 	ID      string        `json:"id"`
-	Expires time.Time     `json:"expire"`
-	Env     string        `json:"environnement"`
-	KeyBits int           `json:"taille"`
-	Names   []SummaryName `json:"noms"`
+	Expires time.Time     `json:"expires" former:"expire"`
+	Env     string        `json:"environment" former:"environnement" vocab:"env"`
+	KeyBits int           `json:"key_bits" former:"taille"`
+	Names   []SummaryName `json:"names" former:"noms"`
 	// Notes are the sentences of the rule, in the order they arose.
 	Notes []string `json:"notes,omitempty"`
 	// Skipped: the lines of zmprov that are not a domain.
-	Skipped int `json:"lignes_ecartees,omitempty"`
+	Skipped int `json:"skipped,omitempty" former:"lignes_ecartees"`
 	// Limit: the proposed set has reached the limit of § 6.4, counted in production only.
-	Limit *Limit `json:"limite,omitempty"`
-	// State is what the gesture etat read: the commercial set, the certificate deployed, the
+	Limit *Limit `json:"limit,omitempty" former:"limite"`
+	// State is what the gesture state read: the commercial set, the certificate deployed, the
 	// previous sets.
-	State *acmegestes.State `json:"etat"`
+	State *acmegestes.State `json:"state" former:"etat"`
 	// Window, and the start of the next one, or of the one under way.
-	Window     Window    `json:"fenetre"`
-	NextWindow time.Time `json:"prochaine_fenetre"`
+	Window     Window    `json:"window" former:"fenetre"`
+	NextWindow time.Time `json:"next_window" former:"prochaine_fenetre"`
 	// ServedUntil: the end of the certificate LDAP and mailboxd still serve, when known. NowFirst:
 	// it ends before the next window, and "now" is offered first.
-	ServedUntil time.Time `json:"servi_jusqu_au,omitzero"`
-	NowFirst    bool      `json:"maintenant_d_abord"`
+	ServedUntil time.Time `json:"served_until,omitzero" former:"servi_jusqu_au"`
+	NowFirst    bool      `json:"now_first" former:"maintenant_d_abord"`
 	// Changes: the names that change against the certificate deployed, for a renewal (§ 6.4);
 	// nil when nothing is deployed.
-	Changes *Changes `json:"changements,omitempty"`
+	Changes *Changes `json:"changes,omitempty" former:"changements"`
 	// own: the candidates of the server and of the domains, without the names typed, for the
 	// renewal of a record taken over from version 1 (§ 3.2).
 	own []string
@@ -138,12 +138,12 @@ type Summary struct {
 // Changes are the names that change against the certificate deployed, without case.
 type Changes struct {
 	// In: the names proposed that the certificate deployed does not carry.
-	In []string `json:"entrent,omitempty"`
+	In []string `json:"entering,omitempty" former:"entrent"`
 	// Out: the names of the certificate deployed that are not proposed.
-	Out []string `json:"sortent,omitempty"`
+	Out []string `json:"leaving,omitempty" former:"sortent"`
 	// Partial: etat counts names it does not list (past MaxNames); what goes in and out is then not
 	// all known.
-	Partial bool `json:"incomplet,omitempty"`
+	Partial bool `json:"incomplete,omitempty" former:"incomplet"`
 }
 
 // changesOf compares the names proposed, in lower case, to those of the certificate deployed.
@@ -175,32 +175,32 @@ func changesOf(d *acmegestes.CertInfo, proposed []string) *Changes {
 
 // SummaryName is one candidate name.
 type SummaryName struct {
-	Name string `json:"nom"`
+	Name string `json:"name" former:"nom"`
 	// Proposed: the name passed the rule and its local probe, and may be chosen.
-	Proposed bool   `json:"propose"`
-	Reason   string `json:"raison,omitempty"`
-	View     View   `json:"vue,omitempty"`
+	Proposed bool   `json:"proposed" former:"propose"`
+	Reason   string `json:"reason,omitempty" former:"raison"`
+	View     View   `json:"view,omitempty" former:"vue"`
 	// Public and Internal are what each view gave.
-	Public   *SeenView `json:"publique,omitempty"`
-	Internal *SeenView `json:"interne,omitempty"`
+	Public   *SeenView `json:"public,omitempty" former:"publique"`
+	Internal *SeenView `json:"internal,omitempty" former:"interne"`
 	// Differ: both views answered, and differ.
-	Differ bool `json:"differe,omitempty"`
+	Differ bool `json:"differs,omitempty" former:"differe"`
 	// The probes, of a name the rule kept.
-	LocalProbe  *Routed `json:"sonde_locale,omitempty"`
-	PublicProbe *Routed `json:"sonde_publique,omitempty"`
+	LocalProbe  *Routed `json:"local_probe,omitempty" former:"sonde_locale"`
+	PublicProbe *Routed `json:"public_probe,omitempty" former:"sonde_publique"`
 }
 
 // SeenView is what one view gave for a name.
 type SeenView struct {
-	Addrs []string `json:"adresses,omitempty"`
-	Error string   `json:"erreur,omitempty"`
+	Addrs []string `json:"addresses,omitempty" former:"adresses"`
+	Error string   `json:"error,omitempty" former:"erreur"`
 }
 
 // Limit is the limit of § 6.4, reached: its message, and when an order for this set is possible
 // again.
 type Limit struct {
 	Message string    `json:"message"`
-	Again   time.Time `json:"possible_le"`
+	Again   time.Time `json:"again" former:"possible_le"`
 }
 
 // summary is the summary kept for "Obtenir". Who holds act alone reads and writes Agent.summary.
@@ -401,7 +401,7 @@ func (a *Agent) runControls(ctx context.Context, q *request, action, env string,
 	start = time.Now()
 	resp, ie = a.gesture(ctx, acmegestes.GestureState)
 	if ie == nil && resp.State == nil {
-		ie = failed(http.StatusBadGateway, ReasonGestures, errors.New("the etat gesture returned nothing"))
+		ie = failed(http.StatusBadGateway, ReasonGestures, errors.New("the state gesture returned nothing"))
 	}
 	cert, detail := "", ""
 	if ie == nil {

@@ -7,6 +7,8 @@ import (
 	"html"
 	"os"
 	"testing"
+
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // LinkCase is a link and the verdict both the reading pane and the gateway's text must give of it
@@ -35,7 +37,7 @@ func linkCases(t *testing.T, path string) []LinkCase {
 func TestPaneMarksTheLinksOfTheSharedTable(t *testing.T) {
 	for _, c := range linkCases(t, "testdata/liens.json") {
 		t.Run(c.Name, func(t *testing.T) {
-			got := MarkedLinks(`<p><a href="` + html.EscapeString(c.Href) + `">` + html.EscapeString(c.Text) + `</a></p>`)
+			got := lecture.MarkedLinks(`<p><a href="` + html.EscapeString(c.Href) + `">` + html.EscapeString(c.Text) + `</a></p>`)
 			if want := map[bool]int{true: 1, false: 0}[c.Verdict != ""]; got != want {
 				t.Fatalf("%d marks, want %d (%s)", got, want, c.Verdict)
 			}

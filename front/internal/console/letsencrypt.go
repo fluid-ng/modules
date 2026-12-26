@@ -76,9 +76,26 @@ func acmeProblem(l *i18n.Lang, err error, server string) (status int, pb *proble
 	case acmeadmin.ReasonChallenges:
 		return http.StatusServiceUnavailable, &problem{l.T("The challenge server is already serving too many: try again in a few minutes."), msg}, false
 	case acmeadmin.ReasonGestures:
-		return http.StatusBadGateway, &problem{l.T("A gesture of the Let's Encrypt agent failed."), msg}, false
+		return http.StatusBadGateway, &problem{l.T("A command the agent runs on the server failed."), msg}, false
 	}
 	return http.StatusBadGateway, &problem{l.T("The Let's Encrypt agent answered in a way the console does not read."), msg}, false
+}
+
+// What a form says is under way once sent, on the page and on its confirmation: these actions
+// take seconds, and nothing moves in the meantime.
+var (
+	waitChecks   = i18n.Mark("Checks under way… The page waits for their summary; leaving the page stops them.")
+	waitOrder    = i18n.Mark("Order under way… Wait for the agent's answer.")
+	waitAccount  = i18n.Mark("Registration under way… Wait for Let's Encrypt's answer.")
+	waitWithdraw = i18n.Mark("Withdrawal under way… Wait for the agent's answer.")
+	waitRequest  = i18n.Mark("Request under way… zmcertmgr creates the key on the server.")
+	waitDeploy   = i18n.Mark("Deployment under way… zmcertmgr checks and deploys the certificate on the server.")
+)
+
+var putWait = map[string]string{
+	acmeadmin.ActionRestart: i18n.Mark("Restart requested… Wait for the agent's answer."),
+	acmeadmin.ActionReload:  i18n.Mark("Reload under way… Wait for the agent's answer."),
+	acmeadmin.ActionSelf:    i18n.Mark("Self-signed certificate under way… Wait for the agent's answer."),
 }
 
 // --- The page ---
@@ -110,10 +127,16 @@ type acmeView struct {
 	// without the agent; InServiceError when that reading failed. Not read for the follow of the page.
 	InService      []inServiceCert
 	InServiceError *problem
+	// CertsPending: the certificates are not read yet; the page asks for their cards.
+	CertsPending bool
 	// ProxyHTTPS: the proxy's effective mode is https. Nothing listens on port 80, and Let's Encrypt
 	// cannot validate by HTTP-01: neither the controls nor an order are offered. A mode the console
 	// cannot read blocks nothing: the agent's probe of the route stays the guard.
 	ProxyHTTPS bool
+	// SelfSigned: the certificate the server serves to browsers is self-signed, and an order is
+	// possible: the top of the page offers « Obtain a certificate ». Not read for the follow of the
+	// page.
+	SelfSigned bool
 }
 
 // proxyInHTTPS: the proxy of sv serves https alone, in the value it runs with, the global one when
@@ -148,27 +171,42 @@ var acmeWords = map[string]string{
 	"certificate.reload":        i18n.Mark("reload"),
 	"certificate.restart":       i18n.Mark("restart"),
 
-	"etat":         i18n.Mark("state"),
-	"cle":          i18n.Mark("key"),
-	"defi":         i18n.Mark("challenge"),
-	"chaine":       i18n.Mark("chain"),
-	"deploiement":  i18n.Mark("deployment"),
-	"attente":      i18n.Mark("wait for the window"),
+	"state":        i18n.Mark("state"),
+	"key":          i18n.Mark("key"),
+	"challenge":    i18n.Mark("challenge"),
+	"chain":        i18n.Mark("chain"),
+	"deployment":   i18n.Mark("deployment"),
+	"pending":      i18n.Mark("wait for the window"),
 	"verification": i18n.Mark("verification"),
-	"autosigne":    i18n.Mark("self-signed"),
-	"redemarrage":  i18n.Mark("restart"),
-	"derive":       i18n.Mark("drift"),
-	"choix":        i18n.Mark("choice of names"),
+	"self-signed":  i18n.Mark("self-signed"),
+	"restart":      i18n.Mark("restart"),
+	"drift":        i18n.Mark("drift"),
+	"choice":       i18n.Mark("choice of names"),
 
-	"automatique": i18n.Mark("automatic"),
-	"manuel":      i18n.Mark("by hand"),
+	"automatic": i18n.Mark("automatic"),
+	"manual":    i18n.Mark("by hand"),
 
-	"refuse": i18n.Mark("refused"),
+	// The other steps of the agent's journal, and its result on a failure.
+	"request":      i18n.Mark("request|agent step"),
+	"domains":      i18n.Mark("domains|agent step"),
+	"names":        i18n.Mark("names|agent step"),
+	"probes":       i18n.Mark("probes|agent step"),
+	"order":        i18n.Mark("order|agent step"),
+	"finalization": i18n.Mark("finalization|agent step"),
+	"history":      i18n.Mark("history|agent step"),
+	"before":       i18n.Mark("reading of the ports|agent step"),
+	"reload":       i18n.Mark("reload|agent step"),
+	"alert":        i18n.Mark("alert|agent step"),
+	"withdrawal":   i18n.Mark("withdrawal"),
+	"end":          i18n.Mark("end|agent step"),
+
+	"refused": i18n.Mark("refused"),
+	"error":   i18n.Mark("failed|agent result"),
 }
 
 // acmeWordIn says a state of the ACME agent in the language l.
 func acmeWordIn(l *i18n.Lang, v string) string {
-	if w, ok := acmeWords[acmeadmin.ActionOf(v)]; ok {
+	if w, ok := acmeWords[acmeadmin.WordOf(acmeadmin.ActionOf(v))]; ok {
 		return l.T(w)
 	}
 	return v
@@ -190,8 +228,8 @@ func (s *Server) letsEncryptServer(w http.ResponseWriter, r *http.Request, se *s
 			lang(r).T("The console is not linked to the Let's Encrypt agent (-acme)."), ""}})
 		return nil, false
 	}
-	return s.ownServerPage(w, r, se, "Let's Encrypt", func(name string) string {
-		return lang(r).Tf("The Let's Encrypt agent acts only on the server where it runs, the one the console talks to. For %s, use the console of that server.", name)
+	return s.ownServerPage(w, r, se, "Let's Encrypt", func(own, name string) string {
+		return lang(r).Tf("The Let's Encrypt agent acts only on the server where it runs, %s. For %s, use the console of that server.", own, name)
 	}, i18n.Mark("The console does not know which server it talks to (-zimbra-name): it shows the Let's Encrypt agent of no server."))
 }
 
@@ -216,25 +254,27 @@ func (s *Server) showLetsEncrypt(w http.ResponseWriter, r *http.Request, se *ses
 // renderLetsEncrypt reads the state and the journal together, and the certificates in service. A
 // reading the agent refuses, or that fails, is journaled once for the page; one it gives is not, as
 // the page is read again while an action runs. The follow of the page, every 2 s, shows only #suivi:
-// it does not read the certificates, four zmcertmgr on the server each time.
+// it does not read the certificates, four zmcertmgr on the server each time. A reading of the
+// certificates that lasts does not hold the page (certificates_read.go).
 func (s *Server) renderLetsEncrypt(w http.ResponseWriter, r *http.Request, se *session, sv *admin.Server, v acmeView) {
 	ctx := r.Context()
 	caller := s.acmeCaller(se)
 	var (
 		st           acmeadmin.State
 		ev           acmeadmin.Events
-		certs        []admin.Certificate
+		reading      *certReading
 		stErr, evErr error
-		certErr      error
 		wg           sync.WaitGroup
 		follow       = r.Header.Get("HX-Target") == "suivi"
 	)
+	wait, cancel := s.patience(r)
+	defer cancel()
+	if !follow {
+		reading = s.readCertificates(r, se, sv.ID)
+	}
 	wg.Add(2)
 	go func() { defer wg.Done(); st, stErr = s.acme.State(ctx, caller) }()
 	go func() { defer wg.Done(); ev, evErr = s.acme.Events(ctx, caller) }()
-	if !follow {
-		wg.Go(func() { certs, certErr = s.dir.Certificates(ctx, sv.ID) })
-	}
 	wg.Wait()
 
 	if err := cmp.Or(stErr, evErr); err != nil {
@@ -272,17 +312,16 @@ func (s *Server) renderLetsEncrypt(w http.ResponseWriter, r *http.Request, se *s
 	} else {
 		v.Events, v.Unread = ev.List, ev.Unread
 	}
-	if certErr != nil {
-		var ok bool
-		if v.InServiceError, ok = s.part(w, r, se, certErr); !ok {
-			return
+	v.ProxyHTTPS = proxyInHTTPS(sv)
+	if reading != nil {
+		if v.CertsPending = !reading.ready(wait); !v.CertsPending {
+			s.shown(se, sv.ID, reading)
+			if !s.inServiceFrom(w, r, se, &v, reading) {
+				return
+			}
 		}
 	}
 	v.Kept = s.keptSummary(se)
 	v.Now = s.now()
-	if !follow {
-		v.InService = inService(lang(r), certs, v.Now)
-	}
-	v.ProxyHTTPS = proxyInHTTPS(sv)
 	s.render(w, r, se, status, "certificat-letsencrypt", page{Section: "certificats", Title: "Let's Encrypt", Data: v})
 }

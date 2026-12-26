@@ -40,7 +40,7 @@ func TestHealth(t *testing.T) {
 		t.Errorf("POST : %d", w.Code)
 	}
 
-	ta.fail(errors.New("essai"))
+	ta.fail(errors.New("staging"))
 	w = ta.do(http.MethodGet, HealthPath, "", "")
 	if w.Code != http.StatusServiceUnavailable {
 		t.Errorf("arrêté : %d %q", w.Code, w.Body.String())

@@ -109,8 +109,8 @@ func TestBuild(t *testing.T) {
 	if a.Stop == nil {
 		t.Fatal("sans arrêt")
 	}
-	a.Stop(errors.New("essai"))
-	if stopped == nil || stopped.Error() != "essai" {
+	a.Stop(errors.New("staging"))
+	if stopped == nil || stopped.Error() != "staging" {
 		t.Errorf("arrêt : %v", stopped)
 	}
 

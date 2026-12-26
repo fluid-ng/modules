@@ -69,7 +69,7 @@ func TestAdminRoutesHealthz(t *testing.T) {
 }
 
 // TestAdminRoutesAnswerTheFormerPaths: the console's easadmin calls the former paths until it moves
-//, on the console socket and on the development listener alike. Without rights, the handler
+// , on the console socket and on the development listener alike. Without rights, the handler
 // itself answers "console interface off": a path the mux does not know would not.
 func TestAdminRoutesAnswerTheFormerPaths(t *testing.T) {
 	for name, h := range map[string]http.Handler{"admin": adminRoutes(testServer(t)), "routes": routes(testServer(t))} {
@@ -102,7 +102,7 @@ func (allowAll) CheckRight(context.Context, string, string, string, string, stri
 
 // TestAdminRoutesServeBothNames: on the console socket, each path, new and former, with each name of
 // its query and of its body, new and former, is answered as before, until the console's easadmin moves
-//; the registry keeps the stored wipe kind.
+// ; the registry keeps the stored wipe kind.
 func TestAdminRoutesServeBothNames(t *testing.T) {
 	store, err := eas.NewStateStore(t.TempDir())
 	if err != nil {

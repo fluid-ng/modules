@@ -87,8 +87,20 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 table.droits td { overflow-wrap: anywhere; }
 /* Short words, as « publique », keep whole: the column widens to them. */
 table.droits td.mot { overflow-wrap: normal; }
+/* The agent's journal: neither a word, a date nor an address is cut; the detail takes the rest.
+   On a narrow screen, each row is a block (table.empile). */
+table.journal .code-mots { white-space: normal; }
+@media (min-width: 761px) {
+  table.droits.journal td:nth-child(-n+5) { overflow-wrap: normal; white-space: nowrap; }
+  table.droits.journal td:last-child { width: 100%; min-width: 16em; }
+  table.droits.etapes-en-cours td:nth-child(-n+2) { overflow-wrap: normal; white-space: nowrap; }
+  table.droits.etapes-en-cours td:last-child { width: 100%; }
+}
 /* The same names in the steps and notes of a recap, and in the model's rights: they break too, on a phone. */
 ol.etapes, .message.avert, .aide code { overflow-wrap: anywhere; }
+/* While an order runs, or once it has ended well, « Obtain a certificate » is not offered again: the card may come
+   after the page, with the reading of the certificates. */
+body:has(#operation-en-cours, #commande-finie) #obtenir-un-certificat { display: none; }
 .vide { color: var(--text3); padding: 20px 10px; }
 .sous { color: var(--text3); font-size: 12.5px; }
 
@@ -98,6 +110,12 @@ ol.etapes, .message.avert, .aide code { overflow-wrap: anywhere; }
 .etiquette.locked, .etiquette.lockout, .etiquette.maintenance, .etiquette.suspended, .etiquette.pending { background: var(--warn-soft); color: var(--warn); }
 .etiquette.closed, .etiquette.shutdown { background: var(--bad-soft); color: var(--bad); }
 .etiquette.admin { background: var(--accent-soft); color: var(--accent); }
+.etat { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text2); white-space: nowrap; position: relative; }
+td .etat { margin-left: 4px; }
+.point { flex: none; width: 10px; height: 10px; box-sizing: border-box; }
+.point.up { border-radius: 50%; background: var(--ok); }
+.point.unknown { border-radius: 50%; border: 3px solid var(--warn); }
+.point.down { background: var(--bad); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .etiquette.fait { background: var(--ok-soft); color: var(--ok); }
 .etiquette.refuse, .etiquette.erreur { background: var(--bad-soft); color: var(--bad); }
 
@@ -153,6 +171,8 @@ ul.roles { margin: 0; padding-left: 18px; display: grid; gap: 4px; overflow-wrap
 /* The indicators of htmx, hidden, and shown while their request runs: htmx adds no style of its own
    (includeIndicatorStyles is off). */
 .htmx-indicator { display: none; }
+/* The cards of the operation, under the title of the Let's Encrypt page. */
+#suivi-haut > .carte:last-child { margin-bottom: 20px; }
 .htmx-request.htmx-indicator, .htmx-request .htmx-indicator { display: block; }
 .demo { font-size: 12.5px; color: var(--text2); background: var(--hover); border-radius: var(--rayon); padding: 8px 10px; margin-top: 16px; }
 

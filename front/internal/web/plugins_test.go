@@ -381,6 +381,7 @@ func TestPluginFailures(t *testing.T) {
 	}{
 		{&mail.HookFailure{Status: 404, Code: mail.HookUnknown}, "Ce plugin n’est pas offert à votre compte."},
 		{&mail.HookFailure{Status: 400, Code: mail.HookBadRequest}, "Le plugin n’a pas pu prendre cette demande."},
+		{&mail.HookFailure{Status: 403, Code: mail.HookNoAccount}, "Ce compte n’est pas l’un de ceux de votre session."},
 		{&mail.HookFailure{Status: 504, Code: mail.HookTimeout}, "Le plugin n’a pas répondu à temps."},
 		{&mail.HookFailure{Status: 429, Code: mail.HookBusy, RetryAfter: 30 * time.Second}, "Trop d’appels aux plugins"},
 		{&mail.HookFailure{Status: 502, Code: mail.HookBadBlocks}, "Ce plugin a répondu d’une façon que le webmail ne lit pas."},

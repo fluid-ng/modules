@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/fluid-ng/modules/front/internal/demo"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -209,11 +210,11 @@ func TestSendUsesTheStoredPersona(t *testing.T) {
 }
 
 func TestQuotedTextCannotPassForTheSignature(t *testing.T) {
-	got := policyCompose.Sanitize(`<div class="signature">quoted</div>`)
+	got := lecture.PolicyCompose.Sanitize(`<div class="signature">quoted</div>`)
 	if strings.Contains(got, "class") {
 		t.Errorf("%s", got)
 	}
-	if got := policyDraft.Sanitize(`<div class="signature">mine</div>`); !strings.Contains(got, `class="signature"`) {
+	if got := lecture.PolicyDraft.Sanitize(`<div class="signature">mine</div>`); !strings.Contains(got, `class="signature"`) {
 		t.Errorf("a reopened draft keeps its mark: %s", got)
 	}
 }

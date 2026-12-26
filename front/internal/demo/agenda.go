@@ -325,7 +325,7 @@ func (s *Store) TagEvent(_ context.Context, id, tag string, set bool) error {
 	if i < 0 {
 		return mail.ErrNotFound
 	}
-	if s.rightRefused(s.events[i].CalendarID) {
+	if s.rightRefused(s.events[i].CalendarID) && !s.mayLabel(s.events[i].CalendarID) {
 		return mail.ErrRefused
 	}
 	tags := slices.DeleteFunc(slices.Clone(s.events[i].Tags), func(t mail.Tag) bool { return strings.EqualFold(t.Name, tag) })

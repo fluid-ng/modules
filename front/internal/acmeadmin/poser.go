@@ -16,10 +16,10 @@ import (
 
 // Paths of these actions.
 const (
-	WindowPath  = "/fenetre"
-	RestartPath = "/redemarrer"
-	ReloadPath  = "/recharger"
-	SelfPath    = "/autosigne"
+	WindowPath  = "/window"
+	RestartPath = "/restart"
+	ReloadPath  = "/reload"
+	SelfPath    = "/self-signed"
 )
 
 // The actions, as the agent and the console's audit name them.
@@ -55,11 +55,11 @@ func (w Window) Check() error {
 // server's name being always the first; for a withdrawal, where it goes, and the fingerprint of the
 // previous set or the life and the key size of the self-signed certificate.
 type PutRequest struct {
-	To          string   `json:"vers,omitempty"`
-	Fingerprint string   `json:"empreinte,omitempty"`
-	Names       []string `json:"noms,omitempty"`
-	Days        int      `json:"jours,omitempty"`
-	KeyBits     int      `json:"taille,omitempty"`
+	To          string   `json:"to,omitempty" former:"vers" vocab:"to"`
+	Fingerprint string   `json:"fingerprint,omitempty" former:"empreinte"`
+	Names       []string `json:"names,omitempty" former:"noms"`
+	Days        int      `json:"days,omitempty" former:"jours"`
+	KeyBits     int      `json:"key_bits,omitempty" former:"taille"`
 }
 
 // check refuses, without sending, a body the agent does not take for action.

@@ -514,5 +514,17 @@ func (f *fakeCore) accountCaps() map[string]any {
 	if f.Calendars != nil {
 		c[capCalendars] = map[string]any{}
 	}
+	if f.Vacation != nil {
+		c[capVacation] = map[string]any{}
+	}
+	if f.Prefs != nil {
+		c[capPreferences] = map[string]any{}
+	}
+	if f.Sieve != nil || f.SieveOn {
+		c[capSieve] = map[string]any{}
+		if f.SieveErrors {
+			c[capSieveErrors] = map[string]any{}
+		}
+	}
 	return c
 }

@@ -200,7 +200,7 @@ func (s *Server) renderAdmin(w http.ResponseWriter, r *http.Request, se *session
 	ctx := r.Context()
 	a, err := s.dir.Account(ctx, name)
 	if err != nil {
-		s.notFound(w, r, se, "administrateurs", err)
+		s.notFound(w, r, se, "administrateurs", asAbsent(err))
 		return
 	}
 	v := adminView{adminRow: adminRowOf(*a), Self: a.ID == se.who.ID, Require2FA: se.who.Global, Fresh: s.fresh(se)}

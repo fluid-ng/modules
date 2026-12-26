@@ -1,17 +1,24 @@
 {
   "paquet": "fluid-ng-spell",
-  "version": "0.2.4",
+  "version": "0.3.2",
   "revision": "fluidng1",
   "date_vide": 1797004348,
   "depot": "https://github.com/fluid-ng/modules",
-  "commit": "7577665bc9e700c8a881bd2218c7a39550892ff0",
-  "source_date_epoch": 1797464192,
+  "commit": "1d6eaa8f21b10c49f9efb0e7934f5b68e84e871f",
+  "source_date_epoch": 1798302942,
   "go": "go1.27.5",
-  "sha256_binaire": "4a2be8388851d3148eed4a824cf1baa766700806c34625af5bca69ae54da798e",
+  "sha256_binaire": "7512333116ed8067f58a3df84cc16d61e1ea4af53d1bc39dc154d633c5827f5b",
   "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
   "veille": {
-    "remplace": ["zm-aspell src/php/aspell.php (zimbra-spell : httpd, apr, apr-util, php)"],
-    "protocole": ["CheckSpelling.java de zm-mailbox (formulaire, réponse mot:sugg1,sugg2)", "aspell -a, protocole ispell"],
-    "moteur": ["zimbra-aspell 0.60.8.3 (recette 0057), qui corrige CVE-2019-25051 depuis la 0.60.8.1"]
+    "remplace": [
+      "zm-aspell src/php/aspell.php (zimbra-spell : httpd, apr, apr-util, php)"
+    ],
+    "protocole": [
+      "CheckSpelling.java de zm-mailbox (formulaire, réponse mot:sugg1,sugg2)",
+      "aspell -a, protocole ispell"
+    ],
+    "moteur": [
+      "zimbra-aspell 0.60.8.3 (recette 0057), qui corrige CVE-2019-25051 depuis la 0.60.8.1"
+    ]
   }
 }

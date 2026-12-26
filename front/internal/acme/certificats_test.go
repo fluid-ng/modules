@@ -26,11 +26,11 @@ func lockFree(t *testing.T, a *Agent) {
 // and gives the lock back.
 func TestReadCertificates(t *testing.T) {
 	pa := newPutAgent(t, func(pa *putAgent) { pa.etat.Deployed.Names = []string{"autre.example.org", "Example.com"} })
-	w := pa.do("GET", "/certificats", "jeton-essai", "")
+	w := pa.do("GET", "/certificates", "jeton-essai", "")
 	if w.Code != http.StatusOK || w.Header().Get(CommandHeader) == "" {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	for _, field := range []string{`"deploye":{`, `"precedents":[{`, `"autosigne":{"noms":[`, `"empreinte":"` + pa.prevFP + `"`} {
+	for _, field := range []string{`"deployed":{`, `"previous":[{`, `"self_signed":{"names":[`, `"fingerprint":"` + pa.prevFP + `"`} {
 		if !strings.Contains(w.Body.String(), field) {
 			t.Errorf("%s absent : %s", field, w.Body)
 		}
@@ -67,7 +67,7 @@ func TestReadCertificates(t *testing.T) {
 		"joker":          func(pa *putAgent) { pa.etat.Deployed.Names = []string{"*.example.org"} },
 	} {
 		pa := newPutAgent(t, change)
-		w := pa.do("GET", "/certificats", "jeton-essai", "")
+		w := pa.do("GET", "/certificates", "jeton-essai", "")
 		var ans CertificatesAnswer
 		if err := json.Unmarshal(w.Body.Bytes(), &ans); w.Code != http.StatusOK || err != nil {
 			t.Fatalf("%s : %d %s", name, w.Code, w.Body)
@@ -83,7 +83,7 @@ func TestReadCertificates(t *testing.T) {
 
 	// No previous set: an empty list, not null.
 	pa = newPutAgent(t, func(pa *putAgent) { pa.etat.Previous = nil })
-	if w := pa.do("GET", "/certificats", "jeton-essai", ""); !strings.Contains(w.Body.String(), `"precedents":[]`) {
+	if w := pa.do("GET", "/certificates", "jeton-essai", ""); !strings.Contains(w.Body.String(), `"previous":[]`) {
 		t.Errorf("sans précédent : %s", w.Body)
 	}
 }
@@ -92,7 +92,7 @@ func TestReadCertificatesRefusals(t *testing.T) {
 	// Another action holds the lock: occupe, and no gesture.
 	pa := newPutAgent(t, nil)
 	pa.act.Lock()
-	w := pa.do("GET", "/certificats", "jeton-essai", "")
+	w := pa.do("GET", "/certificates", "jeton-essai", "")
 	pa.act.Unlock()
 	if rf := refusalOf(t, w); w.Code != http.StatusConflict || rf.Reason != ReasonBusy || len(pa.gestures()) != 0 {
 		t.Errorf("occupé : %d %s %v", w.Code, w.Body, pa.gestures())
@@ -104,7 +104,7 @@ func TestReadCertificatesRefusals(t *testing.T) {
 		"vide":  func(pa *putAgent) { pa.answers[acmegestes.GestureState] = `{"ok":true}` },
 	} {
 		pa := newPutAgent(t, change)
-		w := pa.do("GET", "/certificats", "jeton-essai", "")
+		w := pa.do("GET", "/certificates", "jeton-essai", "")
 		rf := refusalOf(t, w)
 		if w.Code != http.StatusBadGateway || rf.Reason != ReasonGestures || len(pa.lines(t)) != 0 {
 			t.Errorf("%s : %d %s", name, w.Code, w.Body)
@@ -118,10 +118,10 @@ func TestReadCertificatesRefusals(t *testing.T) {
 
 	// Without a token, or by another method: nothing runs.
 	pa = newPutAgent(t, nil)
-	if w := pa.do("GET", "/certificats", "", ""); w.Code != http.StatusUnauthorized || refusalOf(t, w).Reason != ReasonSession {
+	if w := pa.do("GET", "/certificates", "", ""); w.Code != http.StatusUnauthorized || refusalOf(t, w).Reason != ReasonSession {
 		t.Errorf("sans jeton : %d %s", w.Code, w.Body)
 	}
-	if w := pa.do("POST", "/certificats", "jeton-essai", "{}"); w.Code != http.StatusMethodNotAllowed {
+	if w := pa.do("POST", "/certificates", "jeton-essai", "{}"); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST : %d", w.Code)
 	}
 	if len(pa.gestures()) != 0 {
@@ -131,7 +131,7 @@ func TestReadCertificatesRefusals(t *testing.T) {
 	// The right to read: refused, written, and no gesture (the agent has none to send).
 	m := newMailboxd(t, granting(infoOK, map[string]string{RightRead: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 	ta := newTestAgent(t, m)
-	w = ta.do("GET", "/certificats", "jeton-essai", "")
+	w = ta.do("GET", "/certificates", "jeton-essai", "")
 	if rf := refusalOf(t, w); w.Code != http.StatusForbidden || rf.Reason != ReasonRight || rf.Right != RightRead {
 		t.Fatalf("droit : %d %s", w.Code, w.Body)
 	}

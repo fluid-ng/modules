@@ -86,7 +86,7 @@ func fileLines(t *testing.T, path string) []string {
 var fixedClock = func() time.Time { return time.Date(2026, 11, 29, 21, 0, 0, 0, time.UTC) }
 
 var sample = Event{ID: "e1", Command: "c1", Admin: &Admin{Name: "admin@exemple.test", ID: "6f1c2a7e"}, Action: "obtenir",
-	Step: "commande", Env: "essai", Names: []string{"mail.exemple.test", "webmail.exemple.test"}, Cert: "ab12",
+	Step: "order", Env: "staging", Names: []string{"mail.exemple.test", "webmail.exemple.test"}, Cert: "ab12",
 	Result: "ok", Code: "c", Detail: "deux\nlignes <b>", DurationMS: 12}
 
 // The line, byte for byte, and the chain; outside of systemd, the process log gets it.
@@ -103,18 +103,18 @@ func TestJournalLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A time given by the caller gives way to the journal's: the chain is in the order of writing.
-	if err := j.Record(Event{T: "2000-01-01T00:00:00.000Z", ID: "e2", Action: "arret"}); err != nil {
+	if err := j.Record(Event{T: "2000-01-01T00:00:00.000Z", ID: "e2", Action: "stop"}); err != nil {
 		t.Fatal(err)
 	}
 	want := `{"t":"2026-11-29T21:00:00.000Z","id":"e1","prec":"","commande":"c1","admin":{"nom":"admin@exemple.test",` +
-		`"id":"6f1c2a7e"},"action":"obtenir","etape":"commande","environnement":"essai","noms":["mail.exemple.test",` +
+		`"id":"6f1c2a7e"},"action":"obtenir","etape":"order","environnement":"staging","noms":["mail.exemple.test",` +
 		`"webmail.exemple.test"],"certificat":"ab12","resultat":"ok","code":"c","detail":"deux\nlignes \u003cb\u003e",` +
 		`"duree_ms":12}`
 	l := fileLines(t, file)
 	if len(l) != 2 || l[0] != want {
 		t.Fatalf("%q", l)
 	}
-	if want2 := `{"t":"2026-11-29T21:00:00.000Z","id":"e2","prec":"` + auditchain.Hash([]byte(want)) + `","action":"arret"}`; l[1] != want2 {
+	if want2 := `{"t":"2026-11-29T21:00:00.000Z","id":"e2","prec":"` + auditchain.Hash([]byte(want)) + `","action":"stop"}`; l[1] != want2 {
 		t.Errorf("%s\nattendu %s", l[1], want2)
 	}
 	if n, _, err := auditchain.Verify([]string{file}); err != nil || n != 2 {
@@ -146,13 +146,13 @@ func TestJournalCopiedToJournald(t *testing.T) {
 	defer j.Close()
 	j.now = fixedClock
 	e := sample
-	e.Result = "refuse"
+	e.Result = "refused"
 	if err := j.Record(e); err != nil {
 		t.Fatal(err)
 	}
 	line := fileLines(t, file)[0]
 	want := journald.Encode([][2]string{
-		{"MESSAGE", "acme obtenir commande refuse"},
+		{"MESSAGE", "acme obtenir order refused"},
 		{"PRIORITY", "4"},
 		{"SYSLOG_IDENTIFIER", "fluid-ng-admin-acme"},
 		{"FLUIDNG_ACME_ID", "e1"},
@@ -160,10 +160,10 @@ func TestJournalCopiedToJournald(t *testing.T) {
 		{"FLUIDNG_ACME_EMPREINTE", auditchain.Hash([]byte(line))},
 		{"FLUIDNG_ACME_PREC", ""},
 		{"FLUIDNG_ACME_COMMANDE", "c1"},
-		{"FLUIDNG_ACME_ETAPE", "commande"},
-		{"FLUIDNG_ACME_RESULTAT", "refuse"},
+		{"FLUIDNG_ACME_ETAPE", "order"},
+		{"FLUIDNG_ACME_RESULTAT", "refused"},
 		{"FLUIDNG_ACME_CODE", "c"},
-		{"FLUIDNG_ACME_ENVIRONNEMENT", "essai"},
+		{"FLUIDNG_ACME_ENVIRONNEMENT", "staging"},
 		{"FLUIDNG_ACME_NOMS", "mail.exemple.test webmail.exemple.test"},
 		{"FLUIDNG_ACME_CERTIFICAT", "ab12"},
 		{"FLUIDNG_ACME_ADMIN", "admin@exemple.test"},
@@ -172,12 +172,12 @@ func TestJournalCopiedToJournald(t *testing.T) {
 	if got := datagram(t, sock); !bytes.Equal(got, want) {
 		t.Errorf("%q\nattendu %q", got, want)
 	}
-	if err := j.Record(Event{ID: "e2", Action: "arret"}); err != nil {
+	if err := j.Record(Event{ID: "e2", Action: "stop"}); err != nil {
 		t.Fatal(err)
 	}
 	want = journald.Encode([][2]string{
-		{"MESSAGE", "acme arret"}, {"PRIORITY", "6"}, {"SYSLOG_IDENTIFIER", "fluid-ng-admin-acme"}, {"FLUIDNG_ACME_ID", "e2"},
-		{"FLUIDNG_ACME_ACTION", "arret"}, {"FLUIDNG_ACME_EMPREINTE", auditchain.Hash([]byte(fileLines(t, file)[1]))},
+		{"MESSAGE", "acme stop"}, {"PRIORITY", "6"}, {"SYSLOG_IDENTIFIER", "fluid-ng-admin-acme"}, {"FLUIDNG_ACME_ID", "e2"},
+		{"FLUIDNG_ACME_ACTION", "stop"}, {"FLUIDNG_ACME_EMPREINTE", auditchain.Hash([]byte(fileLines(t, file)[1]))},
 		{"FLUIDNG_ACME_PREC", auditchain.Hash([]byte(line))}, {"FLUIDNG_ACME_LIGNE", fileLines(t, file)[1]},
 	})
 	if got := datagram(t, sock); !bytes.Equal(got, want) {
@@ -268,7 +268,7 @@ func TestJournalReopen(t *testing.T) {
 	if got := string(datagram(t, sock)); !strings.Contains(got, "FLUIDNG_ACME_ACTION=journal.join\n") {
 		t.Errorf("%q", got)
 	}
-	j.Record(Event{ID: "e2", Action: "arret"})
+	j.Record(Event{ID: "e2", Action: "stop"})
 	datagram(t, sock)
 	if n, _, err := auditchain.Verify([]string{file + "-20261201", file}); err != nil || n != 3 {
 		t.Errorf("%d, %v", n, err)
@@ -379,12 +379,12 @@ func TestJournaldDownThenBack(t *testing.T) {
 	sock.Close()
 	os.Remove(path)
 	for _, id := range []string{"1", "2"} {
-		if err := j.Record(Event{ID: id, Action: "essai"}); err != nil {
+		if err := j.Record(Event{ID: id, Action: "staging"}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	sock = journaldAt(t, path)
-	if err := j.Record(Event{ID: "3", Action: "essai"}); err != nil {
+	if err := j.Record(Event{ID: "3", Action: "staging"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(datagram(t, sock)); !strings.Contains(got, "FLUIDNG_ACME_ID=3\n") {
@@ -422,7 +422,7 @@ func TestJournalRefusedLineNotCopied(t *testing.T) {
 		t.Errorf("écrit : %.100q", b)
 	}
 	noDatagram(t, sock)
-	if err := j.Record(Event{ID: "e2", Action: "arret"}); err != nil {
+	if err := j.Record(Event{ID: "e2", Action: "stop"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := string(datagram(t, sock)); !strings.Contains(got, "FLUIDNG_ACME_ID=e2\n") {
@@ -465,7 +465,7 @@ func TestJournalReopenFails(t *testing.T) {
 		t.Fatal("Reopen sur un répertoire : pas d'erreur")
 	}
 	noDatagram(t, sock)
-	if err := j.Record(Event{ID: "e2", Action: "arret"}); err == nil {
+	if err := j.Record(Event{ID: "e2", Action: "stop"}); err == nil {
 		t.Error("une ligne écrite après un Reopen en échec")
 	}
 	noDatagram(t, sock)
@@ -481,7 +481,7 @@ func TestJournalReopenFails(t *testing.T) {
 	if got := string(datagram(t, sock)); !strings.Contains(got, "FLUIDNG_ACME_ACTION=journal.join\n") {
 		t.Errorf("%q", got)
 	}
-	if err := j.Record(Event{ID: "e3", Action: "arret"}); err != nil {
+	if err := j.Record(Event{ID: "e3", Action: "stop"}); err != nil {
 		t.Fatal(err)
 	}
 	datagram(t, sock)
@@ -493,7 +493,7 @@ func TestJournalReopenFails(t *testing.T) {
 // PRIORITY: a warning for a refusal or an error, info otherwise.
 func TestJournalPriority(t *testing.T) {
 	for result, want := range map[string]string{"": "6", "ok": "6", "refuse": "4", "erreur": "4"} {
-		f := journalFields([]byte("{}"), Event{ID: "1", Action: "essai", Result: result}, "h")
+		f := journalFields([]byte("{}"), Event{ID: "1", Action: "staging", Result: result}, "h")
 		if f[1] != [2]string{"PRIORITY", want} {
 			t.Errorf("%q : %q", result, f[1])
 		}
@@ -524,7 +524,7 @@ func TestJournalConcurrentCopies(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := range 25 {
-				if err := j.Record(Event{ID: fmt.Sprintf("%d-%d", g, i), Action: "essai"}); err != nil {
+				if err := j.Record(Event{ID: fmt.Sprintf("%d-%d", g, i), Action: "staging"}); err != nil {
 					t.Error(err)
 				}
 			}
@@ -532,7 +532,7 @@ func TestJournalConcurrentCopies(t *testing.T) {
 	}
 	wg.Wait()
 	sock = journaldAt(t, path)
-	if err := j.Record(Event{ID: "fin", Action: "essai"}); err != nil {
+	if err := j.Record(Event{ID: "fin", Action: "staging"}); err != nil {
 		t.Fatal(err)
 	}
 	datagram(t, sock)
@@ -600,7 +600,7 @@ func TestJournalShortWaitWhenQueueFull(t *testing.T) {
 	}
 	defer j.Close()
 	start := time.Now()
-	if err := j.Record(Event{ID: "1", Action: "essai"}); err != nil {
+	if err := j.Record(Event{ID: "1", Action: "staging"}); err != nil {
 		t.Fatal(err)
 	}
 	if d := time.Since(start); d < journald.SendWait/2 {
@@ -608,7 +608,7 @@ func TestJournalShortWaitWhenQueueFull(t *testing.T) {
 	}
 	for _, id := range []string{"2", "3"} {
 		start := time.Now()
-		if err := j.Record(Event{ID: id, Action: "essai"}); err != nil {
+		if err := j.Record(Event{ID: id, Action: "staging"}); err != nil {
 			t.Fatal(err)
 		}
 		if d := time.Since(start); d > journald.SendWait/4 {

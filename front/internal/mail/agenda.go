@@ -299,11 +299,15 @@ type Calendar interface {
 	EventOriginal(ctx context.Context, id, occurrence string) (*AttachmentBlob, error)
 	// ExportCalendar returns a calendar in iCalendar format, as Classic exports it.
 	ExportCalendar(ctx context.Context, id string) (*AttachmentBlob, error)
-	// ImportCalendar adds the events of an iCalendar file to a calendar, inviting no one: an
-	// event already there, by its UID, is updated rather than doubled. It says how many the
-	// file holds and how many the server took.
-	ImportCalendar(ctx context.Context, id string, ics []byte) (taken, total int, err error)
+	// ImportCalendar adds the events of an iCalendar file to a calendar, inviting no one. It says
+	// how many the file holds, how many the server took, how many it already had (by UID: the
+	// core leaves them as they are) and how many it refused or left aside.
+	ImportCalendar(ctx context.Context, id string, ics []byte) (CalendarImport, error)
 }
+
+// CalendarImport says what became of the events of a file. Existing and Refused are part of Total
+// without being Taken; a source that has no count of events it already had leaves Existing at zero.
+type CalendarImport struct{ Total, Taken, Existing, Refused int }
 
 // InvitationsUnsent is implemented by a source that does not send the invitations of the events it writes (the core, until it sends
 // them): the pages say, before the gesture, that the attendees are not told.

@@ -35,10 +35,6 @@ func (unoffered) ActivateRule(_ context.Context, _ mail.FilterSet, _ string, _ b
 	return mail.ErrNotOffered
 }
 
-func (unoffered) AddTrustedSender(_ context.Context, _ string) error {
-	return mail.ErrNotOffered
-}
-
 func (unoffered) AppPasswords(_ context.Context) ([]mail.AppPassword, error) {
 	return nil, mail.ErrNotOffered
 }
@@ -275,16 +271,12 @@ func (unoffered) Identity(_ context.Context) (mail.Identity, error) {
 	return mail.Identity{}, mail.ErrNotOffered
 }
 
-func (unoffered) ImagePolicy(_ context.Context) (mail.ImagePolicy, error) {
-	return mail.ImagePolicy{}, mail.ErrNotOffered
-}
-
 func (unoffered) ImportArchive(_ context.Context, _ mail.ArchiveImport, _ io.Reader) ([]mail.ImportWarning, error) {
 	return nil, mail.ErrNotOffered
 }
 
-func (unoffered) ImportCalendar(_ context.Context, _ string, _ []byte) (int, int, error) {
-	return 0, 0, mail.ErrNotOffered
+func (unoffered) ImportCalendar(_ context.Context, _ string, _ []byte) (mail.CalendarImport, error) {
+	return mail.CalendarImport{}, mail.ErrNotOffered
 }
 
 func (unoffered) ImportExternal(_ context.Context, _ string) error {
@@ -441,10 +433,6 @@ func (unoffered) Reminders(_ context.Context, _ []mail.Folder, _ time.Time, _ ti
 
 func (unoffered) RemoveAttachments(_ context.Context, _ string, _ []string) (string, string, error) {
 	return "", "", mail.ErrNotOffered
-}
-
-func (unoffered) RemoveTrustedSender(_ context.Context, _ string) error {
-	return mail.ErrNotOffered
 }
 
 func (unoffered) RenameFile(_ context.Context, _ string, _ string) error {
@@ -671,10 +659,6 @@ func (unoffered) TrustedDevices(_ context.Context, _ string) (mail.TrustedDevice
 	return mail.TrustedDevices{}, mail.ErrNotOffered
 }
 
-func (unoffered) TrustedSenders(_ context.Context) ([]string, error) {
-	return nil, mail.ErrNotOffered
-}
-
 func (unoffered) TwoFactor(_ context.Context) (mail.TwoFactor, error) {
 	return mail.TwoFactor{}, mail.ErrNotOffered
 }
@@ -724,10 +708,6 @@ func (unoffered) WriteClientChoice(_ context.Context, _ string) error {
 }
 
 func (unoffered) WriteColor(_ context.Context, _ string) error {
-	return mail.ErrNotOffered
-}
-
-func (unoffered) WriteComposeFormat(_ context.Context, _ bool) error {
 	return mail.ErrNotOffered
 }
 

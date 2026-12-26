@@ -13,7 +13,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // dumpSheet writes rules as the tests compare them.
@@ -354,7 +354,7 @@ func TestRemoteLoads(t *testing.T) {
 		{"li >>> b::marker{color:red}", true, nil},
 	} {
 		x := newExtractor(context.Background(), MaxChars, &Result{}, newBudgets(1))
-		body, _ := web.BodyOf("<style>" + c.sheet + "</style><p>x</p>")
+		body, _ := lecture.BodyOf("<style>" + c.sheet + "</style><p>x</p>")
 		x.sheets(documentOf(body))
 		var unread []string
 		for f := range x.unreadFonts {
@@ -431,8 +431,8 @@ func TestSheetNotReadWhole(t *testing.T) {
 // paneDocument is the pane's document of a mail, in a theme, and the mail's sheet in it.
 func paneDocument(t *testing.T, mail, theme string) (*html.Node, string) {
 	t.Helper()
-	v := web.Pane(mail)
-	body, _ := web.BodyOf(v.Document(theme))
+	v := lecture.Pane(mail)
+	body, _ := lecture.BodyOf(v.Document(theme))
 	if body == nil {
 		t.Fatal("no pane document")
 	}
@@ -548,7 +548,7 @@ func TestPaneDropsNotApplied(t *testing.T) {
 		}
 		rnd.Shuffle(len(rules), func(a, b int) { rules[a], rules[b] = rules[b], rules[a] })
 		mail := "<style>" + strings.Join(rules, "\n") + `</style><p>temoin</p><p id="i" class="k">cible</p>`
-		body, _ := web.BodyOf(mail)
+		body, _ := lecture.BodyOf(mail)
 		raw := texts(documentOf(body), true)
 		var target1 *html.Node
 		for _, n := range raw {
@@ -556,7 +556,7 @@ func TestPaneDropsNotApplied(t *testing.T) {
 				target1 = n
 			}
 		}
-		v := web.Pane(mail)
+		v := lecture.Pane(mail)
 		j := judge(context.Background(), v.Document("light"), v.Sheet, "light", v.Simple, raw, MaxChars, newBudgets(1))
 		got := j.sight(target1)
 		if keep && got != unseen || !keep && got != seen {

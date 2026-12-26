@@ -782,3 +782,14 @@ func TestAdminCOSRenameDeleteAndHolders(t *testing.T) {
 		t.Errorf("query = %q", q)
 	}
 }
+
+// The directory says what the server said: a refused reading of an account stays a refusal, where the console decides or writes on
+// it (a sender added to a list, a batch). Only the pages that show an account read by its name answer 404 for it.
+func TestAccountRefusalStaysARefusal(t *testing.T) {
+	_, s := newFakeAdmin(t, map[string]string{"GetAccount": "FAULT service.PERM_DENIED permission denied: can not access account b@autre.test"})
+	_, err := s.Account(admin.WithToken(context.Background(), "jeton"), "b@autre.test")
+	var refused *admin.Refused
+	if !errors.As(err, &refused) || errors.Is(err, admin.ErrNotFound) {
+		t.Fatalf("refus de GetAccount : %v", err)
+	}
+}

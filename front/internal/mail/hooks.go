@@ -55,10 +55,11 @@ func (e *HookFailure) Error() string { return fmt.Sprintf("hook: %d %s", e.Statu
 // The codes of a failure the client knows.
 const (
 	HookUnknown     = "unknown_hook"       // 404: no such plugin or point, or it is not offered to this account
-	HookBadRequest  = "bad_request"        // 400 and 403: what the client sent is not taken
+	HookBadRequest  = "bad_request"        // 400: what the client sent is not taken (the body, the object, the action)
 	HookUnavailable = "plugin_unavailable" // 502: the plugin did not answer well
-	HookTimeout     = "plugin_timeout"     // 504: ten seconds
+	HookTimeout     = "plugin_timeout"     // 504: ten seconds to the first octet, 120 for the whole answer
 	HookBusy        = "rate_limited"       // 429
+	HookNoAccount   = "account_not_listed" // 403: the account the call names is not one the session lists
 	HookBadBlocks   = "invalid_blocks"     // 502: the answer is not blocks the relay takes
 )
 
@@ -82,13 +83,29 @@ type HookStream interface {
 // Hooks is a source that has plugin hooks.
 type Hooks interface {
 	// Hooks lists the points offered to the account: on an object (objType and id), its message.action and its panel ones; without (both empty),
-	// the panel ones only. ErrNotFound: that object is not in the account.
+	// the panel ones only; with a type and no id, those offered on that type of object, whichever it is (the list does not depend on the object: the
+	// pages ask it once, to know whether to draw their entries at all). ErrNotFound: that object is not in the account. ErrNotOffered: the source
+	// serves no plugin points (the core that does not answer the route yet): the pages draw none.
 	Hooks(ctx context.Context, objType, id string) ([]Hook, error)
 	// InvokeHook calls a point and gives the stream of its answer. An error is a *HookFailure, or the source's own.
 	InvokeHook(ctx context.Context, call HookCall) (HookStream, error)
 	// ResolveMessages says where the messages that blocks link to are in the account, by their JMAP identifier: those that are there, and
 	// only those. A link to a message that is not there is drawn as text.
 	ResolveMessages(ctx context.Context, ids []string) (map[string]MessageRef, error)
+}
+
+type hookObjectKey struct{}
+
+// WithHookObject carries, in the context of a call, the object it is about (its identifier in the account, as the front names it): the messages
+// that the blocks of the answer link to are looked for in the account that holds it, which the shared mailbox of that object may not be the user's.
+func WithHookObject(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, hookObjectKey{}, id)
+}
+
+// HookObject is the object a call is about ("" for a panel opened alone): see WithHookObject.
+func HookObject(ctx context.Context) string {
+	id, _ := ctx.Value(hookObjectKey{}).(string)
+	return id
 }
 
 // MessageRef is where a message is, for the link that opens it.

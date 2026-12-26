@@ -45,7 +45,7 @@
 #    supplement (IPAddressAllow): Zimbra's, the DNS servers outside the machine, and
 #    Document Server if it is on; the whole web with the image proxy. status says when Zimbra's
 #    name no longer leads to these addresses;
-#  - the administration console reads the webmail's health through fluid-ng-front-sante.socket, open to the
+#  - the administration console reads the webmail's health through fluid-ng-front-health.socket, open to the
 #    fluid-ng-admin group only, where the service serves only /healthz and /healthz/zimbra. install
 #    enables it if this group exists, and stops it otherwise: systemd could not create it;
 #  - the preview of office documents goes through the socket that fluid-ng-convert opens to the
@@ -87,8 +87,8 @@ COMPLEMENT=$COMPLEMENT_DIR/fluid-ng-front-config.conf
 UNITE=fluid-ng-front.service
 UNITE_SOCKET=fluid-ng-front.socket
 SOCKET=/run/fluid-ng-front/front.sock
-UNITE_SANTE=fluid-ng-front-sante.socket
-SOCKET_SANTE=/run/fluid-ng-front/sante.sock
+UNITE_SANTE=fluid-ng-front-health.socket
+SOCKET_SANTE=/run/fluid-ng-front/health.sock
 SOCKET_CONVERT=/run/fluid-ng-convert/front.sock
 SOCKET_PASSERELLE=/run/fluid-ng-gateway/front.sock
 # This machine's proxy, where the auto of FRONT_CLIENTS verifies the certificate: the route's.
@@ -689,6 +689,30 @@ ecrire_conf() {
 
 empreinte() { if [ -f "$1" ]; then sha256sum "$1" | awk '{ print $1 }'; else echo absent; fi; }
 
+# rendre_route: the route template with its placeholders: the size of the import, and the mail autoconfiguration block
+# (imap and smtp names and ports of FRONT_CLIENTS, 993 and 587 by default) between its #AUTOCONFIG markers. Without imap and smtp
+# in FRONT_CLIENTS (empty, or auto that found no public name) the block is left out, and nothing answers at the three addresses.
+# The names come out of clients_valide: letters, digits, dashes and dots, which no sed expression below can read as anything else.
+# chiffrement_du_port <port>: the socketType of the autoconfiguration file, by the rule of the webmail's profiles (Endpoint.TLS of the
+# front, internal/web/clients.go): TLS from the first byte (SSL) on 993, 465 and 995, STARTTLS on any other port (RFC 8314, 3.3).
+chiffrement_du_port() { case $1 in 993 | 465 | 995) echo SSL ;; *) echo STARTTLS ;; esac; }
+rendre_route() {
+  local element elements cle hote port ih="" ip=993 sh="" sp=587
+  IFS=, read -r -a elements <<<"${OPT[FRONT_CLIENTS]}"
+  for element in "${elements[@]}"; do
+    [[ $element =~ ^(imap|smtp)=([A-Za-z0-9.-]+)(:([0-9]{1,5}))?$ ]] || continue
+    cle=${BASH_REMATCH[1]} hote=${BASH_REMATCH[2]} port=${BASH_REMATCH[4]}
+    if [ "$cle" = imap ]; then ih=$hote; ip=${port:-993}; else sh=$hote; sp=${port:-587}; fi
+  done
+  if [ -n "$ih" ] && [ -n "$sh" ]; then
+    ip=$((10#$ip)) sp=$((10#$sp))
+    sed -e "s/@IMPORT_MAX@/${OPT[FRONT_IMPORT_MAX]}/" -e "s/@AC_IMAP_HOST@/$ih/" -e "s/@AC_IMAP_PORT@/$ip/" -e "s/@AC_IMAP_TLS@/$(chiffrement_du_port "$ip")/" \
+      -e "s/@AC_SMTP_HOST@/$sh/" -e "s/@AC_SMTP_PORT@/$sp/" -e "s/@AC_SMTP_TLS@/$(chiffrement_du_port "$sp")/" -e '/^#AUTOCONFIG-\(DEBUT\|FIN\)$/d' "$MODELE_ROUTE"
+  else
+    sed -e "s/@IMPORT_MAX@/${OPT[FRONT_IMPORT_MAX]}/" -e '/^#AUTOCONFIG-DEBUT$/,/^#AUTOCONFIG-FIN$/d' "$MODELE_ROUTE"
+  fi
+}
+
 installer() {
   etre_root
   local ca_donnee=non servi adresses office_hote="" office_adresses="" dns permises
@@ -815,7 +839,7 @@ installer() {
     && ecrire_conf && chmod 0644 "$CONF.nouveau" && mv -f "$CONF.nouveau" "$CONF" \
     && install -d -o root -g root -m 0755 "$COMPLEMENT_DIR" \
     && ecrire_complement "$permises" && chmod 0644 "$COMPLEMENT.nouveau" && mv -f "$COMPLEMENT.nouveau" "$COMPLEMENT" \
-    && sed "s/@IMPORT_MAX@/${OPT[FRONT_IMPORT_MAX]}/" "$MODELE_ROUTE" >"$ROUTE.nouveau" \
+    && rendre_route >"$ROUTE.nouveau" \
     && chmod 0644 "$ROUTE.nouveau" && mv -f "$ROUTE.nouveau" "$ROUTE" \
     && rm -f "$FORMER_ROUTE"; }; then
     restaurer

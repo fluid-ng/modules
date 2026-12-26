@@ -25,39 +25,39 @@ const (
 // Renewal is the record of the agent's last certificate.
 type Renewal struct {
 	// Cert is its fingerprint; Env, KeyBits and Names, what its order asked.
-	Cert    string   `json:"certificat"`
-	Env     string   `json:"environnement"`
-	KeyBits int      `json:"taille"`
-	Names   []string `json:"noms"`
+	Cert    string   `json:"certificate" former:"certificat"`
+	Env     string   `json:"environment" former:"environnement" vocab:"env"`
+	KeyBits int      `json:"key_bits" former:"taille"`
+	Names   []string `json:"names" former:"noms"`
 	// Typed: the names typed at the controls, candidates again at each renewal. Unchecked: the names
 	// proposed that an administrator left out, which stay out in automatic.
-	Typed     []string  `json:"saisis,omitempty"`
-	Unchecked []string  `json:"decoches,omitempty"`
-	NotBefore time.Time `json:"debut"`
-	NotAfter  time.Time `json:"fin"`
+	Typed     []string  `json:"typed,omitempty" former:"saisis"`
+	Unchecked []string  `json:"unchecked,omitempty" former:"decoches"`
+	NotBefore time.Time `json:"not_before" former:"debut"`
+	NotAfter  time.Time `json:"not_after" former:"fin"`
 	// Mode, who chose it (nil for the agent, at the passage of its state to version 2) and when.
-	Mode   string    `json:"mode"`
-	ModeBy *Admin    `json:"mode_par,omitempty"`
-	ModeAt time.Time `json:"mode_le"`
+	Mode   string    `json:"mode" vocab:"mode"`
+	ModeBy *Admin    `json:"mode_by,omitempty" former:"mode_par"`
+	ModeAt time.Time `json:"mode_at" former:"mode_le"`
 	// Due: from when it is renewed. Look: the next look at the drift.
-	Due  time.Time `json:"echeance"`
-	Look time.Time `json:"veille"`
+	Due  time.Time `json:"due" former:"echeance"`
+	Look time.Time `json:"watch" former:"veille"`
 	// Failures: the automatic renewals failed in a row; Retry, when the next leaves.
-	Failures int       `json:"echecs,omitempty"`
-	Retry    time.Time `json:"reprise,omitzero"`
+	Failures int       `json:"failures,omitempty" former:"echecs"`
+	Retry    time.Time `json:"retry,omitzero" former:"reprise"`
 	// Drift: port 443 served another certificate; nothing is tried any more.
-	Drift *Drift `json:"derive,omitempty"`
+	Drift *Drift `json:"drift,omitempty" former:"derive"`
 	// Withdrawn: a withdrawal or a self-signed certificate replaced it; nothing is tried any more.
-	Withdrawn time.Time `json:"retire,omitzero"`
+	Withdrawn time.Time `json:"withdrawn,omitzero" former:"retire"`
 	// TakenOver: the record was made when the agent's state passed from version 1 to version 2; its
 	// typed and unchecked names are set at its first renewal.
-	TakenOver time.Time `json:"repris,omitzero"`
+	TakenOver time.Time `json:"taken_over,omitzero" former:"repris"`
 }
 
 // Drift is what port 443 served instead of the agent's certificate, and when it was read.
 type Drift struct {
-	At   time.Time `json:"le"`
-	Cert string    `json:"empreinte"`
+	At   time.Time `json:"at" former:"le"`
+	Cert string    `json:"fingerprint" former:"empreinte"`
 }
 
 // Stopped: nothing renews the certificate any more, whatever its mode: a drift, or a withdrawal.
@@ -86,7 +86,7 @@ func (r *Renewal) shown() {
 
 // modeBody is the body of PUT /mode.
 type modeBody struct {
-	Mode string `json:"mode"`
+	Mode string `json:"mode" vocab:"mode"`
 }
 
 // SetMode sets the mode of the agent's certificate, and returns its record as the agent kept it,

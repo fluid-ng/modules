@@ -133,7 +133,7 @@ func New(cfg Config) (*Core, error) {
 		zones:   map[string]bool{},
 		slots:   map[string]*slots{},
 		authURL: strings.TrimRight(authURL, "/"),
-		authHTTP: &http.Client{Timeout: timeout, Transport: t,
+		authHTTP: &http.Client{Timeout: timeout, Transport: zimbra.WithHost(t, tc.ServerName),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}, nil
 }

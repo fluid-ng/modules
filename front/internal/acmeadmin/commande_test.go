@@ -18,7 +18,7 @@ import (
 // agentOperation is the answer of an order, made of the agent's own type.
 func agentOperation(action string, names ...string) acme.Operation {
 	return acme.Operation{Command: command, Action: action, Env: "production", Names: names, Started: at("2026-11-30T12:00:00Z"),
-		Step: "cle", Message: "en cours\x07"}
+		Step: "key", Message: "en cours\x07"}
 }
 
 // Each action goes to its route, with the body the agent reads; 202 alone is a success, and the
@@ -28,12 +28,12 @@ func TestOrder(t *testing.T) {
 	ctx := context.Background()
 	req := OrderRequest{Summary: command, Names: []string{"mail.exemple.test", "webmail.exemple.test"}}
 	for i, tc := range []struct{ action, path string }{
-		{ActionTry, "/essai"}, {ActionObtain, "/obtenir"}, {ActionRenew, "/renouveler"},
+		{ActionTry, "/try"}, {ActionObtain, "/obtain"}, {ActionRenew, "/renew"},
 	} {
 		f.set(withCommand(command, replyJSON(t, http.StatusAccepted, agentOperation(tc.action, req.Names...))))
 		op, id, err := c.Order(ctx, caller, tc.action, req)
 		if err != nil || id != command || op.Action != tc.action || op.Command != command || !slices.Equal(op.Names, req.Names) ||
-			op.Message != "en cours" || op.Step != "cle" {
+			op.Message != "en cours" || op.Step != "key" {
 			t.Fatalf("%s : %+v, %q, %v", tc.action, op, id, err)
 		}
 		var sent acme.ObtainBody
@@ -56,7 +56,7 @@ func TestOrder(t *testing.T) {
 		}
 	}
 	// A refusal keeps the agent's id of the request, for the audit.
-	f.set(withCommand(command, replyJSON(t, http.StatusConflict, map[string]string{"raison": "recapitulatif", "message": "échu"})))
+	f.set(withCommand(command, replyJSON(t, http.StatusConflict, map[string]string{"raison": "summary", "message": "échu"})))
 	if _, id, err := c.Order(ctx, caller, ActionObtain, req); ReasonOf(err) != ReasonSummary || id != command ||
 		MessageOf(err) != "échu" {
 		t.Errorf("refus : %q, %v", id, err)
@@ -182,7 +182,7 @@ func TestDemoOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	op, id, err := d.Order(ctx, caller, ActionTry, ask)
-	if err != nil || op.Command != id || op.Action != ActionTry || op.Env != EnvTry || op.Step != "cle" || !op.Ended.IsZero() ||
+	if err != nil || op.Command != id || op.Action != ActionTry || op.Env != EnvTry || op.Step != "key" || !op.Ended.IsZero() ||
 		!slices.Equal(op.Names, []string{"mail.exemple.test", "webmail.exemple.test"}) {
 		t.Fatalf("essai : %+v, %v", op, err)
 	}
@@ -195,15 +195,15 @@ func TestDemoOrder(t *testing.T) {
 	clock = clock.Add(2500 * time.Millisecond)
 	st, _ := d.State(ctx, caller)
 	ev, _ := d.Events(ctx, caller)
-	if st.Operation.Step != "defi" || !st.Operation.Ended.IsZero() || ev.List[0].Step != "commande" || ev.List[0].Command != id ||
-		ev.List[2].Step != "demande" || len(ev.List) > demoEvents {
+	if st.Operation.Step != "challenge" || !st.Operation.Ended.IsZero() || ev.List[0].Step != "order" || ev.List[0].Command != id ||
+		ev.List[2].Step != "request" || len(ev.List) > demoEvents {
 		t.Errorf("en cours : %+v ; %+v", st.Operation, ev.List[:3])
 	}
 	clock = clock.Add(10 * time.Second)
 	st, _ = d.State(ctx, caller)
 	ev, _ = d.Events(ctx, caller)
-	if st.Operation.Result != "ok" || st.Operation.Ended.IsZero() || st.Operation.Step != "chaine" || st.Operation.Cert != "" ||
-		ev.List[0].Step != "fin" || ev.List[1].Step != "chaine" || st.Restart.Cert != oldCert {
+	if st.Operation.Result != "ok" || st.Operation.Ended.IsZero() || st.Operation.Step != "chain" || st.Operation.Cert != "" ||
+		ev.List[0].Step != "end" || ev.List[1].Step != "chain" || st.Restart.Cert != oldCert {
 		t.Errorf("essai fini : %+v ; %+v", st.Operation, ev.List[:2])
 	}
 
@@ -223,13 +223,13 @@ func TestDemoOrder(t *testing.T) {
 	ev, _ = d.Events(ctx, caller)
 	if st.Operation.Command != id || st.Operation.Result != "ok" || st.Operation.Step != "verification" || st.Operation.Cert == "" ||
 		st.Operation.Cert == oldCert || len(st.Operation.Ports) == 0 || st.Restart.Cert != st.Operation.Cert ||
-		!st.Restart.Since.Equal(before.Restart.Since) || ev.List[0].Step != "fin" || ev.List[0].Cert != st.Operation.Cert {
+		!st.Restart.Since.Equal(before.Restart.Since) || ev.List[0].Step != "end" || ev.List[0].Cert != st.Operation.Cert {
 		t.Errorf("obtenu : %+v ; %+v ; %+v", st.Operation, st.Restart, ev.List[0])
 	}
 	// Both orders are in the journal, once each.
 	fins := 0
 	for _, e := range ev.List {
-		if e.Step == "fin" && (e.Command == id || e.Action == ActionTry) {
+		if e.Step == "end" && (e.Command == id || e.Action == ActionTry) {
 			fins++
 		}
 	}
@@ -296,7 +296,7 @@ func TestDemoOrderEffects(t *testing.T) {
 	}
 	ev, _ := d.Events(ctx, caller)
 	for _, e := range ev.List {
-		if e.Command == id && e.Step == "historique" {
+		if e.Command == id && e.Step == "history" {
 			t.Error("historique en essai")
 		}
 	}
@@ -317,7 +317,7 @@ func TestDemoOrderEffects(t *testing.T) {
 		}
 		clock = clock.Add(time.Second)
 		ev, _ = d.Events(ctx, caller)
-		if len(ev.List) > demoEvents || len(d.events) > demoEvents || ev.List[0].Step != "fin" {
+		if len(ev.List) > demoEvents || len(d.events) > demoEvents || ev.List[0].Step != "end" {
 			t.Fatalf("fini : %d lignes, %d gardées", len(ev.List), len(d.events))
 		}
 		if s, _, err = d.Controls(ctx, caller, ControlsRequest{Env: EnvTry}); err != nil {

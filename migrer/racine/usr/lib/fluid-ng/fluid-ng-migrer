@@ -105,6 +105,8 @@ MEMOIRE=/var/lib/fluid-ng/migrer
 JOURNAL=/var/log/fluid-ng-installer.log
 VERROU=/run/fluid-ng-migrer.lock
 SYSD=/etc/systemd/system
+# The table of the module's own renames, shipped with this script.
+TABLE_PAQUET=/usr/lib/fluid-ng/noms-internes.tsv
 FENETRE=mailbox-arrete
 # The installer's own units, under both names: they keep access closed and the firewall up while this runs.
 DE_L_INSTALLEUR="zcs-ng-maintenance.service zcs-ng-pare-feu.service"
@@ -126,12 +128,22 @@ refus() { erreur "refused: $*"; journal "refused: $*"; REFUS=1; }
 echec() { erreur "FAIL: $*"; journal "fail: $*"; exit 2; }
 usage() {
   erreur "usage: $NOM global | avant <package> <element>... | apres <package> | suite <package>" \
-    "| retour global|<package> | etat global | etat <package> <element>... ($*)"
+    "| retour global|<package> | etat global | etat <package> <element>..." \
+    "| interne-avant|interne-apres|interne-fin|interne-retour <package> <table> ($*)"
   exit 64
 }
 
 neuf() { printf '%s\n' "$1" | sed 's/zcs-ng/fluid-ng/g; s/zcsng/fluidng/g'; }
 ancien() { printf '%s\n' "$1" | sed 's/fluid-ng/zcs-ng/g; s/fluidng/zcsng/g'; }
+# nom_neuf <name or path>: neuf, then the module's own rename of that unit if the table has one. A server that jumps
+# from a GA before the renaming finds its units under their last names only after the renaming of the module's own units: the
+# links made again and the units restarted by apres, and the way back of retour, go by this name.
+nom_neuf() {
+  case $1 in */*) _nd=$(neuf "${1%/*}")/ _nb=${1##*/} ;; *) _nd= _nb=$1 ;; esac
+  _nb=$(neuf "$_nb")
+  _nm=$(awk -F'\t' -v n="$_nb" '$1 == "unité" && $2 == n { print $3; exit }' "$TABLE_PAQUET" 2> /dev/null)
+  printf '%s%s\n' "$_nd" "${_nm:-$_nb}"
+}
 # dans <name> <list>: the name is in the list. The installer's own list also holds its unit of the run, named after the
 # run's directory (zcs-ng-full-upgrade-<date>-<time>.service, systemd-run of full-upgrade): not stopped, it is what runs this.
 dans() {
@@ -1077,10 +1089,10 @@ faire_apres() {
   while read -r _l _t; do
     for _u in $_unites; do
       du_module "${_l##*/}" "$_u" || continue
-      _nl=$(neuf "$_l")
+      _nl=$(nom_neuf "$_l")
       [ ! -L "$_nl" ] || continue
-      mkdir -p -- "${_nl%/*}" && ln -s -- "$(neuf "$_t")" "$_nl" || echec "link $_nl not made"
-      dit "link made again: $_nl → $(neuf "$_t")"
+      mkdir -p -- "${_nl%/*}" && ln -s -- "$(nom_neuf "$_t")" "$_nl" || echec "link $_nl not made"
+      dit "link made again: $_nl → $(nom_neuf "$_t")"
       journal "link made again: $_nl"
     done
   done < "$TMP/liens"
@@ -1088,7 +1100,7 @@ faire_apres() {
   _r=
   for _u in $_unites; do
     case $_u in *@.*) continue ;; esac
-    lire "$_g" actif | grep -qxF -- "$_u" && _r="$_r $(neuf "$_u")"
+    lire "$_g" actif | grep -qxF -- "$_u" && _r="$_r $(nom_neuf "$_u")"
   done
   _rc=0
   if [ $SYSTEMD = oui ] && [ -n "$_r" ]; then
@@ -1107,8 +1119,11 @@ faire_apres() {
 actives_du_module() {
   for _x in $UNITES; do
     case $_x in
-      *@.*) for _i in $(chargees "$(neuf "${_x%%@*}")@*.${_x##*.}"); do ! actif "$_i" || printf '%s ' "$_i"; done ;;
-      *) ! actif "$(neuf "$_x")" || printf '%s ' "$(neuf "$_x")" ;;
+      *@.*)
+        _tm=$(nom_neuf "$_x")
+        for _i in $(chargees "${_tm%%@*}@*.${_x##*.}"); do ! actif "$_i" || printf '%s ' "$_i"; done
+        ;;
+      *) ! actif "$(nom_neuf "$_x")" || printf '%s ' "$(nom_neuf "$_x")" ;;
     esac
   done
 }
@@ -1138,8 +1153,8 @@ faire_retour_module() {
   while read -r _l _t; do
     for _u in $UNITES; do
       du_module "${_l##*/}" "$_u" || continue
-      _nl=$(neuf "$_l")
-      if [ -L "$_nl" ] && [ "$(readlink -- "$_nl")" = "$(neuf "$_t")" ]; then
+      _nl=$(nom_neuf "$_l")
+      if [ -L "$_nl" ] && [ "$(readlink -- "$_nl")" = "$(nom_neuf "$_t")" ]; then
         rm -f -- "$_nl" || echec "link $_nl not removed"
         dit "link removed: $_nl"
       fi
@@ -1191,6 +1206,258 @@ dire_prevu() {
   done < "$TMP/extensions"
 }
 
+# --- renames inside a module: its own units, sockets and binary change names, the package's name does not.
+# The table is a file of the package, "kind<TAB>old<TAB>new": the lines "unité" (a unit, a template included: both
+# names end in @.service or neither) and "binaire" (a file of /usr/lib/<package>); the others are not read here. A
+# line counts for a package when its old name starts with "<package>-". The four verbs are those of the old rename,
+# for what dpkg cannot do alone: it removes the old unit files, and does not know that their units were enabled,
+# running, or carried a drop-in of the administrator's.
+#   interne-avant <package> <table>   its preinst, the old files still there: notes which old units run and which
+#                                     links enable them; moves the administrator's drop-ins to the new names
+#   interne-apres <package> <table>   its postinst, before the module's own configuration: removes the old links,
+#                                     enables the new units where the old were, makes a link from the old binary
+#                                     name to the new one (an old unit still loaded runs its old path)
+#   interne-fin <package> <table>     its postinst, after the configuration, and only if that one succeeded: stops each
+#                                     old unit that ran, sockets first, once its new unit runs; it starts nothing (the
+#                                     module's configuration starts the new units and moves the proxy's route in
+#                                     between: without it, the old unit is the one still in use, and is kept, code 2);
+#                                     removes the binary links
+#   interne-retour <package> <table>  the way back: stops and disables the new units, puts the links, drop-ins back
+#                                     (by hand: no script of a package calls it, the installer's way back plays
+#                                     "retour" alone; the plan promises no way back of the packages). The new units are
+#                                     stopped by name and their links taken away by path (their files left with the package);
+#                                     interne-apres then takes the module forward again.
+# An old socket is never stopped before its new socket listens: with the proxy's route aimed at the new one and the
+# proxy reloaded by the module's configuration, the challenge of an order in progress never finds a closed door.
+# Each verb does only what is left. Its memory is /var/lib/fluid-ng/migrer/<package>.interne.
+interne_unite_valide() {
+  nom_valide "$1" || return 1
+  case $1 in fluid-ng-?*.service | fluid-ng-?*.socket) return 0 ;; esac
+  return 1
+}
+# interne_table: $TMP/paires ("old new" of each unit), $TMP/binaires ("old new" of each binary).
+interne_table() {
+  : > "$TMP/paires"
+  : > "$TMP/binaires"
+  if [ ! -f "$TABLE" ] || [ -L "$TABLE" ] || [ "$(stat -c %u -- "$TABLE")" != 0 ]; then
+    refus "table $TABLE: not a regular file of root's"
+    return 0
+  fi
+  while IFS='	' read -r _g _a _n; do
+    case $_g in '' | '#'*) continue ;; esac
+    case $_a in "$CIBLE"-*) ;; *) continue ;; esac
+    case $_g in
+      unité)
+        interne_unite_valide "$_a" && interne_unite_valide "$_n" || { refus "table: unit name refused: $_a $_n"; continue; }
+        case $_a:$_n in
+          *@.service:*@.service | *.socket:*.socket) ;;
+          *@.service:* | *:*@.service) refus "table: $_a and $_n are not both templates"; continue ;;
+          *.service:*.service) ;;
+          *) refus "table: $_a and $_n are not of the same kind"; continue ;;
+        esac
+        [ "$_a" != "$_n" ] || { refus "table: $_a renamed to itself"; continue; }
+        echo "$_a $_n" >> "$TMP/paires"
+        ;;
+      binaire)
+        nom_valide "$_a" && nom_valide "$_n" && [ "$_a" != "$_n" ] || { refus "table: binary name refused: $_a $_n"; continue; }
+        echo "$_a $_n" >> "$TMP/binaires"
+        ;;
+    esac
+  done < "$TABLE"
+}
+# interne_dropin <old unit> <new unit> <old directory>: the name of the new directory.
+interne_dropin() {
+  _b=${3##*/}
+  printf '%s\n' "${2%%@*}${_b#"${1%%@*}"}"
+}
+faire_interne_avant() {
+  _m=$(memoire "$CIBLE.interne")
+  interne_table
+  [ $REFUS = 0 ] || exit 1
+  if [ ! -s "$TMP/paires" ]; then dit "nothing to do for $CIBLE"; exit 0; fi
+  [ ! -f "$_m" ] || [ "$(etat_de "$_m")" != fin ] || rm -f -- "$_m"
+  grep -v '^etat ' -- "$_m" > "$TMP/lignes" 2> /dev/null
+  : > "$TMP/dropins"
+  while read -r _a _n; do
+    echo "u $_a $_n" >> "$TMP/lignes"
+    case $_a in
+      *@.*) ;;
+      *)
+        ! actif "$_a" || echo "a $_a" >> "$TMP/lignes"
+        liens "$_a" | while read -r _l _t; do du_module "${_l##*/}" "$_a" && echo "l $_l $_t"; done >> "$TMP/lignes"
+        ;;
+    esac
+    for _d in $(dropins "$_a"); do
+      _nd=$SYSD/$(interne_dropin "$_a" "$_n" "$_d")
+      if [ -e "$_nd" ] || [ -L "$_nd" ]; then refus "drop-in directory $_nd exists: $_d is not moved onto it"; continue; fi
+      echo "$_d $_nd" >> "$TMP/dropins"
+    done
+  done < "$TMP/paires"
+  [ $REFUS = 0 ] || exit 1
+  while read -r _d _nd; do echo "d $_d $_nd" >> "$TMP/lignes"; done < "$TMP/dropins"
+  ecrire "$_m" avant
+  while read -r _d _nd; do
+    mv -T -- "$_d" "$_nd" || echec "mv $_d $_nd"
+    dit "administrator's drop-in moved: $_d → $_nd"
+    journal "drop-in: $_d → $_nd"
+  done < "$TMP/dropins"
+  dit "$CIBLE: internal names noted"
+  exit 0
+}
+faire_interne_apres() {
+  _m=$(memoire "$CIBLE.interne")
+  interne_table
+  [ $REFUS = 0 ] || exit 1
+  if [ ! -f "$_m" ]; then dit "nothing to do for $CIBLE"; exit 0; fi
+  _etat0=$(etat_de "$_m")
+  case $_etat0 in
+    avant | apres) ;;
+    retour) dit "$CIBLE: taken up again after interne-retour: the drop-ins and the new units are put as they were after interne-avant" ;;
+    fin) dit "nothing to do for $CIBLE"; exit 0 ;;
+    *) erreur "refused: avant did not finish for $CIBLE"; exit 1 ;;
+  esac
+  if [ "$_etat0" = retour ]; then
+    # interne-retour gave the administrator's drop-ins their old names back: they go to the new ones again, before the new units start,
+    # or they would apply to nothing. Refused, changing nothing, when a new name exists already (nothing is overwritten).
+    lire "$_m" d > "$TMP/dropins"
+    while read -r _d _nd; do
+      [ -e "$_d" ] || [ -L "$_d" ] || continue
+      if [ -e "$_nd" ] || [ -L "$_nd" ]; then refus "drop-in directory $_nd exists: $_d is not moved onto it"; fi
+    done < "$TMP/dropins"
+    [ $REFUS = 0 ] || exit 1
+    while read -r _d _nd; do
+      [ -e "$_d" ] || [ -L "$_d" ] || continue
+      mv -T -- "$_d" "$_nd" || echec "mv $_d $_nd"
+      dit "administrator's drop-in moved again: $_d → $_nd"
+      journal "drop-in: $_d → $_nd"
+    done < "$TMP/dropins"
+  fi
+  lire "$_m" l > "$TMP/liens"
+  while read -r _l _t; do
+    [ -L "$_l" ] || continue
+    rm -f -- "$_l" || echec "link $_l not removed"
+    dit "old enablement link removed: $_l"
+    journal "link removed: $_l"
+  done < "$TMP/liens"
+  # The link of the old binary name serves an old unit that ran and is still loaded: with none noted as running (a reinstallation,
+  # a first installation), nothing runs the old path, and no link is made.
+  _courent=$(lire "$_m" a)
+  while read -r _a _n; do
+    [ -n "$_courent" ] || break
+    _d=/usr/lib/$CIBLE
+    [ -f "$_d/$_n" ] && [ ! -e "$_d/$_a" ] && [ ! -L "$_d/$_a" ] || continue
+    ln -s -- "$_n" "$_d/$_a" || echec "link $_d/$_a not made"
+    echo "b $_d/$_a" >> "$TMP/lignes"
+    dit "link made, for an old unit that ran and is still loaded: $_d/$_a → $_n"
+  done < "$TMP/binaires"
+  grep -v '^etat ' -- "$_m" | sort -u > "$TMP/lignes.avant"
+  { cat "$TMP/lignes.avant"; [ ! -f "$TMP/lignes" ] || grep '^b ' "$TMP/lignes"; } | sort -u > "$TMP/lignes.neuf"
+  cp -- "$TMP/lignes.neuf" "$TMP/lignes"
+  ecrire "$_m" apres
+  recharger
+  while read -r _l _t; do
+    _a=${_l##*/}
+    _n=$(awk -v a="$_a" '$1 == a { print $2; exit }' "$TMP/paires")
+    [ -n "$_n" ] || continue
+    if [ $SYSTEMD = oui ]; then
+      systemctl enable -- "$_n" > /dev/null 2>&1 && dit "enabled again under its new name: $_n" ||
+        erreur "$_n not enabled: systemctl enable $_n"
+    fi
+  done < "$TMP/liens"
+  exit 0
+}
+faire_interne_fin() {
+  _m=$(memoire "$CIBLE.interne")
+  interne_table
+  [ $REFUS = 0 ] || exit 1
+  if [ ! -f "$_m" ]; then dit "nothing to do for $CIBLE"; exit 0; fi
+  case $(etat_de "$_m") in
+    apres) ;;
+    fin | retour) dit "nothing to do for $CIBLE"; exit 0 ;;
+    *) erreur "refused: apres did not run for $CIBLE"; exit 1 ;;
+  esac
+  _rc=0
+  _vieux=
+  for _a in $(lire "$_m" a); do
+    _n=$(awk -v a="$_a" '$1 == a { print $2; exit }' "$TMP/paires")
+    [ -n "$_n" ] || continue
+    if actif "$_n"; then
+      _vieux="$_vieux $_a"
+    else
+      erreur "$_n does not run: $_a is kept (the channel it holds is the one the proxy still uses); once the module's configuration has started $_n, run again: /usr/lib/fluid-ng/fluid-ng-migrer interne-fin $CIBLE $TABLE"
+      _rc=2
+    fi
+  done
+  # the instances of an old template go with its socket: one that still runs is stopped last
+  _inst=
+  if [ $SYSTEMD = oui ]; then
+    while read -r _a _n; do
+      case $_a in
+        *@.service)
+          case " $_vieux " in *" ${_a%@.service}.socket "*) _inst="$_inst $(chargees "${_a%%@*}@*.service" | while read -r _i; do ! actif "$_i" || printf '%s ' "$_i"; done)" ;; esac
+          ;;
+      esac
+    done < "$TMP/paires"
+  fi
+  if [ -n "$_vieux" ]; then
+    # shellcheck disable=SC2086
+    arreter $(d_abord $_vieux) $(ensuite $_vieux) $_inst
+  fi
+  if [ $_rc = 0 ]; then
+    for _b in $(lire "$_m" b); do
+      [ ! -L "$_b" ] || rm -f -- "$_b" || echec "link $_b not removed"
+    done
+    changer_etat "$_m" fin
+    dit "$CIBLE: internal names done"
+  fi
+  exit $_rc
+}
+faire_interne_retour() {
+  _m=$(memoire "$CIBLE.interne")
+  interne_table
+  [ $REFUS = 0 ] || exit 1
+  if [ ! -f "$_m" ]; then dit "nothing to do for $CIBLE"; exit 0; fi
+  [ "$(etat_de "$_m")" != retour ] || { dit "nothing to do for $CIBLE"; exit 0; }
+  _nouv=
+  while read -r _a _n; do
+    case $_n in *@.*) continue ;; esac
+    _nouv="$_nouv $_n"
+  done < "$TMP/paires"
+  if [ $SYSTEMD = oui ] && [ -n "$_nouv" ]; then
+    # shellcheck disable=SC2086
+    arreter $(for _u in $(d_abord $_nouv) $(ensuite $_nouv); do ! actif "$_u" || printf '%s ' "$_u"; done)
+    # shellcheck disable=SC2086
+    systemctl disable -- $_nouv > /dev/null 2>&1 || :
+  fi
+  # « systemctl disable » needs the unit file, which went with the package: the links are taken away by their path (the units,
+  # still loaded without their file, were stopped above by name).
+  for _n in $_nouv; do
+    liens "$_n" | while read -r _l _t; do
+      du_module "${_l##*/}" "$_n" || continue
+      rm -f -- "$_l" && dit "enablement link of the new unit removed: $_l"
+    done
+  done
+  for _b in $(lire "$_m" b); do [ ! -L "$_b" ] || rm -f -- "$_b" || echec "link $_b not removed"; done
+  lire "$_m" l > "$TMP/liens"
+  while read -r _l _t; do
+    [ ! -e "$_l" ] && [ ! -L "$_l" ] || continue
+    mkdir -p -- "${_l%/*}" && ln -s -- "$_t" "$_l" || echec "link $_l not made"
+    dit "old enablement link made again: $_l"
+  done < "$TMP/liens"
+  lire "$_m" d > "$TMP/dropins"
+  while read -r _d _nd; do
+    if [ -e "$_nd" ] || [ -L "$_nd" ]; then
+      [ ! -e "$_d" ] && [ ! -L "$_d" ] || echec "drop-in $_d and $_nd both exist"
+      mv -T -- "$_nd" "$_d" || echec "mv $_nd $_d"
+      dit "drop-in put back: $_nd → $_d"
+    fi
+  done < "$TMP/dropins"
+  recharger
+  changer_etat "$_m" retour
+  dit "way back done for $CIBLE: the new units are stopped and without links; to go forward again, install the new package, or run interne-apres, then the module's configuration, then interne-fin"
+  exit 0
+}
+
 # --- main
 [ $# -ge 1 ] || usage "missing verb"
 VERBE=$1
@@ -1213,6 +1480,12 @@ case $VERBE in
       case $VERBE in apres | retour | suite) [ $# -eq 0 ] || usage "$VERBE takes the package only" ;; esac
       lire_elements "$@"
     fi
+    ;;
+  interne-avant | interne-apres | interne-fin | interne-retour)
+    [ $# -eq 2 ] || usage "$VERBE <package> <table>"
+    CIBLE=$1
+    TABLE=$2
+    case $CIBLE in fluid-ng-?*) nom_valide "$CIBLE" || usage "package: $CIBLE" ;; *) usage "package: $CIBLE" ;; esac
     ;;
   *) usage "unknown verb: $VERBE" ;;
 esac
@@ -1238,6 +1511,10 @@ case $VERBE:$CIBLE in
     exit $REFUS
     ;;
   retour:global) faire_retour_global ;;
+  interne-avant:*) faire_interne_avant ;;
+  interne-apres:*) faire_interne_apres ;;
+  interne-fin:*) faire_interne_fin ;;
+  interne-retour:*) faire_interne_retour ;;
   avant:*) faire_avant ;;
   apres:*) faire_apres ;;
   retour:*) faire_retour_module ;;

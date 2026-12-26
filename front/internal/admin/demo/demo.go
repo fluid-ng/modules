@@ -807,12 +807,7 @@ func (d *Directory) ModifyAccount(ctx context.Context, id string, attrs admin.At
 	}
 	// A new validity value: the tokens of the account no longer open anything.
 	if _, ok := attrs["zimbraAuthTokenValidityValue"]; ok {
-		for t, name := range d.tokens {
-			if name == a.Name {
-				delete(d.tokens, t)
-			}
-		}
-		d.sessions = slices.DeleteFunc(d.sessions, func(s demoSession) bool { return s.Account == a.Name && s.Type != "imap" })
+		d.endTokens(a.Name)
 	}
 	apply(a.Attrs, attrs)
 	return &admin.Account{ID: a.ID, Name: a.Name, Attrs: a.Attrs.Clone()}, nil
@@ -832,7 +827,22 @@ func (d *Directory) SetPassword(ctx context.Context, id, password string) error 
 	if !d.administers(me, domainOf(a.Name)) {
 		return refused("setAccountPassword", "account", a.Name)
 	}
-	return d.checkPassword(d.effectiveCOS(a), password)
+	if err := d.checkPassword(d.effectiveCOS(a), password); err != nil {
+		return err
+	}
+	// As Zimbra does: a new password ends every token of the account, the caller's own included.
+	d.endTokens(a.Name)
+	return nil
+}
+
+// endTokens ends what an account has opened, under the lock: IMAP sessions hold no token.
+func (d *Directory) endTokens(name string) {
+	for t, n := range d.tokens {
+		if n == name {
+			delete(d.tokens, t)
+		}
+	}
+	d.sessions = slices.DeleteFunc(d.sessions, func(s demoSession) bool { return s.Account == name && s.Type != "imap" })
 }
 
 // effectiveCOS is the account's class, or its domain's when it has none.

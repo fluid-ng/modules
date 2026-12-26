@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -52,7 +53,7 @@ func TestMisleading(t *testing.T) {
 		{"URL Defense, autre site", "www.exemple.fr", "https://urldefense.com/v3/__https://exemple-securite.net/__;!!AbC!xyz$", "exemple-securite.net"},
 	}
 	for _, c := range cases {
-		_, got, ok := misleading(c.text, c.href)
+		_, got, ok := lecture.Misleading(c.text, c.href)
 		if !ok {
 			got = ""
 		}
@@ -68,7 +69,7 @@ func TestForReadingMarksLinks(t *testing.T) {
 	propre := `<p>Bonjour, <a href="https://verification-compte.net/x" title="Votre banque"><span>www.</span><b>banque.fr</b></a></p>` +
 		`<p><a href="https://www.banque.fr/">www.banque.fr</a></p>` +
 		`<div class="gmail_quote"><div class="gmail_attr">Le 3 nov., Banque a écrit :</div><blockquote><a href="https://autre.net/">www.banque.fr</a></blockquote></div>`
-	got := forReading(inFrench(), propre, mail.Highlight{}, nil)
+	got := lecture.ForReading(inFrench(), propre, mail.Highlight{}, nil)
 	for _, want := range []string{
 		`<a href="https://verification-compte.net/x" data-ailleurs="verification-compte.net" title="Ce lien mène à verification-compte.net, pas à banque.fr.">`,
 		`<a href="https://www.banque.fr/">www.banque.fr</a>`,
@@ -83,7 +84,7 @@ func TestForReadingMarksLinks(t *testing.T) {
 		t.Error("le titre du mail reste")
 	}
 	plain := `<p><a href="https://www.banque.fr/">www.banque.fr</a></p>`
-	if forReading(inFrench(), plain, mail.Highlight{}, nil) != plain {
+	if lecture.ForReading(inFrench(), plain, mail.Highlight{}, nil) != plain {
 		t.Error("un corps sans lien trompeur ni citation doit rester tel quel")
 	}
 }
@@ -108,8 +109,8 @@ func TestHostileCorpusLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, line := range strings.Split(string(raw), "\n") {
-		propre, _ := clean(line, false)
-		if got := forReading(inFrench(), propre, mail.Highlight{}, nil); strings.Contains(got, "data-ailleurs") {
+		propre, _ := lecture.Clean(line, false)
+		if got := lecture.ForReading(inFrench(), propre, mail.Highlight{}, nil); strings.Contains(got, "data-ailleurs") {
 			t.Errorf("alerte sur %q : %s", line, got)
 		}
 	}
@@ -128,25 +129,25 @@ func TestDeepBodyStillMarksLinks(t *testing.T) {
 		"après des paragraphes":    strings.Repeat("<p>x</p>", 300) + "<p>haut " + trap + "</p>" + deep,
 		"après des sauts de ligne": strings.Repeat("<br>", 300) + "<p>haut " + trap + "</p>" + deep,
 	} {
-		if parseBody(propre) == nil {
+		if lecture.ParseBody(propre) == nil {
 			t.Fatalf("%s: unread", name)
 		}
-		got := forReading(inFrench(), propre, mail.Highlight{}, nil)
+		got := lecture.ForReading(inFrench(), propre, mail.Highlight{}, nil)
 		if strings.Count(got, `data-ailleurs="verification-compte.net"`) != 1 || strings.Count(got, "verification-compte.net/x") != 1 {
 			t.Errorf("%s: %d marked, %d links", name, strings.Count(got, `data-ailleurs="verification-compte.net"`), strings.Count(got, "verification-compte.net/x"))
 		}
-		if strings.Count(got, "<div>") > maxBodyDepth {
+		if strings.Count(got, "<div>") > lecture.MaxBodyDepth {
 			t.Errorf("%s: %d levels kept", name, strings.Count(got, "<div>"))
 		}
 	}
-	got := forReading(inFrench(), deep+"<p>après</p>", mail.Highlight{}, nil)
+	got := lecture.ForReading(inFrench(), deep+"<p>après</p>", mail.Highlight{}, nil)
 	if !strings.HasSuffix(got, "</div><p>après</p>") {
 		t.Errorf("what follows the cut stays outside it: %q", got[max(len(got)-60, 0):])
 	}
 	if strings.Contains(got, "verification-compte.net") || !strings.Contains(got, "fond www.banque.fr") {
 		t.Errorf("below the cut: %d bytes, link %v", len(got), strings.Contains(got, "verification-compte.net"))
 	}
-	if !strings.Contains(flattened(`<p>a<br>b<img src="x">c</p>`), `<p>a<br>b<img src="x">c</p>`) {
+	if !strings.Contains(lecture.Flattened(`<p>a<br>b<img src="x">c</p>`), `<p>a<br>b<img src="x">c</p>`) {
 		t.Error("an element without content opens nothing")
 	}
 }

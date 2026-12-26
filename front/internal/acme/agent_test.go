@@ -31,7 +31,7 @@ type testAgent struct {
 func newTestAgent(t *testing.T, m *mailboxd) *testAgent {
 	t.Helper()
 	dir := t.TempDir()
-	ta := &testAgent{journal: filepath.Join(dir, "acme.jsonl"), state: filepath.Join(dir, "etat")}
+	ta := &testAgent{journal: filepath.Join(dir, "acme.jsonl"), state: filepath.Join(dir, "state")}
 	if err := os.Mkdir(ta.state, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +108,8 @@ var commandID = regexp.MustCompile(`^[0-9a-f]{18}$`)
 func TestAgentWindow(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, nil))
 	ta := newTestAgent(t, m)
-	w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`)
-	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"fenetre":{"heure":2,"duree":2}}` {
+	w := ta.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`)
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"window":{"hour":2,"hours":2}}` {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	id := w.Header().Get(CommandHeader)
@@ -151,7 +151,7 @@ func TestAgentWindow(t *testing.T) {
 		t.Errorf("Stop : %v", s)
 	}
 	// A second action after it: the first gave the agent back.
-	if w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":3,"duree":1}`); w.Code != http.StatusOK {
+	if w := ta.do("PUT", "/window", "jeton-essai", `{"heure":3,"duree":1}`); w.Code != http.StatusOK {
 		t.Errorf("seconde action : %d %s", w.Code, w.Body)
 	}
 	if n := len(ta.lines(t)); n != 4 {
@@ -163,8 +163,8 @@ func TestAgentWindow(t *testing.T) {
 func TestAgentState(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, nil))
 	ta := newTestAgent(t, m)
-	w := ta.do("GET", "/etat", "jeton-essai", "")
-	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"fenetre":{"heure":3,"duree":1}}` {
+	w := ta.do("GET", "/state", "jeton-essai", "")
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"window":{"hour":3,"hours":1}}` {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	seen := m.asked()
@@ -180,7 +180,7 @@ func TestAgentState(t *testing.T) {
 func TestAgentWithoutToken(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, nil))
 	ta := newTestAgent(t, m)
-	for _, q := range [][2]string{{"GET", "/etat"}, {"PUT", "/fenetre"}} {
+	for _, q := range [][2]string{{"GET", "/state"}, {"PUT", "/window"}} {
 		w := ta.do(q[0], q[1], "", `{"heure":2,"duree":2}`)
 		if r := refusalOf(t, w); w.Code != http.StatusUnauthorized || r.Reason != ReasonSession {
 			t.Errorf("%s %s : %d %+v", q[0], q[1], w.Code, r)
@@ -195,7 +195,7 @@ func TestAgentWithoutToken(t *testing.T) {
 func TestAgentRightRefused(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, map[string]string{RightInstall: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 	ta := newTestAgent(t, m)
-	w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`)
+	w := ta.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`)
 	r := refusalOf(t, w)
 	if w.Code != http.StatusForbidden || r.Reason != ReasonRight || r.Right != RightInstall {
 		t.Fatalf("%d %+v", w.Code, r)
@@ -223,7 +223,7 @@ func TestAgentZimbraSaysNo(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ta := newTestAgent(t, newMailboxd(t, c.answer))
-			w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`)
+			w := ta.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`)
 			if r := refusalOf(t, w); w.Code != c.code || r.Reason != c.reason {
 				t.Fatalf("%d %+v", w.Code, r)
 			}
@@ -241,7 +241,7 @@ func TestAgentBadRequest(t *testing.T) {
 		`{"heure":3,"duree":0}`, `{"heure":3,"duree":5}`, `{"heure":"3","duree":1}`, strings.Repeat(" ", maxRequest) + `{"heure":2,"duree":2}`,
 	} {
 		ta := newTestAgent(t, newMailboxd(t, granting(infoOK, nil)))
-		w := ta.do("PUT", "/fenetre", "jeton-essai", body)
+		w := ta.do("PUT", "/window", "jeton-essai", body)
 		if r := refusalOf(t, w); w.Code != http.StatusBadRequest || r.Reason != ReasonRequest {
 			t.Errorf("%.40q : %d %+v", body, w.Code, r)
 		}
@@ -258,7 +258,7 @@ func TestAgentRoutes(t *testing.T) {
 	for _, q := range []struct {
 		method, path string
 		code         int
-	}{{"POST", "/etat", 405}, {"GET", "/fenetre", 405}, {"DELETE", "/fenetre", 405}, {"GET", "/controles", 405},
+	}{{"POST", "/state", 405}, {"GET", "/window", 405}, {"DELETE", "/window", 405}, {"GET", "/checks", 405},
 		{"GET", "/", 404}, {"GET", "/healthz", 404}} {
 		if w := ta.do(q.method, q.path, "jeton-essai", ""); w.Code != q.code {
 			t.Errorf("%s %s : %d", q.method, q.path, w.Code)
@@ -273,7 +273,7 @@ func TestAgentRoutes(t *testing.T) {
 func TestAgentBusy(t *testing.T) {
 	ta := newTestAgent(t, newMailboxd(t, granting(infoOK, nil)))
 	ta.act.Lock()
-	w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`)
+	w := ta.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`)
 	ta.act.Unlock()
 	if r := refusalOf(t, w); w.Code != http.StatusConflict || r.Reason != ReasonBusy {
 		t.Fatalf("%d %+v", w.Code, r)
@@ -289,7 +289,7 @@ func TestAgentStateFails(t *testing.T) {
 	if err := os.Chmod(ta.state, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`)
+	w := ta.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`)
 	if r := refusalOf(t, w); w.Code != http.StatusInternalServerError || r.Reason != ReasonState {
 		t.Fatalf("%d %+v", w.Code, r)
 	}
@@ -300,7 +300,7 @@ func TestAgentStateFails(t *testing.T) {
 	if s := ta.stopCalls(); len(s) != 0 {
 		t.Errorf("Stop : %v", s)
 	}
-	w = ta.do("GET", "/etat", "jeton-essai", "")
+	w = ta.do("GET", "/state", "jeton-essai", "")
 	if r := refusalOf(t, w); w.Code != http.StatusInternalServerError || r.Reason != ReasonState {
 		t.Errorf("lecture : %d %+v", w.Code, r)
 	}
@@ -314,7 +314,7 @@ func TestAgentJournalFails(t *testing.T) {
 	if err := ta.Journal.Close(); err != nil {
 		t.Fatal(err)
 	}
-	w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`)
+	w := ta.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`)
 	if r := refusalOf(t, w); w.Code != http.StatusServiceUnavailable || r.Reason != ReasonJournal ||
 		r.Message != errNothingDone.Error() {
 		t.Fatalf("%d %+v", w.Code, r)
@@ -323,7 +323,7 @@ func TestAgentJournalFails(t *testing.T) {
 		t.Fatal("la fenêtre est changée sans sa ligne")
 	}
 	asked := len(m.asked())
-	for _, q := range [][2]string{{"PUT", "/fenetre"}, {"GET", "/etat"}} {
+	for _, q := range [][2]string{{"PUT", "/window"}, {"GET", "/state"}} {
 		w = ta.do(q[0], q[1], "jeton-essai", `{"heure":2,"duree":2}`)
 		if r := refusalOf(t, w); w.Code != http.StatusServiceUnavailable || r.Reason != ReasonJournal {
 			t.Errorf("%s %s après l'échec : %d %+v", q[0], q[1], w.Code, r)
@@ -345,11 +345,11 @@ func TestAgentJournalFails(t *testing.T) {
 func TestAgentRefusedLineStops(t *testing.T) {
 	info := `{"Body":{"GetInfoResponse":{"id":"PRIVATE KEY","name":"admin@example.org"}}}`
 	ta := newTestAgent(t, newMailboxd(t, granting(info, nil)))
-	w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`)
+	w := ta.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`)
 	if r := refusalOf(t, w); w.Code != http.StatusServiceUnavailable || r.Reason != ReasonJournal {
 		t.Fatalf("%d %+v", w.Code, r)
 	}
-	if err := ta.Trace(Event{Action: "essai"}); !errors.Is(err, errStopped) {
+	if err := ta.Trace(Event{Action: "staging"}); !errors.Is(err, errStopped) {
 		t.Errorf("Trace après le refus : %v", err)
 	}
 	if ta.stateWritten(t) || len(ta.lines(t)) != 0 || len(ta.stopCalls()) != 1 {
@@ -362,7 +362,7 @@ func TestAgentRefusalUntraced(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, map[string]string{RightCSR: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 	ta := newTestAgent(t, m)
 	ta.Journal.Close()
-	w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`)
+	w := ta.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`)
 	if r := refusalOf(t, w); w.Code != http.StatusServiceUnavailable || r.Reason != ReasonJournal {
 		t.Fatalf("%d %+v", w.Code, r)
 	}
@@ -388,7 +388,7 @@ func TestAgentReopenFails(t *testing.T) {
 	if len(ta.stopCalls()) != 1 {
 		t.Fatalf("Stop : %v", ta.stopCalls())
 	}
-	w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`)
+	w := ta.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`)
 	if r := refusalOf(t, w); w.Code != http.StatusServiceUnavailable || r.Reason != ReasonJournal || ta.stateWritten(t) {
 		t.Errorf("%d %+v, état %v", w.Code, r, ta.stateWritten(t))
 	}
@@ -406,7 +406,7 @@ func TestAgentReopen(t *testing.T) {
 	if err := ta.Reopen(); err != nil {
 		t.Fatal(err)
 	}
-	if w := ta.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`); w.Code != http.StatusOK {
+	if w := ta.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if n, _, err := auditchain.Verify([]string{ta.journal + ".1", ta.journal}); err != nil || n != 4 {

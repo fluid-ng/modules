@@ -885,6 +885,48 @@
       { source: document.body, swap: 'none', values: { vers: d.dataset.depot !== undefined ? d.dataset.depot : 'racine' } });
   });
 
+  // Dragging a record of the list (one, or the selection it belongs to) onto an address book of the column: the move of the menu
+  // « Move to another address book », which the server judges (the directory, a book that is read-only, a share). Onto the trash it is the trash.
+  var TYPE_CARDS = 'application/x-front-fiches';
+  document.addEventListener('dragstart', function (e) {
+    var a = e.target.closest && e.target.closest('.liste[data-fiches] [data-fiche]');
+    if (!a) return;
+    var picked = selection();
+    var ids = picked.indexOf(a.dataset.fiche) >= 0 ? picked : [a.dataset.fiche];
+    e.dataTransfer.setData(TYPE_CARDS, ids.join(','));
+    e.dataTransfer.effectAllowed = 'move';
+    var name = a.querySelector('.de');
+    window.frontDragGhost(e, ids.length > 1 ? Nf(ids.length, '%d card', '%d cards') : name ? name.textContent : '');
+  });
+  function bookOf(e) {
+    if (Array.prototype.indexOf.call(e.dataTransfer.types, TYPE_CARDS) < 0) return null;
+    return e.target.closest && e.target.closest('[data-depot-carnet]');
+  }
+  document.addEventListener('dragover', function (e) {
+    var d = bookOf(e);
+    if (!d) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    d.classList.add('survol');
+  });
+  document.addEventListener('dragleave', function (e) {
+    var d = e.target.closest && e.target.closest('[data-depot-carnet]');
+    if (d) d.classList.remove('survol');
+  });
+  document.addEventListener('drop', function (e) {
+    var d = bookOf(e);
+    if (!d) return;
+    e.preventDefault();
+    d.classList.remove('survol');
+    var list = document.querySelector('.liste[data-fiches]');
+    var ids = e.dataTransfer.getData(TYPE_CARDS);
+    if (!list || !ids || !window.htmx) return;
+    var url = list.dataset.fiches + '/f/' + ids.split(',').map(encodeURIComponent).join(',') + '/action';
+    var book = d.dataset.depotCarnet;
+    window.htmx.ajax('POST', url, { swap: 'none', source: document.body,
+      values: book === '3' ? { op: 'trash' } : { op: 'move', cible: book } });
+  });
+
   // A record's lists: « Ajouter » copies the last row, emptied; × takes a row away, or empties the
   // only one. An empty row is not saved.
   document.addEventListener('click', function (e) {

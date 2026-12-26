@@ -140,7 +140,7 @@ func startAgentConf(t *testing.T, port int, ca string, limit int, conf, state st
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	a := &agent{journal: filepath.Join(dir, "acme.jsonl"), state: filepath.Join(dir, "etat"),
+	a := &agent{journal: filepath.Join(dir, "acme.jsonl"), state: filepath.Join(dir, "state"),
 		console: filepath.Join(dir, "c.sock"), exited: make(chan struct{})}
 	if err := os.Mkdir(a.state, 0o700); err != nil {
 		t.Fatal(err)
@@ -225,7 +225,7 @@ func (a *agent) signal(t *testing.T, s os.Signal) {
 // putWindow asks for the window 02:00 for 2 h, as the console does.
 func (a *agent) putWindow(t *testing.T) (int, map[string]string) {
 	t.Helper()
-	code, raw := a.ask(t, "PUT", "/fenetre", `{"heure":2,"duree":2}`)
+	code, raw := a.ask(t, "PUT", "/window", `{"heure":2,"duree":2}`)
 	var body map[string]string
 	_ = json.Unmarshal(raw, &body)
 	return code, body
@@ -308,14 +308,14 @@ func TestAgentProcessWindow(t *testing.T) {
 		t.Fatalf("%d %v\n%s", code, body, a.stderr.String())
 	}
 	b, err := os.ReadFile(filepath.Join(a.state, "etat.json"))
-	if err != nil || !bytes.Contains(b, []byte(`"heure": 2`)) {
+	if err != nil || !bytes.Contains(b, []byte(`"hour": 2`)) {
 		t.Fatalf("état %s %v", b, err)
 	}
 	a.signal(t, syscall.SIGTERM)
 	if code := a.exitCode(t); code != 0 {
 		t.Fatalf("code %d\n%s", code, a.stderr.String())
 	}
-	want := "agent.start|certificate.window demande|certificate.window fin|agent.stop"
+	want := "agent.start|certificate.window request|certificate.window end|agent.stop"
 	if got := strings.Join(a.actions(t), "|"); got != want {
 		t.Errorf("journal : %s", got)
 	}
@@ -341,7 +341,7 @@ func TestAgentProcessTimer(t *testing.T) {
 	port, ca := mailboxd(t)
 	a := startAgentConf(t, port, ca, 0, "", state)
 	deadline := time.Now().Add(10 * time.Second)
-	for !slices.Contains(a.actionsSoFar(t), "certificate.restart alerte") {
+	for !slices.Contains(a.actionsSoFar(t), "certificate.restart alert") {
 		if time.Now().After(deadline) {
 			t.Fatalf("pas d'alerte : %v\n%s", a.actionsSoFar(t), a.stderr.String())
 		}
@@ -351,12 +351,12 @@ func TestAgentProcessTimer(t *testing.T) {
 	if code := a.exitCode(t); code != 0 {
 		t.Fatalf("code %d\n%s", code, a.stderr.String())
 	}
-	want := "agent.start|certificate.restart alerte|agent.stop"
+	want := "agent.start|certificate.restart alert|agent.stop"
 	if got := strings.Join(a.actions(t), "|"); got != want {
 		t.Errorf("journal : %s", got)
 	}
-	if b, err := os.ReadFile(filepath.Join(a.state, "etat.json")); err != nil || !bytes.Contains(b, []byte(`"manquee"`)) ||
-		bytes.Contains(b, []byte(`"essaye"`)) || bytes.Contains(b, []byte(`"force"`)) {
+	if b, err := os.ReadFile(filepath.Join(a.state, "etat.json")); err != nil || !bytes.Contains(b, []byte(`"missed"`)) ||
+		bytes.Contains(b, []byte(`"tried"`)) || bytes.Contains(b, []byte(`"forced"`)) {
 		t.Errorf("état %s %v", b, err)
 	}
 }
@@ -381,7 +381,7 @@ func TestAgentProcessStopsWhenJournalFails(t *testing.T) {
 
 	a := startAgent(t, port, ca, limit)
 	code, body := a.putWindow(t)
-	if code != http.StatusServiceUnavailable || body["raison"] != "journal" || !strings.Contains(body["message"], "nothing is done") {
+	if code != http.StatusServiceUnavailable || body["reason"] != "journal" || !strings.Contains(body["message"], "nothing is done") {
 		t.Errorf("réponse : %d %v", code, body)
 	}
 	if c := a.exitCode(t); c != 1 {
@@ -418,12 +418,12 @@ func TestAgentProcessAccount(t *testing.T) {
 	a := startAgentConf(t, port, ca, 0, "# essai\nannuaire_production = "+prod.Directory()+"\nannuaire_essai = "+
 		staging.Directory()+"\nracines = "+roots+"\n", "", "-dns-racines", "127.0.0.1:8053,[::1]:8053",
 		"-plages-publiques", "10.1.0.0/16, fd00::/8")
-	code, raw := a.ask(t, "GET", "/compte?environnement=essai", "")
-	if code != http.StatusOK || !bytes.Contains(raw, []byte(`"conditions_du_moment":"`+acmetest.TermsURL+`"`)) {
+	code, raw := a.ask(t, "GET", "/account?environnement=essai", "")
+	if code != http.StatusOK || !bytes.Contains(raw, []byte(`"terms_now":"`+acmetest.TermsURL+`"`)) {
 		t.Fatalf("lecture : %d %s\n%s", code, raw, a.stderr.String())
 	}
-	code, raw = a.ask(t, "POST", "/compte", `{"environnement":"essai","conditions":"`+acmetest.TermsURL+`","contact":"cert@example.org"}`)
-	if code != http.StatusOK || !bytes.Contains(raw, []byte(`"enregistre":true`)) {
+	code, raw = a.ask(t, "POST", "/account", `{"environnement":"essai","conditions":"`+acmetest.TermsURL+`","contact":"cert@example.org"}`)
+	if code != http.StatusOK || !bytes.Contains(raw, []byte(`"registered":true`)) {
 		t.Fatalf("enregistrement : %d %s\n%s", code, raw, a.stderr.String())
 	}
 	if regs := staging.Registrations(); len(regs) != 1 || regs[0].Status != http.StatusCreated {
@@ -439,7 +439,7 @@ func TestAgentProcessAccount(t *testing.T) {
 	if code := a.exitCode(t); code != 0 {
 		t.Fatalf("code %d\n%s", code, a.stderr.String())
 	}
-	want := "agent.start|certificate.acme.account demande|certificate.acme.account fin|agent.stop"
+	want := "agent.start|certificate.acme.account request|certificate.acme.account end|agent.stop"
 	if got := strings.Join(a.actions(t), "|"); got != want {
 		t.Errorf("journal : %s", got)
 	}

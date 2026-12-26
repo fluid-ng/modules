@@ -313,7 +313,7 @@ func (s *Store) ImportArchive(ctx context.Context, i mail.ArchiveImport, archive
 				}
 			}
 		case "appointment":
-			if _, _, err := s.ImportCalendar(ctx, folder, body); err != nil {
+			if _, err := s.ImportCalendar(ctx, folder, body); err != nil {
 				warn("formatter.UNKNOWN_ERROR", name, err.Error())
 			}
 		default:

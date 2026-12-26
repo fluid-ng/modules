@@ -23,3 +23,105 @@ location ^~ /ng/ {
     client_max_body_size    @IMPORT_MAX@m;
     proxy_request_buffering off;
 }
+#AUTOCONFIG-DEBUT
+# Mail autoconfiguration (draft-ietf-mailmaint-autoconfig-07), by nginx alone: a fixed answer, the same for every address. The domain
+# is that of the name asked (Host, autoconfig.<domain> or the domain itself), never the emailaddress parameter, which nothing reads
+# and which the access log does not keep: nothing a client writes enters the file. The names and ports are those of FRONT_CLIENTS
+# (imap, smtp), written by fluid-ng-front-config install, the encryption following the port as the profiles' does (SSL on 993, 465 and
+# 995, STARTTLS elsewhere, RFC 8314 3.3); without them this block is left out.
+# The draft's required address, then the two deprecated ones that Thunderbird still asks (version 1.1, as their clients have
+# always had). A `location =` comes before the regular-expression locations of Zimbra's templates.
+location = /.well-known/client-autoconfig.xml {
+    access_log              off;
+    default_type            text/xml;
+    charset                 utf-8;
+    if ($host ~ "^(?:autoconfig\.)?(?<fn_ac_domaine>[a-z0-9]([a-z0-9.-]*[a-z0-9])?)$") {
+        return 200 '<?xml version="1.0" encoding="UTF-8"?>
+<clientConfig version="1.2">
+  <emailProvider id="$fn_ac_domaine">
+    <domain>$fn_ac_domaine</domain>
+    <displayName>Fluid-NG</displayName>
+    <displayShortName>Fluid-NG</displayShortName>
+    <incomingServer type="imap">
+      <hostname>@AC_IMAP_HOST@</hostname>
+      <port>@AC_IMAP_PORT@</port>
+      <socketType>@AC_IMAP_TLS@</socketType>
+      <authentication>password-cleartext</authentication>
+      <username>%EMAILADDRESS%</username>
+    </incomingServer>
+    <outgoingServer type="smtp">
+      <hostname>@AC_SMTP_HOST@</hostname>
+      <port>@AC_SMTP_PORT@</port>
+      <socketType>@AC_SMTP_TLS@</socketType>
+      <authentication>password-cleartext</authentication>
+      <username>%EMAILADDRESS%</username>
+    </outgoingServer>
+  </emailProvider>
+</clientConfig>
+';
+    }
+    return 404;
+}
+location = /mail/config-v1.1.xml {
+    access_log              off;
+    default_type            text/xml;
+    charset                 utf-8;
+    if ($host ~ "^(?:autoconfig\.)?(?<fn_ac_domaine>[a-z0-9]([a-z0-9.-]*[a-z0-9])?)$") {
+        return 200 '<?xml version="1.0" encoding="UTF-8"?>
+<clientConfig version="1.1">
+  <emailProvider id="$fn_ac_domaine">
+    <domain>$fn_ac_domaine</domain>
+    <displayName>Fluid-NG</displayName>
+    <displayShortName>Fluid-NG</displayShortName>
+    <incomingServer type="imap">
+      <hostname>@AC_IMAP_HOST@</hostname>
+      <port>@AC_IMAP_PORT@</port>
+      <socketType>@AC_IMAP_TLS@</socketType>
+      <authentication>password-cleartext</authentication>
+      <username>%EMAILADDRESS%</username>
+    </incomingServer>
+    <outgoingServer type="smtp">
+      <hostname>@AC_SMTP_HOST@</hostname>
+      <port>@AC_SMTP_PORT@</port>
+      <socketType>@AC_SMTP_TLS@</socketType>
+      <authentication>password-cleartext</authentication>
+      <username>%EMAILADDRESS%</username>
+    </outgoingServer>
+  </emailProvider>
+</clientConfig>
+';
+    }
+    return 404;
+}
+location = /.well-known/autoconfig/mail/config-v1.1.xml {
+    access_log              off;
+    default_type            text/xml;
+    charset                 utf-8;
+    if ($host ~ "^(?:autoconfig\.)?(?<fn_ac_domaine>[a-z0-9]([a-z0-9.-]*[a-z0-9])?)$") {
+        return 200 '<?xml version="1.0" encoding="UTF-8"?>
+<clientConfig version="1.1">
+  <emailProvider id="$fn_ac_domaine">
+    <domain>$fn_ac_domaine</domain>
+    <displayName>Fluid-NG</displayName>
+    <displayShortName>Fluid-NG</displayShortName>
+    <incomingServer type="imap">
+      <hostname>@AC_IMAP_HOST@</hostname>
+      <port>@AC_IMAP_PORT@</port>
+      <socketType>@AC_IMAP_TLS@</socketType>
+      <authentication>password-cleartext</authentication>
+      <username>%EMAILADDRESS%</username>
+    </incomingServer>
+    <outgoingServer type="smtp">
+      <hostname>@AC_SMTP_HOST@</hostname>
+      <port>@AC_SMTP_PORT@</port>
+      <socketType>@AC_SMTP_TLS@</socketType>
+      <authentication>password-cleartext</authentication>
+      <username>%EMAILADDRESS%</username>
+    </outgoingServer>
+  </emailProvider>
+</clientConfig>
+';
+    }
+    return 404;
+}
+#AUTOCONFIG-FIN

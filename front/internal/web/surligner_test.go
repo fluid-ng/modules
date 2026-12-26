@@ -12,6 +12,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -20,7 +21,7 @@ import (
 func TestForReadingMarksSearch(t *testing.T) {
 	propre := `<p>Votre <b>facture</b> du mois : <span title="la facture">s</span> <a href="https://x.exemple.fr/facture">voir la facture</a></p>` +
 		`<div class="gmail_quote"><div class="gmail_attr">Le 3 nov., Compta a écrit :</div><blockquote>Ancienne facture</blockquote></div>`
-	got := forReading(context.Background(), propre, mail.HighlightOf("facture"), nil)
+	got := lecture.ForReading(context.Background(), propre, mail.HighlightOf("facture"), nil)
 	for _, want := range []string{`<b><mark class="trouve">facture</mark></b>`, `href="https://x.exemple.fr/facture"`, `title="la facture"`,
 		`voir la <mark class="trouve">facture</mark>`, `<details class="cite" open="">`, `Ancienne <mark class="trouve">facture</mark>`} {
 		if !strings.Contains(got, want) {
@@ -30,15 +31,15 @@ func TestForReadingMarksSearch(t *testing.T) {
 	if n := strings.Count(got, "<mark"); n != 3 {
 		t.Errorf("%d marques : %s", n, got)
 	}
-	if plain := forReading(context.Background(), propre, mail.Highlight{}, nil); strings.Contains(plain, "<mark") || strings.Contains(plain, "open") {
+	if plain := lecture.ForReading(context.Background(), propre, mail.Highlight{}, nil); strings.Contains(plain, "<mark") || strings.Contains(plain, "open") {
 		t.Errorf("sans recherche : %s", plain)
 	}
-	if got := forReading(context.Background(), propre, mail.HighlightOf("texte"), nil); strings.Contains(got, "<mark") || strings.Contains(got, "open") {
+	if got := lecture.ForReading(context.Background(), propre, mail.HighlightOf("texte"), nil); strings.Contains(got, "<mark") || strings.Contains(got, "open") {
 		t.Errorf("« Texte cité » marqué : %s", got)
 	}
 	// Nothing found, nothing to fold: the body stays as it is.
 	body := `<p>Bonjour</p>`
-	if got := forReading(context.Background(), body, mail.HighlightOf("facture"), nil); got != body {
+	if got := lecture.ForReading(context.Background(), body, mail.HighlightOf("facture"), nil); got != body {
 		t.Errorf("corps changé : %s", got)
 	}
 }
@@ -48,11 +49,11 @@ func TestForReadingMarksSearch(t *testing.T) {
 func TestMarkFoundSkipsRawText(t *testing.T) {
 	for _, tag := range []string{"style", "script", "title", "textarea", "summary", "mark"} {
 		// A paragraph first: the parser keeps what follows in the body, not in <head>.
-		body := parseBody("<p>x</p><" + tag + ">.facture{}</" + tag + "><p>facture</p>")
-		if !markFound(body, mail.HighlightOf("facture")) {
+		body := lecture.ParseBody("<p>x</p><" + tag + ">.facture{}</" + tag + "><p>facture</p>")
+		if !lecture.MarkFound(body, mail.HighlightOf("facture")) {
 			t.Fatalf("%s : rien de marqué", tag)
 		}
-		out, err := renderChildren(body)
+		out, err := lecture.RenderChildren(body)
 		if err != nil || strings.Count(out, "<mark") != strings.Count("<"+tag, "<mark")+1 || !strings.Contains(out, "<"+tag+">.facture{}</"+tag+">") {
 			t.Errorf("%s : %s %v", tag, out, err)
 		}
@@ -69,10 +70,10 @@ func TestHostileCorpusSearch(t *testing.T) {
 	h := mail.HighlightOf("XSS Image src img script onerror alert javascript svg style x")
 	marked := 0
 	for _, line := range strings.Split(string(raw), "\n") {
-		propre, _ := clean(line, false)
-		got := forReading(context.Background(), propre, h, nil)
+		propre, _ := lecture.Clean(line, false)
+		got := lecture.ForReading(context.Background(), propre, h, nil)
 		marked += strings.Count(got, `<mark class="trouve">`)
-		if a, b := withoutMarks(t, got), withoutMarks(t, forReading(context.Background(), propre, mail.Highlight{}, nil)); a != b {
+		if a, b := withoutMarks(t, got), withoutMarks(t, lecture.ForReading(context.Background(), propre, mail.Highlight{}, nil)); a != b {
 			t.Errorf("%q :\n  avec la recherche %s\n  sans            %s", line, a, b)
 		}
 	}
@@ -85,7 +86,7 @@ func TestHostileCorpusSearch(t *testing.T) {
 // back the way forReading does.
 func withoutMarks(t *testing.T, body string) string {
 	t.Helper()
-	root := parseBody(body)
+	root := lecture.ParseBody(body)
 	if root == nil {
 		return body
 	}
@@ -94,7 +95,7 @@ func withoutMarks(t *testing.T, body string) string {
 		for e := n.FirstChild; e != nil; {
 			next := e.NextSibling
 			walk(e)
-			if e.DataAtom == atom.Mark && attr(e, "class") == classFound {
+			if e.DataAtom == atom.Mark && lecture.Attr(e, "class") == lecture.ClassFound {
 				for c := e.FirstChild; c != nil; {
 					after := c.NextSibling
 					e.RemoveChild(c)
@@ -110,7 +111,7 @@ func withoutMarks(t *testing.T, body string) string {
 		}
 	}
 	walk(root)
-	out, err := renderChildren(root)
+	out, err := lecture.RenderChildren(root)
 	if err != nil {
 		t.Fatal(err)
 	}

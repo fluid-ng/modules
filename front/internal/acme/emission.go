@@ -38,18 +38,18 @@ const (
 
 // The steps of an order, in its lines.
 const (
-	StepOrder     = "commande"
-	StepChallenge = "defi"
-	StepFinalize  = "finalisation"
-	StepChain     = "chaine"
+	StepOrder     = "order"
+	StepChallenge = "challenge"
+	StepFinalize  = "finalization"
+	StepChain     = "chain"
 )
 
 // The reasons of a failed order, besides those of agent.go and compte.go.
 const (
-	ReasonNoAccount = "compte" // no account is registered for the environment
-	ReasonGestures  = "gestes" // the gestures gave what the agent does not take
-	ReasonChain     = "chaine" // the certificate, or its chain, is not what was asked
-	ReasonFull      = "defis"  // the challenge server serves too many tokens already
+	ReasonNoAccount = "account"    // no account is registered for the environment
+	ReasonGestures  = "actions"    // the gestures gave what the agent does not take
+	ReasonChain     = "chain"      // the certificate, or its chain, is not what was asked
+	ReasonFull      = "challenges" // the challenge server serves too many tokens already
 )
 
 // issued is a certificate the directory issued: the certificate, then its chain up to its root.
@@ -126,7 +126,7 @@ func (o *order) line(step string, start time.Time, names []string, cert, detail 
 	return nil
 }
 
-// issue orders a certificate for names from env's directory, with the CSR the gesture demande made,
+// issue orders a certificate for names from env's directory, with the CSR the gesture request made,
 // in PEM. The account must be registered: issue never makes an account key. The challenges are
 // served by a.Challenges, and taken back at the end, whatever it is. The CSR and the certificate
 // must carry exactly names, without case, order or repetition; the certificate, the CSR's key.

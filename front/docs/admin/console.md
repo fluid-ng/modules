@@ -59,6 +59,13 @@ l'ouvre pas. Le mot de passe se change ensuite par `SetPasswordRequest` et l'ide
 manque : la page refusée dit ce qu'il faut, y compris `crossDomainAdmin` pour un droit tenu par une liste d'un
 autre domaine.
 
+**Changer son propre mot de passe.** Zimbra met fin, avec le changement, à tous les jetons du compte, celui de
+l'administrateur compris. La console écrit `account.password` réussi dès que `SetPasswordRequest` l'est, ferme sa
+session (`sign_out`, « own password changed ») et affiche la page de connexion, qui dit pourquoi. Le compte est
+reconnu par son identifiant, quelle que soit l'adresse tapée (alias, casse). La fiche de son propre compte ne
+propose pas « devra le changer à sa prochaine connexion » : la console n'ouvre pas à un mot de passe à changer.
+Une erreur sur le changement lui-même n'est jamais notée réussie.
+
 ## Administrateurs et rôles
 
 Lot 7, 2026-11-08, tranche 2 de la conception (§ 4). « Administrateurs » dans le menu, pour tout administrateur :
@@ -262,8 +269,8 @@ par SSH ; la console ne parle qu'à mailboxd.
   liste. Le serveur ne dit pas depuis quand il lit : la console le compte, file par file, depuis la première réponse
   qui le lui dit (une console relancée recompte), et l'oublie dès qu'une réponse dit la lecture finie. Passé 15
   minutes, la page dit que la lecture a sans doute échoué, où le voir (`mailbox.log`), et le remède : redémarrer
-  mailboxd (`zmmailboxdctl restart`) sur le serveur auquel la console parle ; une action sur un message absent de
-  la dernière lecture le dit de même. Jusqu'à la 0.6.3, la page
+  mailboxd (`zmmailboxdctl restart`), avec le nom du serveur s'il y en a plusieurs ; une action sur un message
+  absent de la dernière lecture le dit de même. Jusqu'à la 0.6.3, la page
   disait seulement « le serveur la lit encore », sans fin, avec l'heure courante pour heure de lecture, et « Relire la
   file » ne changeait rien. Pendant une lecture, la console ne montre plus d'heure de lecture.
 - **Relancer ou supprimer un message** (`MailQueueActionRequest`, par identifiant) : la console relit d'abord le
@@ -306,10 +313,11 @@ le débloquer, fermer ses sessions.
   administrateur délégué du domaine. Sur son propre compte, la console ferme aussi sa propre session et renvoie à
   la connexion. Au journal, `account.sessions.close`, avec la valeur avant et après : c'est un compteur, pas un
   secret, il n'est pas masqué.
-- **Sessions ouvertes** (`GetSessionsRequest`, types `soap`, `imap` et `admin`) : celles du mailboxd auquel la
-  console parle. En multiserveur, celles d'un autre serveur de boîtes n'y sont pas ; celles d'imapd, le service IMAP
-  à part de mailboxd quand il est installé, non plus. `GetSessions` ne filtre pas
-  par compte : la console lit toutes les sessions d'un type, au plus 20 000, et garde celles du compte. Le serveur
+- **Sessions ouvertes** (`GetSessionsRequest`, types `soap`, `imap` et `admin`) : celles du mailboxd qui répond
+  à la console. En multiserveur, celles d'un autre serveur de boîtes n'y sont pas ; celles d'imapd, le service IMAP
+  à part de mailboxd quand il est installé, non plus. La page le dit seulement quand c'est le cas, ou
+  quand l'administrateur, délégué, ne peut pas lister les serveurs : la console ne sait alors pas s'il y en a d'autres.
+  `GetSessions` ne filtre pas par compte : la console lit toutes les sessions d'un type, au plus 20 000, et garde celles du compte. Le serveur
   demande `getSessions` sur ce serveur : sans ce droit, la partie le dit à sa place. Une session fermée peut rester
   listée jusqu'à son expiration, sans plus rien ouvrir. La consultation est au journal
   (`account.sessions.view`).
@@ -569,10 +577,14 @@ Le journal de la passerelle et celui de la console disent qu'un geste est celui 
 
 ## Serveurs
 
-« Serveurs » dans le menu : les serveurs de l'annuaire (`GetAllServersRequest`), leurs services activés, et celui
-auquel la console parle. La fiche d'un serveur suit les groupes de Classic : Général, Services, MTA, IMAP, POP,
-Volumes.
+« Serveurs » dans le menu : les serveurs de l'annuaire (`GetAllServersRequest`), leurs services activés, et un point
+d'état. La fiche d'un serveur suit les groupes de Classic : Général, Services, MTA, IMAP, POP, Volumes.
 
+- **Le point d'état**, dans la liste et en tête de la fiche, vient du relevé de « Services » (`GetServiceStatusRequest`),
+  toujours avec son libellé : vert, « tout tourne » ; rouge, « 1 arrêté » ; orange, « état inconnu », quand le relevé
+  manque ou a plus de 10 minutes. Le détail (services arrêtés, âge du relevé) est au survol, et en clair sur la fiche.
+  Un service installé mais désactivé ne compte pas. Un relevé en échec, refusé ou de plus de 5 secondes laisse la
+  page s'afficher, avec un point orange.
 - **Propre ou hérité** : la console lit le serveur deux fois (`GetServerRequest`, `applyConfig` à faux, puis à vrai)
   et dit pour chaque réglage s'il est propre au serveur ou hérité de la configuration globale (`serverInherited`),
   avec la valeur globale lue par `GetAllConfigRequest`. Vider un champ rend la valeur globale. Un attribut que le

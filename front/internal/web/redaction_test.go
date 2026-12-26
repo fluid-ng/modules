@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/fluid-ng/modules/front/internal/demo"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -680,7 +681,7 @@ func TestReplyKeepsItsOwnSignature(t *testing.T) {
 // reading, inside its iframe, keeps the layout.
 func TestComposerKeepsStylesInTheFlow(t *testing.T) {
 	src := `<div style="position:fixed;top:0;right:0;bottom:0;left:0;z-index:9;color:red;margin:4px">x</div>`
-	for name, got := range map[string]string{"rédaction": sanitize(policyCompose, src), "brouillon": sanitize(policyDraft, src)} {
+	for name, got := range map[string]string{"rédaction": sanitize(lecture.PolicyCompose, src), "brouillon": sanitize(lecture.PolicyDraft, src)} {
 		for _, gone := range []string{"position", "top", "right", "bottom", "left", "z-index"} {
 			if strings.Contains(got, gone) {
 				t.Errorf("%s : %s reste : %s", name, gone, got)
@@ -690,10 +691,18 @@ func TestComposerKeepsStylesInTheFlow(t *testing.T) {
 			t.Errorf("%s : le reste du style se perd : %s", name, got)
 		}
 	}
-	read, _ := clean(src, false)
+	read, _ := lecture.Clean(src, false)
 	for _, kept := range []string{"position", "top", "right", "bottom", "left", "z-index"} {
 		if !strings.Contains(read, kept) {
 			t.Errorf("lecture : %s se perd : %s", kept, read)
 		}
+	}
+}
+
+// A message too large to be read as a tree still gives its text.
+func TestInTextOfAMessagePastTheBound(t *testing.T) {
+	got := inText("<p>BONJOUR</p>" + strings.Repeat("<p>x</p>", 220000))
+	if !strings.HasPrefix(got, "BONJOUR\n") || strings.Count(got, "x") != 220000 {
+		t.Errorf("the text of the message: %d bytes, %.40q", len(got), got)
 	}
 }

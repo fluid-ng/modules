@@ -584,7 +584,11 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, addr netip
 		s.keepOrder(w, r, info.NewestFirst)
 		s.dropFront(w, r) // another account may have had this browser: its first page reads them
 		if info.AbsenceReminderDue(s.now()) {
-			s.setCookie(w, r, cookieAbsence, map[bool]string{true: "rappel", false: "arret"}[info.AbsenceOffered], 0)
+			kind := map[bool]string{true: "rappel", false: "arret"}[info.AbsenceOffered]
+			if kind == "rappel" && s.plainAbsence() {
+				kind = "simple" // no reminder to turn off: the source keeps none
+			}
+			s.setCookie(w, r, cookieAbsence, kind, 0)
 		} else {
 			s.setCookie(w, r, cookieAbsence, "", -1)
 		}

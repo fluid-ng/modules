@@ -264,6 +264,7 @@ def compressor(path):
 
 def main():
     source, out_dir = Path(sys.argv[1]), Path(sys.argv[2])
+    deb.garder_place(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     digest = deb.sha256(source)

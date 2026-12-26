@@ -9,7 +9,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // One mail, one judgement: for each link of the table the reading pane's rule reads (internal/web),
@@ -34,7 +34,7 @@ func TestTheGatewayAndThePaneJudgeTheSharedTableAlike(t *testing.T) {
 			if (r.Misleading > 0) != wantMismatch || (r.Deceptive > 0) != (c.Verdict == "deceptive") {
 				t.Errorf("gateway: Misleading %d, Deceptive %d, for %q: %q", r.Misleading, r.Deceptive, c.Verdict, r.Text)
 			}
-			if marked := web.MarkedLinks(body) > 0; marked != (r.Misleading+r.Deceptive > 0) {
+			if marked := lecture.MarkedLinks(body) > 0; marked != (r.Misleading+r.Deceptive > 0) {
 				t.Errorf("the pane marks %v, the gateway says %d and %d: %q", marked, r.Misleading, r.Deceptive, r.Text)
 			}
 		})

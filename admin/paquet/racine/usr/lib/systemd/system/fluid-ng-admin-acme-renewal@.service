@@ -1,0 +1,35 @@
+# fluid-ng-admin-acme-renewal@: one instance per connection on renewal.sock. It makes the proxy reload
+# (then the MTA by `sudo -n /opt/zimbra/common/sbin/postfix reload`, V12) or restart (LDAP,
+# then mailboxd, reading each daemon's state after its step) as zimbra, answers on the
+# connection, then exits.
+#
+# The restarted daemons must outlive the instance: KillMode=process. They then live in the
+# instance's control group, which stays loaded and inactive, and Zimbra's stop stops them when
+# the machine stops (V13). No option that creates a namespace: a restarted daemon would
+# inherit it (V6). None that sets NoNewPrivileges: sudo would break. Its safeguard is its interface:
+# two operations with no input at all, and a socket open to the agent alone (docs/admin/certificats.md, § 3.3).
+[Unit]
+Description=fluid-ng-admin-acme: one renewal under zimbra
+ConditionPathExists=/opt/zimbra/bin/zmcontrol
+# A finished instance, even failed, is unloaded as soon as its daemons have left it: the instances
+# do not pile up.
+CollectMode=inactive-or-failed
+
+[Service]
+Type=simple
+User=zimbra
+Group=zimbra
+ExecStart=/usr/lib/fluid-ng-admin/fluid-ng-admin-acme-actions -set renewal
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+# The Perl paths of zimbra's login shell. Without them, amavisd did not restart under zmmtactl
+# (V6). The restart no longer runs zmmtactl, but keeps the proven environment.
+Environment=PERLLIB=/opt/zimbra/common/lib/perl5/x86_64-linux-gnu-thread-multi:/opt/zimbra/common/lib/perl5
+Environment=PERL5LIB=/opt/zimbra/common/lib/perl5/x86_64-linux-gnu-thread-multi:/opt/zimbra/common/lib/perl5
+UMask=0027
+KillMode=process
+# When stopped, the restart stops the tool in progress, then still reads the daemons' state, 30 s at most.
+TimeoutStopSec=45s
+# The longest operation: 600 s, then 30 s to read the state. Beyond that, it is a fault of the binary.
+RuntimeMaxSec=700s

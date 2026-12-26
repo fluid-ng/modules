@@ -30,6 +30,8 @@ type Option struct {
 type RuleView struct {
 	zmail.Rule
 	If, Then string
+	// Absent: the folder the rule files into is not one of the account's (a script makes it again).
+	Absent bool
 }
 
 // RowCondition is a condition as the form presents it: the missing attachment is a field, and an
@@ -112,9 +114,11 @@ func optionsIn(l *i18n.Lang, in []Option) []Option {
 }
 
 // comparisonTable is what reglages.js needs to follow a change of field.
-func comparisonTable(l *i18n.Lang) string {
-	table := make(map[string][]Option, len(comparisonsRule))
-	for field, options := range comparisonsRule {
+func comparisonTable(l *i18n.Lang) string { return comparisonTableOf(l, comparisonsRule) }
+
+func comparisonTableOf(l *i18n.Lang, all map[string][]Option) string {
+	table := make(map[string][]Option, len(all))
+	for field, options := range all {
 		table[field] = optionsIn(l, options)
 	}
 	b, _ := json.Marshal(table)
@@ -225,17 +229,7 @@ func thenRule(lg *i18n.Lang, r zmail.Rule, names map[string]string) string {
 // namesFolders gives the displayed name of each path. An unreadable folder list must not close the
 // settings: the path will be displayed.
 func (s *Server) namesFolders(ctx context.Context) map[string]string {
-	names := map[string]string{}
-	folders, err := s.store.Folders(ctx)
-	if err != nil {
-		return names
-	}
-	for _, d := range folders {
-		if d.Path != "" {
-			names[d.Path] = d.Name
-		}
-	}
-	return names
+	return s.folderTargets(ctx)
 }
 
 // optionsRule prepares the form's lists. A folder or label that has disappeared remains offered:
@@ -253,9 +247,10 @@ func (s *Server) optionsRule(ctx context.Context, v *RuleFormView) error {
 			if d.Name == tag {
 				tag = ""
 			}
-		case mailFolder(d):
-			v.Folders = append(v.Folders, Option{Value: d.Path, Name: d.Name, Chosen: d.Path == folder})
-			if d.Path == folder {
+		case s.targetOf(d) != "" && (s.sieveRules() || mailFolder(d)):
+			p := s.targetOf(d)
+			v.Folders = append(v.Folders, Option{Value: p, Name: d.Name, Chosen: p == folder})
+			if p == folder {
 				folder = ""
 			}
 		}
@@ -276,14 +271,14 @@ func (s *Server) renderFormRule(w http.ResponseWriter, r *http.Request, v RuleFo
 	}
 	failure := v.Error
 	lg := lang(r)
-	v.SettingsHeader, v.Fields, v.Topics, v.Parts, v.Table = s.settingsHeader(w, r, "filtres"), optionsIn(lg, fieldsRule), optionsIn(lg, topicsRule), optionsIn(lg, partsRule), comparisonTable(lg)
+	v.SettingsHeader, v.Fields, v.Topics, v.Parts, v.Table = s.settingsHeader(w, r, "filtres"), optionsIn(lg, s.ruleFields()), optionsIn(lg, topicsRule), optionsIn(lg, partsRule), comparisonTableOf(lg, s.ruleComparisons())
 	v.Error = failure
 	if len(v.Rows) == 0 {
 		v.Rows = []RowCondition{{Field: zmail.FieldFrom, Comparison: zmail.CompContains}}
 	}
 	for i := range v.Rows {
 		l := &v.Rows[i]
-		l.Comparisons, l.WithoutValue = optionsIn(lg, comparisonsRule[l.Field]), !hasValue(l.Field, l.Comparison)
+		l.Comparisons, l.WithoutValue = optionsIn(lg, s.ruleComparisons()[l.Field]), !hasValue(l.Field, l.Comparison)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
@@ -492,8 +487,14 @@ func (s *Server) saveRule(w http.ResponseWriter, r *http.Request) {
 	set, direction := filterSetOf(r)
 	e, rows, pattern := ruleOfForm(r)
 	if pattern == "" {
+		pattern = s.sieveGate(lang(r), e)
+	}
+	if pattern == "" {
 		err := s.store.SaveRule(r.Context(), set, old, e)
+		var said *zmail.Said
 		switch {
+		case errors.As(err, &said):
+			pattern = i18n.In(lang(r), said.Err)
 		case errors.Is(err, zmail.ErrExistsAlready):
 			pattern = lang(r).T("A filter already has this name.")
 		case errors.Is(err, zmail.ErrSession):

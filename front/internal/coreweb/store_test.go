@@ -122,8 +122,8 @@ func TestTheCoreUnreached(t *testing.T) {
 
 func TestWhatTheCoreDoesNotOfferIsSaid(t *testing.T) {
 	s, _ := newStore(t)
-	if _, err := s.Absence(context.Background()); !errors.Is(err, mail.ErrNotOffered) {
-		t.Fatalf("Absence = %v", err)
+	if err := s.WriteDisplayImages(context.Background(), true); !errors.Is(err, mail.ErrNotOffered) {
+		t.Fatalf("WriteDisplayImages = %v", err)
 	}
 }
 

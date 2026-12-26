@@ -25,6 +25,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -35,6 +36,8 @@ import (
 	"github.com/fluid-ng/modules/front/internal/cli"
 	"github.com/fluid-ng/modules/front/internal/console"
 	"github.com/fluid-ng/modules/front/internal/easadmin"
+	"github.com/fluid-ng/modules/front/internal/gateway/order"
+	gwwire "github.com/fluid-ng/modules/front/internal/gateway/wire"
 	"github.com/fluid-ng/modules/front/internal/gwadmin"
 	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/zimbra"
@@ -53,12 +56,13 @@ func main() {
 	caFile := flag.String("zimbra-ca", "", "authority to add to the system's for this certificate (Zimbra's ca.pem, usually); empty: the system's alone")
 	requireSecond := flag.Bool("require-second-factor", false, "refuses an administrator who has no second factor: off, such an administrator signs in and confirms with its password (the requirement an account carries at Zimbra stays until it is taken away from it)")
 	auditPath := flag.String("audit", "", "audit log (required with -zimbra)")
+	gwKeys := flag.String("gateway-keys", "", "directory the console writes its public key to, for the gateway to prove its orders with (with -gateway-admin): a directory of the console's account, that the gateway reads and cannot write")
 	gwSocket := flag.String("gateway-admin", "", "administration socket of fluid-ng-gateway for the console (unix:/run/fluid-ng-gateway/admin.sock), for the MCP door; empty: without the MCP page")
 	easSocket := flag.String("eas", "", "socket of fluid-ng-eas for the console (unix:/run/fluid-ng-eas/admin.sock), for the ActiveSync devices; empty: without them")
 	acmeSocket := flag.String("acme", acmeDefault, "socket of the Let's Encrypt agent, fluid-ng-admin-acme, for the console; empty: without it")
 	exporterAddr := flag.String("exporter", "127.0.0.1:10062", "local address of fluid-ng-exporter for the modules' state; empty: not probed")
 	spellAddr := flag.String("spell", "127.0.0.1:7780", "local address of fluid-ng-spell for the modules' state; empty: not probed")
-	webmailSocket := flag.String("webmail", webmailDefault, "health socket of the webmail (fluid-ng-front-sante.socket) for the modules' state; empty: not probed")
+	webmailSocket := flag.String("webmail", webmailDefault, "health socket of the webmail (fluid-ng-front-health.socket) for the modules' state; empty: not probed")
 	proxies := flag.String("proxy", "", `trusted proxies, separated by commas (127.0.0.1, 10.0.0.0/8, or "unix" for whoever reaches the socket); required behind Zimbra's nginx`)
 	// Former option names, French, read as aliases of the English ones: an exemption written and dated,
 	// as the plan asks. They go once the units and scripts (the packages of lot 4) name the new options and a GA has gone
@@ -178,7 +182,28 @@ func main() {
 			log.Error("-gateway-admin: a unix:/path socket expected", "gateway-admin", *gwSocket)
 			os.Exit(2)
 		}
-		srv.UseGateway(gwadmin.New(path))
+		// The console signs the orders it gives the gateway with a pair it makes at each start: the private key stays in this
+		// process, the public one is written for the gateway before the console takes a request.
+		signer, err := order.NewSigner(gwwire.OrderAudience)
+		if err == nil {
+			if *gwKeys == "" || !filepath.IsAbs(*gwKeys) {
+				err = errors.New("-gateway-keys: an absolute directory expected")
+			} else {
+				err = order.WriteKey(*gwKeys, signer.Public())
+			}
+		}
+		if err != nil {
+			log.Error("the MCP page is off: the key of the console's orders could not be made or written", "error", err.Error())
+			break
+		}
+		store, ok := dir.(*zimbra.AdminStore)
+		if !ok {
+			log.Error("-gateway-admin: the MCP page needs Zimbra's administration port (-zimbra)")
+			break
+		}
+		gw := gwadmin.New(path, signer)
+		gw.UseScope(gwScope{store})
+		srv.UseGateway(gw)
 	}
 	switch {
 	case *modeDemo:
@@ -301,8 +326,8 @@ func verifyZimbra(address string) error {
 // acmeDefault is where the agent's socket unit puts console.sock.
 const acmeDefault = "unix:/run/fluid-ng-admin-acme/console.sock"
 
-// webmailDefault is where fluid-ng-front-sante.socket puts the webmail's health socket.
-const webmailDefault = "unix:/run/fluid-ng-front/sante.sock"
+// webmailDefault is where fluid-ng-front-health.socket puts the webmail's health socket (sante.sock, as it was, is tried when it is not there).
+const webmailDefault = "unix:/run/fluid-ng-front/health.sock"
 
 // unixSocket reads a flag of the form unix:/absolute/path.
 func unixSocket(v string) (string, bool) {

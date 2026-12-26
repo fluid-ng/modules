@@ -44,18 +44,18 @@ func leHarness(t *testing.T, a *stubACME) *harness {
 	return h
 }
 
-// The account of an environment: its terms and the contact proposed when it is not registered,
+// The account of an environment: its terms, and no contact proposed, when it is not registered,
 // what it is when it is; a reading given is not journaled.
 func TestLetsEncryptAccount(t *testing.T) {
 	a := &stubACME{account: acmeadmin.Account{TermsNow: leTerms}}
 	h := leHarness(t, a)
-	res, body := h.get(leAccount + "?environnement=essai")
+	res, body := h.get(leAccount + "?environnement=staging")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("%d : %s", res.StatusCode, body)
 	}
 	for _, want := range []string{`<span class="etiquette admin">essai</span>`, `name="conditions" value="` + leTerms + `"`,
 		`href="` + leTerms + `" target="_blank" rel="noopener noreferrer"`, `name="accepte" value="1">`,
-		`name="contact" value="cert@exemple.test"`, `name="environnement" value="essai"`,
+		`name="contact" value=""`, `name="environnement" value="staging"`,
 		"rien ne vous sera redemandé pendant encore"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("manque %q", want)
@@ -75,28 +75,28 @@ func TestLetsEncryptAccount(t *testing.T) {
 	}
 	// Not registered, and the directory gives no terms the console takes.
 	a.account = acmeadmin.Account{}
-	if _, body = h.get(leAccount + "?environnement=essai"); !strings.Contains(body, "ne donne pas de conditions") ||
+	if _, body = h.get(leAccount + "?environnement=staging"); !strings.Contains(body, "ne donne pas de conditions") ||
 		strings.Contains(body, `name="accepte"`) {
 		t.Errorf("sans conditions : %s", body)
 	}
 	// An environment the agent does not know is not asked.
 	before := a.asked()
-	if res, body := h.get(leAccount + "?environnement=staging"); res.StatusCode != http.StatusBadRequest ||
+	if res, body := h.get(leAccount + "?environnement=testing"); res.StatusCode != http.StatusBadRequest ||
 		!strings.Contains(body, "Environnement inconnu") || a.asked() != before {
 		t.Errorf("environnement inconnu : %d", res.StatusCode)
 	}
 	// A refused reading is journaled.
 	a.accErr = &acmeadmin.Error{Status: http.StatusForbidden, Reason: acmeadmin.ReasonRight, Right: acmeadmin.RightRead}
-	if res, body := h.get(leAccount + "?environnement=essai"); res.StatusCode != http.StatusForbidden ||
+	if res, body := h.get(leAccount + "?environnement=staging"); res.StatusCode != http.StatusForbidden ||
 		!strings.Contains(body, "le droit getCertificateInfo") {
 		t.Errorf("refus : %d", res.StatusCode)
 	}
-	if lines := h.auditOf("certificate.state"); len(lines) != 1 || lines[0].Code != "acme.droit" {
+	if lines := h.auditOf("certificate.state"); len(lines) != 1 || lines[0].Code != "acme.right" {
 		t.Errorf("audit : %+v", lines)
 	}
 	// An agent that fails: the page, with its problem.
 	a.accErr = &acmeadmin.Error{Reason: acmeadmin.ReasonUnreachable}
-	if res, body := h.get(leAccount + "?environnement=essai"); res.StatusCode != http.StatusServiceUnavailable ||
+	if res, body := h.get(leAccount + "?environnement=staging"); res.StatusCode != http.StatusServiceUnavailable ||
 		!strings.Contains(body, "systemctl status fluid-ng-admin-acme") || !strings.Contains(body, "n&#39;a pas pu être lu") {
 		t.Errorf("injoignable : %d", res.StatusCode)
 	}
@@ -104,11 +104,11 @@ func TestLetsEncryptAccount(t *testing.T) {
 	// Absent: nothing asked.
 	b := &stubACME{absent: true}
 	h2 := leHarness(t, b)
-	if res, body := h2.get(leAccount + "?environnement=essai"); res.StatusCode != http.StatusOK ||
+	if res, body := h2.get(leAccount + "?environnement=staging"); res.StatusCode != http.StatusOK ||
 		!strings.Contains(body, "ne tourne pas sur ce serveur") || b.asked() != 0 {
 		t.Errorf("absent : %d", res.StatusCode)
 	}
-	if res, _ := h2.post(leAccount, url.Values{"csrf": {h2.csrf(lePage)}, "environnement": {"essai"}, "conditions": {leTerms},
+	if res, _ := h2.post(leAccount, url.Values{"csrf": {h2.csrf(lePage)}, "environnement": {"staging"}, "conditions": {leTerms},
 		"accepte": {"1"}}); res.StatusCode != http.StatusOK || len(b.registered) != 0 {
 		t.Errorf("absent, enregistrement : %d", res.StatusCode)
 	}
@@ -120,7 +120,7 @@ func TestLetsEncryptRegister(t *testing.T) {
 	a := &stubACME{account: acmeadmin.Account{TermsNow: leTerms}, command: leCommand}
 	h := leHarness(t, a)
 	h.later(confirmWindow + time.Minute)
-	form := url.Values{"environnement": {"essai"}, "conditions": {leTerms}, "contact": {"cert@exemple.test"}, "accepte": {"1"}}
+	form := url.Values{"environnement": {"staging"}, "conditions": {leTerms}, "contact": {"cert@exemple.test"}, "accepte": {"1"}}
 	post := func(f url.Values) (*http.Response, string) {
 		c := url.Values{}
 		for k, v := range f {
@@ -152,7 +152,7 @@ func TestLetsEncryptRegister(t *testing.T) {
 		{with("contact", "a@exemple.test, b@exemple.test"), "une seule adresse, sans nom"},
 		{with("contact", "cert?x=1@exemple.test"), "une seule adresse, sans nom"},
 		{with("conditions", "https://acme.exemple.test/\xff"), "pas une adresse https"},
-		{with("environnement", "staging"), "Environnement inconnu"},
+		{with("environnement", "testing"), "Environnement inconnu"},
 	} {
 		res, body := post(tc.form)
 		if res.StatusCode != http.StatusBadRequest || !strings.Contains(body, tc.want) || strings.Contains(body, "Confirmer votre identité") {
@@ -188,20 +188,20 @@ func TestLetsEncryptRegister(t *testing.T) {
 		t.Fatalf("champs portés par la confirmation : %v", carried)
 	}
 	res, _ = post(confirmWith(carried, "x-essai", demo.Code))
-	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != leAccount+"?environnement=essai" {
+	if res.StatusCode != http.StatusSeeOther || res.Header.Get("Location") != leAccount+"?environnement=staging" {
 		t.Fatalf("enregistrement : %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
-	if want := (acmeadmin.Registration{Env: "essai", Terms: leTerms, Contact: "cert@exemple.test"}); len(a.registered) != 1 ||
+	if want := (acmeadmin.Registration{Env: "staging", Terms: leTerms, Contact: "cert@exemple.test"}); len(a.registered) != 1 ||
 		a.registered[0] != want || a.tokens[len(a.tokens)-1] == "" {
 		t.Fatalf("demande : %+v", a.registered)
 	}
 	in, out := h.phases("certificate.acme.account")
-	if !reflect.DeepEqual(in.Before, map[string]any{"environnement": "essai", "conditions": leTerms, "contact": "cert@exemple.test"}) ||
+	if !reflect.DeepEqual(in.Before, map[string]any{"environnement": "staging", "conditions": leTerms, "contact": "cert@exemple.test"}) ||
 		in.Target == nil || in.Target.Name != mainServer || in.Target.Type != "server" || in.Admin == nil ||
 		out.Result != "ok" || !reflect.DeepEqual(out.After, map[string]any{"commande": leCommand}) {
 		t.Errorf("audit : %+v\n%+v", in, out)
 	}
-	if _, body := h.get(leAccount + "?environnement=essai"); !strings.Contains(body, "Compte Let&#39;s Encrypt (essai) enregistré pour "+mainServer) {
+	if _, body := h.get(leAccount + "?environnement=staging"); !strings.Contains(body, "Compte Let&#39;s Encrypt (essai) enregistré pour "+mainServer) {
 		t.Error("message de fin")
 	}
 
@@ -213,7 +213,7 @@ func TestLetsEncryptRegister(t *testing.T) {
 		!strings.Contains(body, "ont changé depuis leur affichage") || strings.Contains(body, " checked>") {
 		t.Errorf("conditions : %d %s", res.StatusCode, body)
 	}
-	if lines := h.auditOf("certificate.acme.account"); len(lines) != 4 || lines[3].Result != "refuse" || lines[3].Code != "acme.conditions" ||
+	if lines := h.auditOf("certificate.acme.account"); len(lines) != 4 || lines[3].Result != "refuse" || lines[3].Code != "acme.terms" ||
 		lines[3].After["commande"] != leCommand {
 		t.Errorf("audit du refus : %+v", lines)
 	}
@@ -261,7 +261,7 @@ func TestLetsEncryptControls(t *testing.T) {
 	}
 	_, body := h.get(lePage)
 	if !strings.Contains(body, `action="`+leControls+`"`) || !strings.Contains(body, `<option value="2048" selected>`) ||
-		!strings.Contains(body, `href="`+leAccount+`?environnement=essai"`) {
+		!strings.Contains(body, `href="`+leAccount+`?environnement=staging"`) {
 		t.Errorf("formulaire : %s", body)
 	}
 	res, body := post("production", "3072", " Webmail.Exemple.test.\nwebmail.exemple.test, autre.exemple.test;\n\n")
@@ -298,13 +298,13 @@ func TestLetsEncryptControls(t *testing.T) {
 		longs = append(longs, string(rune('a'+i%26))+string(rune('a'+i/26))+long)
 	}
 	for _, tc := range []struct{ env, bits, names, want string }{
-		{"staging", "2048", "", "Environnement inconnu"},
-		{"essai", "1024", "", "Taille de clé : 2048, 3072 ou 4096."},
-		{"essai", "", "", "Taille de clé"},
-		{"essai", "2048", "café.exemple.test", "forme xn--"},
-		{"essai", "2048", strings.Repeat("a", 254), "au plus 253 caractères"},
-		{"essai", "2048", strings.Join(many, "\n"), "Au plus 100 noms"},
-		{"essai", "2048", strings.Join(longs[:acmeadmin.MaxNames], "\n"), "Trop de noms, ou trop longs"},
+		{"testing", "2048", "", "Environnement inconnu"},
+		{"staging", "1024", "", "Taille de clé : 2048, 3072 ou 4096."},
+		{"staging", "", "", "Taille de clé"},
+		{"staging", "2048", "café.exemple.test", "forme xn--"},
+		{"staging", "2048", strings.Repeat("a", 254), "au plus 253 caractères"},
+		{"staging", "2048", strings.Join(many, "\n"), "Au plus 100 noms"},
+		{"staging", "2048", strings.Join(longs[:acmeadmin.MaxNames], "\n"), "Trop de noms, ou trop longs"},
 	} {
 		res, body := post(tc.env, tc.bits, tc.names)
 		if res.StatusCode != http.StatusBadRequest || !strings.Contains(body, tc.want) {
@@ -317,33 +317,33 @@ func TestLetsEncryptControls(t *testing.T) {
 
 	// No account: the problem links to it, and the form keeps what was typed.
 	a.sumErr = &acmeadmin.Error{Status: http.StatusConflict, Reason: acmeadmin.ReasonNoAccount, Message: "aucun compte"}
-	res, body = post("essai", "4096", "webmail.exemple.test")
+	res, body = post("staging", "4096", "webmail.exemple.test")
 	if res.StatusCode != http.StatusConflict || !strings.Contains(body, `Aucun compte Let&#39;s Encrypt`) ||
-		!strings.Contains(body, `href="`+leAccount+`?environnement=essai">Le compte</a>`) ||
-		!strings.Contains(body, `<option value="essai" selected>`) || !strings.Contains(body, `<option value="4096" selected>`) ||
+		!strings.Contains(body, `href="`+leAccount+`?environnement=staging">Le compte</a>`) ||
+		!strings.Contains(body, `<option value="staging" selected>`) || !strings.Contains(body, `<option value="4096" selected>`) ||
 		!strings.Contains(body, ">webmail.exemple.test</textarea>") || !strings.Contains(body, "Redémarrages") {
 		t.Errorf("sans compte : %d %s", res.StatusCode, body)
 	}
-	if lines := h.auditOf("certificate.acme.checks"); len(lines) != 4 || lines[3].Code != "acme.compte" ||
+	if lines := h.auditOf("certificate.acme.checks"); len(lines) != 4 || lines[3].Code != "acme.account" ||
 		!reflect.DeepEqual(lines[3].After, map[string]any{"commande": leCommand}) {
 		t.Errorf("audit du refus : %+v", lines)
 	}
 	// A right missing is the page's.
 	a.sumErr = &acmeadmin.Error{Status: http.StatusForbidden, Reason: acmeadmin.ReasonRight, Right: "generateCSR"}
-	if res, body := post("essai", "2048", ""); res.StatusCode != http.StatusForbidden || !strings.Contains(body, "le droit generateCSR") ||
+	if res, body := post("staging", "2048", ""); res.StatusCode != http.StatusForbidden || !strings.Contains(body, "le droit generateCSR") ||
 		strings.Contains(body, "Redémarrages") {
 		t.Errorf("droit : %d", res.StatusCode)
 	}
 	// A late agent: the form, with its problem.
 	a.sumErr = &acmeadmin.Error{Status: http.StatusBadGateway, Reason: acmeadmin.ReasonACME, Message: "l'annuaire <i>tarde</i>"}
-	if res, body := post("essai", "2048", ""); res.StatusCode != http.StatusBadGateway || !strings.Contains(body, "&lt;i&gt;tarde") {
+	if res, body := post("staging", "2048", ""); res.StatusCode != http.StatusBadGateway || !strings.Contains(body, "&lt;i&gt;tarde") {
 		t.Errorf("annuaire : %d", res.StatusCode)
 	}
 
 	// Absent: nothing asked.
 	b := &stubACME{absent: true}
 	h2 := leHarness(t, b)
-	if res, body := h2.post(leControls, url.Values{"csrf": {h2.csrf(lePage)}, "environnement": {"essai"}, "taille": {"2048"}}); res.StatusCode != http.StatusOK ||
+	if res, body := h2.post(leControls, url.Values{"csrf": {h2.csrf(lePage)}, "environnement": {"staging"}, "taille": {"2048"}}); res.StatusCode != http.StatusOK ||
 		!strings.Contains(body, "ne tourne pas sur ce serveur") || len(b.controls) != 0 {
 		t.Errorf("absent : %d", res.StatusCode)
 	}
@@ -361,31 +361,31 @@ func TestLetsEncryptDemoAccount(t *testing.T) {
 		t.Errorf("production : %s", body)
 	}
 	controls := func() (*http.Response, string) {
-		return h.post(leControls, url.Values{"csrf": {h.csrf(lePage)}, "environnement": {"essai"}, "taille": {"2048"},
+		return h.post(leControls, url.Values{"csrf": {h.csrf(lePage)}, "environnement": {"staging"}, "taille": {"2048"},
 			"noms": {"webmail.exemple.test\nwww.ailleurs.test"}})
 	}
 	if res, body := controls(); res.StatusCode != http.StatusConflict || !strings.Contains(body, "Le compte</a>") {
 		t.Errorf("essai sans compte : %d", res.StatusCode)
 	}
-	_, body := h.get(leAccount + "?environnement=essai")
+	_, body := h.get(leAccount + "?environnement=staging")
 	if !strings.Contains(body, `name="conditions" value="`+acmeadmin.DemoTerms+`"`) {
 		t.Fatalf("conditions de la démo : %s", body)
 	}
-	res, _ := h.post(leAccount, url.Values{"csrf": {h.csrf(lePage)}, "environnement": {"essai"}, "conditions": {acmeadmin.DemoTerms},
+	res, _ := h.post(leAccount, url.Values{"csrf": {h.csrf(lePage)}, "environnement": {"staging"}, "conditions": {acmeadmin.DemoTerms},
 		"contact": {"cert@exemple.test"}, "accepte": {"1"}})
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("enregistrement : %d", res.StatusCode)
 	}
-	if _, body := h.get(leAccount + "?environnement=essai"); strings.Contains(body, `name="accepte"`) || !strings.Contains(body, "cert@exemple.test") {
+	if _, body := h.get(leAccount + "?environnement=staging"); strings.Contains(body, `name="accepte"`) || !strings.Contains(body, "cert@exemple.test") {
 		t.Errorf("essai enregistré : %s", body)
 	}
 	res, body = controls()
-	if res.StatusCode != http.StatusOK || !strings.Contains(body, "3 noms proposés sur 5") ||
-		!strings.Contains(body, "ne pointe pas sur ce serveur") || !strings.Contains(body, "Les noms proposés sont ceux du certificat déployé.") {
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, "4 noms proposés sur 7") ||
+		!strings.Contains(body, "ne pointe pas sur ce serveur") || !strings.Contains(body, "<dt>Entrent</dt><dd>autoconfig.exemple.test</dd>") {
 		t.Errorf("contrôles : %d %s", res.StatusCode, body)
 	}
 	lines := h.auditOf("certificate.acme.checks")
-	if len(lines) != 4 || lines[1].Code != "acme.compte" || lines[3].Result != "ok" {
+	if len(lines) != 4 || lines[1].Code != "acme.account" || lines[3].Result != "ok" {
 		t.Fatalf("audit : %+v", lines)
 	}
 	if id, _ := lines[3].After["commande"].(string); len(id) != 18 || lines[3].After["recapitulatif"] != id {

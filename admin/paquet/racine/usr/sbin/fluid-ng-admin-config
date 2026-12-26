@@ -41,7 +41,7 @@
 #    nobody, and every POST of more than 8 KB then fails, for the whole server;
 #  - nginx reaches the console by the socket of fluid-ng-admin.socket, held by systemd and open to the
 #    zimbra group alone: nginx sends the administrators' passwords there, no other account
-#    must be able to take this listening point. It reaches the agent by defi.sock, in the same way;
+#    must be able to take this listening point. It reaches the agent by challenge.sock, in the same way;
 #  - stopping the agent waits for the end of a deployment in progress (15 min at most): a deployment goes
 #    to the end, and the operations' and the restart's sockets stay until then.
 set -u
@@ -66,7 +66,7 @@ UNITE_SOCKET=fluid-ng-admin.socket
 SOCKET=/run/fluid-ng-admin/admin.sock
 BINAIRE=/usr/lib/fluid-ng-admin/fluid-ng-admin
 UTILISATEUR=fluid-ng-admin
-MODELE_DEFI=/usr/lib/fluid-ng-admin/fluid-ng-admin-acme.defi.conf
+MODELE_DEFI=/usr/lib/fluid-ng-admin/fluid-ng-admin-acme.challenge.conf
 MODELE_ACME_CONF=/usr/lib/fluid-ng-admin/acme.conf
 ROUTE_DEFI_HTTP=$FLUID_NG_D/fluid-ng-admin-acme.http.conf
 ROUTE_DEFI_HTTPS=$FLUID_NG_D/fluid-ng-admin-acme.https.conf
@@ -85,9 +85,9 @@ AGENT=fluid-ng-admin-acme.service
 AGENT_SOCKET=/run/fluid-ng-admin-acme/console.sock
 AGENT_BINAIRE=/usr/lib/fluid-ng-admin/fluid-ng-admin-acme
 AGENT_UTILISATEUR=fluid-ng-acme
-# The agent's sockets (console.sock, defi.sock), then the operations' and the restart's as zimbra.
-AGENT_SOCKETS=(fluid-ng-admin-acme.socket fluid-ng-admin-acme-defi.socket)
-GESTES_SOCKETS=(fluid-ng-admin-acme-gestes.socket fluid-ng-admin-acme-relance.socket)
+# The agent's sockets (console.sock, challenge.sock), then the operations' and the restart's as zimbra.
+AGENT_SOCKETS=(fluid-ng-admin-acme.socket fluid-ng-admin-acme-challenge.socket)
+GESTES_SOCKETS=(fluid-ng-admin-acme-actions.socket fluid-ng-admin-acme-renewal.socket)
 # The agent's TimeoutStopSec, 930 s, and a little more.
 DELAI_ARRET_AGENT=940
 VERROU=/run/fluid-ng-admin-config.lock

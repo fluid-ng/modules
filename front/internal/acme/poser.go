@@ -26,20 +26,20 @@ const (
 	ActionWithdraw = "certificate.acme.withdraw"
 	ActionReload   = "certificate.reload"
 
-	StepSelf     = "autosigne"
-	StepWithdraw = "retrait"
+	StepSelf     = "self-signed"
+	StepWithdraw = "withdrawal"
 )
 
 // ReasonPrevious: the fingerprint is not a previous set the gestures keep.
-const ReasonPrevious = "precedent"
+const ReasonPrevious = "previous"
 
 // Where a withdrawal goes (§ 6.7).
 const (
-	ToPrevious = "precedent"
-	ToSelf     = "auto-signe"
+	ToPrevious = "previous"
+	ToSelf     = "self-signed"
 )
 
-// The life of a self-signed certificate, in days, as the gesture auto-signe bounds it.
+// The life of a self-signed certificate, in days, as the gesture self-signed bounds it.
 const (
 	selfDays    = 365
 	maxSelfDays = 3650
@@ -47,18 +47,18 @@ const (
 
 // selfBody is the body of POST /autosigne.
 type selfBody struct {
-	Names   []string `json:"noms"`
-	Days    int      `json:"jours"`
-	KeyBits int      `json:"taille"`
+	Names   []string `json:"names" former:"noms"`
+	Days    int      `json:"days" former:"jours"`
+	KeyBits int      `json:"key_bits" former:"taille"`
 }
 
 // withdrawBody is the body of POST /retirer: to the previous set of that fingerprint, or to a
 // self-signed certificate of the names deployed.
 type withdrawBody struct {
-	To          string `json:"vers"`
-	Fingerprint string `json:"empreinte"`
-	Days        int    `json:"jours"`
-	KeyBits     int    `json:"taille"`
+	To          string `json:"to" former:"vers" vocab:"to"`
+	Fingerprint string `json:"fingerprint" former:"empreinte"`
+	Days        int    `json:"days" former:"jours"`
+	KeyBits     int    `json:"key_bits" former:"taille"`
 }
 
 // put is one of these actions: what the request gave, then what the steps found.
@@ -255,7 +255,7 @@ func (a *Agent) putSteps(ctx context.Context, p *put) *issueError {
 	start := time.Now()
 	resp, ie := a.gesture(ctx, acmegestes.GestureState)
 	if ie == nil && resp.State == nil {
-		ie = failed(http.StatusBadGateway, ReasonGestures, errors.New("the etat gesture returned nothing"))
+		ie = failed(http.StatusBadGateway, ReasonGestures, errors.New("the state gesture returned nothing"))
 	}
 	cert, detail := "", ""
 	var deployed *acmegestes.CertInfo
@@ -319,7 +319,7 @@ func (a *Agent) putSteps(ctx context.Context, p *put) *issueError {
 		ie = failed(http.StatusBadGateway, ReasonGestures, fmt.Errorf("the %s gesture did not return the fingerprint of the certificate "+
 			"it put in service: nothing is reloaded, \"Reload\" will do it", req.Gesture))
 	case req.Gesture == acmegestes.GestureRevert && resp.Fingerprint != p.fp:
-		ie = failed(http.StatusBadGateway, ReasonGestures, fmt.Errorf("the revenir gesture says it put back %.64q, not the "+
+		ie = failed(http.StatusBadGateway, ReasonGestures, fmt.Errorf("the revert gesture says it put back %.64q, not the "+
 			"chosen previous one", resp.Fingerprint))
 	case req.Gesture == acmegestes.GestureRevert && resp.Previous != "":
 		detail = "the previous one is back in service; the set it replaces is kept as the previous one: " + resp.Previous
@@ -384,7 +384,7 @@ func (p *put) choose(st *acmegestes.State, server string, now time.Time) (time.T
 	switch {
 	case p.action == ActionReload:
 		if d == nil {
-			return time.Time{}, failed(http.StatusBadGateway, ReasonGestures, errors.New("the etat gesture does not read the "+
+			return time.Time{}, failed(http.StatusBadGateway, ReasonGestures, errors.New("the state gesture does not read the "+
 				"deployed certificate: nothing is reloaded, since nothing would compare"))
 		}
 		return d.NotAfter, nil
@@ -411,7 +411,7 @@ func (p *put) choose(st *acmegestes.State, server string, now time.Time) (time.T
 // POST /retirer puts them, by this one rule.
 func withdrawSelf(d *acmegestes.CertInfo, server string) ([]string, *issueError) {
 	if d == nil || len(d.Names) == 0 || d.OtherNames > 0 {
-		return nil, failed(http.StatusConflict, ReasonNames, errors.New("the etat gesture does not give all the names of the "+
+		return nil, failed(http.StatusConflict, ReasonNames, errors.New("the state gesture does not give all the names of the "+
 			"deployed certificate: the self-signed one would not have the same, nothing is done"))
 	}
 	names, err := selfNames(server, d.Names)

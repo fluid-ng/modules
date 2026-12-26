@@ -228,6 +228,7 @@ func TestRuleDeadline(t *testing.T) {
 	for _, d := range []string{"a", "b", "c", "lent.d", "lent.e", "f"} {
 		domains = append(domains, d+".example.org")
 		r["autodiscover."+d+".example.org"] = []string{"198.51.100.10"}
+		r["autoconfig."+d+".example.org"] = []string{"198.51.100.10"}
 	}
 	start := time.Now()
 	res, err := (&Rule{Public: slow{r}, Internal: slow{r}, IsPublic: docPublic, Timeout: 200 * time.Millisecond}).

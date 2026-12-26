@@ -161,6 +161,10 @@ func (s *Store) CreateFolder(ctx context.Context, name, parent, _ string) error 
 
 // RenameFolder changes the name of a folder.
 func (s *Store) RenameFolder(ctx context.Context, id, name string) error {
+	return s.withRules(ctx, func() error { return s.renameFolder(ctx, id, name) })
+}
+
+func (s *Store) renameFolder(ctx context.Context, id, name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return mail.ErrNameRefused
@@ -181,6 +185,10 @@ func (s *Store) RenameFolder(ctx context.Context, id, name string) error {
 
 // MoveFolder files a folder, with all it contains, under another, or at the top when parent is empty.
 func (s *Store) MoveFolder(ctx context.Context, id, parent string) error {
+	return s.withRules(ctx, func() error { return s.moveFolder(ctx, id, parent) })
+}
+
+func (s *Store) moveFolder(ctx context.Context, id, parent string) error {
 	j, m, b, err := s.folderOf(ctx, id)
 	if err != nil {
 		return err
@@ -216,6 +224,10 @@ func (m *folderMap) below(b coreMailbox) []string {
 // ActFolder applies an action to a whole folder: to the trash or out of it, for good, emptied, or a share taken off the
 // list. A folder with a role (the inbox, the trash…) stays where it is.
 func (s *Store) ActFolder(ctx context.Context, id string, op mail.OpFolder) error {
+	return s.withRules(ctx, func() error { return s.actFolder(ctx, id, op) })
+}
+
+func (s *Store) actFolder(ctx context.Context, id string, op mail.OpFolder) error {
 	if op == mail.FolderRemove {
 		// A calendar of a share leaves the list as a folder does: it is unsubscribed from, intact at its owner.
 		if j, c, err := s.calendarOf(ctx, id); err == nil {

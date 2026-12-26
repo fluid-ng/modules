@@ -2,7 +2,7 @@
 
 // Package acmegestes holds the gestures of the console's Let's Encrypt agent that must run as
 // zimbra (docs/admin/certificats.md, § 3.3): a key and its request, the deployment of a
-// certificate, the reloads, and nothing else. The command fluid-ng-admin-acme-gestes runs one gesture
+// certificate, the reloads, and nothing else. The command zcs-ng-admin-acme-actions runs one gesture
 // per connection, on a socket only the agent reaches (systemd, Accept=yes, MaxConnections=1): it
 // reads one request, does it, answers, and exits.
 //
@@ -16,7 +16,6 @@
 package acmegestes
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/fluid-ng/modules/front/internal/dialect"
 	"github.com/fluid-ng/modules/front/internal/i18n"
 )
 
@@ -35,21 +35,21 @@ type Set string
 const (
 	// SetGestures: the key, the deployment, the self-signed certificate, the domains, the state.
 	// None relaunches a daemon.
-	SetGestures Set = "gestes"
+	SetGestures Set = "actions"
 	// SetRelance: the reload and the restart, the only gestures that relaunch daemons of Zimbra.
-	SetRelance Set = "relance"
+	SetRelance Set = "renewal"
 )
 
 // The gestures. Only those listed in the bounds of a set are served, and only by that set.
 const (
-	GestureRequest = "demande"
-	GestureDeploy  = "deployer"
-	GestureRevert  = "revenir"
-	GestureState   = "etat"
-	GestureSelf    = "auto-signe"
-	GestureDomains = "domaines"
-	GestureReload  = "recharger"
-	GestureRestart = "redemarrer"
+	GestureRequest = "request"
+	GestureDeploy  = "deploy"
+	GestureRevert  = "revert"
+	GestureState   = "state"
+	GestureSelf    = "self-signed"
+	GestureDomains = "domains"
+	GestureReload  = "reload"
+	GestureRestart = "restart"
 )
 
 // bounds: how long each gesture may take (docs/admin/certificats.md, § 3.3), set by set.
@@ -70,12 +70,12 @@ var bounds = map[Set]map[string]time.Duration{
 
 // ParseSet reads the set a unit gives.
 func ParseSet(s string) (Set, error) {
-	// The names a unit gives. The set's own name, gestes or relance, is also the name of its socket, which
-	// is renamed with the units in one block: the English names are read as those.
+	// The names a unit gives. The set's own name is also the name of its socket. A unit of before says gestes
+	// and relance: they are read as the sets that took their place.
 	switch s {
-	case "actions":
+	case "gestes":
 		s = string(SetGestures)
-	case "renewal":
+	case "relance":
 		s = string(SetRelance)
 	}
 	if _, ok := bounds[Set(s)]; !ok {
@@ -93,65 +93,65 @@ const (
 
 // Request is what the agent asks. Only the fields of its gesture are read.
 type Request struct {
-	Gesture string `json:"geste"`
+	Gesture string `json:"gesture" former:"geste" values:"request=demande,deploy=deployer,revert=revenir,state=etat,self-signed=auto-signe,domains=domaines,reload=recharger,restart=redemarrer"`
 	// Names: the names of a request or of a self-signed certificate, the server's name first.
-	Names []string `json:"noms,omitempty"`
+	Names []string `json:"names,omitempty" former:"noms"`
 	// KeyBits: the size of an RSA key; 0 is 2048.
-	KeyBits int `json:"taille,omitempty"`
-	// Days: the life of a self-signed certificate; 0 is 365 (auto-signe).
-	Days int `json:"jours,omitempty"`
+	KeyBits int `json:"key_bits,omitempty" former:"taille"`
+	// Days: the life of a self-signed certificate; 0 is 365 (self-signed).
+	Days int `json:"days,omitempty" former:"jours"`
 	// ID names the waiting key whose certificate is deployed (deployer).
 	ID string `json:"id,omitempty"`
 	// Certificate and Chain: the certificate alone, then its chain up to its root, in PEM
-	// (deployer).
-	Certificate string `json:"certificat,omitempty"`
-	Chain       string `json:"chaine,omitempty"`
-	// Fingerprint names a previous set (revenir).
-	Fingerprint string `json:"empreinte,omitempty"`
+	// (deploy).
+	Certificate string `json:"certificate,omitempty" former:"certificat"`
+	Chain       string `json:"chain,omitempty" former:"chaine"`
+	// Fingerprint names a previous set (revert).
+	Fingerprint string `json:"fingerprint,omitempty" former:"empreinte"`
 }
 
 // relanceRequest is the whole of what the relance reads: the gesture's name, and nothing else.
 // Any other field, even empty, is refused.
 type relanceRequest struct {
-	Gesture string `json:"geste"`
+	Gesture string `json:"gesture" former:"geste" values:"request=demande,deploy=deployer,revert=revenir,state=etat,self-signed=auto-signe,domains=domaines,reload=recharger,restart=redemarrer"`
 }
 
 // Response is the answer. It never carries a key.
 type Response struct {
 	OK    bool   `json:"ok"`
-	Error string `json:"erreur,omitempty"`
-	// ID names a key waiting in the store, and CSR is its request, in PEM (demande).
+	Error string `json:"error,omitempty" former:"erreur"`
+	// ID names a key waiting in the store, and CSR is its request, in PEM (request).
 	ID  string `json:"id,omitempty"`
 	CSR string `json:"csr,omitempty"`
 	// Steps: the commands a gesture ran, in order, with their code and their cleaned output.
-	Steps []Step `json:"etapes,omitempty"`
+	Steps []Step `json:"steps,omitempty" former:"etapes"`
 	// Daemons: after a restart that stopped, the state of each daemon it touches.
-	Daemons []Daemon `json:"demons,omitempty"`
-	// Fingerprint: the certificate deployed (deployer, revenir).
-	Fingerprint string `json:"empreinte,omitempty"`
+	Daemons []Daemon `json:"daemons,omitempty" former:"demons"`
+	// Fingerprint: the certificate deployed (deploy, revert).
+	Fingerprint string `json:"fingerprint,omitempty" former:"empreinte"`
 	// Previous: the set in service that a gesture copied as a previous one before replacing it
-	// (deployer, auto-signe, revenir).
-	Previous string `json:"precedent,omitempty"`
+	// (deploy, self-signed, revert).
+	Previous string `json:"previous,omitempty" former:"precedent"`
 	// Rollback: after a deployment that failed, what was put back.
-	Rollback *Rollback `json:"retour,omitempty"`
-	// State: what etat read.
-	State *State `json:"etat,omitempty"`
-	// Domains: the domains of Zimbra, and Skipped the lines of zmprov that are not one (domaines).
-	Domains []string `json:"domaines,omitempty"`
-	Skipped int      `json:"ecartees,omitempty"`
+	Rollback *Rollback `json:"rollback,omitempty" former:"retour"`
+	// State: what state read.
+	State *State `json:"state,omitempty" former:"etat"`
+	// Domains: the domains of Zimbra, and Skipped the lines of zmprov that are not one (domains).
+	Domains []string `json:"domains,omitempty" former:"domaines"`
+	Skipped int      `json:"skipped,omitempty" former:"ecartees"`
 }
 
 // What a failed deployment goes back to.
 const (
-	RollbackPrevious = "precedent"
-	RollbackSelf     = "auto-signe"
+	RollbackPrevious = "previous"
+	RollbackSelf     = "self-signed"
 )
 
 // Rollback says what a failed deployment put back: the set that was in service, or the
 // self-signed certificate in place, and whether that worked.
 type Rollback struct {
-	To          string `json:"vers"`
-	Fingerprint string `json:"empreinte,omitempty"`
+	To          string `json:"to" former:"vers" values:"previous=precedent,self-signed=auto-signe"`
+	Fingerprint string `json:"fingerprint,omitempty" former:"empreinte"`
 	OK          bool   `json:"ok"`
 }
 
@@ -168,6 +168,9 @@ type Gestures struct {
 	// /usr/bin/sudo.
 	Bin  string
 	Sudo string
+	// Libexec is the directory of Zimbra's libexec, where the reload of the MTA looks for zmpostfix; "" is
+	// /opt/zimbra/libexec.
+	Libexec string
 	// Commercial is the directory of Zimbra's commercial set; "" is
 	// /opt/zimbra/ssl/zimbra/commercial. Deployed is the proxy's copy of the certificate
 	// deployed; "" is /opt/zimbra/conf/nginx.crt.
@@ -199,9 +202,10 @@ func (g *Gestures) now() time.Time {
 // Serve reads one request from r, does it, and writes its answer to w. A request that cannot be
 // read gets an answer too; only a failure to write the answer is returned.
 func (g *Gestures) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
-	b, err := encode(g.serve(ctx, r))
+	resp, former := g.serve(ctx, r)
+	b, err := encode(resp, former)
 	if err == nil && len(b) > MaxResponse {
-		b, err = encode(failure(fmt.Errorf("The response exceeds %d bytes.", MaxResponse)))
+		b, err = encode(failure(fmt.Errorf("The response exceeds %d bytes.", MaxResponse)), former)
 	}
 	if err != nil {
 		return err
@@ -210,34 +214,45 @@ func (g *Gestures) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 	return err
 }
 
-func encode(resp Response) ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	err := enc.Encode(resp)
-	return b.Bytes(), err
+// encode writes an answer and its newline, in the names of a peer that speaks the former ones when former.
+func encode(resp Response, former bool) ([]byte, error) {
+	b, err := dialect.Marshal(resp, former)
+	return append(b, '\n'), err
 }
 
-func (g *Gestures) serve(ctx context.Context, r io.Reader) Response {
+// serve reads the request and does it. former says that the request came in the former names: the answer
+// then goes in them too, so that an agent that was not restarted since the update still reads it.
+func (g *Gestures) serve(ctx context.Context, r io.Reader) (Response, bool) {
 	set, ok := bounds[g.Set]
 	if !ok {
-		return failure(errors.New("Unknown set of gestures."))
+		return failure(errors.New("Unknown set of gestures.")), false
 	}
 	if g.bounds != nil {
 		set = g.bounds
 	}
-	dec := json.NewDecoder(io.LimitReader(r, MaxRequest))
-	dec.DisallowUnknownFields()
+	// One JSON value: the agent writes the request and waits for the answer, it does not close its side.
+	var raw json.RawMessage
+	if err := json.NewDecoder(io.LimitReader(r, MaxRequest)).Decode(&raw); err != nil {
+		return failure(errors.New("Unreadable request.")), false
+	}
 	var req Request
+	var former bool
 	if g.Set == SetRelance {
 		var rr relanceRequest
-		if err := dec.Decode(&rr); err != nil {
-			return failure(errors.New("Unreadable request: the renewal reads only the gesture's name."))
+		if err := dialect.Unmarshal(raw, &rr, dialect.Both, true); err != nil {
+			return failure(errors.New("Unreadable request: the renewal reads only the gesture's name.")), false
 		}
-		req.Gesture = rr.Gesture
-	} else if err := dec.Decode(&req); err != nil {
-		return failure(errors.New("Unreadable request."))
+		req.Gesture, former = rr.Gesture, dialect.Speaks(raw, relanceRequest{})
+	} else {
+		if err := dialect.Unmarshal(raw, &req, dialect.Both, true); err != nil {
+			return failure(errors.New("Unreadable request.")), false
+		}
+		former = dialect.Speaks(raw, Request{})
 	}
+	return g.perform(ctx, set, req), former
+}
+
+func (g *Gestures) perform(ctx context.Context, set map[string]time.Duration, req Request) Response {
 	bound, ok := set[req.Gesture]
 	if !ok {
 		return failure(fmt.Errorf("Gesture unknown to this set (%s): %.40q.", g.Set, req.Gesture))
@@ -306,7 +321,7 @@ func failure(err error) Response { return Response{Error: err.Error()} }
 // gestures read whole all that Call sends, and a connection they close with bytes unread says that
 // they did not read the request (Unread).
 func Call(ctx context.Context, socket string, req Request) (Response, error) {
-	b, err := json.Marshal(req)
+	b, err := dialect.Marshal(req, false)
 	if err != nil {
 		return Response{}, fmt.Errorf("gestures: %w", err)
 	}
@@ -330,9 +345,12 @@ func Call(ctx context.Context, socket string, req Request) (Response, error) {
 		return Response{}, fmt.Errorf("gestures: %w", err)
 	}
 	var resp Response
-	dec := json.NewDecoder(io.LimitReader(conn, MaxResponse))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&resp); err != nil {
+	var answer json.RawMessage
+	err = json.NewDecoder(io.LimitReader(conn, MaxResponse)).Decode(&answer)
+	if err == nil {
+		err = dialect.Unmarshal(answer, &resp, dialect.Both, true)
+	}
+	if err != nil {
 		return Response{}, fmt.Errorf("gestures: unreadable response: %w", err)
 	}
 	if !resp.OK {

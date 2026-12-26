@@ -186,6 +186,15 @@ func (a *Audit) Begin(e Event) (*Act, error) {
 	return &Act{a: a, base: e, start: a.now()}, nil
 }
 
+// Order writes the line of an order given to the gateway, before it is sent: the intention of the gesture and its result carry the
+// same identifier, and the gateway's own lines carry the order's.
+func (a *Audit) Order(e Event) error {
+	e.Phase = "ordre"
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.writeLocked(e)
+}
+
 // End writes the result. after holds the attributes as the server returned them, when it did.
 func (act *Act) End(err error, after map[string]any) {
 	e := Event{ID: act.base.ID, Phase: "resultat", Admin: act.base.Admin, Session: act.base.Session, Lot: act.base.Lot,

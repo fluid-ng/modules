@@ -20,7 +20,7 @@ func TestLetsEncryptPagesInEnglishHaveNoFrench(t *testing.T) {
 	h := leHarness(t, &stubACME{})
 	h.accept = "en"
 	accented := regexp.MustCompile(`[^<>]*[éèêàùçôîÉ][^<>]*`)
-	for _, path := range []string{lePage, leAccount + "?environnement=essai", "/ngadmin/certificats/" + mainServer + "/commercial",
+	for _, path := range []string{lePage, leAccount + "?environnement=staging", "/ngadmin/certificats/" + mainServer + "/commercial",
 		"/ngadmin/certificats/" + mainServer + "/letsencrypt/retirer"} {
 		res, body := h.get(path)
 		if res.StatusCode != 200 {

@@ -154,7 +154,7 @@ func (s *Store) keepReturn(self *selfSet) error {
 	return nil
 }
 
-// selfSign is the gesture auto-signe (§ 6.8). createcrt writes the new key to the directory before
+// selfSign is the gesture self-signed (§ 6.8). createcrt writes the new key to the directory before
 // deploycrt self deploys it (V5): a failure in between would leave the directory with a key that
 // does not go with its certificate. So what is in service is copied first: the commercial set, as
 // a previous one, when it can be (§ 4.2); else the self-signed certificate in service, to
@@ -270,7 +270,7 @@ func (g *Gestures) selfBack(ctx context.Context, resp Response, back *certSet, s
 	return resp
 }
 
-// domains is the gesture domaines: `zmprov -l gad`, the domains of Zimbra, one per line. A line
+// domains is the gesture domains: `zmprov -l gad`, the domains of Zimbra, one per line. A line
 // that is not a DNS name in lower case is left out, and counted. An output beyond what is read is
 // refused rather than cut: its last line could be a name cut short.
 func (g *Gestures) domains(ctx context.Context) Response {

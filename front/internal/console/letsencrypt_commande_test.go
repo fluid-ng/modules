@@ -88,7 +88,7 @@ func TestLetsEncryptRecapOrder(t *testing.T) {
 	for _, tc := range []struct{ issuer, env string }{
 		{"CN=R11", "production"},
 		{"CN=(STAGING) Pseudo Plum E5,O=(STAGING) Let's Encrypt,C=US", "production"},
-		{"CN=R11,O=Let's Encrypt,C=US", "essai"},
+		{"CN=R11,O=Let's Encrypt,C=US", "staging"},
 	} {
 		s := leOrderSummary()
 		s.Installed.Deployed.Issuer, s.Env = tc.issuer, tc.env
@@ -98,7 +98,7 @@ func TestLetsEncryptRecapOrder(t *testing.T) {
 			strings.Contains(body, "Le certificat déployé est de Let&#39;s Encrypt") {
 			t.Errorf("%s en %s : Obtenir attendu", tc.issuer, tc.env)
 		}
-		if strings.Contains(body, "n&#39;est reconnu par aucun navigateur : il est pourtant déployé") != (tc.env == "essai") {
+		if strings.Contains(body, "n&#39;est reconnu par aucun navigateur : il est pourtant déployé") != (tc.env == "staging") {
 			t.Errorf("%s : l'avertissement de l'essai", tc.env)
 		}
 	}
@@ -122,7 +122,7 @@ func TestLetsEncryptRecapOrder(t *testing.T) {
 func TestIssuerEnv(t *testing.T) {
 	for dn, want := range map[string]string{
 		"CN=R11,O=Let's Encrypt,C=US":                                "production",
-		"CN=(STAGING) Pseudo Plum E5,O=(STAGING) Let's Encrypt,C=US": "essai",
+		"CN=(STAGING) Pseudo Plum E5,O=(STAGING) Let's Encrypt,C=US": "staging",
 		"CN=x+O=Let's Encrypt":                                       "production",
 		`CN=a\\,O=Let's Encrypt`:                                     "production",
 		"CN=Pebble Intermediate CA 1a2b3c":                           "",
@@ -134,7 +134,7 @@ func TestIssuerEnv(t *testing.T) {
 		"OU=Let's Encrypt":                                           "",
 		"":                                                           "",
 		"CN=R11,O=Let's Encrypt,C=US" + strings.Repeat(",OU=x", 3):      "production",
-		"CN=(STAGING) Ersatz Edamame E1,O=(STAGING) Let's Encrypt,C=US": "essai",
+		"CN=(STAGING) Ersatz Edamame E1,O=(STAGING) Let's Encrypt,C=US": "staging",
 	} {
 		if got := issuerEnv(dn); got != want {
 			t.Errorf("%q : %q, attendu %q", dn, got, want)
@@ -151,7 +151,7 @@ func TestLetsEncryptOrder(t *testing.T) {
 	h.later(confirmWindow + time.Minute)
 	h.controlled()
 	form := url.Values{"action": {"renouveler"}, "recapitulatif": {leCommand},
-		"noms": {"webmail.exemple.test", "AUTODISCOVER.exemple.test"}, "mode": {"automatique"}}
+		"noms": {"webmail.exemple.test", "AUTODISCOVER.exemple.test"}, "mode": {"automatic"}}
 	with := func(k string, v ...string) url.Values {
 		c := url.Values{}
 		for k, v := range form {
@@ -182,13 +182,13 @@ func TestLetsEncryptOrder(t *testing.T) {
 	}
 	// A name refused shows the summary again, its boxes as they were sent.
 	if _, body := h.postOrder(with("noms", "www.ailleurs.test")); !strings.Contains(body, "<h2>Commander</h2>") ||
-		strings.Contains(body, `value="webmail.exemple.test" checked>`) || !strings.Contains(body, `value="automatique" checked>`) {
+		strings.Contains(body, `value="webmail.exemple.test" checked>`) || !strings.Contains(body, `value="automatic" checked>`) {
 		t.Error("récapitulatif après un nom refusé")
 	}
 	// And its mode as it was sent.
-	manual := with("mode", "manuel")
+	manual := with("mode", "manual")
 	manual["noms"] = []string{"www.ailleurs.test"}
-	if _, body := h.postOrder(manual); !strings.Contains(body, `value="manuel" checked>`) || strings.Contains(body, `value="automatique" checked>`) {
+	if _, body := h.postOrder(manual); !strings.Contains(body, `value="manual" checked>`) || strings.Contains(body, `value="automatic" checked>`) {
 		t.Error("mode après un nom refusé")
 	}
 	if len(a.orders) != 0 || len(h.auditOf(acmeadmin.ActionRenew)) != 0 {
@@ -239,13 +239,13 @@ func TestLetsEncryptOrder(t *testing.T) {
 	in, out := h.phases(acmeadmin.ActionRenew)
 	if !reflect.DeepEqual(in.Before, map[string]any{"environnement": "production", "taille": "3072", "recapitulatif": leCommand,
 		"noms": []any{mainServer, "webmail.exemple.test", "autodiscover.exemple.test"}, "empreinte_avant": strings.Repeat("ab", 32),
-		"mode": "automatique"}) ||
+		"mode": "automatic"}) ||
 		in.Target == nil ||
 		in.Target.Name != mainServer || in.Target.Type != "server" || out.Result != "ok" ||
 		!reflect.DeepEqual(out.After, map[string]any{"commande": leCommand}) {
 		t.Errorf("audit : %+v\n%+v", in, out)
 	}
-	if _, body := h.get(lePage); !strings.Contains(body, "Renouvellement lancé. La dernière opération, plus bas, dit où il en est.") {
+	if _, body := h.get(lePage); !strings.Contains(body, "Renouvellement lancé. Le haut de cette page dit où il en est.") {
 		t.Error("message de fin")
 	}
 	// « Renouveler » took the summary.
@@ -268,7 +268,7 @@ func TestLetsEncryptOrder(t *testing.T) {
 	if a.orders[1].Mode != "" || a.orders[2].Mode != acmeadmin.ModeAuto {
 		t.Errorf("modes : %q, %q", a.orders[1].Mode, a.orders[2].Mode)
 	}
-	if in, _ := h.phases(acmeadmin.ActionTry); in.Before["environnement"] != "essai" || in.Before["empreinte_avant"] != nil ||
+	if in, _ := h.phases(acmeadmin.ActionTry); in.Before["environnement"] != "staging" || in.Before["empreinte_avant"] != nil ||
 		in.Before["mode"] != nil {
 		t.Errorf("audit de l'essai : %+v", in.Before)
 	}
@@ -286,16 +286,16 @@ func TestLetsEncryptOrderRefused(t *testing.T) {
 	try := url.Values{"action": {"essai"}, "recapitulatif": {leCommand}}
 	a.orderErr = &acmeadmin.Error{Status: http.StatusConflict, Reason: acmeadmin.ReasonNoAccount, Message: "aucun compte"}
 	res, body := h.postOrder(try)
-	if res.StatusCode != http.StatusConflict || !strings.Contains(body, `href="`+leAccount+`?environnement=essai">Le compte d&#39;essai</a>`) ||
+	if res.StatusCode != http.StatusConflict || !strings.Contains(body, `href="`+leAccount+`?environnement=staging">Le compte d&#39;essai</a>`) ||
 		!strings.Contains(body, "<h2>Commander</h2>") {
 		t.Errorf("sans compte : %d %s", res.StatusCode, body)
 	}
-	if lines := h.auditOf(acmeadmin.ActionTry); len(lines) != 2 || lines[1].Result != "refuse" || lines[1].Code != "acme.compte" ||
+	if lines := h.auditOf(acmeadmin.ActionTry); len(lines) != 2 || lines[1].Result != "refuse" || lines[1].Code != "acme.account" ||
 		!reflect.DeepEqual(lines[1].After, map[string]any{"commande": leCommand}) {
 		t.Errorf("audit du refus : %+v", lines)
 	}
 	a.orderErr = &acmeadmin.Error{Status: http.StatusConflict, Reason: acmeadmin.ReasonBusy, Message: "occupé <b>ici</b>"}
-	res, body = h.postOrder(url.Values{"action": {"renouveler"}, "recapitulatif": {leCommand}, "mode": {"automatique"}})
+	res, body = h.postOrder(url.Values{"action": {"renouveler"}, "recapitulatif": {leCommand}, "mode": {"automatic"}})
 	if res.StatusCode != http.StatusConflict || !strings.Contains(body, "Une autre action") || !strings.Contains(body, "occupé &lt;b&gt;ici") ||
 		!strings.Contains(body, "<h2>Commander</h2>") || strings.Contains(body, "Le compte d'essai") {
 		t.Errorf("occupé : %d", res.StatusCode)
@@ -333,12 +333,12 @@ func TestLetsEncryptOrderBounds(t *testing.T) {
 	a := &stubACME{summary: s, command: leCommand}
 	h := leHarness(t, a)
 	h.controlled()
-	res, body := h.postOrder(url.Values{"action": {"renouveler"}, "recapitulatif": {leCommand}, "mode": {"automatique"}})
+	res, body := h.postOrder(url.Values{"action": {"renouveler"}, "recapitulatif": {leCommand}, "mode": {"automatic"}})
 	if res.StatusCode != http.StatusBadRequest || !strings.Contains(body, "« Renouveler » ne vaut que pour un certificat de Let&#39;s Encrypt") {
 		t.Errorf("renouveler sans Let's Encrypt : %d", res.StatusCode)
 	}
 	h.later(11 * time.Minute)
-	if res, body := h.postOrder(url.Values{"action": {"obtenir"}, "recapitulatif": {leCommand}, "mode": {"automatique"}}); res.StatusCode != http.StatusConflict ||
+	if res, body := h.postOrder(url.Values{"action": {"obtenir"}, "recapitulatif": {leCommand}, "mode": {"automatic"}}); res.StatusCode != http.StatusConflict ||
 		!strings.Contains(body, "n&#39;est plus gardé") {
 		t.Errorf("échu : %d", res.StatusCode)
 	}
@@ -351,11 +351,11 @@ func TestLetsEncryptOrderBounds(t *testing.T) {
 	}
 	a.summary = s
 	h.controlled()
-	if res, body := h.postOrder(url.Values{"action": {"obtenir"}, "recapitulatif": {leCommand}, "noms": many, "mode": {"automatique"}}); res.StatusCode != http.StatusBadRequest ||
+	if res, body := h.postOrder(url.Values{"action": {"obtenir"}, "recapitulatif": {leCommand}, "noms": many, "mode": {"automatic"}}); res.StatusCode != http.StatusBadRequest ||
 		!strings.Contains(body, "Trop de noms choisis") {
 		t.Errorf("trop de noms : %d", res.StatusCode)
 	}
-	if res, _ := h.postOrder(url.Values{"action": {"obtenir"}, "recapitulatif": {leCommand}, "noms": many[:30], "mode": {"automatique"}}); res.StatusCode != http.StatusSeeOther {
+	if res, _ := h.postOrder(url.Values{"action": {"obtenir"}, "recapitulatif": {leCommand}, "noms": many[:30], "mode": {"automatic"}}); res.StatusCode != http.StatusSeeOther {
 		t.Errorf("30 noms : %d", res.StatusCode)
 	}
 	if len(a.orders) != 1 || len(a.orders[0].Names) != 31 {
@@ -364,7 +364,7 @@ func TestLetsEncryptOrderBounds(t *testing.T) {
 	// The agent gone: nothing asked.
 	h.controlled()
 	a.absent = true
-	if res, body := h.postOrder(url.Values{"action": {"obtenir"}, "recapitulatif": {leCommand}, "mode": {"automatique"}}); res.StatusCode != http.StatusOK ||
+	if res, body := h.postOrder(url.Values{"action": {"obtenir"}, "recapitulatif": {leCommand}, "mode": {"automatic"}}); res.StatusCode != http.StatusOK ||
 		!strings.Contains(body, "ne tourne pas sur ce serveur") || len(a.orders) != 1 {
 		t.Errorf("absent : %d", res.StatusCode)
 	}
@@ -377,23 +377,23 @@ func TestLetsEncryptFollow(t *testing.T) {
 		Operation: &acmeadmin.Operation{Command: leCommand, Action: acmeadmin.ActionObtain, Names: []string{mainServer},
 			Started: time.Now(), Step: "defi"}}}
 	h := leHarness(t, a)
-	follow := `<div id="suivi" class="pile" hx-get="` + lePage + `" hx-trigger="every 2s" hx-select="#suivi" hx-target="#suivi" hx-swap="outerHTML">`
+	follow := `<div id="suivi" class="pile" hx-get="` + lePage + `" hx-trigger="every 2s" hx-select="#suivi" hx-select-oob="#suivi-haut" hx-target="#suivi" hx-swap="outerHTML">`
 	_, body := h.get(lePage)
 	if !strings.Contains(body, follow) || !strings.Contains(body, "toutes les 2 s, jusqu&#39;à la fin") || !strings.Contains(body, opRunning) {
 		t.Errorf("en cours : %s", body)
 	}
 	a.state.Operation.Ended, a.state.Operation.Result = time.Now(), "ok"
 	_, body = h.get(lePage)
-	if strings.Contains(body, "hx-trigger") || !strings.Contains(body, `<div id="suivi" class="pile">`) || strings.Contains(body, "toutes les 2 s") {
+	if strings.Contains(body, "every 2s") || !strings.Contains(body, `<div id="suivi" class="pile">`) || strings.Contains(body, "toutes les 2 s") {
 		t.Errorf("fini : %s", body)
 	}
 	a.state.Operation = nil
-	if _, body := h.get(lePage); strings.Contains(body, "hx-trigger") {
+	if _, body := h.get(lePage); strings.Contains(body, "every 2s") {
 		t.Error("suivi sans opération")
 	}
 	// A reading refused: no follow-up either.
 	a.stErr = &acmeadmin.Error{Status: http.StatusInternalServerError, Reason: acmeadmin.ReasonState}
-	if _, body := h.get(lePage); strings.Contains(body, "hx-trigger") {
+	if _, body := h.get(lePage); strings.Contains(body, "every 2s") {
 		t.Error("suivi sans état")
 	}
 }
@@ -418,7 +418,7 @@ func TestLetsEncryptDemoOrder(t *testing.T) {
 		t.Fatalf("formulaire : %v", id)
 	}
 	res, _ = h.postOrder(url.Values{"action": {"renouveler"}, "recapitulatif": {id[1][2]}, "noms": {"webmail.exemple.test"},
-		"mode": {"manuel"}})
+		"mode": {"manual"}})
 	if res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("renouveler : %d", res.StatusCode)
 	}
@@ -428,7 +428,7 @@ func TestLetsEncryptDemoOrder(t *testing.T) {
 	}
 	clock.Add(int64(30 * time.Second))
 	_, body = h.get(lePage)
-	if strings.Contains(body, "hx-trigger") || !strings.Contains(body, "rechargé et servi sur les ports du rechargement") {
+	if strings.Contains(body, "every 2s") || !strings.Contains(body, "rechargé et servi sur les ports du rechargement") {
 		t.Errorf("fini : %s", body)
 	}
 	if card := renewalCard(body); !strings.Contains(card, "<dt>Mode</dt><dd>à la main, choisi par admin@exemple.test") ||
@@ -468,8 +468,8 @@ func TestLetsEncryptRecapKept(t *testing.T) {
 		`<input type="checkbox" name="noms" value="autodiscover.exemple.test" checked>`}
 	if res.StatusCode != http.StatusOK || !slices.Equal(checkbox.FindAllString(body, -1), want) ||
 		!strings.Contains(body, `<input type="hidden" name="recapitulatif" value="`+leCommand+`">`) ||
-		!strings.Contains(body, `<input type="radio" name="mode" value="automatique" checked>`) ||
-		!strings.Contains(body, `<input type="radio" name="mode" value="manuel">`) {
+		!strings.Contains(body, `<input type="radio" name="mode" value="automatic" checked>`) ||
+		!strings.Contains(body, `<input type="radio" name="mode" value="manual">`) {
 		t.Errorf("récapitulatif repris : %d %s", res.StatusCode, body)
 	}
 	// The dry run leaves it, and the page offers it again.
@@ -483,7 +483,7 @@ func TestLetsEncryptRecapKept(t *testing.T) {
 		t.Errorf("repris après l'essai : %d", res.StatusCode)
 	}
 	// « Renouveler » takes it.
-	if res, _ := h.postOrder(url.Values{"action": {"renouveler"}, "recapitulatif": {leCommand}, "mode": {"automatique"}}); res.StatusCode != http.StatusSeeOther {
+	if res, _ := h.postOrder(url.Values{"action": {"renouveler"}, "recapitulatif": {leCommand}, "mode": {"automatic"}}); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("renouveler : %d", res.StatusCode)
 	}
 	if _, body := h.get(lePage); strings.Contains(body, link) {
@@ -536,7 +536,7 @@ func TestLetsEncryptOrderTexts(t *testing.T) {
 	if _, body := h.get(lePage); !strings.Contains(body, "Les contrôles d&#39;essai ont laissé un récapitulatif") {
 		t.Error("reprise d'un récapitulatif d'essai")
 	}
-	_, body := h.postOrder(url.Values{"action": {"obtenir"}, "recapitulatif": {leCommand}, "mode": {"automatique"}})
+	_, body := h.postOrder(url.Values{"action": {"obtenir"}, "recapitulatif": {leCommand}, "mode": {"automatic"}})
 	if !strings.Contains(body, "Confirmer votre identité") || !strings.Contains(body, "Obtenir un certificat de Let&#39;s Encrypt (essai) pour ") ||
 		!strings.Contains(body, "Un certificat d&#39;essai n&#39;est reconnu par aucun navigateur : il est pourtant déployé.") ||
 		strings.Contains(body, "Noms qui entrent") {
@@ -546,7 +546,7 @@ func TestLetsEncryptOrderTexts(t *testing.T) {
 	s.Installed.Deployed.OtherNames = 2
 	a.summary = s
 	h.controlled()
-	_, body = h.postOrder(url.Values{"action": {"renouveler"}, "recapitulatif": {leCommand}, "mode": {"manuel"}})
+	_, body = h.postOrder(url.Values{"action": {"renouveler"}, "recapitulatif": {leCommand}, "mode": {"manual"}})
 	if !strings.Contains(body, "Le certificat déployé porte d&#39;autres noms, que l&#39;agent ne liste pas.") ||
 		strings.Contains(body, "n&#39;est reconnu par aucun navigateur") ||
 		!strings.Contains(body, "Renouvellement à la main : l&#39;agent ne le renouvellera pas ; un administrateur le fera, "+

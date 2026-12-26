@@ -39,7 +39,7 @@ func TestInstanceAlone(t *testing.T) {
 				}
 			}
 			for _, gesture := range []string{GestureReload, GestureRestart} {
-				resp, _ := serve(t, g, map[string]string{"geste": gesture})
+				resp, _ := serve(t, g, map[string]string{"gesture": gesture})
 				if c.err == "" {
 					if !resp.OK {
 						t.Fatalf("%s : %+v", gesture, resp)

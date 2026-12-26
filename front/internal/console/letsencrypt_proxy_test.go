@@ -65,7 +65,7 @@ func TestLetsEncryptProxyMode(t *testing.T) {
 					t.Error("« Commander de nouveau » offert")
 				}
 			}
-			for _, want := range []string{`id="autosigne"`, lePage + "/compte?environnement=production", lePage + "/compte?environnement=essai"} {
+			for _, want := range []string{`id="autosigne"`, lePage + "/compte?environnement=production", lePage + "/compte?environnement=staging"} {
 				if !strings.Contains(body, want) {
 					t.Errorf("manque %q", want)
 				}

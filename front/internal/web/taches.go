@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fluid-ng/modules/front/internal/i18n"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -420,7 +421,7 @@ func mailNotes(l *i18n.Lang, m *mail.Message) string {
 	body := strings.Join(m.Paragraphs, "\n\n")
 	if m.HTML != "" {
 		var kept []string
-		for _, line := range strings.Split(inText(sanitize(policyCompose, m.HTML)), "\n") {
+		for _, line := range strings.Split(inText(sanitize(lecture.PolicyCompose, m.HTML)), "\n") {
 			if !strings.HasPrefix(line, ">") {
 				kept = append(kept, line)
 			}

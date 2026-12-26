@@ -2,7 +2,12 @@
 
 package mail
 
-import "github.com/fluid-ng/modules/front/internal/i18n"
+import (
+	"context"
+	"time"
+
+	"github.com/fluid-ng/modules/front/internal/i18n"
+)
 
 // FilterSet says which messages a list of rules applies to.
 type FilterSet string
@@ -103,4 +108,24 @@ var (
 	UnknownReply  = i18n.Mark("automatic reply")
 	UnknownNotify = i18n.Mark("notification")
 	UnknownReject = i18n.Mark("rejection")
+	// UnknownBlock is a block of a Sieve script that the screen does not represent.
+	UnknownBlock = i18n.Mark("a block of the sorting script that this page does not represent")
 )
+
+// SieveRules is what a source whose sorting rules are a Sieve script (the core's) says of itself. A rule there is what the script can
+// say: no rules for sent mail, no redirection (the core cannot send it), no condition on the date, the address book, an invitation or a
+// priority, no action « high priority »; the rules are not applied to the messages that are already there; a rule files into a folder
+// by its name (Folder.RulePath). The junk folder is not filtered.
+type SieveRules interface {
+	SieveRules() bool
+	// RuleStatus says what the delivery last met running the script, when the source can tell.
+	RuleStatus(ctx context.Context) (RuleStatus, error)
+}
+
+// RuleStatus is the state of the rules script.
+type RuleStatus struct {
+	// Error is the last error the delivery met running the script, as the server says it; empty when there was none. While it stands, no rule
+	// of the script is applied: the messages go to the inbox.
+	Error   string
+	ErrorAt time.Time
+}

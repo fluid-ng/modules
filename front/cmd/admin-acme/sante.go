@@ -12,10 +12,10 @@ import (
 	"github.com/fluid-ng/modules/front/internal/acme"
 )
 
-// healthTimeout bounds -sante: fluid-ng-admin-config waits 5 s at most.
+// healthTimeout bounds -health: fluid-ng-admin-config waits 5 s at most.
 const healthTimeout = 2 * time.Second
 
-// health asks the agent on console.sock, at path, for /sante: the check of fluid-ng-admin-config, run
+// health asks the agent on console.sock, at path, for /health: the check of fluid-ng-admin-config, run
 // as fluid-ng-acme. A Unix socket only: the agent never listens on TCP. Never through an HTTP proxy of
 // the environment: the transport has no Proxy.
 func health(path string, timeout time.Duration) error {

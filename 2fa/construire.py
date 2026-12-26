@@ -9,7 +9,7 @@ of the classpath in source.json. Each jar is compared to its checksum.
 The compilation runs in the JDK image of source.json, with no network and no annotation processor.
 The jar is assembled here, entries sorted and uncompressed, at a fixed date: two builds give
 the same bytes, compared to sha256_jar. Output: the .deb, a JSON report and an SBOM.
-LANCER replaces the container command (by default, Apple container, amd64 under Rosetta).
+LANCER replaces the container command (by default, podman on the forge, no network; never the workstation, rule of 07-12).
 SOURCE_DATE_EPOCH: by default, the commit date.
 """
 import hashlib
@@ -38,7 +38,7 @@ JAR = f"usr/lib/{NAME}/zetatwofactorauth.jar"
 DOC = f"usr/share/doc/{NAME}"
 ALLOWED_PREFIXES = (f"usr/lib/{NAME}/", f"usr/sbin/{NAME}-config", f"{DOC}/")
 EXTENSION_CLASS = "com.btactic.twofactorauth.TwoFactorAuthExtension"
-DEFAULT_RUNNER = "container run --rm --arch amd64 --rosetta --network none --memory 2g"
+DEFAULT_RUNNER = "podman run --rm --network none --memory 2g"
 
 
 def sha256_bytes(data):
@@ -259,6 +259,7 @@ def main():
     if len(sys.argv) != 4:
         raise SystemExit(__doc__)
     clone, jars_source, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+    deb.garder_place(out)
     out.mkdir(parents=True, exist_ok=True)
     check_clone(clone)
     version = f"{SOURCE['version']}-{SOURCE['revision']}"

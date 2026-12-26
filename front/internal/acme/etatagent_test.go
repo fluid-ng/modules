@@ -60,13 +60,13 @@ func TestStateRoundTrip(t *testing.T) {
 		t.Errorf("%v %v", fi.Mode(), err)
 	}
 	b, _ := os.ReadFile(p)
-	for _, want := range []string{`"version": 2`, `"fenetre"`, `"redemarrage"`, `"manquee"`, `"force": true`, `"obtenus"`,
-		`"certificat": "0f0f`} {
+	for _, want := range []string{`"version": 3`, `"window"`, `"restart"`, `"missed"`, `"forced": true`, `"issued"`,
+		`"certificate": "0f0f`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("manque %s :\n%s", want, b)
 		}
 	}
-	if strings.Contains(string(b), `"essaye"`) {
+	if strings.Contains(string(b), `"tried"`) {
 		t.Errorf("une date nulle écrite :\n%s", b)
 	}
 	if entries, _ := os.ReadDir(s.Dir); len(entries) != 1 {
@@ -93,8 +93,11 @@ func TestStateRefused(t *testing.T) {
 	cases := []struct {
 		name, body, has string
 	}{
-		{"version neuve", `{"version": 3, "fenetre": {"heure": 3, "duree": 1}}`, "version 3, the agent reads 1 and 2"},
-		{"sans version", `{"fenetre": {"heure": 3, "duree": 1}}`, "version 0"},
+		{"version neuve", `{"version": 4, "window": {"hour": 3, "hours": 1}}`, "version 4, the agent reads 1, 2 and 3"},
+		{"sans version", `{"window": {"hour": 3, "hours": 1}}`, "version 0"},
+		{"noms d'avant dans une v3", `{"version": 3, "fenetre": {"heure": 3, "duree": 1}}`, "unknown field"},
+		{"noms d'aujourd'hui dans une v2", `{"version": 2, "window": {"hour": 3, "hours": 1}}`, "present name"},
+		{"noms mêlés dans une v2", `{"version": 2, "fenetre": {"hour": 3, "duree": 1}}`, "present name"},
 		{"champ inconnu", `{"version": 1, "fenetre": {"heure": 3, "duree": 1}, "cle": "x"}`, "unknown field"},
 		{"fenêtre de 5 h", `{"version": 1, "fenetre": {"heure": 3, "duree": 5}}`, "the duration from 1 to 4 h"},
 		{"redémarrage sans expiration", `{"version": 1, "fenetre": {"heure": 3, "duree": 1},

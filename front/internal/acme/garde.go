@@ -25,8 +25,8 @@ const (
 
 // Window is the nightly window of the restart, in the server's local time: from Hour, for Hours.
 type Window struct {
-	Hour  int `json:"heure"`
-	Hours int `json:"duree"`
+	Hour  int `json:"hour" former:"heure"`
+	Hours int `json:"hours" former:"duree"`
 }
 
 // DefaultWindow is 03:00 to 04:00.
@@ -89,7 +89,7 @@ const (
 	// DueNot: not now.
 	DueNot Due = ""
 	// DueWindow: the window is open, and the restart was not tried in it.
-	DueWindow Due = "fenetre"
+	DueWindow Due = "window"
 	// DueForced: less than ForceBefore before the expiry, outside the window: a decision taken alone,
 	// kept in the journal (§ 7).
 	DueForced Due = "force"
@@ -99,18 +99,18 @@ const (
 // it is run, so that a fault in the middle does not run it twice.
 type Restart struct {
 	// Since: when the deploy left it.
-	Since time.Time `json:"depuis"`
+	Since time.Time `json:"since" former:"depuis"`
 	// Expires is the end of the certificate LDAP and mailboxd still serve.
-	Expires time.Time `json:"expire"`
+	Expires time.Time `json:"expires" former:"expire"`
 	// Cert is the fingerprint of the certificate deployed last, which they serve after the restart.
 	// A restart left by an agent before it has none: the check then takes what 443 serves.
-	Cert string `json:"certificat,omitempty"`
+	Cert string `json:"certificate,omitempty" former:"certificat"`
 	// Tried is the start of the last window it was tried in: one try per window.
-	Tried time.Time `json:"essaye,omitzero"`
+	Tried time.Time `json:"tried,omitzero" former:"essaye"`
 	// Forced: the restart outside the window was run, whatever came of it. Never twice.
-	Forced bool `json:"force,omitempty"`
+	Forced bool `json:"forced,omitempty" former:"force"`
 	// Missed is the start of the last window counted as missed.
-	Missed time.Time `json:"manquee,omitzero"`
+	Missed time.Time `json:"missed,omitzero" former:"manquee"`
 }
 
 // Step says what is due at now. alert, when not empty, is the alert of a window that ended without

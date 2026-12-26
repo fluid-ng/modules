@@ -74,11 +74,18 @@ func TestReadConfig(t *testing.T) {
 		t.Errorf("les autorités du système manquent : %v", err)
 	}
 
+	// The keys under their present names are the same.
+	if d, err := ReadConfig(writeFile(t, filepath.Join(dir, "neuf.conf"), "directory_production = https://a.example/d\ndirectory_staging = https://b.example/d\n", 0o600)); err != nil ||
+		d.Production != "https://a.example/d" || d.Staging != "https://b.example/d" {
+		t.Errorf("clés d'aujourd'hui : %+v %v", d, err)
+	}
+
 	both := "annuaire_production = https://a.example/d\nannuaire_essai = https://b.example/d\n"
 	junk := writeFile(t, filepath.Join(dir, "rien.pem"), "rien\n", 0o600)
 	for _, c := range []struct{ conf, says string }{
 		{both + "annuaire_ci = https://c.example/d\n", `unknown key "annuaire_ci"`},
-		{both + "annuaire_essai = https://c.example/d\n", "annuaire_essai given twice"},
+		{both + "annuaire_essai = https://c.example/d\n", "directory_staging given twice"},
+		{both + "directory_staging = https://c.example/d\n", "directory_staging given twice"},
 		{both + "racines\n", "line 3: \"key = value\" expected"},
 		{both + "racines =\n", "line 3: \"key = value\" expected"},
 		{"annuaire_production = https://a.example/d\n", "are required"},
@@ -101,7 +108,7 @@ func TestReadConfig(t *testing.T) {
 }
 
 func TestAccountKey(t *testing.T) {
-	s := &StateStore{Dir: filepath.Join(t.TempDir(), "etat")}
+	s := &StateStore{Dir: filepath.Join(t.TempDir(), "state")}
 	if err := os.Mkdir(s.Dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -191,11 +198,11 @@ func TestAccountKey(t *testing.T) {
 // writeNew never replaces a file, and leaves no temporary one behind.
 func TestWriteNew(t *testing.T) {
 	s := &StateStore{Dir: t.TempDir()}
-	p := writeFile(t, filepath.Join(s.Dir, "k"), "avant", 0o600)
+	p := writeFile(t, filepath.Join(s.Dir, "k"), "before", 0o600)
 	if err := s.writeNew(p, []byte("après")); !errors.Is(err, fs.ErrExist) {
 		t.Errorf("%v", err)
 	}
-	if b, _ := os.ReadFile(p); string(b) != "avant" {
+	if b, _ := os.ReadFile(p); string(b) != "before" {
 		t.Errorf("remplacé : %s", b)
 	}
 	q := filepath.Join(s.Dir, "neuf")
@@ -320,7 +327,7 @@ func TestAgentAccount(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, nil))
 	ta, prod, staging := accountAgent(t, m)
 
-	w := ta.do("GET", "/compte?environnement=essai", "jeton", "")
+	w := ta.do("GET", "/account?environnement=essai", "jeton", "")
 	if a := answerOf(t, w); w.Code != http.StatusOK || a.Registered || a.TermsNow != acmetest.TermsURL || a.Env != EnvStaging {
 		t.Fatalf("%d %+v", w.Code, a)
 	}
@@ -328,7 +335,7 @@ func TestAgentAccount(t *testing.T) {
 		t.Error("une lecture écrit au journal")
 	}
 
-	w = ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, "cert@example.org"))
+	w = ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, "cert@example.org"))
 	a := answerOf(t, w)
 	if w.Code != http.StatusOK || !a.Registered || a.Terms != acmetest.TermsURL || a.Contact != "cert@example.org" ||
 		a.By != "admin@example.org" || a.At.IsZero() || !commandID.MatchString(w.Header().Get(CommandHeader)) {
@@ -374,7 +381,7 @@ func TestAgentAccount(t *testing.T) {
 
 	// Shown from the state: the directory is not asked again.
 	before := staging.Requests("/dir")
-	w = ta.do("GET", "/compte?environnement=essai", "jeton", "")
+	w = ta.do("GET", "/account?environnement=essai", "jeton", "")
 	if a := answerOf(t, w); w.Code != http.StatusOK || !a.Registered || a.Terms != acmetest.TermsURL || a.By != "admin@example.org" ||
 		a.TermsNow != "" {
 		t.Errorf("%d %+v", w.Code, a)
@@ -384,7 +391,7 @@ func TestAgentAccount(t *testing.T) {
 	}
 
 	// Again, with the same key: the CA knows it, and the agent takes the account it has.
-	w = ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
+	w = ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -408,7 +415,7 @@ func TestAgentAccountTermsChanged(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, nil))
 	ta, _, staging := accountAgent(t, m)
 	staging.SetTerms("https://ca.example/conditions-v2.pdf")
-	w := ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
+	w := ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
 	r := refusalOf(t, w)
 	if w.Code != http.StatusConflict || r.Reason != ReasonTerms || r.Terms != "https://ca.example/conditions-v2.pdf" ||
 		!strings.Contains(r.Message, "conditions-v2") {
@@ -427,7 +434,7 @@ func TestAgentAccountTermsChanged(t *testing.T) {
 
 	// A directory without terms: nothing to accept, nothing registered.
 	staging.SetTerms("")
-	w = ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
+	w = ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
 	if r := refusalOf(t, w); w.Code != http.StatusBadGateway || r.Reason != ReasonACME || !strings.Contains(r.Message, "termsOfService") {
 		t.Errorf("%d %+v", w.Code, r)
 	}
@@ -442,7 +449,7 @@ func TestAgentAccountCAFails(t *testing.T) {
 	ta, _, staging := accountAgent(t, m)
 
 	staging.Fail("/new-account", http.StatusBadRequest, "invalidContact", "domaine sans MX")
-	w := ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, "cert@example.org"))
+	w := ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, "cert@example.org"))
 	r := refusalOf(t, w)
 	if w.Code != http.StatusBadGateway || r.Reason != ReasonACME || !strings.Contains(r.Message, "(400 urn:ietf:params:acme:error:invalidContact): domaine sans MX") ||
 		!strings.Contains(r.Message, "new key") {
@@ -460,14 +467,14 @@ func TestAgentAccountCAFails(t *testing.T) {
 	for _, c := range []struct{ status, tries int }{{http.StatusNotFound, 1}, {http.StatusServiceUnavailable, 1 + maxRetries}} {
 		staging.Fail("/dir", c.status, "serverInternal", "en panne")
 		before := staging.Requests("/dir")
-		w = ta.do("GET", "/compte?environnement=essai", "jeton", "")
+		w = ta.do("GET", "/account?environnement=essai", "jeton", "")
 		if r := refusalOf(t, w); w.Code != http.StatusBadGateway || r.Reason != ReasonACME {
 			t.Errorf("%d : %d %+v", c.status, w.Code, r)
 		}
 		if n := staging.Requests("/dir") - before; n != c.tries {
 			t.Errorf("%d : %d demandes, attendu %d", c.status, n, c.tries)
 		}
-		w = ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
+		w = ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
 		if r := refusalOf(t, w); w.Code != http.StatusBadGateway || r.Reason != ReasonACME || !strings.Contains(r.Message, "en panne") {
 			t.Errorf("%d : %d %+v", c.status, w.Code, r)
 		}
@@ -484,7 +491,7 @@ func TestAgentAccountDestination(t *testing.T) {
 	ta, _, staging := accountAgent(t, m)
 	other := acmetest.New(t)
 	staging.SetNewAccount(other.URL + "/new-account")
-	w := ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
+	w := ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
 	if r := refusalOf(t, w); w.Code != http.StatusBadGateway || !strings.Contains(r.Message, ErrDestination.Error()) {
 		t.Errorf("%d %+v", w.Code, r)
 	}
@@ -504,12 +511,12 @@ func TestAgentAccountBadRequest(t *testing.T) {
 		`{"environnement":"essai","conditions":"` + acmetest.TermsURL + `","cle":"x"}`,
 		`{"environnement":"essai"} {}`,
 	} {
-		if w := ta.do("POST", "/compte", "jeton", body); w.Code != http.StatusBadRequest || refusalOf(t, w).Reason != ReasonRequest {
+		if w := ta.do("POST", "/account", "jeton", body); w.Code != http.StatusBadRequest || refusalOf(t, w).Reason != ReasonRequest {
 			t.Errorf("%s : %d %s", body, w.Code, w.Body)
 		}
 	}
 	for _, q := range []string{"", "?environnement=prod", "?environnement=Essai"} {
-		if w := ta.do("GET", "/compte"+q, "jeton", ""); w.Code != http.StatusBadRequest {
+		if w := ta.do("GET", "/account"+q, "jeton", ""); w.Code != http.StatusBadRequest {
 			t.Errorf("%q : %d", q, w.Code)
 		}
 	}
@@ -521,7 +528,7 @@ func TestAgentAccountBadRequest(t *testing.T) {
 	}
 	// Busy: the second action does not wait.
 	ta.act.Lock()
-	w := ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
+	w := ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
 	ta.act.Unlock()
 	if w.Code != http.StatusConflict || refusalOf(t, w).Reason != ReasonBusy || staging.Requests("/dir") != 0 {
 		t.Errorf("occupé : %d", w.Code)
@@ -532,22 +539,22 @@ func TestAgentAccountBadRequest(t *testing.T) {
 func TestAgentAccountRights(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, map[string]string{RightCSR: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 	ta, _, staging := accountAgent(t, m)
-	w := ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
+	w := ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
 	if r := refusalOf(t, w); w.Code != http.StatusForbidden || r.Right != RightCSR {
 		t.Errorf("%d %+v", w.Code, r)
 	}
 	if lines := ta.lines(t); len(lines) != 1 || lines[0].Action != ActionAccount || lines[0].Result != ResultRefused {
 		t.Errorf("%+v", lines)
 	}
-	if w := ta.do("GET", "/compte?environnement=essai", "jeton", ""); w.Code != http.StatusOK {
+	if w := ta.do("GET", "/account?environnement=essai", "jeton", ""); w.Code != http.StatusOK {
 		t.Errorf("lecture : %d", w.Code)
 	}
 	m2 := newMailboxd(t, granting(infoOK, map[string]string{RightRead: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 	ta2, _, _ := accountAgent(t, m2)
-	if w := ta2.do("GET", "/compte?environnement=essai", "jeton", ""); w.Code != http.StatusForbidden || refusalOf(t, w).Right != RightRead {
+	if w := ta2.do("GET", "/account?environnement=essai", "jeton", ""); w.Code != http.StatusForbidden || refusalOf(t, w).Right != RightRead {
 		t.Errorf("lecture refusée : %d", w.Code)
 	}
-	if w := ta.do("POST", "/compte", "", registerBody(EnvStaging, acmetest.TermsURL, "")); w.Code != http.StatusUnauthorized {
+	if w := ta.do("POST", "/account", "", registerBody(EnvStaging, acmetest.TermsURL, "")); w.Code != http.StatusUnauthorized {
 		t.Errorf("sans jeton : %d", w.Code)
 	}
 	if len(staging.Registrations()) != 0 {
@@ -561,7 +568,7 @@ func TestAgentAccountJournalFails(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, nil))
 	ta, _, staging := accountAgent(t, m)
 	ta.Journal.Close()
-	w := ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
+	w := ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
 	if r := refusalOf(t, w); w.Code != http.StatusServiceUnavailable || r.Message != errNothingDone.Error() {
 		t.Errorf("%d %+v", w.Code, r)
 	}
@@ -583,7 +590,7 @@ func TestAgentAccountJournalFails(t *testing.T) {
 				ta.Journal.Close()
 			}
 		})
-		w := ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
+		w := ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
 		if r := refusalOf(t, w); w.Code != http.StatusServiceUnavailable || r.Message != c.says.Error() {
 			t.Errorf("%v : %d %+v", c.fail, w.Code, r)
 		}
@@ -593,7 +600,7 @@ func TestAgentAccountJournalFails(t *testing.T) {
 		if ta.stateWritten(t) == c.fail {
 			t.Errorf("%v : état écrit %v", c.fail, !c.fail)
 		}
-		if w := ta.do("GET", "/compte?environnement=essai", "jeton", ""); w.Code != http.StatusServiceUnavailable {
+		if w := ta.do("GET", "/account?environnement=essai", "jeton", ""); w.Code != http.StatusServiceUnavailable {
 			t.Errorf("%v : après l'échec, %d", c.fail, w.Code)
 		}
 	}
@@ -605,10 +612,10 @@ func TestAgentAccountStateFails(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, nil))
 	ta, _, staging := accountAgent(t, m)
 	writeFile(t, filepath.Join(ta.state, stateFile), `{"version": 99}`, 0o600)
-	if w := ta.do("GET", "/compte?environnement=essai", "jeton", ""); w.Code != http.StatusInternalServerError || refusalOf(t, w).Reason != ReasonState {
+	if w := ta.do("GET", "/account?environnement=essai", "jeton", ""); w.Code != http.StatusInternalServerError || refusalOf(t, w).Reason != ReasonState {
 		t.Errorf("lecture : %d %s", w.Code, w.Body)
 	}
-	w := ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
+	w := ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, ""))
 	if w.Code != http.StatusInternalServerError || refusalOf(t, w).Reason != ReasonState {
 		t.Errorf("enregistrement : %d %s", w.Code, w.Body)
 	}
@@ -641,7 +648,7 @@ func TestStateAccounts(t *testing.T) {
 			t.Errorf("%s : %v", c.name, err)
 		}
 	}
-	s := &StateStore{Dir: filepath.Join(t.TempDir(), "etat")}
+	s := &StateStore{Dir: filepath.Join(t.TempDir(), "state")}
 	if err := os.Mkdir(s.Dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -655,7 +662,7 @@ func TestStateAccounts(t *testing.T) {
 		t.Errorf("%+v %v", got.Accounts, err)
 	}
 	b, _ := os.ReadFile(filepath.Join(s.Dir, stateFile))
-	if !strings.Contains(string(b), `"comptes"`) || strings.Contains(string(b), "PRIVATE") {
+	if !strings.Contains(string(b), `"accounts"`) || strings.Contains(string(b), "PRIVATE") {
 		t.Errorf("%s", b)
 	}
 }

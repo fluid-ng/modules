@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fluid-ng/modules/front/internal/i18n"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	zmail "github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -37,6 +38,9 @@ type SignatureRow struct {
 func personaLabel(l *i18n.Lang, p zmail.Persona) string {
 	if p.Default {
 		return l.T("Primary|persona")
+	}
+	if p.Name == "" { // an identity has no name of its own
+		return p.FromAddress
 	}
 	return p.Name
 }
@@ -184,10 +188,12 @@ func (s *Server) renderPersonaForm(w http.ResponseWriter, r *http.Request, f Per
 		s.failure(w, r, err)
 		return
 	}
-	folders, err := s.store.Folders(ctx)
-	if err != nil {
-		s.failure(w, r, err)
-		return
+	var folders []zmail.Folder
+	if !s.identityBased() {
+		if folders, err = s.store.Folders(ctx); err != nil {
+			s.failure(w, r, err)
+			return
+		}
 	}
 	for _, d := range folders {
 		if mailFolder(d) {
@@ -197,6 +203,16 @@ func (s *Server) renderPersonaForm(w http.ResponseWriter, r *http.Request, f Per
 	problem := f.Error
 	f.SettingsHeader = s.settingsHeader(w, r, "personas")
 	f.Error = problem
+	if f.Identities {
+		f.Title = lang(r).T("New identity")
+		if f.Persona.ID != "" {
+			f.Title = personaLabel(lang(r), f.Persona)
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(code)
+		s.render(w, r, "persona-form", f)
+		return
+	}
 	f.AnyAddress = addresses.Any
 	for _, a := range addresses.Addresses {
 		f.Addresses = append(f.Addresses, Option{Value: a, Name: a, Chosen: strings.EqualFold(a, f.Persona.FromAddress)})
@@ -324,10 +340,13 @@ func (s *Server) savePersona(w http.ResponseWriter, r *http.Request) {
 		s.failure(w, r, err)
 		return
 	}
-	folders, err := s.store.Folders(ctx)
-	if err != nil {
-		s.failure(w, r, err)
-		return
+	identities := s.identityBased()
+	var folders []zmail.Folder
+	if !identities {
+		if folders, err = s.store.Folders(ctx); err != nil {
+			s.failure(w, r, err)
+			return
+		}
 	}
 	var stored zmail.Persona
 	if id := r.PostFormValue("id"); id != "" {
@@ -338,10 +357,19 @@ func (s *Server) savePersona(w http.ResponseWriter, r *http.Request) {
 		}
 		stored = personas[i]
 	}
-	p, autoText, problem := personaFromForm(r, stored, addresses, personas, folders)
+	var p zmail.Persona
+	var autoText, problem string
+	if identities {
+		p, autoText, problem = identityFromForm(r, stored)
+	} else {
+		p, autoText, problem = personaFromForm(r, stored, addresses, personas, folders)
+	}
 	if problem == "" {
 		err := s.store.SavePersona(ctx, p)
+		var said *zmail.Said
 		switch {
+		case identities && errors.As(err, &said):
+			problem = i18n.In(lang(r), said.Err)
 		case errors.Is(err, zmail.ErrExistsAlready):
 			problem = lang(r).T("A persona already has this name.")
 		case err != nil:
@@ -400,9 +428,11 @@ func (s *Server) renderSignatureForm(w http.ResponseWriter, r *http.Request, f S
 	problem := f.Error
 	f.SettingsHeader = s.settingsHeader(w, r, "signatures")
 	f.Error = problem
-	f.Signature.HTML = sanitize(policySignature, f.Signature.HTML)
+	f.Signature.HTML = sanitize(lecture.PolicySignature, f.Signature.HTML)
 	f.Body = template.HTML(s.shownImages(f.Signature.HTML))
-	f.Cards = s.cardChoices(r.Context(), f.Signature.ContactID)
+	if !f.Identities {
+		f.Cards = s.cardChoices(r.Context(), f.Signature.ContactID)
+	}
 	f.ImageMax, f.ImageMaxBytes = weightSaid(lang(r), maxSignatureImage), maxSignatureImage
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
@@ -443,6 +473,10 @@ func angle(a string) string {
 func (s *Server) signatureForm(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if id == "" {
+		if s.identityBased() {
+			s.failure(w, r, zmail.ErrNotFound) // a signature belongs to an identity: it is not made alone
+			return
+		}
 		s.renderSignatureForm(w, r, SignatureForm{}, http.StatusOK)
 		return
 	}
@@ -465,8 +499,12 @@ func (s *Server) saveSignature(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sig := zmail.Signature{ID: r.PostFormValue("id"), Name: strings.TrimSpace(r.PostFormValue("nom")),
-		HTML: withoutEmptyImages(sanitize(policySignature, r.PostFormValue("html"))), ContactID: strings.TrimSpace(r.PostFormValue("carte"))}
+		HTML: withoutEmptyImages(sanitize(lecture.PolicySignature, r.PostFormValue("html"))), ContactID: strings.TrimSpace(r.PostFormValue("carte"))}
 	problem := ""
+	if s.identityBased() {
+		s.saveIdentitySignature(w, r, sig)
+		return
+	}
 	// The card is a contact of the account's Contacts, what the editor offers: read there, it exists;
 	// gone, the server would refuse each message that takes the signature. One from elsewhere, a
 	// mounted share say, would send someone else's record with each of them.
@@ -538,3 +576,78 @@ func (s *Server) deleteSignature(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, s.prefix+"/reglages/signatures?ok=signature-supprimee", http.StatusSeeOther)
 }
+
+// maxIdentityName is what the core takes of the display name of an identity, in bytes.
+const maxIdentityName = 256
+
+// identityFromForm reads the form of an identity over what is stored: the display name and the reply address. The address of an
+// existing identity is the stored one, whatever the form says; the rest (signature, copy) is not on this page and stays.
+func identityFromForm(r *http.Request, stored zmail.Persona) (zmail.Persona, string, string) {
+	p := stored
+	p.FromName = strings.TrimSpace(r.PostFormValue("affichage"))
+	p.ReplyToName = strings.TrimSpace(r.PostFormValue("repondreanom"))
+	p.ReplyToAddress = strings.TrimSpace(r.PostFormValue("repondrea"))
+	if stored.ID == "" {
+		p.FromAddress = strings.TrimSpace(r.PostFormValue("adresse"))
+	}
+	if p.ReplyToAddress == "" {
+		p.ReplyToName = ""
+	}
+	switch {
+	case !validAddress(p.FromAddress):
+		return p, "", lang(r).T("The sending address is not valid.")
+	case len(p.FromName) > maxIdentityName, len(p.ReplyToName) > maxIdentityName:
+		return p, "", lang(r).Tf("The name is too long: %d bytes at most.", maxIdentityName)
+	case strings.ContainsAny(p.FromName+p.ReplyToName, "\r\n"):
+		return p, "", lang(r).T("The name must be on one line.")
+	case p.ReplyToAddress != "" && !validAddress(p.ReplyToAddress):
+		return p, "", lang(r).T("The reply address is not valid.")
+	}
+	return p, "", ""
+}
+
+// maxIdentitySignature is what the core keeps of a signature, in bytes, for each form.
+const maxIdentitySignature = 65536
+
+// saveIdentitySignature writes the signature of an identity: the HTML as cleaned, and its text, which the core does not derive. The
+// bound is the core's, in bytes, and it is said here, after the cleaning, for each form: the core only says that a property is invalid.
+func (s *Server) saveIdentitySignature(w http.ResponseWriter, r *http.Request, sig zmail.Signature) {
+	sig.Name, sig.ContactID = "", ""
+	sig.Text = ""
+	if sig.HTML != "" {
+		sig.Text = strings.TrimSpace(inText(`<div class="signature">` + sig.HTML + `</div>`))
+	}
+	problem := ""
+	switch {
+	case sig.ID == "":
+		s.failure(w, r, zmail.ErrNotFound)
+		return
+	case len(sig.HTML) > maxIdentitySignature || len(sig.Text) > maxIdentitySignature:
+		problem = lang(r).T("The signature is too long: 64 KiB at most, formatting included.")
+	default:
+		err := s.store.SaveSignature(r.Context(), sig)
+		var said *zmail.Said
+		switch {
+		case errors.As(err, &said):
+			problem = i18n.In(lang(r), said.Err)
+		case err != nil:
+			s.failure(w, r, err)
+			return
+		}
+	}
+	if problem != "" {
+		signatures, _ := s.store.Signatures(r.Context())
+		if i := slices.IndexFunc(signatures, func(x zmail.Signature) bool { return x.ID == sig.ID }); i >= 0 {
+			sig.Name = signatures[i].Name
+		}
+		s.renderSignatureForm(w, r, SignatureForm{SettingsHeader: SettingsHeader{Error: problem}, Signature: sig}, http.StatusUnprocessableEntity)
+		return
+	}
+	http.Redirect(w, r, s.prefix+"/reglages/signatures?ok=signature", http.StatusSeeOther)
+}
+
+// identityBased says whether the personas of this source are identities (mail.IdentityBased).
+func (s *Server) identityBased() bool { return s.identities != nil && s.identities.IdentityBased() }
+
+// plainAbsence says whether the automatic reply of this source is a message and its dates (mail.PlainAbsence).
+func (s *Server) plainAbsence() bool { return s.plain != nil && s.plain.PlainAbsence() }

@@ -20,7 +20,7 @@ func TestSetMode(t *testing.T) {
 	f, c, _ := serve(t, nil)
 	ctx := context.Background()
 	answer := func(mode string) map[string]any {
-		return map[string]any{"fenetre": acme.Window{Hour: 3, Hours: 1}, "renouvellement": &acme.Renewal{Cert: "aa",
+		return map[string]any{"window": acme.Window{Hour: 3, Hours: 1}, "renewal": &acme.Renewal{Cert: "aa",
 			Env: "production", KeyBits: 2048, Names: []string{"mail.exemple.test", "b\x00"}, Mode: mode,
 			ModeBy: &acme.Admin{Name: "admin@exemple.test\n", ID: "u1"}, ModeAt: at("2026-11-30T12:00:00Z")}}
 	}
@@ -40,7 +40,7 @@ func TestSetMode(t *testing.T) {
 	for name, a := range map[string]func(http.ResponseWriter, *http.Request){
 		"202":                 replyJSON(t, http.StatusAccepted, answer(ModeManual)),
 		"autre mode":          replyJSON(t, http.StatusOK, answer(ModeAuto)),
-		"sans enregistrement": replyJSON(t, http.StatusOK, map[string]any{"fenetre": acme.Window{Hour: 3, Hours: 1}}),
+		"sans enregistrement": replyJSON(t, http.StatusOK, map[string]any{"window": acme.Window{Hour: 3, Hours: 1}}),
 		"pas un objet":        reply(http.StatusOK, "[]"),
 	} {
 		f.set(a)
@@ -109,11 +109,11 @@ func TestDemoMode(t *testing.T) {
 		t.Fatalf("à la main : %+v, %q, %v", r, id, err)
 	}
 	ev, _ := d.Events(ctx, caller)
-	if e := ev.List[0]; e.Step != "fin" || e.Result != "ok" || e.Command != id || e.Action != ActionMode || e.Cert != first.Cert ||
-		!strings.HasPrefix(e.Detail, "de automatique à manuel ; à la main : à renouveler à partir du ") {
+	if e := ev.List[0]; e.Step != "end" || e.Result != "ok" || e.Command != id || e.Action != ActionMode || e.Cert != first.Cert ||
+		!strings.HasPrefix(e.Detail, "de automatic à manual ; à la main : à renouveler à partir du ") {
 		t.Errorf("fin : %+v", e)
 	}
-	if e := ev.List[1]; e.Step != "demande" || e.Detail != "mode demandé : manuel" || e.Command != id || e.Cert != "" {
+	if e := ev.List[1]; e.Step != "request" || e.Detail != "mode demandé : manual" || e.Command != id || e.Cert != "" {
 		t.Errorf("demande : %+v", e)
 	}
 	// What it gives is a copy; the state says the mode.
@@ -127,7 +127,7 @@ func TestDemoMode(t *testing.T) {
 	if _, _, err := d.SetMode(ctx, caller, ModeAuto); err != nil {
 		t.Fatal(err)
 	}
-	if ev, _ := d.Events(ctx, caller); !strings.Contains(ev.List[0].Detail, "de manuel à automatique ; renouvellement prévu le ") ||
+	if ev, _ := d.Events(ctx, caller); !strings.Contains(ev.List[0].Detail, "de manual à automatic ; renouvellement prévu le ") ||
 		!strings.HasSuffix(ev.List[0].Detail, " : l'échéance est passée, le renouvellement part au tour suivant de la minuterie") {
 		t.Errorf("échéance passée : %s", ev.List[0].Detail)
 	}
@@ -145,7 +145,7 @@ func TestDemoMode(t *testing.T) {
 			t.Errorf("%s : %v", name, err)
 		}
 		ev, _ := d.Events(ctx, caller)
-		if e := ev.List[0]; e.Command != id || e.Step != "fin" || e.Result != "refuse" || e.Code != ReasonMode || e.Detail != refused.Message {
+		if e := ev.List[0]; e.Command != id || e.Step != "end" || e.Result != "refused" || e.Code != ReasonMode || e.Detail != refused.Message {
 			t.Errorf("%s : %+v", name, e)
 		}
 		if r, _, err := d.SetMode(ctx, caller, ModeManual); err != nil || r.Mode != ModeManual {

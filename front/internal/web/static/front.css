@@ -1398,6 +1398,11 @@ body:has(.redaction:not(.reduite)) .rappels { left: 16px; right: auto; z-index: 
 /* And a form ends with room for them (--rappels-h, set by front.js): on a phone, where they span the
    bottom, its buttons scroll out from under them. */
 .form-contact { padding-bottom: calc(24px + var(--rappels-h, 0px)); }
+/* The buttons of a record's form stay at the bottom of what is seen, whatever the height of the form (a record opened by « More fields » is taller than the window). */
+.form-contact .rapide-pied { position: sticky; bottom: calc(-24px - var(--rappels-h, 0px)); z-index: 1; margin: 0 -28px; padding: 12px 28px calc(12px + var(--rappels-h, 0px)); background: var(--surface); border-top: 1px solid var(--border); }
+@media (max-width: 760px) { .form-contact .rapide-pied { margin: 0 -16px; padding-left: 16px; padding-right: 16px; } }
+/* On a narrow screen the page scrolls, not the form: its buttons stick to the page. */
+@media (max-width: 720px) { .form-contact { overflow: visible; } .form-contact .rapide-pied { bottom: 0; } }
 .rappel { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: start; }
 .rappel + .rappel { border-top: 1px solid var(--border); padding-top: 10px; }
 .rappel-icone { color: var(--accent); padding-top: 2px; }

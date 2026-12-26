@@ -29,20 +29,20 @@ const (
 	// ActionRenew: the manual renewal (§ 6.4), the path of "Obtenir" under its own name.
 	ActionRenew = "certificate.acme.renew"
 
-	StepKey     = "cle"
-	StepHistory = "historique"
-	StepBefore  = "avant"
-	StepDeploy  = "deploiement"
-	StepPending = "attente"
-	StepReload  = "rechargement"
+	StepKey     = "key"
+	StepHistory = "history"
+	StepBefore  = "before"
+	StepDeploy  = "deployment"
+	StepPending = "pending"
+	StepReload  = "reload"
 	StepCheck   = "verification"
 )
 
 // The reasons of an order, besides those of agent.go, emission.go and controles.go.
 const (
-	ReasonSummary = "recapitulatif" // no summary of that id in the agent: the controls again
-	ReasonLimit   = "limite"        // the limit of § 6.4 is reached for the names chosen
-	ReasonCheck   = "verification"  // a port still serves the old certificate after the second reload
+	ReasonSummary = "summary"      // no summary of that id in the agent: the controls again
+	ReasonLimit   = "limit"        // the limit of § 6.4 is reached for the names chosen
+	ReasonCheck   = "verification" // a port still serves the old certificate after the second reload
 )
 
 // checkEvery and checkFor: after a reload, the ports are read every checkEvery while one of them
@@ -61,32 +61,32 @@ var keyID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 // manuel, is that of the certificate an order deploys (§ 6.5): "Obtenir" and "Renouveler" require
 // it, the dry run refuses it.
 type ObtainBody struct {
-	Summary string   `json:"recapitulatif"`
-	Names   []string `json:"noms"`
-	Mode    string   `json:"mode,omitempty"`
+	Summary string   `json:"summary" former:"recapitulatif"`
+	Names   []string `json:"names" former:"noms"`
+	Mode    string   `json:"mode,omitempty" vocab:"mode"`
 }
 
 // Operation is the last order of the agent, as GET /etat gives it. It lives in memory, until the
 // next one.
 type Operation struct {
-	Command string `json:"commande"`
+	Command string `json:"command" former:"commande"`
 	Action  string `json:"action"`
 	// Env and Names are those of an order; a restart has neither.
-	Env     string    `json:"environnement,omitempty"`
-	Names   []string  `json:"noms,omitempty"`
-	Started time.Time `json:"debut"`
+	Env     string    `json:"environment,omitempty" former:"environnement" vocab:"env"`
+	Names   []string  `json:"names,omitempty" former:"noms"`
+	Started time.Time `json:"started" former:"debut"`
 	// Step is the step under way, then the last one.
-	Step  string    `json:"etape"`
-	Ended time.Time `json:"fin,omitzero"`
+	Step  string    `json:"step" former:"etape" vocab:"step"`
+	Ended time.Time `json:"ended,omitzero" former:"fin"`
 	// Result, once ended: ok or erreur, with the reason and the message of a failure.
-	Result  string `json:"resultat,omitempty"`
-	Reason  string `json:"raison,omitempty"`
+	Result  string `json:"result,omitempty" former:"resultat" vocab:"result"`
+	Reason  string `json:"reason,omitempty" former:"raison" vocab:"reason"`
 	Message string `json:"message,omitempty"`
 	// Cert is the fingerprint of the certificate obtained. Previous is the set a deployment kept as
 	// the previous one; Rollback, what a failed deployment put back.
-	Cert     string               `json:"certificat,omitempty"`
-	Previous string               `json:"precedent,omitempty"`
-	Rollback *acmegestes.Rollback `json:"retour,omitempty"`
+	Cert     string               `json:"certificate,omitempty" former:"certificat"`
+	Previous string               `json:"previous,omitempty" former:"precedent"`
+	Rollback *acmegestes.Rollback `json:"rollback,omitempty" former:"retour"`
 	// Ports: the last check of the ports (§ 6.11).
 	Ports []Checked `json:"ports,omitempty"`
 }
@@ -110,7 +110,7 @@ type run struct {
 	modeAt    time.Time
 	typed     []string
 	unchecked []string
-	// tried: the gesture demande left, or the gestures answered it. kept: the record of the
+	// tried: the gesture request left, or the gestures answered it. kept: the record of the
 	// certificate deployed is written. For the automatic renewal, which counts its tries (§ 6.5).
 	tried, kept bool
 	// cert and detail are for the fin line.
@@ -327,7 +327,7 @@ func (a *Agent) steps(rn *run) *issueError {
 	case err != nil:
 		ie = failed(http.StatusBadGateway, ReasonGestures, err)
 	case !keyID.MatchString(resp.ID) || resp.CSR == "":
-		ie = failed(http.StatusBadGateway, ReasonGestures, errors.New("the demande gesture returned neither the id of a pending key, nor its CSR"))
+		ie = failed(http.StatusBadGateway, ReasonGestures, errors.New("the request gesture returned neither the id of a pending key, nor its CSR"))
 	default:
 		detail = "pending key " + resp.ID
 	}
@@ -391,7 +391,7 @@ func (a *Agent) steps(rn *run) *issueError {
 		ie = failed(http.StatusBadGateway, ReasonGestures, err)
 	case resp.Fingerprint != cert.Fingerprint:
 		ie = failed(http.StatusBadGateway, ReasonGestures,
-			fmt.Errorf("the deployer gesture says it deployed %.64q, not the certificate obtained", resp.Fingerprint))
+			fmt.Errorf("the deploy gesture says it deployed %.64q, not the certificate obtained", resp.Fingerprint))
 	case resp.Previous != "":
 		detail = "deployed; the set in service is kept as the previous one: " + resp.Previous
 	default:

@@ -23,13 +23,13 @@ import (
 	"github.com/fluid-ng/modules/front/internal/acmegestes"
 )
 
-// The fingerprints the fake gesture etat gives.
+// The fingerprints the fake gesture state gives.
 var (
 	fpCommercial = strings.Repeat("c", 64)
 	fpDeployed   = strings.Repeat("d", 64)
 )
 
-// etatAnswer is the gesture etat's answer: a commercial set whose key no longer goes with it (a
+// etatAnswer is the gesture state's answer: a commercial set whose key no longer goes with it (a
 // request waits), and the certificate deployed, which ends at end.
 func etatAnswer(end time.Time) string {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -57,7 +57,7 @@ type controlsSetup struct {
 	state            func(*State)
 	// broken: etat.json does not read.
 	broken bool
-	// delay: the gesture domaines takes that long.
+	// delay: the gesture domains takes that long.
 	delay time.Duration
 }
 
@@ -125,7 +125,7 @@ func newControlsAgent(t *testing.T, change func(*controlsSetup)) *controlsAgent 
 	dir := shortDir(t)
 	ca := &controlsAgent{testAgent: ta, ports: &fakePorts{servers: s.ports}}
 	ca.gestures = listenGestures(t, dir, "gestes.sock", func(req string) string {
-		if strings.Contains(req, `"domaines"`) {
+		if strings.Contains(req, `"domains"`) {
 			time.Sleep(s.delay)
 			return s.domains
 		}
@@ -143,7 +143,7 @@ func newControlsAgent(t *testing.T, change func(*controlsSetup)) *controlsAgent 
 }
 
 func (ca *controlsAgent) controls(body string) *http.Response {
-	w := ca.do("POST", "/controles", "jeton-essai", body)
+	w := ca.do("POST", "/checks", "jeton-essai", body)
 	return w.Result()
 }
 
@@ -245,6 +245,9 @@ func TestControls(t *testing.T) {
 		{"autodiscover.example.edu", false, "the local probe failed: http: 404, the route does not lead to the agent", ViewPublic, true},
 		{"webmail.example.com", true, "", ViewPublic, true},
 		{"bad_name", false, "Bad_Name", "", false},
+		{"autoconfig.example.org", false, "the name does not exist in the DNS", ViewPublic, false},
+		{"autoconfig.example.net", false, "the name does not exist in the DNS", ViewPublic, false},
+		{"autoconfig.example.edu", false, "the name does not exist in the DNS", ViewPublic, false},
 	}
 	if len(sum.Names) != len(wants) {
 		t.Fatalf("noms : %s", raw)
@@ -292,7 +295,7 @@ func TestControls(t *testing.T) {
 	if ca.Route.Challenges != nil || ca.Route.Server != nil {
 		t.Errorf("modèle des sondes changé : %+v", ca.Route)
 	}
-	if got := ca.gestures.requests(); !slices.Equal(got, []string{`{"geste":"domaines"}`, `{"geste":"etat"}`}) {
+	if got := ca.gestures.requests(); !slices.Equal(got, []string{`{"gesture":"domains"}`, `{"gesture":"state"}`}) {
 		t.Errorf("gestes : %q", got)
 	}
 	ca.Challenges.mu.Lock()
@@ -324,7 +327,7 @@ func TestControls(t *testing.T) {
 		t.Errorf("fin : %+v", e)
 	}
 	if e := lines[2]; !slices.Equal(e.Names, []string{"example.com", "autodiscover.example.org", "autodiscover.example.edu", "webmail.example.com"}) ||
-		!strings.HasPrefix(e.Detail, "4 names kept out of 6; dropped: autodiscover.example.net (10.1.2.3 is not a public address") ||
+		!strings.HasPrefix(e.Detail, "4 names kept out of 9; dropped: autodiscover.example.net (10.1.2.3 is not a public address") ||
 		!strings.Contains(e.Detail, "; bad_name (") {
 		t.Errorf("noms : %+v", e)
 	}
@@ -337,7 +340,7 @@ func TestControls(t *testing.T) {
 	if e := lines[4]; e.Cert != fpDeployed || e.Detail != wantState {
 		t.Errorf("etat : %+v", e)
 	}
-	if e := lines[5]; !slices.Equal(e.Names, proposedNames) || e.Detail != "summary "+sum.ID+": 3 names proposed out of 6; "+
+	if e := lines[5]; !slices.Equal(e.Names, proposedNames) || e.Detail != "summary "+sum.ID+": 3 names proposed out of 9; "+
 		"compared with the deployed one, names that come in: 2, that go out: 0" {
 		t.Errorf("fin : %+v", e)
 	}
@@ -449,7 +452,7 @@ func TestControlsRefusals(t *testing.T) {
 		{"état illisible", func(s *controlsSetup) { s.broken = true },
 			500, ReasonState, "", []string{StepAsked, StepDone}, 0, ""},
 		{"sans compte", func(s *controlsSetup) { s.state = func(st *State) { st.Accounts = nil } },
-			409, ReasonNoAccount, "no account is registered for the essai environment: the terms must be accepted first",
+			409, ReasonNoAccount, "no account is registered for the staging environment: the terms must be accepted first",
 			[]string{StepAsked, StepDone}, 0, ""},
 		{"domaines refusé", func(s *controlsSetup) { s.domains = `{"ok":false,"erreur":"zmprov a échoué"}` },
 			502, ReasonGestures, "zmprov a échoué", []string{StepAsked, StepDomains, StepDone}, 1, "zmprov a échoué"},
@@ -466,11 +469,11 @@ func TestControlsRefusals(t *testing.T) {
 			502, ReasonGestures, "lecture impossible", []string{StepAsked, StepDomains, StepNames, StepProbes, StepState, StepDone}, 2,
 			"lecture impossible"},
 		{"etat vide", func(s *controlsSetup) { s.etat = `{"ok":true}` },
-			502, ReasonGestures, "the etat gesture returned nothing", []string{StepAsked, StepDomains, StepNames, StepProbes, StepState, StepDone}, 2,
-			"the etat gesture"},
+			502, ReasonGestures, "the state gesture returned nothing", []string{StepAsked, StepDomains, StepNames, StepProbes, StepState, StepDone}, 2,
+			"the state gesture"},
 	} {
 		ca := newControlsAgent(t, c.change)
-		w := ca.do("POST", "/controles", "jeton-essai", controlsBody)
+		w := ca.do("POST", "/checks", "jeton-essai", controlsBody)
 		ref := refusalOf(t, w)
 		if w.Code != c.code || ref.Reason != c.reason || !strings.HasPrefix(ref.Message, c.message) {
 			t.Errorf("%s : %d %+v", c.name, w.Code, ref)
@@ -517,17 +520,17 @@ func TestControlsBadRequest(t *testing.T) {
 	for i := range many {
 		many[i] = fmt.Sprintf("n%d.example.com", i)
 	}
-	tooMany, _ := json.Marshal(map[string]any{"environnement": "essai", "noms": many})
+	tooMany, _ := json.Marshal(map[string]any{"environnement": "staging", "noms": many})
 	for _, c := range []struct{ body, message string }{
-		{`{"environnement":"prod"}`, `environment "prod": production or essai`},
-		{`{"noms":[]}`, `environment "": production or essai`},
+		{`{"environnement":"prod"}`, `environment "prod": production or staging`},
+		{`{"noms":[]}`, `environment "": production or staging`},
 		{`{"environnement":"essai","taille":1024}`, "Key size 1024: 2048, 3072 or 4096 only."},
 		{string(tooMany), "101 names entered, at most 100"},
 		{`{"environnement":"essai","mode":"auto"}`, "unreadable request"},
 		{`{"environnement":"essai"}{}`, "unreadable request: a single object expected"},
 	} {
 		ca := newControlsAgent(t, nil)
-		w := ca.do("POST", "/controles", "jeton-essai", c.body)
+		w := ca.do("POST", "/checks", "jeton-essai", c.body)
 		ref := refusalOf(t, w)
 		if w.Code != http.StatusBadRequest || ref.Reason != ReasonRequest || !strings.HasPrefix(ref.Message, c.message) {
 			t.Errorf("%.40s : %d %+v", c.body, w.Code, ref)
@@ -540,7 +543,7 @@ func TestControlsBadRequest(t *testing.T) {
 	// The rights to act: without them, the refusal is written, and nothing is done.
 	m := newMailboxd(t, granting(infoOK, map[string]string{RightInstall: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 	ta := newTestAgent(t, m)
-	w := ta.do("POST", "/controles", "jeton-essai", controlsBody)
+	w := ta.do("POST", "/checks", "jeton-essai", controlsBody)
 	if ref := refusalOf(t, w); w.Code != http.StatusForbidden || ref.Right != RightInstall {
 		t.Errorf("droits : %d %+v", w.Code, ref)
 	}
@@ -553,7 +556,7 @@ func TestControlsBadRequest(t *testing.T) {
 func TestControlsBusy(t *testing.T) {
 	ca := newControlsAgent(t, nil)
 	ca.act.Lock()
-	w := ca.do("POST", "/controles", "jeton-essai", controlsBody)
+	w := ca.do("POST", "/checks", "jeton-essai", controlsBody)
 	ca.act.Unlock()
 	if ref := refusalOf(t, w); w.Code != http.StatusConflict || ref.Reason != ReasonBusy {
 		t.Errorf("%d %+v", w.Code, ref)
@@ -571,7 +574,7 @@ func TestControlsJournalFails(t *testing.T) {
 	for k := range sent {
 		ca := newControlsAgent(t, nil)
 		closeJournalAfter(t, ca.testAgent, k, ActionControls)
-		w := ca.do("POST", "/controles", "jeton-essai", controlsBody)
+		w := ca.do("POST", "/checks", "jeton-essai", controlsBody)
 		ref := refusalOf(t, w)
 		if w.Code != http.StatusServiceUnavailable || ref.Reason != ReasonJournal || ref.Message != errNothingDone.Error() ||
 			len(ca.stopCalls()) != 1 || ca.summary != nil {
@@ -594,7 +597,7 @@ func TestControlsJournalFails(t *testing.T) {
 	// The fin line of a refusal, too.
 	ca := newControlsAgent(t, func(s *controlsSetup) { s.state = func(st *State) { st.Accounts = nil } })
 	closeJournalAfter(t, ca.testAgent, 1, ActionControls)
-	w := ca.do("POST", "/controles", "jeton-essai", controlsBody)
+	w := ca.do("POST", "/checks", "jeton-essai", controlsBody)
 	if ref := refusalOf(t, w); w.Code != http.StatusServiceUnavailable || ref.Reason != ReasonJournal || len(ca.stopCalls()) != 1 {
 		t.Errorf("refus : %d %+v", w.Code, ref)
 	}
@@ -794,7 +797,7 @@ func TestControlsClosed(t *testing.T) {
 		r.Public, r.Internal = closing{cancel}, hangs{}
 		return r, err
 	}
-	req := httptest.NewRequest("POST", "/controles", strings.NewReader(controlsBody)).WithContext(ctx)
+	req := httptest.NewRequest("POST", "/checks", strings.NewReader(controlsBody)).WithContext(ctx)
 	req.Header.Set(TokenHeader, "jeton-essai")
 	ca.Handler().ServeHTTP(httptest.NewRecorder(), req)
 	lines := ca.controlLines(t)
@@ -802,7 +805,7 @@ func TestControlsClosed(t *testing.T) {
 		t.Fatalf("étapes %v", got)
 	}
 	for _, e := range lines[2:] {
-		if e.Result != ResultError || e.Code != "fermee" || !strings.HasSuffix(e.Detail, "the console closed the request before the checks ended") {
+		if e.Result != ResultError || e.Code != "closed" || !strings.HasSuffix(e.Detail, "the console closed the request before the checks ended") {
 			t.Errorf("%+v", e)
 		}
 	}
@@ -861,7 +864,7 @@ func TestChangesOf(t *testing.T) {
 	}{
 		{Changes{}, `{}`},
 		{Changes{In: []string{"a.example.com"}, Out: []string{"b.example.com"}, Partial: true},
-			`{"entrent":["a.example.com"],"sortent":["b.example.com"],"incomplet":true}`},
+			`{"entering":["a.example.com"],"leaving":["b.example.com"],"incomplete":true}`},
 	} {
 		if b, err := json.Marshal(c.c); err != nil || string(b) != c.want {
 			t.Errorf("%s %v", b, err)
@@ -881,11 +884,11 @@ func TestControlsChanges(t *testing.T) {
 	r := ca.controls(controlsBody)
 	sum, raw := decodeSummary(t, r)
 	if r.StatusCode != http.StatusOK || !strings.Contains(raw,
-		`"changements":{"entrent":["autodiscover.example.org","webmail.example.com"],"sortent":["old.example.com"],"incomplet":true}`) {
+		`"changes":{"entering":["autodiscover.example.org","webmail.example.com"],"leaving":["old.example.com"],"incomplete":true}`) {
 		t.Fatalf("%d %s", r.StatusCode, raw)
 	}
 	lines := ca.controlLines(t)
-	if e := lines[len(lines)-1]; e.Step != StepDone || e.Detail != "summary "+sum.ID+": 3 names proposed out of 6; "+
+	if e := lines[len(lines)-1]; e.Step != StepDone || e.Detail != "summary "+sum.ID+": 3 names proposed out of 9; "+
 		"compared with the deployed one, names that come in: 2, that go out: 1 (deployed names incomplete)" {
 		t.Errorf("fin : %+v", e)
 	}
@@ -897,7 +900,7 @@ func TestControlsChanges(t *testing.T) {
 		t.Fatalf("sans déployé : %d %s", r.StatusCode, raw)
 	}
 	lines = ca.controlLines(t)
-	if e := lines[len(lines)-1]; e.Detail != "summary "+sum.ID+": 3 names proposed out of 6" {
+	if e := lines[len(lines)-1]; e.Detail != "summary "+sum.ID+": 3 names proposed out of 9" {
 		t.Errorf("fin sans déployé : %+v", e)
 	}
 }

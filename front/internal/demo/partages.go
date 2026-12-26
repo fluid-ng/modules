@@ -201,6 +201,12 @@ func (s *Store) rightRefused(folder string) bool {
 	return i >= 0 && s.folders[i].Share && !strings.Contains(s.folders[i].Rights, "w")
 }
 
+// mayLabel says whether the account may label the events of a share it may not write (mail.TagRight).
+func (s *Store) mayLabel(folder string) bool {
+	i := s.position(folder)
+	return i >= 0 && strings.Contains(s.folders[i].Rights, mail.TagRight)
+}
+
 // removeShare takes a share off the list, and makes it offerable again.
 func (s *Store) removeShare(id string) {
 	i := s.position(id)

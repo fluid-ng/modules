@@ -22,12 +22,14 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net"
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -365,7 +367,7 @@ const maxHealthDetail = 200
 // (sante_console=), and whether the webmail reaches Zimbra.
 const webmailCommand = "fluid-ng-front-config status"
 
-// webmailHealth reads the webmail's health socket (fluid-ng-front-sante.socket), opened to the
+// webmailHealth reads the webmail's health socket (fluid-ng-front-health.socket), opened to the
 // fluid-ng-admin group: GET /healthz says the process serves, GET /healthz/zimbra whether it reaches
 // Zimbra. No session, no token: the socket serves nothing else.
 type webmailHealth struct {
@@ -375,13 +377,26 @@ type webmailHealth struct {
 	alive, upstream time.Duration
 }
 
+// formerHealth is the socket of the webmail's health before it went English: health.sock was sante.sock. The
+// console of now asks the one of before when the new one is not there, for the webmail that was not updated.
+func formerHealth(path string) string {
+	if dir, file := filepath.Split(path); file == "health.sock" {
+		return dir + "sante.sock"
+	}
+	return ""
+}
+
 func newWebmailHealth(path string) *webmailHealth {
 	return &webmailHealth{socket: path, alive: probeTimeout, upstream: upstreamProbeTimeout, http: &http.Client{
 		Transport: &http.Transport{
 			Proxy: nil,
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				var d net.Dialer
-				return d.DialContext(ctx, "unix", path)
+				conn, err := d.DialContext(ctx, "unix", path)
+				if former := formerHealth(path); err != nil && former != "" && errors.Is(err, fs.ErrNotExist) {
+					return d.DialContext(ctx, "unix", former)
+				}
+				return conn, err
 			},
 			DisableKeepAlives: true,
 		}}}
@@ -398,8 +413,15 @@ func (s *Server) UseWebmail(socket string) {
 
 // available: the socket exists. The webmail may still not answer: the page says so.
 func (h *webmailHealth) available() bool {
-	st, err := os.Stat(h.socket)
-	return err == nil && st.Mode()&os.ModeSocket != 0
+	for _, p := range []string{h.socket, formerHealth(h.socket)} {
+		if p == "" {
+			continue
+		}
+		if st, err := os.Stat(p); err == nil && st.Mode()&os.ModeSocket != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // get asks one route of the socket, within d: its status and the start of its body.

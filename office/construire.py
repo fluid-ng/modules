@@ -84,6 +84,7 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__.split("\n\n")[1])
     out_dir = Path(sys.argv[1]).resolve()
+    deb.garder_place(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     version = f"{PACKAGE['version']}-{PACKAGE['revision']}"
     mtime = int(os.environ.get("SOURCE_DATE_EPOCH") or calendar.timegm(time.strptime(PACKAGE["date"], "%Y-%m-%d")))

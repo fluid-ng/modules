@@ -247,6 +247,10 @@ def main():
     # The migrator: Pre-Depends, preinst with the earlier items, postinst with apres then suite.
     if "Pre-Depends: fluid-ng-migrer\n" not in ctl["control"] + "\n":
         errors.append("control: Pre-Depends: fluid-ng-migrer expected")
+    # the console Breaks the old gateway (one alone is refused with --no-remove or a hold), never the other way round: apt answers a
+    # Breaks that nothing can satisfy by removing the package that breaks, and a gateway must never remove the console (tested in a container).
+    if any(l.startswith("Breaks:") and "fluid-ng-admin" in l for l in ctl["control"].splitlines()):
+        errors.append("control: no Breaks on fluid-ng-admin (a gateway installed alone would remove the console)")
     brut_pre = ctl.get("preinst", "")
     appel = re.search(r"/usr/lib/fluid\-ng/fluid\-ng\-migrer avant fluid-ng-gateway((?:\s*\\\n|[^\n])*)", brut_pre)
     elements = sorted(re.findall(r"--(unite|chemin-ajout-seul|chemin|extension) (\S+)", appel.group(1))) if appel else None

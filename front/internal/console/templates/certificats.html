@@ -24,7 +24,7 @@
 
 <div class="carte">
   <h2>{{if $v.CSR}}{{t "Replace the request"}}{{else}}{{t "New request"}}{{end}}</h2>
-  <form method="post" action="{{$base}}/demande" class="champs" id="demande">
+  <form method="post" action="{{$base}}/demande" class="champs" id="demande" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>{{t "Common name"}}<input type="text" name="cn" value="{{$v.Form.CN}}" required spellcheck="false" autocapitalize="none"></label>
     <label>{{t "Names"}}<textarea name="noms" rows="3" spellcheck="false" autocapitalize="none">{{$v.Form.Names}}</textarea>
@@ -37,6 +37,7 @@
     <label>{{t "RSA key size"}}<select name="taille"><option value="2048" {{if eq "2048" $v.Form.KeySize}}selected{{end}}>{{t "2048 bits"}}</option><option value="3072" {{if eq "3072" $v.Form.KeySize}}selected{{end}}>{{t "3072 bits"}}</option><option value="4096" {{if eq "4096" $v.Form.KeySize}}selected{{end}}>{{t "4096 bits"}}</option></select></label>
     <label>{{t "Signature"}}<select name="digest"><option value="{{t "sha256"}}" {{if eq "sha256" $v.Form.Digest}}selected{{end}}>sha256</option><option value="{{t "sha384"}}" {{if eq "sha384" $v.Form.Digest}}selected{{end}}>sha384</option><option value="{{t "sha512"}}" {{if eq "sha512" $v.Form.Digest}}selected{{end}}>sha512</option></select></label>
     <span class="aide">{{if $v.CSR}}{{t "Letters without accents, digits, spaces and .,:- in the subject. The server creates a new key and keeps it, in place of the pending request's. A confirmation is asked."}}{{else}}{{t "Letters without accents, digits, spaces and .,:- in the subject. The server creates a new key and keeps it. A confirmation is asked."}}{{end}}</span>
+    {{template "wait-line" (t "Request under way… zmcertmgr creates the key on the server.")}}
     <div class="boutons"><button type="submit" class="principal-btn">{{t "Create the request"}}</button></div>
   </form>
 </div>
@@ -44,10 +45,11 @@
 <div class="carte">
   <h2>{{t "Deploy the signed certificate"}}</h2>
   {{if $v.CSR}}
-  <form method="post" action="{{$base}}/deployer" class="champs" id="deployer">
+  <form method="post" action="{{$base}}/deployer" class="champs" id="deployer" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>{{t "Certificate and chain, in PEM"}}<textarea name="pem" rows="10" maxlength="32768" spellcheck="false" autocapitalize="none" required>{{$v.Paste}}</textarea>
       <span class="aide">{{t "The signed certificate, the intermediates and the root, in “-----BEGIN CERTIFICATE-----” blocks, in any order. Never a private key: it is on the server. A summary, then a confirmation."}}</span></label>
+    {{template "wait-line" (t "Check under way… The console reads the request on the server.")}}
     <div class="boutons"><button type="submit" class="principal-btn">{{t "Check"}}</button></div>
   </form>
   {{if $v.DemoChain}}<div class="demo">{{t "Demo: the pending request, signed by the demonstration authority, with its intermediate and its root."}}
@@ -77,11 +79,12 @@
     <dt>{{t "Signature"}}</dt><dd>{{$v.Req.Digest}}</dd>
   </dl>
   <p class="aide">{{t "Zimbra keeps the new key on the server and in the directory, in place of the previous one. The certificate in service goes on serving until the new one is deployed."}}</p>
-  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/demande" class="champs" id="demande-suite">
+  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/demande" class="champs" id="demande-suite" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     {{range $v.Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">
     {{end}}<input type="hidden" name="certain" value="1">
     <span class="aide">{{if $v.Fresh}}{{tf "Your last code is less than 5 minutes old: you will not be asked again for %v more min." $v.Fresh}}{{else}}{{t "Your password will be asked again afterwards, and a code if your account has a second factor."}}{{end}}</span>
+    {{template "wait-line" (t "Request under way… zmcertmgr creates the key on the server.")}}
     <div class="boutons"><button type="submit" class="principal-btn">{{t "Continue"}}</button> <a class="bouton" href="{{$v.Back}}">{{t "Cancel"}}</a></div>
   </form>
 </div>
@@ -111,43 +114,113 @@
     <tr><td>{{t "Root"}}</td><td>{{$c.Root.Subject}}</td><td>{{heure $c.Root.Expiry}}</td></tr>
     </tbody>
   </table>
-  {{with $v.Current}}<p class="aide">{{tf "Replaces the certificate in service on mailboxd: %s, issued by %s, expiring on %s." .Subject .Issuer (heure .Expiry)}}</p>{{end}}
+  {{if $v.CurrentPending}}<p class="aide" role="status" hx-get="{{p "/certificats/"}}{{seg $v.Server}}/commercial/remplace" hx-trigger="load" hx-swap="outerHTML">{{t "Reading the certificates…"}}</p>{{else}}{{template "certificate-replaced" .}}{{end}}
   <p class="aide">{{t "Zimbra checks the chain and the key again before deploying."}} {{if $v.Agent}}{{t "The proxy and the MTA take the certificate when they reload, LDAP and mailboxd when they restart: the Let's Encrypt page offers both, after the deployment."}}{{else}}{{tf "It takes the certificate when its services restart (zmcontrol restart, on %s): the console restarts nothing." $v.Server}}{{end}}</p>
-  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/deployer" class="champs" id="deployer-suite">
+  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/deployer" class="champs" id="deployer-suite" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     {{range $v.Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">
     {{end}}<input type="hidden" name="certain" value="1">
     <span class="aide">{{if $v.Fresh}}{{tf "Your last code is less than 5 minutes old: you will not be asked again for %v more min." $v.Fresh}}{{else}}{{t "Your password will be asked again afterwards, and a code if your account has a second factor."}}{{end}}</span>
+    {{template "wait-line" (t "Deployment under way… zmcertmgr checks and deploys the certificate on the server.")}}
     <div class="boutons"><button type="submit" class="principal-btn">{{t "Deploy"}}</button> <a class="bouton" href="{{$v.Back}}">{{t "Cancel"}}</a></div>
   </form>
 </div>
 {{template "fin" .}}{{end}}
+
+{{/* The link of a browser without JavaScript, apart: a noscript reads as one text to the guard of the translations. */}}
+{{define "certificate-wait-link"}}<p class="aide"><a href="{{.}}">{{t "Show the certificates"}}</a></p>{{end}}
+
+{{/* What a form says while its request runs: htmx gives the form the class that shows it. */}}
+{{define "wait-line"}}<p class="aide htmx-indicator" role="status">{{.}}</p>{{end}}
+
+{{/* The steps of « Continue » and « Check », read while their request runs (letsencrypt_steps.go). */}}
+{{define "certificate-steps"}}{{$v := .Data}}<div{{if $v.Next}} hx-get="{{$v.Next}}" hx-trigger="load delay:1s" hx-swap="outerHTML"{{end}}>
+{{with $v.Rows}}<table class="droits empile">
+  <thead><tr><th>{{t "Action"}}</th><th>{{t "Step"}}</th><th>{{t "Result"}}</th><th>{{t "Detail"}}</th></tr></thead>
+  <tbody>{{range .}}<tr><td>{{motACME .Action}}</td><td>{{motACME .Step}}</td><td>{{with .Result}}{{motACME .}}{{end}}</td><td class="sous">{{agentDetail .Detail}}</td></tr>{{end}}</tbody>
+</table>{{end}}</div>{{end}}
+
+{{/* What the agent is doing, and how it ended, under the title. The follow of the page puts it in
+     place of itself, beside #suivi (hx-select-oob). */}}
+{{define "certificate-top"}}{{$v := .Data}}<div id="suivi-haut" class="pile">
+{{if $v.Running}}{{with $v.State.Operation}}<div class="carte" id="operation-en-cours">
+  <h2>{{t "Operation under way"}}</h2>
+  <dl class="infos">
+    <dt>{{t "Action"}}</dt><dd>{{motACME .Action}}{{with .Env}} ({{motACME .}}){{end}}</dd>
+    <dt>{{t "Start"}}</dt><dd>{{heure .Started}}</dd>
+    <dt>{{t "Step"}}</dt><dd>{{motACME .Step}}</dd>
+  </dl>
+  {{if $v.Restarting}}<p class="message avert" role="status">{{t "LDAP and mailboxd are restarting: the console does not answer for about a minute. Reload the page afterwards to see the end."}}</p>{{else}}<p class="aide" role="status">{{t "The page updates every 2 s, until the end of the operation."}}</p>{{end}}
+  {{with $v.StepLines}}<table class="droits empile etapes-en-cours">
+    <thead><tr><th>{{t "Step"}}</th><th>{{t "Result"}}</th><th>{{t "Detail"}}</th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{motACME .Step}}</td><td>{{with .Result}}{{motACME .}}{{end}}</td><td class="sous">{{agentDetail .Detail}}</td></tr>{{end}}</tbody>
+  </table>{{end}}
+</div>{{end}}
+{{else if $v.OrderDone}}<div class="carte" id="commande-finie">
+  <h2>{{if $v.OrderUnserved}}{{if $v.UnservedPorts}}{{t "Certificate in place, not served everywhere"}}{{else}}{{t "Certificate in place, the reload did not finish"}}{{end}}{{else if $v.Renewed}}{{t "Certificate renewed"}}{{else}}{{t "Certificate obtained"}}{{end}}</h2>
+  <dl class="infos">
+    <dt>{{t "End"}}</dt><dd>{{heure $v.State.Operation.Ended}}</dd>
+    {{if $v.OrderUnserved}}{{if $v.State.Operation.Message}}<dt>{{t "Message"}}</dt><dd>{{template "agent-message" $v.State.Operation}}</dd>{{end}}{{end}}
+    <dt>{{t "Serving it now"}}</dt><dd>{{with $v.ServedPorts}}{{t "Checked serving the new certificate, on the ports:"}} {{range $i, $p := .}}{{if $i}}, {{end}}{{$p}}{{end}}.{{else}}{{t "No port was checked serving the new certificate."}}{{end}}</dd>
+    {{with $v.UnservedPorts}}<dt>{{t "Not serving it"}}</dt><dd>{{range $i, $c := .}}{{if $i}}; {{end}}{{$c.Port}}{{with $c.Error}} ({{.}}){{end}}{{end}}.</dd>{{end}}
+    {{with $v.State.Restart}}<dt>{{t "At the restart"}}</dt><dd>{{t "LDAP and mailboxd still serve the old certificate."}} {{tf "They take the new one at the restart of the window, %s, or when you restart them now." (windowWords $v.State.Window)}}</dd>
+    {{else}}<dt>{{t "At the restart"}}</dt><dd>{{t "No restart is waiting."}}</dd>{{end}}
+  </dl>
+  {{if $v.State.Restart}}<form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/redemarrer" class="champs" id="fin-redemarrer" hx-disabled-elt="find button">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <span class="aide">{{t "“Restart now” does not wait for the window: LDAP, then mailboxd. The service is cut for about a minute, this console included."}}</span>
+    {{template "wait-line" (t "Restart requested… Wait for the agent's answer.")}}
+    <div class="boutons"><button type="submit" class="principal-btn">{{t "Restart now"}}</button></div>
+  </form>{{end}}
+  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/recharger" class="champs" id="fin-recharger" hx-disabled-elt="find button">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <span class="aide">{{if $v.OrderUnserved}}{{t "The certificate is in place, but the reload of the proxy or the MTA did not finish. “Reload” does the step again, without a cut."}}{{else}}{{t "“Reload” puts the proxy and the MTA on the certificate again, without a cut, if one of them does not serve it."}}{{end}}</span>
+    {{template "wait-line" (t "Reload under way… Wait for the agent's answer.")}}
+    <div class="boutons"><button type="submit"{{if $v.OrderUnserved}} class="principal-btn"{{end}}>{{t "Reload the proxy and the MTA"}}</button></div>
+  </form>
+</div>
+{{else if $v.OrderFailed}}{{with $v.State.Operation}}<div class="carte" id="commande-echec" role="alert">
+  <h2>{{if $v.Renewed}}{{t "The certificate was not renewed"}}{{else}}{{t "The certificate was not obtained"}}{{end}}</h2>
+  <dl class="infos">
+    <dt>{{t "Step"}}</dt><dd>{{motACME .Step}}</dd>
+    {{if .Message}}<dt>{{t "Message"}}</dt><dd>{{template "agent-message" .}}</dd>{{end}}
+    <dt>{{t "Certificate in service"}}</dt><dd>{{with .Rollback}}{{if eq $v.RolledBackTo "self-signed"}}{{if .OK}}{{t "The deployment failed: a self-signed certificate was put in its place."}}{{else}}{{t "The deployment failed, and so did putting a self-signed certificate in its place: check what is in service."}}{{end}}{{else}}{{if .OK}}{{t "The deployment failed: the certificate that was in service was put back."}}{{else}}{{t "The deployment failed, and so did putting back the certificate that was in service: check what is in service."}}{{end}}{{end}}{{else}}{{if .Cert}}{{t "A new certificate had been obtained before the failure: the last operation and the agent's journal, below, say how far it went."}}{{else}}{{t "The certificate in service has not changed."}}{{end}}{{end}}</dd>
+  </dl>
+  {{if not $v.ProxyHTTPS}}<div class="boutons"><a class="bouton" href="#controles">{{t "Start the checks again"}}</a></div>{{end}}
+</div>{{end}}
+{{else if $v.OtherEnded}}{{with $v.State.Operation}}<div class="carte" id="operation-finie">
+  <h2>{{if eq .Result "ok"}}{{t "Operation finished"}}{{else}}{{t "Operation failed"}}{{end}}</h2>
+  <dl class="infos">
+    <dt>{{t "Action"}}</dt><dd>{{motACME .Action}}{{with .Env}} ({{motACME .}}){{end}}</dd>
+    <dt>{{t "End"}}</dt><dd>{{heure .Ended}}</dd>
+    <dt>{{t "Result"}}</dt><dd><span class="etiquette {{if eq .Result "ok"}}actif{{else}}closed{{end}}">{{motACME .Result}}</span></dd>
+    {{if .Message}}<dt>{{t "Message"}}</dt><dd>{{template "agent-message" .}}</dd>{{end}}
+  </dl>
+</div>{{end}}
+{{end}}</div>{{end}}
+
+{{/* The message of an operation: what the console knows to say of it, the agent's text behind. */}}
+{{define "agent-message"}}{{$words := failureWords .Reason .Message}}{{if $words}}{{t $words}}<details><summary>{{t "details"}}</summary>{{agentDetail .Message}}</details>{{else}}{{agentDetail .Message}}{{end}}{{end}}
+
+{{define "certificate-replaced"}}{{with .Data.Current}}<p class="aide">{{tf "Replaces the certificate in service on mailboxd: %s, issued by %s, expiring on %s." .Subject .Issuer (heure .Expiry)}}</p>{{end}}{{end}}
 
 {{/* ---------- Let's Encrypt, by the agent of the console's server ---------- */}}
 
 {{define "certificat-letsencrypt"}}{{template "debut" .}}{{$v := .Data}}
 <div class="fil"><a href="{{p "/certificats"}}">{{t "Certificates"}}</a></div>
 <div class="entete"><h1>{{t "Let's Encrypt"}}</h1><span class="etiquette admin">{{$v.Server}}</span></div>
+{{if not $v.Absent}}{{template "certificate-top" .}}{{end}}
 <p class="sous">{{t "The fluid-ng-admin-acme agent obtains this server's Let's Encrypt certificates and deploys them. It judges each request: it asks Zimbra who you are, and your rights on the server. The console shows what it says, and keeps nothing of it."}}</p>
 {{if $v.Absent}}<div class="carte"><p class="vide">{{t "The Let's Encrypt agent does not run on this server: its interface for the console is not there."}}</p></div>{{else}}
 {{if $v.RenewalAlert}}{{with $v.Renewal}}<div class="message erreur" role="alert" id="alerte-renouvellement">{{t "The automatic renewal of the agent's certificate fails"}} ({{nf .Failures "%d failure in a row" "%d failures in a row"}}), {{if $v.RenewalExpired}}{{tf "and it expired on %s." (heure .NotAfter)}}{{else}}{{tf "and it expires on %s." (heure .NotAfter)}}{{end}} <a href="#renouvellement">{{t "The renewal"}}</a> {{t "says the last failure and the next attempt."}}</div>{{end}}{{end}}
 <div class="pile">
 
-<div class="carte" id="en-service">
+{{if $v.CertsPending}}<div class="carte" id="en-service" hx-get="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/certificats" hx-trigger="load" hx-swap="outerHTML">
   <h2>{{t "In service today"}}</h2>
-  {{with $v.InServiceError}}<p class="vide">{{.Message}}</p>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{else}}{{if $v.InService}}
-  <table class="droits empile">
-    <thead><tr><th>{{t "Services"}}</th><th>{{t "Names"}}</th><th>{{t "Issuer"}}</th><th>{{t "Expiry"}}</th></tr></thead>
-    <tbody>{{range $v.InService}}<tr>
-      <td>{{range $i, $l := .Services}}{{if $i}}<br>{{end}}{{$l}}{{end}}</td>
-      <td>{{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{else}}{{.Subject}}{{end}}</td>
-      <td class="sous">{{.Issuer}}</td>
-      <td>{{heure .Expiry}}<br><span class="etiquette {{.Badge}}">{{.WordsIn $.L}}</span></td>
-    </tr>{{end}}</tbody>
-  </table>
-  <p class="aide">{{t "Read on the server by zmcertmgr, as on the page"}} <a href="{{p "/certificats"}}">{{t "Certificates"}}</a>{{t ", each time the page is shown."}}</p>
-  {{else}}<p class="vide">{{t "The server names no certificate in service."}}</p>{{end}}{{end}}
+  <p class="vide" role="status">{{t "Reading the certificates…"}}</p>
+  <noscript>{{template "certificate-wait-link" (printf "%s/certificats/%s/letsencrypt?wait=1" (p "") (seg $v.Server))}}</noscript>
 </div>
+{{else}}{{template "certificate-letsencrypt-service" .}}{{end}}
 
 <div class="carte" id="renouvellement">
   <h2>{{t "Renewal"}}</h2>
@@ -159,23 +232,23 @@
     <dt>{{t "Mode"}}</dt><dd>{{motACME .Mode}}, {{with .ModeBy}}{{tf "chosen by %s" .Name}}{{else}}{{t "chosen by the agent"}}{{end}}, {{tf "on %s|date" (heure .ModeAt)}}</dd>
     {{if not .Withdrawn.IsZero}}<dt>{{t "Withdrawn"}}</dt><dd>{{tf "on %s: a withdrawal or a self-signed one replaced it, and nothing renews it" (heure .Withdrawn)}}</dd>
     {{else if .Drift}}<dt>{{t "Due"}}</dt><dd>{{t "suspended by the drift"}}</dd>
-    {{else if eq .Mode "automatique"}}<dt>{{t "Due"}}</dt><dd>{{tf "renewal planned on %s" (heure .Due)}}{{if $v.DuePassed}}{{t ": the due date has passed, it leaves at the next turn of the timer, or at its next resumption"}}{{end}}</dd>
+    {{else if eq .Mode "automatic"}}<dt>{{t "Due"}}</dt><dd>{{tf "renewal planned on %s" (heure .Due)}}{{if $v.DuePassed}}{{t ": the due date has passed, it leaves at the next turn of the timer, or at its next resumption"}}{{end}}</dd>
     {{else}}<dt>{{t "Due"}}</dt><dd>{{tf "to renew from %s" (heure .Due)}}</dd>{{end}}
     {{if .Failures}}<dt>{{t "Failures"}}</dt><dd>{{tf "%d in a row" .Failures}}{{if not .Retry.IsZero}}{{tf "; next attempt on %s" (heure .Retry)}}{{end}}{{with $v.RenewalMessage}}<br><span class="sous">{{.}}</span>{{end}}</dd>{{end}}
     {{with .Typed}}<dt>{{t "Typed"}}</dt><dd>{{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}<br><span class="sous">{{t "asked again at each renewal"}}</span></dd>{{end}}
     {{with .Unchecked}}<dt>{{t "Unchecked"}}</dt><dd>{{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}<br><span class="sous">{{t "left out in automatic; a new order can check them again"}}</span></dd>{{end}}
     {{if not .TakenOver.IsZero}}<dt>{{t "Taken over"}}</dt><dd>{{tf "on %s, of a certificate obtained before version 0.8.4 of the console" (heure .TakenOver)}}<br><span class="sous">{{t "its typed and unchecked names are established at its first renewal: a name that has pointed at the server since the last order stays out there, until a new order checks it again"}}</span></dd>{{end}}
   </dl>
-  {{if or .Drift (not .Withdrawn.IsZero)}}<p class="aide">{{if not $v.ProxyHTTPS}}{{t "“Order again”: the checks, then “Obtain” or “Renew”, make a new record, with its mode."}}{{end}}{{if and .Drift (eq .Mode "automatique")}} {{t "“Leave” switches this certificate to by hand: the agent no longer renews it."}}{{end}}</p>
-  <div class="boutons">{{if not $v.ProxyHTTPS}}<a class="bouton" href="#controles">{{t "Order again"}}</a>{{end}}{{if and .Drift (eq .Mode "automatique")}}
-    <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/mode" id="laisser"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="mode" value="manuel"><button type="submit">{{t "Leave"}}</button></form>{{end}}</div>
-  {{else if eq .Mode "automatique"}}<form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/mode" class="champs" id="mode">
-    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="mode" value="manuel">
+  {{if or .Drift (not .Withdrawn.IsZero)}}<p class="aide">{{if not $v.ProxyHTTPS}}{{t "“Order again”: the checks, then “Obtain” or “Renew”, make a new record, with its mode."}}{{end}}{{if and .Drift (eq .Mode "automatic")}} {{t "“Leave” switches this certificate to by hand: the agent no longer renews it."}}{{end}}</p>
+  <div class="boutons">{{if not $v.ProxyHTTPS}}<a class="bouton" href="#controles">{{t "Order again"}}</a>{{end}}{{if and .Drift (eq .Mode "automatic")}}
+    <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/mode" id="laisser"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="mode" value="manual"><button type="submit">{{t "Leave"}}</button></form>{{end}}</div>
+  {{else if eq .Mode "automatic"}}<form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/mode" class="champs" id="mode">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="mode" value="manual">
     <span class="aide">{{t "By hand, the agent no longer renews it: an administrator does, through the checks then “Renew”."}}</span>
     <div class="boutons"><button type="submit">{{t "Switch to by hand"}}</button></div>
   </form>
   {{else}}<form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/mode" class="champs" id="mode">
-    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="mode" value="automatique">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="mode" value="automatic">
     <span class="aide">{{t "In automatic, the agent renews it alone from the due date"}}{{if $v.DuePassed}}{{t ", which has passed: within the minute"}}{{end}}{{t ", on the names the rule keeps that day, without the unchecked ones; LDAP and mailboxd restart in the window."}}</span>
     <div class="boutons"><button type="submit">{{t "Switch to automatic"}}</button></div>
   </form>{{end}}
@@ -186,20 +259,24 @@
   <h2>{{t "Check before an order"}}</h2>
   {{if $v.ProxyHTTPS}}<p>{{t "The Zimbra proxy is in https mode: nothing listens on port 80, and Let's Encrypt cannot validate this server's names there (HTTP-01 challenge). Neither the checks nor an order are offered. Switch it to redirect mode (“https, http redirected”) in"}} <a href="{{p "/serveurs/"}}{{seg $v.Server}}#groupe-tls">{{t "the server's TLS settings"}}</a> {{t ": port 80 then sends to https, and the challenge route answers there first. The self-signed and the commercial certificate stay offered."}}</p>{{end}}
   {{with $v.Form.Problem}}<div class="message erreur" role="alert">{{.Message}}{{if $v.Form.NoAccount}} <a href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/compte?environnement={{$v.Form.Env}}">{{t "The account"}}</a>{{end}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}
-  {{if not $v.ProxyHTTPS}}{{with $v.Kept}}<p class="aide" id="reprise">{{if eq .Env "essai"}}{{tf "The trial checks left a summary, kept until %s:" (heure .Expires)}}{{else}}{{tf "The production checks left a summary, kept until %s:" (heure .Expires)}}{{end}} <a href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/recapitulatif">{{t "Resume the summary"}}</a>{{t ". New checks replace it."}}</p>{{end}}
+  {{if not $v.ProxyHTTPS}}{{with $v.Kept}}<p class="aide" id="reprise">{{if eq .Env "staging"}}{{tf "The trial checks left a summary, kept until %s:" (heure .Expires)}}{{else}}{{tf "The production checks left a summary, kept until %s:" (heure .Expires)}}{{end}} <a href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/recapitulatif">{{t "Resume the summary"}}</a>{{t ". New checks replace it."}}</p>{{end}}
   <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/controles" class="champs" id="controles" hx-indicator="#controles-en-cours" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>{{t "Environment"}}<select name="environnement"><option value="{{t "production"}}" {{if eq $v.Form.Env "production"}}selected{{end}}>production</option><option value="{{t "trial"}}" {{if eq $v.Form.Env "essai"}}selected{{end}}>essai</option></select>
+    <details{{if or $v.Form.Names (ne $v.Form.Env "production")}} open{{end}}><summary>{{t "Options"}}</summary>
+    <label>{{t "Environment"}}<select name="environnement"><option value="production" {{if eq $v.Form.Env "production"}}selected{{end}}>production</option><option value="staging" {{if eq $v.Form.Env "staging"}}selected{{end}}>essai</option></select>
       <span class="aide">{{t "The trial is Let's Encrypt's trial environment: its certificates are recognized by no browser."}}</span></label>
     <label>{{t "RSA key size"}}<select name="taille">{{range $v.Form.KeySizes}}<option value="{{.}}" {{if eq . $v.Form.KeyBits}}selected{{end}}>{{tf "%d bits" .}}</option>{{end}}</select></label>
     <label>{{t "Other names"}}<textarea name="noms" rows="3" spellcheck="false" autocapitalize="none">{{$v.Form.Names}}</textarea>
-      <span class="aide">{{t "One per line, optional. The server's name, and autodiscover in each domain, are proposed as a matter of course. Each name must point at this server, as Let's Encrypt sees it."}}</span></label>
+      <span class="aide">{{t "One per line, optional. The server's name, and autodiscover and autoconfig in each domain, are proposed as a matter of course. Each name must point at this server, as Let's Encrypt sees it."}}</span></label>
+    </details>
     <span class="aide">{{t "The checks change nothing: they read the domains and the DNS, probe the challenge route, and give a summary. They can take a minute."}}</span>
     <p class="aide htmx-indicator" id="controles-en-cours" role="status">{{t "Checks under way… The page waits for their summary; leaving the page stops them."}}</p>
     <div class="boutons"><button type="submit" class="principal-btn">{{t "Check|run the checks"}}</button></div>
-  </form>{{end}}
+  </form>
+  <div hx-get="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/etapes" hx-trigger="submit from:#controles delay:300ms" hx-swap="outerHTML"></div>{{end}}
+  <p class="aide">{{t "Let's Encrypt needs an account for each environment, registered once, on its terms. “Obtain a certificate” registers the production one for you; these pages show or register an account by hand."}}</p>
   <div class="boutons"><a class="bouton" href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/compte?environnement=production">{{t "Production account"}}</a>
-    <a class="bouton" href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/compte?environnement=essai">{{t "Trial account"}}</a></div>
+    <a class="bouton" href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/compte?environnement=staging">{{t "Trial account"}}</a></div>
 </div>
 
 <div class="carte">
@@ -207,21 +284,25 @@
   <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/fenetre" class="champs" id="fenetre">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     {{with $v.WindowForm.Problem}}<div class="message erreur" role="alert">{{.Message}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}
+    <details{{if $v.WindowForm.Problem}} open{{end}}><summary>{{t "Options"}}</summary>
     {{$f := $v.WindowShown}}<label>{{t "Start of the window"}}<select name="heure">{{range $v.StartHours}}<option value="{{.}}" {{if eq . $f.Hour}}selected{{end}}>{{printf "%02d:00" .}}</option>{{end}}</select></label>
     <label>{{t "Length"}}<select name="duree">{{range $v.Durations}}<option value="{{.}}" {{if eq . $f.Hours}}selected{{end}}>{{tf "%d h" .}}</option>{{end}}</select>
       <span class="aide">{{t "In the server's time. After a new certificate, LDAP and mailboxd restart together in it, and the service is cut for about a minute."}}</span></label>
     <div class="boutons"><button type="submit">{{t "Change the window"}}</button></div>
+    </details>
   </form>
-  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/redemarrer" class="champs" id="redemarrer">
+  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/redemarrer" class="champs" id="redemarrer" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     {{with $v.RestartProblem}}<div class="message erreur" role="alert">{{.Message}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}
     <span class="aide">{{t "“Restart now” does not wait for the window: LDAP, then mailboxd. The service is cut for about a minute, this console included."}}</span>
+    {{template "wait-line" (t "Restart requested… Wait for the agent's answer.")}}
     <div class="boutons"><button type="submit">{{t "Restart now"}}</button></div>
   </form>
-  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/recharger" class="champs" id="recharger">
+  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/recharger" class="champs" id="recharger" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     {{with $v.ReloadProblem}}<div class="message erreur" role="alert">{{.Message}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}
     <span class="aide">{{t "“Reload” puts the proxy and the MTA on the deployed certificate, without a cut. It serves after a certificate deployed outside the agent, through the commercial certificate page."}}</span>
+    {{template "wait-line" (t "Reload under way… Wait for the agent's answer.")}}
     <div class="boutons"><button type="submit">{{t "Reload the proxy and the MTA"}}</button></div>
   </form>
 </div>
@@ -229,13 +310,14 @@
 <div class="carte">
   <h2>{{t "Self-signed certificate"}}</h2>
   {{with $v.SelfForm.Problem}}<div class="message erreur" role="alert">{{.Message}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}
-  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/autosigne" class="champs" id="autosigne">
+  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/autosigne" class="champs" id="autosigne" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>{{t "Other names"}}<textarea name="noms" rows="3" spellcheck="false" autocapitalize="none">{{$v.SelfForm.Names}}</textarea>
       <span class="aide">{{t "One per line, optional, no wildcard. The server's name is always the first."}}</span></label>
     <label>{{t "Length in days"}}<input type="number" name="jours" min="1" max="3650" value="{{$v.SelfDays}}"></label>
     <label>{{t "RSA key size"}}<select name="taille">{{range $v.Form.KeySizes}}<option value="{{.}}" {{if eq . $v.SelfKeyBits}}selected{{end}}>{{tf "%d bits" .}}</option>{{end}}</select></label>
     <span class="aide">{{t "Signed by Zimbra's authority, which browsers do not recognize: it is a last resort. It replaces the certificate in service; a commercial set in service is kept as the previous one."}}</span>
+    {{template "wait-line" (t "Self-signed certificate under way… Wait for the agent's answer.")}}
     <div class="boutons"><button type="submit">{{t "Put the self-signed in place"}}</button></div>
   </form>
 </div>
@@ -243,10 +325,11 @@
 <div class="carte">
   <h2>{{t "Withdraw the certificate"}}</h2>
   <p class="aide">{{t "Put the previous one the agent keeps back in service, or put a self-signed one on the deployed certificate's names. The withdrawal page first reads what is in service, and shows what will serve next."}}</p>
-  <div class="boutons"><a class="bouton" href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/retirer" id="retirer">{{t "Withdraw"}}</a></div>
+  <p class="aide htmx-indicator" id="retirer-en-cours" role="status">{{t "Reading what is in service…"}}</p>
+  <div class="boutons"><a class="bouton" href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/retirer" id="retirer" hx-indicator="#retirer-en-cours">{{t "Withdraw"}}</a></div>
 </div>
 
-<div id="suivi" class="pile"{{if $v.Following}} hx-get="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt" hx-trigger="every 2s" hx-select="#suivi" hx-target="#suivi" hx-swap="outerHTML"{{end}}>
+<div id="suivi" class="pile"{{if $v.Following}} hx-get="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt" hx-trigger="every 2s" hx-select="#suivi" hx-select-oob="#suivi-haut" hx-target="#suivi" hx-swap="outerHTML"{{end}}>
 <div class="carte">
   <h2>{{t "Restarts"}}</h2>
   {{with $v.StateError}}<p class="vide">{{.Message}}</p>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{else}}{{with $v.State}}
@@ -265,7 +348,6 @@
 
 <div class="carte">
   <h2>{{t "Last operation"}}</h2>
-  {{if $v.Restarting}}<p class="message avert" role="status">{{t "LDAP and mailboxd are restarting: the console does not answer for about a minute. Reload the page afterwards to see the end."}}</p>{{end}}
   {{with $v.StateError}}<p class="vide">{{.Message}}</p>{{else}}{{with $v.State}}{{with .Operation}}
   <dl class="infos">
     <dt>{{t "Action"}}</dt><dd>{{motACME .Action}}{{with .Env}} ({{motACME .}}){{end}}</dd>
@@ -273,8 +355,8 @@
     <dt>{{t "Start"}}</dt><dd>{{heure .Started}}</dd>
     <dt>{{t "Step"}}</dt><dd>{{motACME .Step}}</dd>
     {{if .Ended.IsZero}}<dt>{{t "Result"}}</dt><dd><span class="etiquette locked">{{t "under way"}}</span></dd>{{else}}<dt>{{t "End"}}</dt><dd>{{heure .Ended}}</dd>
-    <dt>{{t "Result"}}</dt><dd><span class="etiquette {{if eq .Result "ok"}}actif{{else}}closed{{end}}">{{motACME .Result}}</span>{{with .Reason}} <code class="sous">{{.}}</code>{{end}}</dd>{{end}}
-    {{with .Message}}<dt>{{t "Message"}}</dt><dd>{{.}}</dd>{{end}}
+    <dt>{{t "Result"}}</dt><dd><span class="etiquette {{if eq .Result "ok"}}actif{{else}}closed{{end}}">{{motACME .Result}}</span>{{with .Reason}} <span class="sous code-mots">{{reasonWords .}}</span>{{end}}</dd>{{end}}
+    {{if .Message}}<dt>{{t "Message"}}</dt><dd>{{template "agent-message" .}}</dd>{{end}}
     {{with .Cert}}<dt>{{t "Certificate"}}</dt><dd><code class="empreinte" title="{{.}}">{{empreinte .}}</code></dd>{{end}}
     {{with .Previous}}<dt>{{t "Previous|certificate"}}</dt><dd><code class="empreinte" title="{{.}}">{{empreinte .}}</code></dd>{{end}}
     {{with .Rollback}}<dt>{{t "Back"}}</dt><dd><code>{{.To}}</code>{{with .Fingerprint}} <code class="empreinte" title="{{.}}">{{empreinte .}}</code>{{end}}{{if .OK}}{{t ": put back"}}{{else}}{{t ": failed"}}{{end}}</dd>{{end}}
@@ -289,15 +371,15 @@
 <div class="carte">
   <h2>{{t "The agent's journal"}}</h2>
   {{with $v.EventsError}}<p class="vide">{{.Message}}</p>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{else}}{{if $v.Events}}
-  <table class="droits empile">
+  <table class="droits empile journal">
     <thead><tr><th>{{t "Time"}}</th><th>{{t "Action"}}</th><th>{{t "Step"}}</th><th>{{t "Result"}}</th><th class="masquable">{{t "By"}}</th><th>{{t "Detail"}}</th></tr></thead>
     <tbody>{{range $v.Events}}<tr>
       <td>{{heure .T}}</td>
       <td>{{motACME .Action}}{{with .Env}}<br><span class="sous">{{motACME .}}</span>{{end}}</td>
       <td>{{motACME .Step}}</td>
-      <td>{{with .Result}}<span class="etiquette {{if eq . "ok"}}actif{{else if eq . "refuse"}}locked{{else}}closed{{end}}">{{motACME .}}</span>{{end}}{{with .Code}}<br><code class="sous">{{.}}</code>{{end}}</td>
+      <td>{{with .Result}}<span class="etiquette {{if eq . "ok"}}actif{{else if eq . "refuse"}}locked{{else}}closed{{end}}">{{motACME .}}</span>{{end}}{{with .Code}}<br><span class="sous code-mots">{{reasonWords .}}</span>{{end}}</td>
       <td class="masquable sous">{{with .Admin}}{{.Name}}{{end}}</td>
-      <td>{{.Detail}}{{with .Names}}<br><span class="sous">{{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</span>{{end}}{{with .Cert}}<br><code class="empreinte" title="{{.}}">{{empreinte .}}</code>{{end}}</td>
+      <td>{{$words := failureWords .Code .Detail}}{{if $words}}{{t $words}}<details><summary>{{t "details"}}</summary>{{agentDetail .Detail}}</details>{{else}}{{agentDetail .Detail}}{{end}}{{with .Names}}<br><span class="sous">{{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</span>{{end}}{{with .Cert}}<br><code class="empreinte" title="{{.}}">{{empreinte .}}</code>{{end}}</td>
     </tr>{{end}}</tbody>
   </table>
   {{else}}<p class="vide">{{t "The agent's journal is empty."}}</p>{{end}}
@@ -306,6 +388,63 @@
 </div>
 
 </div>{{end}}
+{{template "fin" .}}{{end}}
+
+{{define "certificate-letsencrypt-service"}}{{$v := .Data}}{{if $v.SelfSigned}}<div class="carte" id="obtenir-un-certificat">
+  <h2>{{t "Obtain a certificate"}}</h2>
+  <p>{{tf "The certificate this server serves is self-signed: browsers warn whoever opens the webmail. The console can ask Let's Encrypt for a free certificate for %s: it registers an account if there is none, checks the names, shows what it found, then orders the certificate. Your password is asked once." $v.Server}}</p>
+  <div class="boutons"><a class="bouton principal-btn" href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/obtenir" id="obtenir-lien">{{t "Obtain a certificate"}}</a></div>
+</div>
+{{end}}
+<div class="carte" id="en-service">
+  <h2>{{t "In service today"}}</h2>
+  {{with $v.InServiceError}}<p class="vide">{{.Message}}</p>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}
+  {{/* Whether the certificate served is self-signed is not known: the path stays offered. */}}{{if not $v.ProxyHTTPS}}<div class="boutons"><a class="bouton" href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/obtenir" id="obtenir-lien">{{t "Obtain a certificate"}}</a></div>{{end}}{{else}}{{if $v.InService}}
+  <table class="droits empile">
+    <thead><tr><th>{{t "Services"}}</th><th>{{t "Names"}}</th><th>{{t "Issuer"}}</th><th>{{t "Expiry"}}</th></tr></thead>
+    <tbody>{{range $v.InService}}<tr>
+      <td>{{range $i, $l := .Services}}{{if $i}}<br>{{end}}{{$l}}{{end}}</td>
+      <td>{{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{else}}{{.Subject}}{{end}}</td>
+      <td class="sous">{{.Issuer}}</td>
+      <td>{{heure .Expiry}}<br><span class="etiquette {{.Badge}}">{{.WordsIn $.L}}</span></td>
+    </tr>{{end}}</tbody>
+  </table>
+  <p class="aide">{{t "Read on the server by zmcertmgr, as on the page"}} <a href="{{p "/certificats"}}">{{t "Certificates"}}</a>{{t ", each time the page is shown."}}</p>
+  {{else}}<p class="vide">{{t "The server names no certificate in service."}}</p>{{end}}{{end}}
+</div>{{end}}
+
+{{/* ---------- Obtain a certificate: the first screen of the path ---------- */}}
+
+{{define "certificat-letsencrypt-obtenir"}}{{template "debut" .}}{{$v := .Data}}
+<div class="fil"><a href="{{p "/certificats"}}">{{t "Certificates"}}</a> / <a href="{{$v.Back}}">{{t "Let's Encrypt"}}</a></div>
+<div class="entete"><h1>{{t "Obtain a certificate"}}</h1><span class="etiquette admin">{{$v.Server}}</span></div>
+<p class="sous">{{tf "The console asks Let's Encrypt for a free certificate for %s. It first checks that the names point at this server, and shows you what it found; you then confirm the order. The proxy and the mail server take the certificate at once; LDAP and mailboxd at their next restart." $v.Server}}</p>
+{{with $v.Form.Problem}}<div class="message erreur" role="alert">{{.Message}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}
+<div class="carte">
+{{if $v.Absent}}<p class="vide">{{t "The Let's Encrypt agent does not run on this server: its interface for the console is not there."}}</p>
+{{else if $v.ProxyHTTPS}}<p>{{t "The Zimbra proxy is in https mode: nothing listens on port 80, and Let's Encrypt cannot validate this server's names there (HTTP-01 challenge). Switch it to redirect mode (“https, http redirected”) in"}} <a href="{{p "/serveurs/"}}{{seg $v.Server}}#groupe-tls">{{t "the server's TLS settings"}}</a>{{t ", then come back here."}}</p>
+{{else}}
+  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/obtenir" class="champs" id="obtenir" hx-indicator="#obtenir-en-cours" hx-disabled-elt="find button">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{if $v.Terms}}<input type="hidden" name="conditions" value="{{$v.Terms}}">
+    <p>{{t "No account is registered yet for this environment. Let's Encrypt asks you to accept its current terms:"}} <a href="{{$v.Terms}}" target="_blank" rel="noopener noreferrer">{{$v.Terms}}</a>.</p>
+    <label class="case"><input type="checkbox" name="accepte" value="1"{{if $v.Accepted}} checked{{end}}> {{t "I have read these terms, and I accept them for this server."}}</label>{{end}}
+    <details{{if or $v.Form.Names $v.Contact (ne $v.Form.Env "production")}} open{{end}}><summary>{{t "Options"}}</summary>
+    <label>{{t "Environment"}}<select name="environnement"><option value="production" {{if eq $v.Form.Env "production"}}selected{{end}}>production</option><option value="staging" {{if eq $v.Form.Env "staging"}}selected{{end}}>essai</option></select>
+      <span class="aide">{{t "The trial is Let's Encrypt's trial environment: its certificates are recognized by no browser."}}</span></label>
+    <label>{{t "RSA key size"}}<select name="taille">{{range $v.Form.KeySizes}}<option value="{{.}}" {{if eq . $v.Form.KeyBits}}selected{{end}}>{{tf "%d bits" .}}</option>{{end}}</select></label>
+    <label>{{t "Other names"}}<textarea name="noms" rows="3" spellcheck="false" autocapitalize="none">{{$v.Form.Names}}</textarea>
+      <span class="aide">{{t "One per line, optional. The server's name, and autodiscover and autoconfig in each domain, are proposed as a matter of course. Each name must point at this server, as Let's Encrypt sees it."}}</span></label>
+    <label>{{t "Contact"}}<input type="email" name="contact" value="{{$v.Contact}}" spellcheck="false" autocapitalize="none">
+      <span class="aide">{{t "Optional, and used only to register a new account: an address, which Let's Encrypt keeps with it."}}</span></label>
+    </details>
+    <span class="aide">{{if $v.Fresh}}{{tf "Your last code is less than 5 minutes old: you will not be asked again for %v more min." $v.Fresh}}{{else}}{{t "Your password will be asked once, when you continue, and a code if your account has a second factor."}}{{end}}</span>
+    <p class="aide htmx-indicator" id="obtenir-en-cours" role="status">{{t "Checks under way… The page waits for their summary; leaving the page stops them."}}</p>
+    <div class="boutons"><button type="submit" class="principal-btn">{{t "Continue"}}</button> <a class="bouton" href="{{$v.Back}}">{{t "Cancel"}}</a></div>
+  </form>
+  {{/* Without a confirmation on the way, the request of this form is the one that takes time. */}}{{if $v.Fresh}}<div hx-get="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/etapes" hx-trigger="submit from:#obtenir delay:300ms" hx-swap="outerHTML"></div>{{end}}
+{{end}}
+</div>
 {{template "fin" .}}{{end}}
 
 {{/* ---------- The account of an environment of Let's Encrypt ---------- */}}
@@ -325,7 +464,7 @@
   </dl>
   <p class="aide">{{t "Let's Encrypt no longer sends expiry notices: the due date is watched here, on the agent's page."}}</p>
 {{end}}{{else if $v.Terms}}
-  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/compte" class="champs" id="compte">
+  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/compte" class="champs" id="compte" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input type="hidden" name="environnement" value="{{$v.Env}}">
     <input type="hidden" name="conditions" value="{{$v.Terms}}">
@@ -334,6 +473,7 @@
     <label>{{t "Contact"}}<input type="email" name="contact" value="{{$v.Contact}}" spellcheck="false" autocapitalize="none">
       <span class="aide">{{t "Optional: an address, which Let's Encrypt keeps with the account."}}</span></label>
     <span class="aide">{{if $v.Fresh}}{{tf "Your last code is less than 5 minutes old: you will not be asked again for %v more min." $v.Fresh}}{{else}}{{t "Your password will be asked again afterwards, and a code if your account has a second factor."}}{{end}}</span>
+    {{template "wait-line" (t "Registration under way… Wait for Let's Encrypt's answer.")}}
     <div class="boutons"><button type="submit" class="principal-btn">{{t "Register the account"}}</button> <a class="bouton" href="{{$v.Back}}">{{t "Cancel"}}</a></div>
   </form>
 {{else if $v.Account}}<p class="vide">{{t "Let's Encrypt's directory gives no terms: the agent registers no account without them."}}</p>
@@ -349,7 +489,7 @@
 <p class="sous">{{tf "The agent's checks, on %s:" $v.Server}} {{nf $v.Proposed "%d name proposed" "%d names proposed"}} {{tf "out of %d, an RSA key of %d bits. This summary is kept by the agent until %s." (len $s.Names) $s.KeyBits (heure $s.Expires)}}</p>
 {{with $s.Limit}}<div class="message avert" role="alert">{{.Message}}{{if not .Again.IsZero}} {{tf "An order becomes possible again on %s." (heure .Again)}}{{end}}</div>{{end}}
 {{if $s.NowFirst}}<div class="message avert" role="alert">{{t "The certificate LDAP and mailboxd still serve expires before the next window: their restart will be offered right away."}}</div>{{end}}
-{{with $v.Problem}}<div class="message erreur" role="alert">{{.Message}}{{if $v.NoAccount}} <a href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/compte?environnement={{$v.NoAccount}}">{{if eq $v.NoAccount "essai"}}{{t "The trial account"}}{{else}}{{t "The production account"}}{{end}}</a>{{end}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}
+{{with $v.Problem}}<div class="message erreur" role="alert">{{.Message}}{{if $v.NoAccount}} <a href="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/compte?environnement={{$v.NoAccount}}">{{if eq $v.NoAccount "staging"}}{{t "The trial account"}}{{else}}{{t "The production account"}}{{end}}</a>{{end}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}
 <div class="pile">
 
 <div class="carte">
@@ -378,7 +518,7 @@
   {{with $s.Installed}}
   <dl class="infos">
     {{with .Deployed}}<dt>{{t "Deployed"}}</dt><dd><code class="empreinte" title="{{.Fingerprint}}">{{empreinte .Fingerprint}}</code>{{tf ", issued by %s, until %s" .Issuer (heure .NotAfter)}}{{with .Names}}<br><span class="sous">{{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</span>{{end}}</dd>{{else}}<dt>{{t "Deployed"}}</dt><dd>{{t "unreadable"}}</dd>{{end}}
-    {{with .Commercial}}<dt>{{t "Commercial set"}}</dt><dd><code class="empreinte" title="{{.Fingerprint}}">{{empreinte .Fingerprint}}</code>{{if .InService}}{{t ", in service"}}{{end}}{{if not .KeyMatches}}{{t ": its key does not go with its certificate, a request is waiting for an authority, and the deployment will lose it"}}{{end}}{{if not .Copyable}}{{with .Reason}}{{tf "; it will not be kept as the previous one: %s" .}}{{end}}{{end}}</dd>{{end}}
+    {{with .Commercial}}<dt>{{t "Commercial set"}}</dt><dd><code class="empreinte" title="{{.Fingerprint}}">{{empreinte .Fingerprint}}</code>{{if .InService}}{{t ", in service"}}{{end}}{{if not .KeyMatches}}{{t ": its key does not go with its certificate, a request is waiting for an authority, and the deployment will lose it"}}{{end}}{{if not .Copyable}}{{with .Reason}}{{tf "; it will not be kept as the previous one: %s" (t .)}}{{end}}{{end}}</dd>{{end}}
     {{with .Previous}}<dt>{{t "Previous ones"}}</dt><dd>{{range $i, $c := .}}{{if $i}}<br>{{end}}<code class="empreinte" title="{{$c.Fingerprint}}">{{empreinte $c.Fingerprint}}</code>{{tf ", until %s" (heure $c.NotAfter)}}{{end}}</dd>{{end}}
   </dl>
   {{else}}<p class="vide">{{t "The agent has not read what is in service."}}</p>{{end}}
@@ -391,18 +531,21 @@
 
 <div class="carte">
   <h2>{{t "Order"}}</h2>
+  <p class="message avert" id="port-80">{{t "Port 80 must be open from the Internet, and this cannot be checked from here."}}</p>
   {{if $v.Required}}
-  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/commande" class="champs" id="commande">
+  <form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/commande" class="champs" id="commande" hx-disabled-elt="find button[value=essai], find .principal-btn">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input type="hidden" name="recapitulatif" value="{{$s.ID}}">
     <label class="case"><input type="checkbox" checked disabled> {{$v.Required}} <span class="sous">{{t ": always in the certificate"}}</span></label>
     {{range $v.Optional}}<label class="case"><input type="checkbox" name="noms" value="{{.}}"{{if $v.IsChosen .}} checked{{end}}> {{.}}</label>
-    {{end}}<label class="case"><input type="radio" name="mode" value="automatique"{{if ne $v.Mode "manuel"}} checked{{end}}> {{t "Automatic renewal"}} <span class="sous">{{t ": the agent renews it alone, from 2/3 of its lifetime"}}</span></label>
-    <label class="case"><input type="radio" name="mode" value="manuel"{{if eq $v.Mode "manuel"}} checked{{end}}> {{t "Renewal by hand"}} <span class="sous">{{t ": an administrator renews it, through the checks then “Renew”"}}</span></label>
+    {{end}}<label class="case"><input type="radio" name="mode" value="automatic"{{if ne $v.Mode "manual"}} checked{{end}}> {{t "Automatic renewal"}} <span class="sous">{{t ": the agent renews it alone, from 2/3 of its lifetime"}}</span></label>
+    <label class="case"><input type="radio" name="mode" value="manual"{{if eq $v.Mode "manual"}} checked{{end}}> {{t "Renewal by hand"}} <span class="sous">{{t ": an administrator renews it, through the checks then “Renew”"}}</span></label>
     <span class="aide">{{t "The mode applies to “Obtain” and “Renew”, and is changed afterwards on the Let's Encrypt page. In automatic, the names unchecked here stay out at each renewal, and the names typed at the checks are asked again."}}</span>
     <span class="aide">{{t "“Try first” runs the whole order against Let's Encrypt's trial environment, deploying nothing: it shows which names pass validation, and does not count in the production limits. It asks for the trial account, and leaves this summary for the order."}}</span>
-    {{if eq $s.Env "essai"}}<span class="aide">{{t "In trial, the certificate obtained is recognized by no browser: it is deployed all the same."}}</span>{{end}}
+    {{if eq $s.Env "staging"}}<span class="aide">{{t "In trial, the certificate obtained is recognized by no browser: it is deployed all the same."}}</span>{{end}}
     {{if $v.Renewable}}<span class="aide">{{t "The deployed certificate is Let's Encrypt's: “Renew” replaces it with a new one, on the names checked."}}</span>{{end}}
+    <span class="aide" id="confirmation-commande">{{if $v.Fresh}}{{tf "Your password was just confirmed: the order does not ask for it again for %v more min. Past that, it asks for it again." $v.Fresh}}{{else}}{{t "The order asks for your password."}}{{end}}</span>
+    {{template "wait-line" (t "Order under way… Wait for the agent's answer.")}}
     <div class="boutons"><button type="submit" name="action" value="essai">{{t "Try first"}}</button>
       {{if $v.Renewable}}<button type="submit" name="action" value="renouveler" class="principal-btn">{{t "Renew"}}</button>{{else}}<button type="submit" name="action" value="obtenir" class="principal-btn">{{t "Obtain"}}</button>{{end}}
       <a class="bouton" href="{{$v.Back}}">{{t "Cancel"}}</a></div>
@@ -422,7 +565,7 @@
 <p class="sous">{{t "Two choices, each with what will serve next. The agent reads what is in service again before acting, and it decides. The withdrawn certificate is not revoked at Let's Encrypt, and the account stays."}}</p>
 {{if $v.Absent}}<div class="carte"><p class="vide">{{t "The Let's Encrypt agent does not run on this server: its interface for the console is not there."}}</p></div>
 {{else}}{{with $v.ReadError}}<div class="message erreur" role="alert">{{.Message}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}
-{{if and $v.Problem (ne $v.Choice "precedent") (ne $v.Choice "auto-signe")}}<div class="message erreur" role="alert">{{$v.Problem.Message}}</div>{{end}}
+{{if and $v.Problem (ne $v.Choice "previous") (ne $v.Choice "self-signed")}}<div class="message erreur" role="alert">{{$v.Problem.Message}}</div>{{end}}
 {{with $v.Certs}}<div class="pile">
 
 <div class="carte">
@@ -434,17 +577,18 @@
 
 <div class="carte" id="precedent">
   <h2>{{t "1. Put the previous one back"}}</h2>
-  {{if eq $v.Choice "precedent"}}{{with $v.Problem}}<div class="message erreur" role="alert">{{.Message}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}{{end}}
+  {{if eq $v.Choice "previous"}}{{with $v.Problem}}<div class="message erreur" role="alert">{{.Message}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}{{end}}
   {{range $v.Previous}}<dl class="infos">
     <dt>{{t "Previous|certificate"}}</dt><dd><code class="empreinte" title="{{.Fingerprint}}">{{empreinte .Fingerprint}}</code></dd>
     <dt>{{t "Issued by"}}</dt><dd>{{.Issuer}}</dd>
     <dt>{{t "Until|date"}}</dt><dd>{{heure .NotAfter}}</dd>
     <dt>{{t "Names"}}</dt><dd>{{range $i, $n := .Names}}{{if $i}}, {{end}}{{$n}}{{end}}{{with .OtherNames}}{{nf . ", and %d other" ", and %d others"}}{{end}}</dd>
   </dl>
-  {{if .Why}}<p class="aide">{{t .Why}}</p>{{else}}<form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/retirer" class="champs">
+  {{if .Why}}<p class="aide">{{t .Why}}</p>{{else}}<form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/retirer" class="champs" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{$csrf}}">
-    <input type="hidden" name="vers" value="precedent">
+    <input type="hidden" name="vers" value="previous">
     <input type="hidden" name="empreinte" value="{{.Fingerprint}}">
+    {{template "wait-line" (t "Withdrawal under way… Wait for the agent's answer.")}}
     <div class="boutons"><button type="submit">{{t "Put this previous one back"}}</button></div>
   </form>{{end}}
   {{else}}<p class="vide">{{t $v.NoPrevious}}</p>{{end}}
@@ -453,15 +597,16 @@
 
 <div class="carte" id="auto-signe">
   <h2>{{t "2. Put a self-signed one on the same names"}}</h2>
-  {{if eq $v.Choice "auto-signe"}}{{with $v.Problem}}<div class="message erreur" role="alert">{{.Message}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}{{end}}
+  {{if eq $v.Choice "self-signed"}}{{with $v.Problem}}<div class="message erreur" role="alert">{{.Message}}</div>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{end}}{{end}}
   {{with .Self.Message}}<p class="vide">{{t "The deployed certificate's names do not suit a self-signed one: it cannot be put in place."}}</p><p class="aide">{{.}}</p>
-  {{else}}<form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/retirer" class="champs">
+  {{else}}<form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/retirer" class="champs" hx-disabled-elt="find button">
     <input type="hidden" name="csrf" value="{{$csrf}}">
-    <input type="hidden" name="vers" value="auto-signe">
+    <input type="hidden" name="vers" value="self-signed">
     <dl class="infos"><dt>{{t "Names"}}</dt><dd>{{range $i, $n := .Self.Names}}{{if $i}}, {{end}}{{$n}}{{end}}</dd></dl>
     <label>{{t "Length in days"}}<input type="number" name="jours" min="1" max="3650" value="{{$v.SelfDays}}"></label>
     <label>{{t "RSA key size"}}<select name="taille">{{range $v.KeySizes}}<option value="{{.}}" {{if eq . $v.SelfKeyBits}}selected{{end}}>{{tf "%d bits" .}}</option>{{end}}</select></label>
     <span class="aide">{{t "Signed by Zimbra's authority, which browsers do not recognize: they warn whoever opens the webmail. The deployed certificate is kept as the previous one."}}</span>
+    {{template "wait-line" (t "Withdrawal under way… Wait for the agent's answer.")}}
     <div class="boutons"><button type="submit">{{t "Put the self-signed in place"}}</button></div>
   </form>{{end}}
 </div>

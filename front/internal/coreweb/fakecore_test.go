@@ -37,6 +37,17 @@ type fakeCore struct {
 	Mailboxes       []map[string]any
 	Quota           []map[string]any
 	Identities      []map[string]any
+	ForbidFrom      []string         // the addresses Identity/set refuses (forbiddenFrom)
+	IdentitySets    []map[string]any // the arguments of each Identity/set
+	madeIdentities  int
+	Sieve           []fakeScript     // the account's Sieve scripts
+	SieveOn         bool             // the core offers them, with none yet
+	SieveErrors     bool             // and says the last error of a script (the core's own capability)
+	SieveSets       []map[string]any // the arguments of each SieveScript/set
+	madeScripts     int
+	Vacation        map[string]any   // the VacationResponse of the account (nil: the core does not offer it)
+	VacationErr     string           // an error of the method that VacationResponse/get answers
+	VacationSets    []map[string]any // the arguments of each VacationResponse/set
 	Called          map[string]int
 	Emails          []map[string]any      // the Emails of the account, by the properties of RFC 8621
 	MaxGet          int                   // maxObjectsInGet of the session; 0 is the core's 500
@@ -88,11 +99,15 @@ type fakeCore struct {
 	MaxRequest        int  // maxSizeRequest of the session, when not 0
 	NoUploadURL       bool // the session gives no uploadUrl
 	VCard, ExportFull bool
-	SetFailsAt        int
-	DupWords          string
-	Exports           []map[string]any // what the front asked of ContactCard/export
-	StaleShares       int              // how many of the next sets of sharing that ask for a state find another has just shared: its row is there, the state moved
-	ShareStates       map[string]int
+	// ICal: the core has the iCalendar files (CalendarEvent/parse and /export). ExportTooLarge: a calendar is over what one file holds.
+	// HiddenUIDs: uids held by what the user does not see (a task, an object /get does not show): a creation of one is forbidden.
+	ICal, ExportTooLarge bool
+	HiddenUIDs           map[string]bool
+	SetFailsAt           int
+	DupWords             string
+	Exports              []map[string]any // what the front asked of ContactCard/export
+	StaleShares          int              // how many of the next sets of sharing that ask for a state find another has just shared: its row is there, the state moved
+	ShareStates          map[string]int
 	// Patches are the patches the front sent to ContactCard/set, in order: what it wrote of a card, and only that.
 	Patches []map[string]any
 	// Principals are the entries of the directory beyond the token's own and the shares': the directory the front reads for its
@@ -112,6 +127,8 @@ type fakeCore struct {
 	PrefsFail                           bool             // Preferences/get fails
 	// Methods answer the other calls: the arguments in, the answer out.
 	Methods map[string]func(args map[string]any) any
+	// Hooks plays the relay of the plugin points (hooks.go; see fakehooks_test.go); nil: the core does not serve the routes.
+	Hooks *fakeHooks
 }
 
 // fakeShare is an account that shares folders with the account of tok-a.
@@ -190,6 +207,10 @@ func (f *fakeCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(r.URL.Path, "/jmap/download/") {
 		f.download(w, r)
+		return
+	}
+	if f.Hooks != nil && (r.URL.Path == hooksPath || strings.HasPrefix(r.URL.Path, hooksPath+"/")) {
+		f.hooksRoute(w, r, body)
 		return
 	}
 	switch r.URL.Path {
@@ -299,6 +320,18 @@ func (f *fakeCore) session(w http.ResponseWriter, r *http.Request, reply func(an
 	}
 	if f.VCard {
 		caps[capVCard] = map[string]any{}
+	}
+	if f.ICal {
+		caps[capICalendar], caps[capParse] = map[string]any{}, map[string]any{}
+	}
+	if f.Vacation != nil {
+		caps[capVacation] = map[string]any{}
+	}
+	if f.Sieve != nil || f.SieveOn {
+		caps[capSieve] = map[string]any{}
+		if f.SieveErrors {
+			caps[capSieveErrors] = map[string]any{}
+		}
 	}
 	f.mu.Unlock()
 	reply(map[string]any{
@@ -428,6 +461,8 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 			}
 		case "Quota/get":
 			res = map[string]any{"accountId": args["accountId"], "state": "s", "list": f.Quota, "notFound": []string{}}
+		case "Identity/set":
+			res = f.identitySet(args)
 		case "Identity/get":
 			res = map[string]any{"accountId": args["accountId"], "state": "s", "list": f.Identities, "notFound": []string{}}
 		default:
@@ -438,6 +473,15 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 			} else if r, ok := f.contactMethod(name, args); ok {
 				res = r
 			} else if r, ok := f.calendarMethod(name, args); ok {
+				res = r
+			} else if r, ok := f.sieveMethod(name, args); ok {
+				res = r
+			} else if r, ok := f.vacationMethod(name, args); ok {
+				if e, isErr := r.(vacationError); isErr {
+					restore()
+					out = append(out, []any{"error", map[string]string{"type": string(e)}, id})
+					continue
+				}
 				res = r
 			} else if r, ok := f.mailMethod(name, args); ok {
 				res = r

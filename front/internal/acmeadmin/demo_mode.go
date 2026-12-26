@@ -79,14 +79,14 @@ func (d *Demo) SetMode(ctx context.Context, c Caller, mode string) (Renewal, str
 	line := func(step, result, detail string) Event {
 		e := Event{T: at, ID: fmt.Sprintf("%s-%02d", command, len(d.events)), Command: command, Admin: d.admin,
 			Action: ActionMode, Step: step, Result: result, Detail: detail}
-		if step != "demande" && r != nil {
+		if step != "request" && r != nil {
 			e.Env, e.Names, e.Cert = r.Env, slices.Clone(r.Names), r.Cert
 		}
 		return e
 	}
-	asked := line("demande", "", "mode demandé : "+mode)
+	asked := line("request", "", "mode demandé : "+mode)
 	if refused != "" {
-		done := line("fin", "refuse", refused)
+		done := line("end", "refused", refused)
 		done.Code = ReasonMode
 		d.events = append([]Event{done, asked}, d.events...)[:min(len(d.events)+2, demoEvents)]
 		return Renewal{}, command, &Error{Status: http.StatusConflict, Reason: ReasonMode, Message: refused}
@@ -101,6 +101,6 @@ func (d *Demo) SetMode(ctx context.Context, c Caller, mode string) (Renewal, str
 	if mode == ModeAuto && !r.Due.After(now) {
 		detail += " : l'échéance est passée, le renouvellement part au tour suivant de la minuterie"
 	}
-	d.events = append([]Event{line("fin", "ok", detail), asked}, d.events...)[:min(len(d.events)+2, demoEvents)]
+	d.events = append([]Event{line("end", "ok", detail), asked}, d.events...)[:min(len(d.events)+2, demoEvents)]
 	return *cloneRenewal(r), command, nil
 }

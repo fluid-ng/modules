@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -25,6 +24,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"github.com/fluid-ng/modules/front/internal/httpsec"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // The image proxy: a mail's remote images go through the front, which hides the reader's address
@@ -325,14 +325,11 @@ func (s *Server) proxied(r *http.Request) func(string) (string, bool) {
 	}
 }
 
-// cssURL is a url() of CSS. ruleSafe and the style policy refuse the backslash: no escape to read.
-var cssURL = regexp.MustCompile(`(?i)url\(\s*['"]?\s*([^'"()\s]+)\s*['"]?\s*\)`)
-
 // proxyCSS sends the url() of a stylesheet or of a style attribute through the proxy. What it
 // cannot rewrite stays, and the body's CSP will load nothing from it.
 func proxyCSS(text string, proxied func(string) (string, bool)) string {
-	return cssURL.ReplaceAllStringFunc(text, func(m string) string {
-		if p, ok := proxied(cssURL.FindStringSubmatch(m)[1]); ok {
+	return lecture.CSSURL.ReplaceAllStringFunc(text, func(m string) string {
+		if p, ok := proxied(lecture.CSSURL.FindStringSubmatch(m)[1]); ok {
 			return `url("` + p + `")`
 		}
 		return m
@@ -342,7 +339,7 @@ func proxyCSS(text string, proxied func(string) (string, bool)) string {
 // proxyBody sends the remote images of a sanitized body through the proxy: src of the images, and
 // url() of the style attributes.
 func proxyBody(propre string, proxied func(string) (string, bool)) string {
-	body := parseBody(propre)
+	body := lecture.ParseBody(propre)
 	if body == nil {
 		return propre
 	}
@@ -365,7 +362,7 @@ func proxyBody(propre string, proxied func(string) (string, bool)) string {
 		}
 	}
 	walk(body)
-	out, err := renderChildren(body)
+	out, err := lecture.RenderChildren(body)
 	if err != nil {
 		return propre
 	}

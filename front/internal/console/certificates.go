@@ -11,10 +11,10 @@ package console
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/fluid-ng/modules/front/internal/admin"
@@ -111,6 +111,8 @@ type certServer struct {
 	// reads ldap, mailboxd, mta and proxy, a fixed list), which zmcertmgr deploys on every server,
 	// imapd enabled or not: every card says so, and this one adds that it is the certificate of its IMAP.
 	Imapd bool
+	// Reading: its certificates are not read yet.
+	Reading bool
 }
 
 func runsImapd(sv admin.Server) bool {
@@ -120,43 +122,68 @@ func runsImapd(sv admin.Server) bool {
 type certsView struct {
 	Servers       []certServer
 	Soon, Expired int
+	// Pending: a server has not answered yet; the page asks for the list again, which waits.
+	Pending bool
 	// ACME: the console is given the Let's Encrypt agent; its page is offered on the card of its server.
 	ACME bool
+	Here hereView
 }
 
 func (s *Server) certificatesPage(w http.ResponseWriter, r *http.Request, se *session) {
-	ctx := r.Context()
-	servers, err := s.dir.Servers(ctx)
-	if err != nil {
-		s.notFound(w, r, se, "certificats", err)
+	servers, ok := s.certificateServers(w, r, se)
+	if !ok {
 		return
 	}
-	slices.SortFunc(servers, func(a, b admin.Server) int { return strings.Compare(a.Name, b.Name) })
-	// zmcertmgr runs on each server, four times: the servers are read together.
-	certs := make([][]admin.Certificate, len(servers))
-	errs := make([]error, len(servers))
-	var wg sync.WaitGroup
-	for i, sv := range servers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			certs[i], errs[i] = s.dir.Certificates(ctx, sv.ID)
-		}()
+	wait, cancel := s.patience(r)
+	defer cancel()
+	if v, ok := s.certificatesList(wait, w, r, se, servers); ok {
+		s.render(w, r, se, http.StatusOK, "certificats", page{Section: "certificats", Title: "Certificates", Data: v})
 	}
-	wg.Wait()
-	now := s.now()
-	v := certsView{ACME: s.acme != nil}
+}
+
+// certificateServers reads the servers of the list; when it cannot, the answer is given.
+func (s *Server) certificateServers(w http.ResponseWriter, r *http.Request, se *session) ([]admin.Server, bool) {
+	servers, err := s.dir.Servers(r.Context())
+	if err != nil {
+		s.notFound(w, r, se, "certificats", err)
+		return nil, false
+	}
+	return servers, true
+}
+
+// certificatesList reads the certificates of the servers, as far as wait lets it. It is false when
+// the session is gone. The readings are forgotten only once all are shown: until then the fragment
+// joins them, the ones that ended included.
+func (s *Server) certificatesList(wait context.Context, w http.ResponseWriter, r *http.Request, se *session, servers []admin.Server) (certsView, bool) {
+	slices.SortFunc(servers, func(a, b admin.Server) int { return strings.Compare(a.Name, b.Name) })
+	v := certsView{ACME: s.acme != nil, Here: s.hereAmong(servers)}
+	// zmcertmgr runs on each server, four times: the servers are read together.
+	reads := make([]*certReading, len(servers))
 	for i, sv := range servers {
-		cs := certServer{Name: sv.Name, Imapd: runsImapd(sv)}
+		reads[i] = s.readCertificates(r, se, sv.ID)
+	}
+	read := make([]bool, len(servers))
+	for i, c := range reads {
+		read[i] = c.ready(wait)
+		v.Pending = v.Pending || !read[i]
+	}
+	now := s.now()
+	for i, sv := range servers {
+		cs := certServer{Name: sv.Name, Imapd: runsImapd(sv), Reading: !read[i]}
 		own, known := s.ownServer(sv, servers, nil)
 		cs.Own = own && known
-		if errs[i] != nil {
-			var ok bool
-			if cs.Error, ok = s.part(w, r, se, errs[i]); !ok {
-				return
+		var certs []admin.Certificate
+		if read[i] {
+			certs = reads[i].certs
+			if err := reads[i].err; err != nil {
+				var ok bool
+				if cs.Error, ok = s.part(w, r, se, err); !ok {
+					return v, false
+				}
+				certs = nil
 			}
 		}
-		for _, c := range certs[i] {
+		for _, c := range certs {
 			row := certRow{Certificate: c, Label: lang(r).T(certServiceLabels[c.Service]), Days: daysLeft(now, c.Expiry)}
 			switch {
 			case row.Days < 0:
@@ -168,5 +195,10 @@ func (s *Server) certificatesPage(w http.ResponseWriter, r *http.Request, se *se
 		}
 		v.Servers = append(v.Servers, cs)
 	}
-	s.render(w, r, se, http.StatusOK, "certificats", page{Section: "certificats", Title: "Certificates", Data: v})
+	if !v.Pending {
+		for i, sv := range servers {
+			s.shown(se, sv.ID, reads[i])
+		}
+	}
+	return v, true
 }

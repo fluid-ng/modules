@@ -52,13 +52,13 @@ var (
 
 // ImportCalendar reads what the demo can read of each event: an event of the same UID is
 // replaced, as the server keeps it by UID; one without a title or a start is skipped.
-func (s *Store) ImportCalendar(_ context.Context, id string, ics []byte) (int, int, error) {
+func (s *Store) ImportCalendar(_ context.Context, id string, ics []byte) (mail.CalendarImport, error) {
 	unfolded := icsFold.ReplaceAllString(string(ics), "")
 	blocks := icsEvent.FindAllStringSubmatch(unfolded, -1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.rightRefused(id) {
-		return 0, 0, mail.ErrRefused
+		return mail.CalendarImport{}, mail.ErrRefused
 	}
 	taken := 0
 	for _, block := range blocks {
@@ -98,7 +98,7 @@ func (s *Store) ImportCalendar(_ context.Context, id string, ics []byte) (int, i
 		}
 		taken++
 	}
-	return taken, len(blocks), nil
+	return mail.CalendarImport{Total: len(blocks), Taken: taken, Refused: len(blocks) - taken}, nil
 }
 
 // icsTime reads a date of the file: in UTC (« Z »), in its TZID, a whole day (VALUE=DATE), or

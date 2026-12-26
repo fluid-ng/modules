@@ -11,6 +11,8 @@ La recette du paquet (`construire.py`, `ci.sh`, `verifier.py`, `racine/`, `debia
 `construire.py` et `verifier.py` s'appuient sur `outils/deb.py` (`../../outils`), comme ceux d'EAS.
 La liste de ce que chaque binaire de `cmd/` peut lier (`PERMIS`, dans `construire.py`) et les bornes des unités de l'agent ACME sont gardées par des essais qui lisent la recette, à `admin/paquet/` de ce dépôt.
 
+**Les unités systemd ne sont pas dans ce dépôt.** Une seule source les porte : la recette du paquet que la version livre, sous les noms `fluid-ng-admin-…`. Trois essais Go en lisent les limites (`TestStopBound`, `TestRestartStopBound`, `TestUnitLimits`) dans le dossier que nomme la variable d'environnement `ZCSNG_UNITES_ADMIN` ; sans elle ils sont sautés, et le disent. Ici ils sautent ; la coupe de la version et la construction du paquet les jouent avec les unités de la recette, et refusent un essai sauté ou en échec.
+
 | Fichier | Rôle |
 |---|---|
 | `source.json` | dans Fluid-NG seulement : version, révision `zcsngN`, commit de fluid-ng-front, chaîne Go, empreintes des trois binaires (`sha256_binaire` pour la console, `sha256_acme` et `sha256_acme_gestes` pour l'agent et ses gestes). Il nomme un commit de ce dépôt, et ne peut donc pas y vivre à jour : il n'y en a pas de copie ici |
@@ -25,8 +27,8 @@ La liste de ce que chaque binaire de `cmd/` peut lier (`PERMIS`, dans `construir
 | `racine/usr/lib/fluid-ng-admin/fluid-ng-admin-acme.defi.conf` | la route du défi de Let's Encrypt, posée sous deux noms (ports 80 et 443) |
 | `racine/usr/lib/fluid-ng-admin/acme.conf` | le modèle de `/etc/fluid-ng-admin/acme.conf`, les annuaires de l'agent, posé s'il manque |
 | `racine/usr/lib/fluid-ng-admin/logrotate.in` | la rotation des deux journaux, rétention en paramètre |
-| `racine/usr/lib/systemd/system/fluid-ng-admin.{service,socket}` | l'unité de la console et son socket |
-| `racine/usr/lib/systemd/system/fluid-ng-admin-acme*` | l'agent Let's Encrypt : son service, ses deux sockets, ceux des gestes et de la relance, et leurs instances |
+| `racine/usr/lib/systemd/system/fluid-ng-admin.{service,socket}` | l'unité de la console et son socket (dans la recette du paquet que la version livre, pas dans ce dépôt) |
+| `racine/usr/lib/systemd/system/fluid-ng-admin-acme*` | l'agent Let's Encrypt : son service, ses deux sockets, ceux des gestes et de la relance, et leurs instances (de même) |
 | `racine/usr/share/doc/fluid-ng-admin/README.fluid-ng` | pour l'exploitant |
 
 **Le second facteur est recommandé, pas exigé.** `control.in` dépend de `zimbra-proxy`, `e2fsprogs` et `logrotate`, et
@@ -79,6 +81,8 @@ mettre la GA de Fluid-NG à jour avec `install.sh`, dont le zimbra-proxy les por
 
 ## L'unité
 
+*Les noms de cette section sont ceux d'avant le renommage du paquet (`zcs-ng-admin-…`) : le paquet livré porte ses unités sous `fluid-ng-admin-…`, et elles ne sont plus dans ce dépôt.*
+
 La console n'écoute sur **aucun port TCP**. Elle prend le socket `/run/fluid-ng-admin/admin.sock`, que systemd tient
 (`fluid-ng-admin.socket`, `fluid-ng-admin:zimbra` en `0660`, répertoire à root) : seul nginx, sous zimbra, s'y
 connecte. C'est plus strict qu'une écoute sur la boucle locale, qu'un autre compte local pourrait prendre pendant
@@ -107,8 +111,8 @@ Son pourquoi et son détail sont dans [certificats.md](certificats.md) (§ 3 et 
 |---|---|
 | `fluid-ng-admin-acme.service` | l'agent, sous `fluid-ng-acme`, que `postinst` crée comme `fluid-ng-admin`. `StateDirectory=fluid-ng-admin-acme` en `0700` (les clés des comptes ACME), et pour seule autre écriture `/var/log/fluid-ng/admin-acme`. Aucune capacité. Il joint Let's Encrypt, le DNS et les adresses du nom du serveur : son `Dialer` refuse toute autre destination, et l'unité les adresses de lien local |
 | `fluid-ng-admin-acme.socket` | `/run/fluid-ng-admin-acme/console.sock`, `fluid-ng-acme:fluid-ng-admin` en `0660` : la console seule y entre |
-| `fluid-ng-admin-acme-defi.socket` | `/run/fluid-ng-admin-acme/defi.sock`, `fluid-ng-acme:zimbra` en `0660` : nginx y relaie le défi HTTP-01 |
-| `fluid-ng-admin-acme-gestes.socket`, `fluid-ng-admin-acme-relance.socket` | `/run/fluid-ng-admin-acme-gestes/gestes.sock` et `relance.sock`, `root:fluid-ng-acme` en `0660` : l'agent seul y entre. Chaque connexion lance une instance (`…@.service`) sous zimbra, pour les gestes de Zimbra que l'agent demande (§ 3.3 de certificats.md) |
+| `fluid-ng-admin-acme-defi.socket` (devenu `…-challenge`, voir [noms-internes.md](noms-internes.md)) | `/run/fluid-ng-admin-acme/defi.sock`, `fluid-ng-acme:zimbra` en `0660` : nginx y relaie le défi HTTP-01 |
+| `fluid-ng-admin-acme-gestes.socket`, `fluid-ng-admin-acme-relance.socket` (devenus `…-actions` et `…-renewal`, voir [noms-internes.md](noms-internes.md)) | `/run/fluid-ng-admin-acme-gestes/gestes.sock` et `relance.sock`, `root:fluid-ng-acme` en `0660` : l'agent seul y entre. Chaque connexion lance une instance (`…@.service`) sous zimbra, pour les gestes de Zimbra que l'agent demande (§ 3.3 de certificats.md) |
 
 Comme la console, l'agent prépare son journal en root avant chaque démarrage (`ExecStartPre=+…preparer-acme`), et
 le rouvre sur `reload`. Son arrêt attend la fin d'un déploiement en cours (`TimeoutStopSec=930s`) : un déploiement

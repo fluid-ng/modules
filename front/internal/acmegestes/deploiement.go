@@ -302,7 +302,7 @@ func (g *Gestures) current(now time.Time) current {
 	return cur
 }
 
-// deploy is the gesture deployer (§ 4.2). The certificate is checked against the waiting key and
+// deploy is the gesture deploy (§ 4.2). The certificate is checked against the waiting key and
 // its request first; then the set in service is copied as a previous one, when it can be; then the
 // key goes to commercial.key and the set is deployed, going back on a failure. The waiting key is
 // removed once deployed.
@@ -387,7 +387,7 @@ func checkNames(c *x509.Certificate, want []string) error {
 	return nil
 }
 
-// revert is the gesture revenir (§ 4.4): a previous set goes back in service, if it is still valid
+// revert is the gesture revert (§ 4.4): a previous set goes back in service, if it is still valid
 // 7 days and is not the certificate deployed. The set in service is copied as a previous one
 // first, as deployer does, and the same going back follows a failure.
 func (g *Gestures) revert(ctx context.Context, req Request, now time.Time) Response {

@@ -97,7 +97,7 @@ func TestGesturesRequestUnread(t *testing.T) {
 	if err != nil || len(resp.Domains) != 1 {
 		t.Fatalf("après une connexion fermée sans être lue : %+v, %v", resp, err)
 	}
-	if got := <-s.got; got != `{"geste":"domaines"}` {
+	if got := <-s.got; got != `{"gesture":"domains"}` {
 		t.Errorf("gestes.sock a reçu %s", got)
 	}
 	if n := s.accepts.Load(); n != 2 {
@@ -119,7 +119,7 @@ func TestGesturesClosedAtOnce(t *testing.T) {
 		if _, err := g.Do(context.Background(), acmegestes.Request{Gesture: acmegestes.GestureReload}); err != nil {
 			t.Fatalf("geste %d : %v", i, err)
 		}
-		if got := <-s.got; got != `{"geste":"recharger"}` {
+		if got := <-s.got; got != `{"gesture":"reload"}` {
 			t.Fatalf("geste %d : relance.sock a reçu %s", i, got)
 		}
 	}
@@ -136,7 +136,7 @@ func TestGesturesUnreadToTheEnd(t *testing.T) {
 	g := &Gestures{Dir: dir}
 	start := time.Now()
 	_, err := g.Do(context.Background(), acmegestes.Request{Gesture: acmegestes.GestureState})
-	if err == nil || !strings.Contains(err.Error(), "was not read") || !strings.Contains(err.Error(), "\"etat\"") ||
+	if err == nil || !strings.Contains(err.Error(), "was not read") || !strings.Contains(err.Error(), "\"state\"") ||
 		!(errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)) {
 		t.Fatalf("toujours fermé sans être lu : %v", err)
 	}

@@ -144,7 +144,7 @@ func (s *Server) mcpTokensOf(r *http.Request, se *session, a *admin.Account) (to
 	// A gateway that does not answer holds nothing back: the count is then not known, and the page says what it can without it.
 	ctx, stop := context.WithTimeout(r.Context(), mcpCountTime)
 	defer stop()
-	l, err := s.gw.List(ctx, s.gwCaller(se))
+	l, err := s.gw.List(ctx, s.gwCaller(ctx, se))
 	if err != nil {
 		return 0, 0, 0, false
 	}
@@ -176,7 +176,7 @@ func (s *Server) setTwoFactorSetting(w http.ResponseWriter, r *http.Request, se 
 	ctx, lg := r.Context(), lang(r)
 	a, err := s.dir.Account(ctx, r.PathValue("account"))
 	if err != nil {
-		s.notFound(w, r, se, sectionDomains, err)
+		s.notFound(w, r, se, sectionDomains, asAbsent(err))
 		return
 	}
 	v := s.accountView(r, se, a)
@@ -293,7 +293,7 @@ func (s *Server) setTwoFactorSetting(w http.ResponseWriter, r *http.Request, se 
 	revoked, mcpFailed := 0, false
 	if closes && side == mcpCounted && mcpN > 0 {
 		rctx, stop := context.WithTimeout(ctx, mcpRevokeTime)
-		ans, rerr := s.gw.Revoke(rctx, s.gwCaller(se), wire.RevokeBody{Account: a.Name, Credential: wire.CredentialAppPassword})
+		ans, rerr := s.gw.Revoke(rctx, s.gwCaller(rctx, se), wire.RevokeBody{Account: a.Name, Credential: wire.CredentialAppPassword})
 		stop()
 		if rerr != nil {
 			mcpFailed = true

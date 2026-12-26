@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
 // Classic's export address, and the import: the file uploaded, then ImportAppointments into the
@@ -44,19 +46,19 @@ func TestCalendarICS(t *testing.T) {
 	if exported != "auth=co&fmt=ics&icalAttach=inline&id=258" {
 		t.Errorf("export : %q", exported)
 	}
-	taken, total, err := s.ImportCalendar(ctxSession, "258", []byte("BEGIN:VCALENDAR"))
-	if err != nil || taken != 2 || total != 3 {
-		t.Errorf("import : %d sur %d, %v", taken, total, err)
+	got, err := s.ImportCalendar(ctxSession, "258", []byte("BEGIN:VCALENDAR"))
+	if err != nil || got != (mail.CalendarImport{Total: 3, Taken: 2, Refused: 1}) {
+		t.Errorf("import : %+v, %v", got, err)
 	}
 	if uploaded != "text/calendar BEGIN:VCALENDAR" || asked["l"] != "258" || asked["ct"] != "ics" || asked["content"].(map[string]any)["aid"] != "up:1" {
 		t.Errorf("dépôt %q, demande %v", uploaded, asked)
 	}
 	f.responses["ImportAppointments"] = fixed(map[string]any{"appt": []any{map[string]any{"n": 1}}})
-	if taken, total, err = s.ImportCalendar(ctxSession, "258", nil); err != nil || taken != 0 || total != 1 {
-		t.Errorf("rien pris : %d sur %d, %v", taken, total, err)
+	if got, err = s.ImportCalendar(ctxSession, "258", nil); err != nil || got != (mail.CalendarImport{Total: 1, Refused: 1}) {
+		t.Errorf("rien pris : %+v, %v", got, err)
 	}
 	f.responses["ImportAppointments"] = fixed(map[string]any{})
-	if taken, total, err = s.ImportCalendar(ctxSession, "258", nil); err != nil || taken != 0 || total != 0 {
-		t.Errorf("réponse vide : %d sur %d, %v", taken, total, err)
+	if got, err = s.ImportCalendar(ctxSession, "258", nil); err != nil || got != (mail.CalendarImport{}) {
+		t.Errorf("réponse vide : %+v, %v", got, err)
 	}
 }

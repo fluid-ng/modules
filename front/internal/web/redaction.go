@@ -25,6 +25,7 @@ import (
 
 	"github.com/fluid-ng/modules/front/internal/blocks"
 	"github.com/fluid-ng/modules/front/internal/i18n"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -51,6 +52,9 @@ type ComposeView struct {
 	ReplyType   string
 	InReplyTo   string
 	To, Cc, Bcc []mail.Address
+	// BccIdentity: the addresses the identity written from copies each message to, put on a new composition. They are shown apart from
+	// Bcc so that the page takes them away again when the sender changes, and never the ones the writer typed.
+	BccIdentity []mail.Address
 	Subject     string
 	Body        template.HTML
 	Plain       bool        // written in plain text: Text fills the editor, Body stays empty
@@ -81,6 +85,7 @@ type ComposeView struct {
 // SenderOption is a choice of the composer's From list.
 type SenderOption struct {
 	Value, Label, SignatureID string
+	Bcc                       string // the addresses of the identity's copy, separated by commas
 }
 
 // SignatureBlock is a signature the composer can put in when the From choice changes.
@@ -196,7 +201,7 @@ func senderLabel(l *i18n.Lang, e mail.Sender) string {
 	switch {
 	case e.Delegate:
 		label = l.Tf("%s (on my behalf)", label)
-	case e.Persona != nil && !e.Persona.Default:
+	case e.Persona != nil && !e.Persona.Default && e.Persona.Name != "":
 		label = e.Persona.Name + " · " + label
 	}
 	return label
@@ -322,14 +327,37 @@ func (e errAddress) Error() string { return "unreadable address: " + e.value }
 
 // policySend cleans what the editor produces: what goes out to the recipients is as clean as what
 // we agree to read. Remote images remain: they come from the quoted text.
-var policySend = policy(true)
+var policySend = lecture.Policy(true)
+
+var blockTags = map[string]bool{"p": true, "div": true, "li": true, "tr": true, "h1": true, "h2": true, "h3": true, "h4": true,
+	"h5": true, "h6": true, "blockquote": true}
+
+// textOfTokens is the text of a message too large to be read as a tree: its text, a line break at each block.
+func textOfTokens(source string) string {
+	z := nethtml.NewTokenizer(strings.NewReader(source))
+	var b strings.Builder
+	for {
+		tt := z.Next()
+		switch tt {
+		case nethtml.ErrorToken:
+			return strings.TrimSpace(b.String())
+		case nethtml.TextToken:
+			b.Write(z.Text())
+		case nethtml.StartTagToken, nethtml.EndTagToken, nethtml.SelfClosingTagToken:
+			name, _ := z.TagName()
+			if string(name) == "br" || tt != nethtml.StartTagToken && blockTags[string(name)] {
+				b.WriteByte('\n')
+			}
+		}
+	}
+}
 
 // inText produces the text version of an HTML message: paragraphs, lists, and the quoted text
 // prefixed with « > ».
 func inText(source string) string {
 	doc, err := nethtml.Parse(strings.NewReader(source))
 	if err != nil {
-		return ""
+		return textOfTokens(source)
 	}
 	var b strings.Builder
 	jump := func() {
@@ -444,7 +472,7 @@ func quotedWith(text, prefix string) string {
 // plain-text paragraphs.
 func originalText(m *mail.Message) string {
 	if m.HTML != "" {
-		return inText(sanitize(policyCompose, m.HTML))
+		return inText(sanitize(lecture.PolicyCompose, m.HTML))
 	}
 	return strings.Join(append(slices.Clone(m.Paragraphs), m.Quoted...), "\n\n")
 }
@@ -602,11 +630,11 @@ func (q quoting) divider(l *i18n.Lang, htmlMode bool) string {
 // ownHTML is what a message wrote itself: what comes before its quote (quotedStart), the whole of
 // it when there is none.
 func ownHTML(ctx context.Context, source string) string {
-	body := parseBody(source)
+	body := lecture.ParseBody(source)
 	if body == nil {
 		return source
 	}
-	start := quotedStart(ctx, body)
+	start := lecture.QuotedStart(ctx, body)
 	if start == nil {
 		return source
 	}
@@ -615,7 +643,7 @@ func ownHTML(ctx context.Context, source string) string {
 		n.Parent.RemoveChild(n)
 		n = next
 	}
-	out, err := renderChildren(body)
+	out, err := lecture.RenderChildren(body)
 	if err != nil {
 		return source
 	}
@@ -635,11 +663,11 @@ func (q quoting) bodyHTML(ctx context.Context, m *mail.Message, original string)
 	case m.HTML == "":
 		return paragraphsHTML(paragraphs)
 	case q.forward:
-		return sanitize(policyCompose, m.HTML)
+		return sanitize(lecture.PolicyCompose, m.HTML)
 	case q.What == mail.QuoteSmart:
-		return sanitize(policyCompose, ownHTML(ctx, trimQuote(ctx, m.HTML, original)))
+		return sanitize(lecture.PolicyCompose, ownHTML(ctx, trimQuote(ctx, m.HTML, original)))
 	}
-	return sanitize(policyCompose, trimQuote(ctx, m.HTML, original))
+	return sanitize(lecture.PolicyCompose, trimQuote(ctx, m.HTML, original))
 }
 
 // bodyText is bodyHTML in plain text; a reply's leaves out what follows its « -- » line
@@ -781,7 +809,7 @@ func (s *Server) prepare(ctx context.Context, me, kind, msgID, recipient, folder
 		s.log.Warn("signatures", "err", err)
 	}
 	for _, sig := range signatures {
-		clean := s.shownImages(sanitize(policySignature, sig.HTML))
+		clean := s.shownImages(sanitize(lecture.PolicySignature, sig.HTML))
 		v.Signatures = append(v.Signatures, SignatureBlock{ID: sig.ID, HTML: template.HTML(clean), Text: inText(`<div class="signature">` + clean + `</div>`), Card: sig.ContactID})
 	}
 	// The card of the signature opened with goes along, as Classic attaches it; a draft, or a
@@ -789,6 +817,9 @@ func (s *Server) prepare(ctx context.Context, me, kind, msgID, recipient, folder
 	card := ""
 	withCard := func(v *ComposeView) *ComposeView {
 		v.Held = s.heldSeconds(ctx)
+		if kind != "brouillon" && kind != "copie" && kind != "copieconv" {
+			v.BccIdentity = identityBcc(v, senders)
+		}
 		if card != "" && kind != "brouillon" && kind != "copie" {
 			v.Attachments = append(v.Attachments, AttachmentView{Name: l.T("Business card.vcf"), Ext: "VCF", Contact: card, Card: true})
 		}
@@ -800,6 +831,7 @@ func (s *Server) prepare(ctx context.Context, me, kind, msgID, recipient, folder
 			for _, e := range senders {
 				o := SenderOption{Value: valueSender(e), Label: senderLabel(l, e)}
 				if e.Persona != nil {
+					o.Bcc = strings.Join(e.Persona.Bcc, ",")
 					o.SignatureID = e.Persona.SignatureID
 					if replying {
 						o.SignatureID = e.Persona.ReplySignatureID
@@ -920,7 +952,7 @@ func (s *Server) prepare(ctx context.Context, me, kind, msgID, recipient, folder
 		if v.Plain {
 			v.Text = originalText(m)
 		} else {
-			body, inline := s.inlineOf(m, v.Font.unwrap(sanitize(policyDraft, m.HTML)))
+			body, inline := s.inlineOf(m, v.Font.unwrap(sanitize(lecture.PolicyDraft, m.HTML)))
 			v.Body, v.Inline = template.HTML(body), inline
 		}
 		v.Attachments = reuses(m)
@@ -942,7 +974,7 @@ func (s *Server) prepare(ctx context.Context, me, kind, msgID, recipient, folder
 			v.Text = originalText(m)
 		} else {
 			// Its own body images, shown from the front and carried along as a forward's are.
-			body, inline := s.inlineOf(m, v.Font.unwrap(sanitize(policyDraft, m.HTML)))
+			body, inline := s.inlineOf(m, v.Font.unwrap(sanitize(lecture.PolicyDraft, m.HTML)))
 			v.Body, v.Inline = template.HTML(body), inline
 		}
 		v.Attachments = reuses(m)
@@ -1096,7 +1128,7 @@ func (s *Server) convertFormat(w http.ResponseWriter, r *http.Request) {
 		}
 		out = map[string]string{"texte": text}
 	case formatSource:
-		out = map[string]string{"html": sanitize(policyDraft, r.PostFormValue("corps"))}
+		out = map[string]string{"html": sanitize(lecture.PolicyDraft, r.PostFormValue("corps"))}
 	default:
 		// The sanitizer takes an empty row away: the one on top, where the person writes, goes back after it.
 		written := r.PostFormValue("texte")
@@ -1559,7 +1591,7 @@ func (s *Server) quick(w http.ResponseWriter, r *http.Request) {
 	}
 	body := sanitize(policySend, paragraphsHTML(strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n\n"))+string(v.Body))
 	// The draft a reply taken back is in, if it was: sent again, it replaces it (only a draft of the account's own is destroyed).
-	red := &mail.Compose{ID: r.PostFormValue("id"), Token: r.PostFormValue("jeton"), To: v.To, Cc: v.Cc, Subject: v.Subject, HTML: body, Text: inText(body),
+	red := &mail.Compose{ID: r.PostFormValue("id"), Token: r.PostFormValue("jeton"), To: v.To, Cc: v.Cc, Bcc: v.BccIdentity, Subject: v.Subject, HTML: body, Text: inText(body),
 		Origin: v.Origin, ReplyType: v.ReplyType, InReplyTo: v.InReplyTo}
 	// The message answered, when the account includes it attached (mail.QuoteAttach), as Classic's
 	// quick reply, which goes through its composer.
@@ -1694,4 +1726,24 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"aid": aid})
+}
+
+// identityBcc gives the addresses the identity chosen to write from copies each message to, but only for a composition that is
+// new (a message, a reply, a forward): a draft opened again keeps the Bcc it was saved with, so that an address the writer took away does
+// not come back. An address already in To, Cc or Bcc is not put twice.
+func identityBcc(v *ComposeView, senders []mail.Sender) []mail.Address {
+	i := slices.IndexFunc(senders, func(e mail.Sender) bool { return valueSender(e) == v.From })
+	if i < 0 || senders[i].Persona == nil {
+		return nil
+	}
+	var out []mail.Address
+	for _, a := range senders[i].Persona.Bcc {
+		there := func(l []mail.Address) bool {
+			return slices.ContainsFunc(l, func(x mail.Address) bool { return strings.EqualFold(x.Email, a) })
+		}
+		if !there(v.To) && !there(v.Cc) && !there(v.Bcc) && !there(out) {
+			out = append(out, mail.Address{Email: a})
+		}
+	}
+	return out
 }

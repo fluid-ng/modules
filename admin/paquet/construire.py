@@ -36,7 +36,7 @@ SOURCE = json.loads((ICI / "source.json").read_text(encoding="utf-8"))
 # stays that of the console.
 BINAIRES = (("usr/lib/fluid-ng-admin/fluid-ng-admin", "./cmd/admin", "sha256_binaire"),
             ("usr/lib/fluid-ng-admin/fluid-ng-admin-acme", "./cmd/admin-acme", "sha256_acme"),
-            ("usr/lib/fluid-ng-admin/fluid-ng-admin-acme-gestes", "./cmd/admin-acme-gestes", "sha256_acme_gestes"))
+            ("usr/lib/fluid-ng-admin/fluid-ng-admin-acme-actions", "./cmd/admin-acme-actions", "sha256_acme_actions"))
 COPYRIGHT = "usr/share/doc/fluid-ng-admin/copyright"
 TIERS = "usr/share/doc/fluid-ng-admin/THIRD_PARTY.md"
 PREFIXES_ADMIS = ("usr/lib/fluid-ng-admin/", "usr/sbin/fluid-ng-admin-config", "usr/share/doc/fluid-ng-admin/", "usr/lib/systemd/system/")
@@ -58,15 +58,20 @@ MODULE = "github.com/fluid-ng/modules/front"
 MODULES_FRONT = ("github.com/aymerick/douceur", "github.com/gorilla/css", "github.com/microcosm-cc/bluemonday",
                  "github.com/yuin/goldmark", "golang.org/x/net", "golang.org/x/text", "rsc.io/qr")
 PERMIS = {
+    # x/net/idna (RFC 5891), a package of the x/net module the console already links (html): the console's reading of links
+    # and trusted senders (internal/lecture, internal/mail) reaches it. The module is the same, no new library.
     "admin": ("golang.org/x/text", "golang.org/x/net/html", "golang.org/x/net/html/atom",
-              "golang.org/x/net/html/charset"),
+              "golang.org/x/net/html/charset", "golang.org/x/net/idna"),
     "admin-acme": ("golang.org/x/crypto", "golang.org/x/net"),
-    "admin-acme-gestes": (),
+    "admin-acme-actions": (),
     "console2": ("rsc.io/qr",),
     "convert": (),
     "front": MODULES_FRONT,
     "fluid-ng-gateway": MODULES_FRONT,   # the name of the cmd/ directory of the front tree
     "fluid-ng-spell": (),
+    # cmd/fluid-ng-text, the text service of #145: in the front's main, not packaged in GA 154; the line only serves the check of the cut.
+    "fluid-ng-text": ("github.com/aymerick/douceur", "github.com/gorilla/css", "github.com/microcosm-cc/bluemonday",
+                      "golang.org/x/net", "golang.org/x/text"),
 }
 
 
@@ -219,6 +224,7 @@ def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     arbre, sortie = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+    deb.garder_place(sortie)
     sortie.mkdir(parents=True, exist_ok=True)
     version = f"{SOURCE['version']}-{SOURCE['revision']}"
 

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Command admin-acme: the console's Let's Encrypt agent (docs/admin/certificats.md, § 3.2). It runs
-// as fluid-ng-acme, answers the console on console.sock and the challenges on defi.sock, two sockets
+// as fluid-ng-acme, answers the console on console.sock and the challenges on challenge.sock, two sockets
 // systemd holds, and writes each step to its journal. When the journal no longer writes, it does
 // nothing more: it stops, in error.
 //
 //	admin-acme -zimbra-name mail.example.org -zimbra-ca /opt/zimbra/conf/ca/ca.pem
-//	admin-acme -listen unix:/path/console.sock -challenge unix:/path/defi.sock -state … -journal … -zimbra-name …
+//	admin-acme -listen unix:/path/console.sock -challenge unix:/path/challenge.sock -state … -journal … -zimbra-name …
 //	admin-acme -health unix:/run/fluid-ng-admin-acme/console.sock   health check of a running agent
 //
-// Under systemd (-listen systemd), console.sock is the main socket and defi.sock the one named
-// "defi"; the state is the StateDirectory systemd gives ($STATE_DIRECTORY).
+// Under systemd (-listen systemd), console.sock is the main socket and challenge.sock the one named
+// "challenge" (or "defi", as it was); the state is the StateDirectory systemd gives ($STATE_DIRECTORY).
 package main
 
 import (
@@ -75,13 +75,15 @@ func run(ctx context.Context, args []string, stderr io.Writer, hup <-chan os.Sig
 		return 1
 	}
 	defer journal.Close()
-	consoleL, challengeL, err := listen(o.listening, o.challenge)
+	consoleL, challengeLs, err := listen(o.listening, o.challenge)
 	if err != nil {
 		fmt.Fprintln(stderr, l.Tf("%s: -listen: %s", name, i18n.In(l, err)))
 		return 2
 	}
 	defer consoleL.Close()
-	defer challengeL.Close()
+	for _, l := range challengeLs {
+		defer l.Close()
+	}
 
 	fatal := make(chan error, 1)
 	w := build(ctx, o, journal, log, func(err error) {
@@ -116,8 +118,10 @@ func run(ctx context.Context, args []string, stderr io.Writer, hup <-chan os.Sig
 
 	served := make(chan error, 2)
 	go func() { served <- w.console.Serve(consoleL) }()
-	go func() { served <- w.challenge.Serve(challengeL) }()
-	log.Info("agent ready", "console", consoleL.Addr().String(), "challenge", challengeL.Addr().String(), "zimbra", o.server)
+	for _, l := range challengeLs {
+		go func() { served <- w.challenge.Serve(l) }()
+	}
+	log.Info("agent ready", "console", consoleL.Addr().String(), "challenge", challengeLs[0].Addr().String(), "zimbra", o.server)
 
 	code := 0
 wait:
@@ -182,8 +186,8 @@ func parse(args []string, stderr io.Writer) (o options, ok bool) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	healthOf := fs.String("health", "", "asks the agent listening on this socket (unix:/path of console.sock) whether it answers, then exits")
-	listening := fs.String("listen", "systemd", `"systemd" for the sockets systemd passes (console.sock, and defi.sock named defi), or unix:/path of console.sock for a test`)
-	challenge := fs.String("challenge", "", "unix:/path of defi.sock, with -listen unix:")
+	listening := fs.String("listen", "systemd", `"systemd" for the sockets systemd passes (console.sock, and challenge.sock named challenge), or unix:/path of console.sock for a test`)
+	challenge := fs.String("challenge", "", "unix:/path of challenge.sock, with -listen unix:")
 	stateDir := fs.String("state", "", "the agent's state, in 0700; empty: $STATE_DIRECTORY")
 	journalPath := fs.String("journal", acme.PlaceOf("journal", acme.JournalPath, acme.FormerJournalPath, stderr), "the agent's journal")
 	server := fs.String("zimbra-name", "", "name of the server, taken in lower case: the target of CheckRight, and the name carried by mailboxd's certificate (required)")
@@ -258,7 +262,7 @@ func parse(args []string, stderr io.Writer) (o options, ok bool) {
 		resolvConf: acme.ResolvConf, resolvedConf: acme.ResolvedConf}, true
 }
 
-// wiring is what run serves: the agent, and the servers of console.sock and defi.sock.
+// wiring is what run serves: the agent, and the servers of console.sock and challenge.sock.
 type wiring struct {
 	agent              *acme.Agent
 	console, challenge *http.Server
@@ -267,7 +271,7 @@ type wiring struct {
 // build makes the agent and its two servers. An order under way follows base: when base ends, its
 // step under way is cut and nothing follows, until deployer is sent.
 func build(base context.Context, o options, journal *acme.Journal, log *slog.Logger, stop func(error)) *wiring {
-	// One challenge server: the orders put their tokens in it, and defi.sock serves them.
+	// One challenge server: the orders put their tokens in it, and challenge.sock serves them.
 	challenges := acme.NewChallenges()
 	views := acme.Views{ResolvConf: o.resolvConf, ResolvedConf: o.resolvedConf, Roots: o.rootServers, Public: o.public}
 	agent := &acme.Agent{
@@ -312,21 +316,28 @@ func trusted(caFile string) (*x509.CertPool, error) {
 	return pool, nil
 }
 
-// listen opens console.sock and defi.sock: systemd's, or two unix paths for a test.
-func listen(spec, challenge string) (consoleL, challengeL net.Listener, err error) {
+// listen opens console.sock and challenge.sock: systemd's, or two unix paths for a test. Under systemd the socket of the challenge
+// is named challenge, or defi as it was: both are served when the unit of before and the one of now are both there, so that
+// the challenge falls on a socket whenever the proxy's relay is rewritten.
+func listen(spec, challenge string) (consoleL net.Listener, challengeLs []net.Listener, err error) {
 	if spec == "systemd" {
 		if challenge != "" {
-			return nil, nil, i18n.New("-challenge goes with -listen unix:; under systemd, defi.sock is the socket named defi")
+			return nil, nil, i18n.New("-challenge goes with -listen unix:; under systemd, challenge.sock is the socket named challenge")
 		}
-		consoleL, challengeL, err = sdsocket.ListenWith("systemd", "defi")
+		consoleL, named, err := sdsocket.ListenSockets("systemd", "challenge", "defi")
 		if err != nil {
 			return nil, nil, err
 		}
-		if challengeL == nil {
-			consoleL.Close()
-			return nil, nil, i18n.New("systemd: the challenge socket (defi) is missing")
+		for _, n := range []string{"challenge", "defi"} {
+			if l := named[n]; l != nil {
+				challengeLs = append(challengeLs, l)
+			}
 		}
-		return consoleL, challengeL, nil
+		if len(challengeLs) == 0 {
+			consoleL.Close()
+			return nil, nil, i18n.New("systemd: the challenge socket (challenge) is missing")
+		}
+		return consoleL, challengeLs, nil
 	}
 	consolePath, ok1 := unixPath(spec)
 	challengePath, ok2 := unixPath(challenge)
@@ -336,11 +347,12 @@ func listen(spec, challenge string) (consoleL, challengeL net.Listener, err erro
 	if consoleL, err = net.Listen("unix", consolePath); err != nil {
 		return nil, nil, err
 	}
-	if challengeL, err = net.Listen("unix", challengePath); err != nil {
+	l, err := net.Listen("unix", challengePath)
+	if err != nil {
 		consoleL.Close()
 		return nil, nil, err
 	}
-	return consoleL, challengeL, nil
+	return consoleL, []net.Listener{l}, nil
 }
 
 // maxRoots: the root servers of the IANA are thirteen.

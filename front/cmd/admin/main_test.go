@@ -158,7 +158,7 @@ func TestUnixSocket(t *testing.T) {
 		ok      bool
 	}{
 		{acmeDefault, "/run/fluid-ng-admin-acme/console.sock", true},
-		{webmailDefault, "/run/fluid-ng-front/sante.sock", true},
+		{webmailDefault, "/run/fluid-ng-front/health.sock", true},
 		{"unix:/essai/admin.sock", "/essai/admin.sock", true},
 		{"unix:essai.sock", "", false},
 		{"/essai/admin.sock", "", false},

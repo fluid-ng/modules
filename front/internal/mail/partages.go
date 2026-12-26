@@ -36,6 +36,10 @@ func ValidRight(d string) bool {
 // none, and keeps it where it is.
 const PrivateRight = "p"
 
+// TagRight lets the grantee label the events of a calendar it may not write: the core's own right to write one's own values
+// (JMAP Calendars, mayUpdatePrivate). Classic has no such letter; the front reads it only from the core.
+const TagRight = "t"
+
 // FreeBusyRight lets the grantee read a calendar's free and busy times, whoever the account lets
 // read its own. Neither Classic nor the front offers it; the front keeps it where it is.
 const FreeBusyRight = "f"

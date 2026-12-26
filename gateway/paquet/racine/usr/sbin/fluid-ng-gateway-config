@@ -87,6 +87,11 @@ FRONT_USER=fluid-ng-front
 # mailboxd's administration port (admin_soap).
 UNIT_ADMIN=fluid-ng-gateway-admin.socket
 ADMIN_SOCKET=/run/fluid-ng-gateway/admin.sock
+# The signed orders of the console (#342): the directory where the console writes its public key (RuntimeDirectory of its unit,
+# recreated at each start of the console) and the account that owns it. Written by every install, so an update adds them to a
+# configuration from before; the gateway answers 503 no_key until the key is there.
+ORDER_KEYS=/run/fluid-ng-admin-keys
+ORDER_KEYS_OWNER=fluid-ng-admin
 ADMIN_GROUP=fluid-ng-admin
 ADMIN_PORT=7071
 SERVICE_USER=fluid-ng-gateway
@@ -605,6 +610,7 @@ install_module() {
     && {
       printf '{\n  "soap": "https://127.0.0.1",\n  "mta_auth": "https://127.0.0.1:%s",\n' "$MTA_AUTH_PORT"
       [ -z "$ADMIN_SOAP" ] || printf '  "admin_soap": "%s",\n' "$ADMIN_SOAP"
+      printf '  "order_keys": "%s",\n  "order_keys_owner": "%s",\n' "$ORDER_KEYS" "$ORDER_KEYS_OWNER"
       printf '  "ca_file": "%s",\n  "server_name": "%s"\n}\n' "$CA_FILE" "$NAME"
     } >"$CONF.new" \
     && chmod 0644 "$CONF.new" \

@@ -5,14 +5,16 @@ package acmegestes
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 )
 
 // Daemon is the state of one daemon after a restart that stopped.
 type Daemon struct {
-	Name string `json:"nom"`
+	Name string `json:"name" former:"nom"`
 	// Running: its status command exited 0. Unknown counts as not running.
-	Running bool `json:"en_marche"`
+	Running bool `json:"running" former:"en_marche"`
 }
 
 // daemon names a daemon and the tool whose status says whether it runs. A status that exits 0
@@ -40,17 +42,24 @@ var restartSteps = []struct {
 }
 
 const (
-	// sudoPath runs the one command of the gestures outside /opt/zimbra/bin: Postfix's reload,
-	// which Zimbra's sudoers grants zimbra without a password (V12). -n: never a prompt.
-	sudoPath    = "/usr/bin/sudo"
+	// sudoPath runs the one command of the gestures outside /opt/zimbra/bin: the MTA's reload, which
+	// Zimbra's sudoers grants zimbra without a password (V12). -n: never a prompt.
+	sudoPath = "/usr/bin/sudo"
+	// postfixPath is the reload of stock Zimbra, whose sudoers grants it to zimbra as it is.
 	postfixPath = "/opt/zimbra/common/sbin/postfix"
+	// zmpostfixName is the product's own wrapper, in Zimbra's libexec: where the product's sudoers (its MTA
+	// hardening) grants zimbra nothing but this, "the only way for the zimbra account to run postfix". Postfix
+	// itself is refused there: "sudo -n postfix reload" fails, and the MTA keeps serving the old certificate.
+	zmpostfixName = "zmpostfix"
+	libexecDir    = "/opt/zimbra/libexec"
 )
 
 // StateBound: once a restart has stopped, how long the reading of each daemon's state may take,
 // beyond the bound of the gesture. The agent adds it to the bound of a restart.
 const StateBound = 30 * time.Second
 
-// reload: `zmproxyctl reload`, then `sudo -n /opt/zimbra/common/sbin/postfix reload` (§ 6.10).
+// reload: `zmproxyctl reload`, then `sudo -n <the MTA's tool> reload` (§ 6.10): the product's wrapper zmpostfix when
+// it is there, else Postfix's own command, which stock Zimbra's sudoers grants.
 // Neither relaunches a daemon: master, amavisd and saslauthd keep their pid (V12). Whether each
 // service serves the new certificate is checked by the agent, port by port (§ 6.11).
 func (g *Gestures) reload(ctx context.Context) Response {
@@ -58,12 +67,25 @@ func (g *Gestures) reload(ctx context.Context) Response {
 	if !proxy.ok() {
 		return Response{Error: fmt.Sprintf("Reloading the proxy failed (\"%s\", code %d); the MTA was not reloaded.", proxy.Command, proxy.Code), Steps: []Step{proxy}}
 	}
-	mta := g.runAt(ctx, maxOutput, g.sudo(), "-n", postfixPath, "reload")
+	mta := g.runAt(ctx, maxOutput, g.sudo(), "-n", g.mtaTool(), "reload")
 	steps := []Step{proxy, mta}
 	if !mta.ok() {
 		return Response{Error: fmt.Sprintf("Reloading the MTA failed (\"%s\", code %d); the proxy was reloaded.", mta.Command, mta.Code), Steps: steps}
 	}
 	return Response{OK: true, Steps: steps}
+}
+
+// mtaTool is what sudo runs to reload the MTA: Zimbra's libexec/zmpostfix when it is a file there, else Postfix's command.
+func (g *Gestures) mtaTool() string {
+	dir := g.Libexec
+	if dir == "" {
+		dir = libexecDir
+	}
+	wrapper := filepath.Join(dir, zmpostfixName)
+	if st, err := os.Stat(wrapper); err == nil && st.Mode().IsRegular() {
+		return wrapper
+	}
+	return postfixPath
 }
 
 func (g *Gestures) sudo() string {

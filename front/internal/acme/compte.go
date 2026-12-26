@@ -9,6 +9,7 @@ package acme
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/ecdsa"
@@ -32,12 +33,14 @@ import (
 	"time"
 
 	xacme "golang.org/x/crypto/acme"
+
+	"github.com/fluid-ng/modules/front/internal/dialect"
 )
 
 // The environments: Let's Encrypt's production, and its staging for the dry run.
 const (
 	EnvProduction = "production"
-	EnvStaging    = "essai"
+	EnvStaging    = "staging"
 )
 
 const (
@@ -76,17 +79,26 @@ func (d Directories) URL(env string) (string, error) {
 	case EnvStaging:
 		return d.Staging, nil
 	}
-	return "", fmt.Errorf("environment %q: production or essai", env)
+	return "", fmt.Errorf("environment %q: production or staging", env)
 }
 
-// ReadConfig reads acme.conf: lines « clé = valeur », and comments after #.
+// confKeys are the keys of acme.conf, each under its name and the one it had (annuaire_production, annuaire_essai,
+// racines): the canonical name of each, and "" for the keys that are not.
+var confKeys = map[string]string{
+	"directory_production": "directory_production", "annuaire_production": "directory_production",
+	"directory_staging": "directory_staging", "annuaire_essai": "directory_staging",
+	"roots": "roots", "racines": "roots",
+}
+
+// ReadConfig reads acme.conf: lines « key = value », and comments after #.
 //
-//	annuaire_production = https://acme-v02.api.letsencrypt.org/directory
-//	annuaire_essai = https://acme-staging-v02.api.letsencrypt.org/directory
-//	racines = /etc/fluid-ng-admin/acme-racines.pem    (tests only: Pebble's root, or staging's)
+//	directory_production = https://acme-v02.api.letsencrypt.org/directory
+//	directory_staging = https://acme-staging-v02.api.letsencrypt.org/directory
+//	roots = /etc/fluid-ng-admin/acme-roots.pem    (tests only: Pebble's root, or staging's)
 //
-// Both directories are required, as https:// addresses (DirectoryDestinations). A key is given at
-// most once, and no other is taken.
+// The keys annuaire_production, annuaire_essai and racines, which the file of an administrator may still say, are
+// read as those. Both directories are required, as https:// addresses (DirectoryDestinations). A key is given at
+// most once, under either name, and no other is taken.
 func ReadConfig(path string) (Directories, error) {
 	b, err := readBounded(path)
 	if err != nil {
@@ -102,11 +114,13 @@ func ReadConfig(path string) (Directories, error) {
 		}
 		k, v, ok := strings.Cut(line, "=")
 		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		// The file is the administrator's, never rewritten: a key may be written under the name it had.
+		k = confKeys[k]
 		switch {
 		case !ok || v == "":
 			return Directories{}, fmt.Errorf("acme.conf, line %d: \"key = value\" expected", n)
-		case k != "annuaire_production" && k != "annuaire_essai" && k != "racines":
-			return Directories{}, fmt.Errorf("acme.conf, line %d: unknown key %q", n, k)
+		case k == "":
+			return Directories{}, fmt.Errorf("acme.conf, line %d: unknown key %q", n, strings.TrimSpace(strings.SplitN(line, "=", 2)[0]))
 		case seen[k] != "":
 			return Directories{}, fmt.Errorf("acme.conf, line %d: %s given twice", n, k)
 		}
@@ -116,10 +130,10 @@ func ReadConfig(path string) (Directories, error) {
 		// A line too long for the scanner: what follows it is not read, so nothing is taken.
 		return Directories{}, fmt.Errorf("acme.conf: %w", err)
 	}
-	d := Directories{Production: seen["annuaire_production"], Staging: seen["annuaire_essai"], RootsFile: seen["racines"]}
+	d := Directories{Production: seen["directory_production"], Staging: seen["directory_staging"], RootsFile: seen["roots"]}
 	for _, u := range []string{d.Production, d.Staging} {
 		if u == "" {
-			return Directories{}, errors.New("acme.conf: annuaire_production and annuaire_essai are required")
+			return Directories{}, errors.New("acme.conf: directory_production and directory_staging are required")
 		}
 		if _, err := DirectoryDestinations(u); err != nil {
 			return Directories{}, fmt.Errorf("acme.conf: %w", err)
@@ -210,9 +224,9 @@ func retryDelay(n int, res *http.Response, unit time.Duration) time.Duration {
 type Account struct {
 	URL     string    `json:"url"`
 	Contact string    `json:"contact,omitempty"`
-	Terms   string    `json:"conditions,omitempty"` // the terms accepted, as the directory gave them
-	At      time.Time `json:"le"`
-	By      Admin     `json:"par"`
+	Terms   string    `json:"terms,omitempty" former:"conditions"` // the terms accepted, as the directory gave them
+	At      time.Time `json:"at" former:"le"`
+	By      Admin     `json:"by" former:"par"`
 }
 
 func (a Account) check() error {
@@ -223,7 +237,9 @@ func (a Account) check() error {
 }
 
 // keyFile is the key of env's account, in the state.
-func keyFile(env string) string { return "compte-" + env + ".key" }
+// keyFile is the file of the key of the account of env, in the state directory. It keeps the name it had when
+// the environment of the staging was called essai: the key of an account already registered is there.
+func keyFile(env string) string { return "compte-" + dialect.FormerWord("env", env) + ".key" }
 
 // AccountKey returns the key of env's account, made the first time: EC P-256, 0600, in the state.
 // created says it was made now. A key file that is not a key of this kind, or is open to others,
@@ -345,35 +361,37 @@ func contactURI(addr string) ([]string, error) {
 
 // The reasons of a refusal of the account routes, besides those of agent.go.
 const (
-	ReasonTerms = "conditions" // the terms accepted are not those of the moment, given in "conditions"
-	ReasonACME  = "acme"       // the directory did not answer, or refused
+	ReasonTerms = "terms" // the terms accepted are not those of the moment, given in "conditions"
+	ReasonACME  = "acme"  // the directory did not answer, or refused
 )
 
 // AccountRequest: POST /compte.
 type AccountRequest struct {
-	Env     string `json:"environnement"`
-	Terms   string `json:"conditions"`
+	Env     string `json:"environment" former:"environnement" vocab:"env"`
+	Terms   string `json:"terms" former:"conditions"`
 	Contact string `json:"contact"`
 }
 
 // AccountAnswer: what the console shows of an account.
 type AccountAnswer struct {
-	Env        string    `json:"environnement"`
-	Registered bool      `json:"enregistre"`
+	Env        string    `json:"environment" former:"environnement" vocab:"env"`
+	Registered bool      `json:"registered" former:"enregistre"`
 	Contact    string    `json:"contact,omitempty"`
-	Terms      string    `json:"conditions,omitempty"`           // accepted
-	TermsNow   string    `json:"conditions_du_moment,omitempty"` // the directory's, to accept
-	At         time.Time `json:"le,omitzero"`
-	By         string    `json:"par,omitempty"`
+	Terms      string    `json:"terms,omitempty" former:"conditions"`               // accepted
+	TermsNow   string    `json:"terms_now,omitempty" former:"conditions_du_moment"` // the directory's, to accept
+	At         time.Time `json:"at,omitzero" former:"le"`
+	By         string    `json:"by,omitempty" former:"par"`
 }
 
-// readAccount: GET /compte?environnement=production. An account not registered yet is shown with
+// readAccount: GET /compte?environment=production. An account not registered yet is shown with
 // the terms of the moment, read in the directory.
 func (a *Agent) readAccount(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.begin(w, r, ActionRead, ReadRights); !ok {
 		return
 	}
-	env := r.URL.Query().Get("environnement")
+	// The query of a console that was not restarted since the update still says environnement and essai.
+	q := r.URL.Query()
+	env := dialect.PresentWord("env", cmp.Or(q.Get("environment"), q.Get("environnement")))
 	if _, err := a.CA.Dirs.URL(env); err != nil {
 		refuse(w, http.StatusBadRequest, ReasonRequest, "", err)
 		return

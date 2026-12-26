@@ -20,8 +20,8 @@ import (
 
 // The modes of the agent's certificate.
 const (
-	ModeAuto   = "automatique"
-	ModeManual = "manuel"
+	ModeAuto   = "automatic"
+	ModeManual = "manual"
 )
 
 // ActionMode: a change of mode, by an administrator (PUT /mode), or the agent's own when it takes
@@ -34,7 +34,7 @@ const (
 	// the certificate in service is not the agent's last, or it is withdrawn.
 	ReasonMode = "mode"
 	// ReasonDrift: 443 does not serve the agent's last certificate; the renewal is suspended.
-	ReasonDrift = "derive"
+	ReasonDrift = "drift"
 )
 
 const (
@@ -49,7 +49,7 @@ const (
 	// maxFailures bounds the failures counted in a record.
 	maxFailures = 1 << 16
 	// maxListed bounds the typed and the unchecked names of a record. The unchecked are not bound
-	// by the MaxNames of a certificate: the controls propose an autodiscover name for each domain of
+	// by the MaxNames of a certificate: the controls propose an autodiscover and an autoconfig name for each domain of
 	// Zimbra, whose list is read up to 64 Kio.
 	maxListed = 1 << 14
 )
@@ -76,40 +76,40 @@ func checkListed(names []string) error {
 // Renewal is the record of the agent's last certificate.
 type Renewal struct {
 	// Cert is its fingerprint; Env, KeyBits and Names, what its order asked.
-	Cert    string   `json:"certificat"`
-	Env     string   `json:"environnement"`
-	KeyBits int      `json:"taille"`
-	Names   []string `json:"noms"`
+	Cert    string   `json:"certificate" former:"certificat"`
+	Env     string   `json:"environment" former:"environnement" vocab:"env"`
+	KeyBits int      `json:"key_bits" former:"taille"`
+	Names   []string `json:"names" former:"noms"`
 	// Typed: the names the administrator typed at the controls, candidates again at each renewal.
 	// Unchecked: the names proposed that the administrator left out, which stay out (§ 5.2).
-	Typed     []string `json:"saisis,omitempty"`
-	Unchecked []string `json:"decoches,omitempty"`
+	Typed     []string `json:"typed,omitempty" former:"saisis"`
+	Unchecked []string `json:"unchecked,omitempty" former:"decoches"`
 	// NotBefore and NotAfter: the life of the certificate.
-	NotBefore time.Time `json:"debut"`
-	NotAfter  time.Time `json:"fin"`
+	NotBefore time.Time `json:"not_before" former:"debut"`
+	NotAfter  time.Time `json:"not_after" former:"fin"`
 	// Mode, who chose it (none for the agent's own choice) and when.
-	Mode   string    `json:"mode"`
-	ModeBy *Admin    `json:"mode_par,omitempty"`
-	ModeAt time.Time `json:"mode_le"`
+	Mode   string    `json:"mode" vocab:"mode"`
+	ModeBy *Admin    `json:"mode_by,omitempty" former:"mode_par"`
+	ModeAt time.Time `json:"mode_at" former:"mode_le"`
 	// Due: from when it is renewed. Look: the next look at the drift.
-	Due  time.Time `json:"echeance"`
-	Look time.Time `json:"veille"`
+	Due  time.Time `json:"due" former:"echeance"`
+	Look time.Time `json:"watch" former:"veille"`
 	// Failures: the renewals failed since the last that went through; Retry, when the next leaves.
-	Failures int       `json:"echecs,omitempty"`
-	Retry    time.Time `json:"reprise,omitzero"`
+	Failures int       `json:"failures,omitempty" former:"echecs"`
+	Retry    time.Time `json:"retry,omitzero" former:"reprise"`
 	// Drift: 443 served another certificate; nothing is tried any more.
-	Drift *Drift `json:"derive,omitempty"`
+	Drift *Drift `json:"drift,omitempty" former:"derive"`
 	// Withdrawn: a withdrawal or a self-signed certificate replaced it; nothing is tried any more.
-	Withdrawn time.Time `json:"retire,omitzero"`
+	Withdrawn time.Time `json:"withdrawn,omitzero" former:"retire"`
 	// TakenOver: the record was made when the state was taken over from version 1 (§ 3.2). Its
 	// typed and unchecked names are then set at its first renewal, against the names proposed.
-	TakenOver time.Time `json:"repris,omitzero"`
+	TakenOver time.Time `json:"taken_over,omitzero" former:"repris"`
 }
 
 // Drift is what 443 served instead of the agent's certificate, and when it was read.
 type Drift struct {
-	At   time.Time `json:"le"`
-	Cert string    `json:"empreinte"`
+	At   time.Time `json:"at" former:"le"`
+	Cert string    `json:"fingerprint" former:"empreinte"`
 }
 
 // check: a record the agent may act on.
@@ -234,7 +234,7 @@ func unchecked(proposed, chosen []string) []string {
 
 // modeBody is the body of PUT /mode.
 type modeBody struct {
-	Mode string `json:"mode"`
+	Mode string `json:"mode" vocab:"mode"`
 }
 
 // setMode: PUT /mode, {"mode": "automatique"} or {"mode": "manuel"}. To the hand is always taken

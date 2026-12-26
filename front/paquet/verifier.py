@@ -13,7 +13,7 @@ Checks:
 - unit under its own user, hardened, without capability, without write access, on systemd's socket,
   behind nginx (-proxy unix), in HTTPS (-https), its session key apart, reaching only the loopback
   as long as the install complement says no more;
-- Unix socket for the zimbra group only; the console's for the fluid-ng-admin group only, named "sante",
+- Unix socket for the zimbra group only; the console's for the fluid-ng-admin group only, named "health",
   for the same service, enabled by install only if that group exists;
 - route: /ng and /ng/ only, to that socket, the client's address through $fluidng_client_addr;
 - options: all commented out in the template, with the script's default values, Document
@@ -38,8 +38,8 @@ BINAIRE = "usr/lib/fluid-ng-front/fluid-ng-front"
 CONFIG = "usr/sbin/fluid-ng-front-config"
 UNITE = "usr/lib/systemd/system/fluid-ng-front.service"
 UNITE_SOCKET = "usr/lib/systemd/system/fluid-ng-front.socket"
-UNITE_SANTE = "usr/lib/systemd/system/fluid-ng-front-sante.socket"
-SOCKET_SANTE = "/run/fluid-ng-front/sante.sock"
+UNITE_SANTE = "usr/lib/systemd/system/fluid-ng-front-health.socket"
+SOCKET_SANTE = "/run/fluid-ng-front/health.sock"
 ROUTE = "usr/lib/fluid-ng-front/fluid-ng-front.https.conf.in"
 OPTIONS = "usr/lib/fluid-ng-front/options.conf"
 COPYRIGHT = "usr/share/doc/fluid-ng-front/copyright"
@@ -137,8 +137,6 @@ def main():
 
     # Contract: the package enables nothing, only fluid-ng-front-config install does.
     # The migrator: Pre-Depends, preinst with the elements from before, postinst with apres then suite.
-    if "Pre-Depends: fluid-ng-migrer\n" not in ctl["control"] + "\n":
-        erreurs.append("control: Pre-Depends: fluid-ng-migrer expected")
     brut_pre = ctl.get("preinst", "")
     appel = re.search(r"/usr/lib/fluid\-ng/fluid\-ng\-migrer avant fluid-ng-front((?:\s*\\\n|[^\n])*)", brut_pre)
     elements = sorted(re.findall(r"--(unite|chemin-ajout-seul|chemin|extension|renommer) (\S+)", appel.group(1))) if appel else None
@@ -163,6 +161,28 @@ def main():
     i_apres, i_suite, i_reload = brut_post.find("/usr/lib/fluid-ng/fluid-ng-migrer apres"), brut_post.find("/usr/lib/fluid-ng/fluid-ng-migrer suite"), brut_post.find("daemon-reload")
     if not 0 <= i_apres < i_suite or (i_reload >= 0 and i_reload > i_apres):
         erreurs.append("postinst: apres comes after daemon-reload, and before suite")
+    # The internal renames: the table is the migrator's (Pre-Depends on a version that has it); the preinst notes
+    # before the move of the old names is checked, the postinst takes the old links away after apres, before suite, and
+    # stops the old units after the configuration, without ever failing the installation.
+    if "Pre-Depends: fluid-ng-migrer (>= 0.1.3)\n" not in ctl["control"] + "\n":
+        erreurs.append("control: Pre-Depends: fluid-ng-migrer (>= 0.1.3) expected (the version that has interne-*)")
+    if "/usr/lib/fluid-ng/fluid-ng-migrer interne-avant fluid-ng-front /usr/lib/fluid-ng/noms-internes.tsv\n" not in brut_pre:
+        erreurs.append("preinst: interne-avant fluid-ng-front /usr/lib/fluid-ng/noms-internes.tsv missing")
+    for attendu in ("/usr/lib/fluid-ng/fluid-ng-migrer interne-apres fluid-ng-front /usr/lib/fluid-ng/noms-internes.tsv\n",
+                    "/usr/lib/fluid-ng/fluid-ng-migrer interne-fin fluid-ng-front /usr/lib/fluid-ng/noms-internes.tsv \\\n"):
+        if attendu not in brut_post:
+            erreurs.append(f"postinst: '{attendu.strip()}' missing")
+    i_ia = brut_post.find("/usr/lib/fluid-ng/fluid-ng-migrer interne-apres")
+    # the call (its line goes on with a backslash), not the messages that name the command
+    i_if = brut_post.find("/usr/lib/fluid-ng/fluid-ng-migrer interne-fin fluid-ng-front /usr/lib/fluid-ng/noms-internes.tsv \\\n")
+    i_ins = brut_post.find("fluid-ng-front-config install", i_suite)
+    if not 0 <= i_apres < i_ia < i_suite < i_ins < i_if:
+        erreurs.append("postinst: the order apres, interne-apres, suite, the configuration, interne-fin is required")
+    if "|| echo \"fluid-ng-front: old units not stopped" not in brut_post:
+        erreurs.append("postinst: interne-fin must not fail the installation (|| echo ...)")
+    # interne-fin only follows a configuration that succeeded: a failure sets fin=non, and the call is under [ "$fin" = oui ].
+    if "fin=non" not in brut_post or 'if [ "$fin" = oui ]; then' not in brut_post or brut_post.find("fin=non") > i_if:
+        erreurs.append("postinst: interne-fin must only run after a configuration that succeeded (fin=non on a failure)")
     # An aborted installation or update (abort-install, abort-upgrade) does nothing: the guard is the
     # first command of postrm, before any removal and before systemd's reload.
     postrm_actif = [l.strip() for l in ctl.get("postrm", "").splitlines() if l.strip() and not l.strip().startswith("#")]
@@ -224,13 +244,13 @@ def main():
             erreurs.append(f"socket: '{attendu}' missing")
     if len(re.findall(r"^Listen", socket, re.M)) != 1:
         erreurs.append("socket: a single listening point expected")
-    if "FileDescriptorName=sante" in lignes_socket:
+    if "FileDescriptorName=health" in lignes_socket:
         erreurs.append("socket: the main one must not bear the name of the console's")
 
     # The console: its health only, for the fluid-ng-admin group only, for this same service.
     sante = texte[UNITE_SANTE]
     lignes_sante = set(sante.splitlines())
-    for attendu in (f"ListenStream={SOCKET_SANTE}", "FileDescriptorName=sante", "Service=fluid-ng-front.service", "SocketUser=fluid-ng-front",
+    for attendu in (f"ListenStream={SOCKET_SANTE}", "FileDescriptorName=health", "Service=fluid-ng-front.service", "SocketUser=fluid-ng-front",
                     "SocketGroup=fluid-ng-admin", "SocketMode=0660", "DirectoryMode=0755"):
         if attendu not in lignes_sante:
             erreurs.append(f"console socket: '{attendu}' missing")
@@ -240,14 +260,14 @@ def main():
     config = texte[CONFIG]
     for attendu in (f"SOCKET={SOCKET}", "UTILISATEUR=fluid-ng-front", f"CONF_DIR={CONF.rsplit('/', 1)[0]}", "CLE=$CONF_DIR/session.key",
                     "COMPLEMENT=$COMPLEMENT_DIR/fluid-ng-front-config.conf", f"SOCKET_SANTE={SOCKET_SANTE}", "GROUPE_ADMIN=fluid-ng-admin",
-                    "UNITE_SANTE=fluid-ng-front-sante.socket", 'console_prevue() { getent group "$GROUPE_ADMIN" >/dev/null; }',
+                    "UNITE_SANTE=fluid-ng-front-health.socket", 'console_prevue() { getent group "$GROUPE_ADMIN" >/dev/null; }',
                     "SOCKET_PASSERELLE=/run/fluid-ng-gateway/front.sock", "COMPTE_PASSERELLE=fluid-ng-gateway"):
         if attendu not in config.splitlines():
             erreurs.append(f"fluid-ng-front-config: '{attendu}' missing")
     commandes = re.sub(r"\\\n\s*", " ", config).splitlines()  # continued lines glued back together
     if not any(re.search(r"setpriv --reuid=\"?\$UTILISATEUR\"?", c) for c in commandes):
         erreurs.append("fluid-ng-front-config: nothing runs under the service's user")
-    # The flag alone, not a name that contains it (fluid-ng-front-sante.socket).
+    # The flag alone, not a name that contains it (fluid-ng-front-health.socket).
     for drapeau in ("-health", "-show-source", "-verify-clients"):
         lignes = [c for c in commandes if re.search(rf"(?<![\w-]){drapeau}(?![\w-])", c) and not c.lstrip().startswith("#")]
         if not lignes or any("en_service" not in c for c in lignes):
@@ -269,8 +289,30 @@ def main():
 
     route = texte[ROUTE]
     emplacements = re.findall(r"^\s*location\s+([^{]+?)\s*\{", route, re.M)
-    if emplacements != ["= /ng", "^~ /ng/"]:
-        erreurs.append(f"route: location = /ng and ^~ /ng/ expected, saw {emplacements}")
+    if emplacements != ["= /ng", "^~ /ng/", "= /.well-known/client-autoconfig.xml", "= /mail/config-v1.1.xml",
+                        "= /.well-known/autoconfig/mail/config-v1.1.xml"]:
+        erreurs.append(f"route: location = /ng, ^~ /ng/ and the three autoconfiguration addresses expected, saw {emplacements}")
+    # The mail autoconfiguration block: between its markers, which fluid-ng-front-config drops without imap and smtp; the
+    # domain from the Host alone, nothing a client writes (emailaddress, the query, the URI) in the answer, no access log.
+    bloc = re.search(r"^#AUTOCONFIG-DEBUT\n(.*)^#AUTOCONFIG-FIN\n", route, re.M | re.S)
+    if not bloc or route.count("#AUTOCONFIG-") != 2:
+        erreurs.append("route: the autoconfiguration block must sit between #AUTOCONFIG-DEBUT and #AUTOCONFIG-FIN, once")
+    else:
+        code = "\n".join(l for l in bloc.group(1).split("\n") if not l.lstrip().startswith("#"))
+        if len(re.findall(r"^\s*access_log\s+off;", code, re.M)) != 3 or len(re.findall(r"^\s*default_type\s+text/xml;", code, re.M)) != 3:
+            erreurs.append("route: each autoconfiguration address needs access_log off and default_type text/xml")
+        for interdit in ("$arg_", "$args", "$query_string", "$request_uri", "$uri", "$http_", "$request"):
+            if interdit in code:
+                erreurs.append(f"route: the autoconfiguration block must not read {interdit}: nothing a client writes enters the file")
+        if "proxy_pass" in code or "$host" not in code:
+            erreurs.append("route: the autoconfiguration block answers by itself, from the Host")
+        for marque in ("@AC_IMAP_HOST@", "@AC_IMAP_PORT@", "@AC_IMAP_TLS@", "@AC_SMTP_HOST@", "@AC_SMTP_PORT@", "@AC_SMTP_TLS@"):
+            if code.count(marque) != 3:
+                erreurs.append(f"route: {marque} expected once per address")
+        if "<socketType>SSL<" in code or "<socketType>STARTTLS<" in code:
+            erreurs.append("route: the socketType follows the port (@AC_IMAP_TLS@, @AC_SMTP_TLS@), never written in")
+        if code.count('version="1.2"') != 1 or code.count('version="1.1"') != 2:
+            erreurs.append("route: version 1.2 on the draft's address, 1.1 on the two deprecated ones")
     if not re.search(r"^\s*proxy_set_header\s+X-Forwarded-For\s+\$fluidng_client_addr;", route, re.M) or "proxy_add_x_forwarded_for" in route:
         erreurs.append("route: X-Forwarded-For must be $fluidng_client_addr")
     if not re.search(r"^\s*proxy_set_header\s+X-Forwarded-Proto\s+https;", route, re.M):

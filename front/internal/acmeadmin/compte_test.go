@@ -60,13 +60,13 @@ func agentSummary(env string) acme.Summary {
 func TestAccount(t *testing.T) {
 	f, c, _ := serve(t, nil)
 	ctx := context.Background()
-	f.set(replyJSON(t, 200, acme.AccountAnswer{Env: "essai", TermsNow: "https://acme.exemple.test/c.pdf"}))
-	a, err := c.Account(ctx, caller, "essai")
+	f.set(replyJSON(t, 200, acme.AccountAnswer{Env: "staging", TermsNow: "https://acme.exemple.test/c.pdf"}))
+	a, err := c.Account(ctx, caller, "staging")
 	if err != nil || a.Registered || a.TermsNow != "https://acme.exemple.test/c.pdf" {
 		t.Fatalf("%+v, %v", a, err)
 	}
 	r := f.seen[0]
-	if r.Method != http.MethodGet || r.URL.Path != AccountPath || r.URL.Query().Get("environnement") != "essai" ||
+	if r.Method != http.MethodGet || r.URL.Path != AccountPath || r.URL.Query().Get("environment") != "staging" ||
 		r.Header.Get(TokenHeader) != token || f.bodies[0] != "" {
 		t.Errorf("demande : %s %s", r.Method, r.URL)
 	}
@@ -78,13 +78,13 @@ func TestAccount(t *testing.T) {
 		t.Errorf("enregistré : %+v, %v", a, err)
 	}
 	// An answer for another environment is not this one's.
-	if _, err := c.Account(ctx, caller, "essai"); ReasonOf(err) != ReasonAnswer {
+	if _, err := c.Account(ctx, caller, "staging"); ReasonOf(err) != ReasonAnswer {
 		t.Errorf("autre environnement : %v", err)
 	}
 
-	f.set(withCommand(command, replyJSON(t, 200, acme.AccountAnswer{Env: "essai", Registered: true, Contact: "cert@exemple.test",
+	f.set(withCommand(command, replyJSON(t, 200, acme.AccountAnswer{Env: "staging", Registered: true, Contact: "cert@exemple.test",
 		Terms: "https://acme.exemple.test/c.pdf"})))
-	reg := Registration{Env: "essai", Terms: "https://acme.exemple.test/c.pdf", Contact: "cert@exemple.test"}
+	reg := Registration{Env: "staging", Terms: "https://acme.exemple.test/c.pdf", Contact: "cert@exemple.test"}
 	a, id, err := c.Register(ctx, caller, reg)
 	if err != nil || id != command || !a.Registered || a.Terms != reg.Terms {
 		t.Fatalf("%+v, %q, %v", a, id, err)
@@ -98,12 +98,12 @@ func TestAccount(t *testing.T) {
 		t.Errorf("corps : %s", f.bodies[last])
 	}
 	// An id that is not the agent's is not kept; an account the agent says not registered is no answer.
-	f.set(withCommand("x;y", replyJSON(t, 200, acme.AccountAnswer{Env: "essai"})))
+	f.set(withCommand("x;y", replyJSON(t, 200, acme.AccountAnswer{Env: "staging"})))
 	if _, id, err := c.Register(ctx, caller, reg); id != "" || ReasonOf(err) != ReasonAnswer {
 		t.Errorf("non enregistré : %q, %v", id, err)
 	}
 	// The terms changed: the agent's refusal gives those of the moment.
-	f.set(withCommand(command, replyJSON(t, 409, map[string]string{"raison": "conditions", "message": "elles ont changé",
+	f.set(withCommand(command, replyJSON(t, 409, map[string]string{"raison": "terms", "message": "elles ont changé",
 		"conditions": "https://acme.exemple.test/c2.pdf"})))
 	_, id, err = c.Register(ctx, caller, reg)
 	var e *Error
@@ -114,13 +114,13 @@ func TestAccount(t *testing.T) {
 	for _, bad := range []string{"http://acme.exemple.test/c2.pdf", "https:///c", "https://a b/c", "https://u@acme.exemple.test/",
 		"https://acme.exemple.test/\x07", "https://acme.exemple.test/\"onclick", "data:text/html,x",
 		"https://acme.exemple.test/" + strings.Repeat("a", 3000)} {
-		f.set(replyJSON(t, 409, map[string]string{"raison": "conditions", "message": "m", "conditions": bad}))
+		f.set(replyJSON(t, 409, map[string]string{"raison": "terms", "message": "m", "conditions": bad}))
 		if _, _, err := c.Register(ctx, caller, reg); !errors.As(err, &e) || e.Terms != "" {
 			t.Errorf("conditions %q gardées", bad)
 		}
 	}
 	// The terms go with their reason only.
-	f.set(replyJSON(t, 409, map[string]string{"raison": "occupe", "message": "m", "conditions": "https://acme.exemple.test/c"}))
+	f.set(replyJSON(t, 409, map[string]string{"raison": "busy", "message": "m", "conditions": "https://acme.exemple.test/c"}))
 	if _, _, err := c.Register(ctx, caller, reg); !errors.As(err, &e) || e.Terms != "" {
 		t.Errorf("conditions gardées hors de leur raison : %#v", err)
 	}
@@ -150,7 +150,7 @@ func TestControls(t *testing.T) {
 		t.Errorf("montré : %+v", s)
 	}
 	// A summary for another environment, or without an id the agent makes, is no answer.
-	f.set(replyJSON(t, 200, agentSummary("essai")))
+	f.set(replyJSON(t, 200, agentSummary("staging")))
 	if _, _, err := c.Controls(ctx, caller, req); ReasonOf(err) != ReasonAnswer {
 		t.Errorf("autre environnement : %v", err)
 	}
@@ -161,7 +161,7 @@ func TestControls(t *testing.T) {
 		t.Errorf("id : %v", err)
 	}
 	// A refusal keeps the agent's id of the request, for the audit.
-	f.set(withCommand(command, replyJSON(t, 409, map[string]string{"raison": "compte", "message": "aucun compte"})))
+	f.set(withCommand(command, replyJSON(t, 409, map[string]string{"raison": "account", "message": "aucun compte"})))
 	if _, id, err := c.Controls(ctx, caller, req); ReasonOf(err) != ReasonNoAccount || id != command {
 		t.Errorf("refus : %q, %v", id, err)
 	}
@@ -196,7 +196,7 @@ func TestBounds(t *testing.T) {
 		case ControlsPath:
 			replyJSON(t, 200, agentSummary("production"))(w, r)
 		case AccountPath:
-			replyJSON(t, 200, acme.AccountAnswer{Env: "essai"})(w, r)
+			replyJSON(t, 200, acme.AccountAnswer{Env: "staging"})(w, r)
 		default:
 			reply(200, "{}")(w, r)
 		}
@@ -209,7 +209,7 @@ func TestBounds(t *testing.T) {
 	if _, err := c.State(ctx, caller); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("lecture : %v", err)
 	}
-	if _, err := c.Account(ctx, caller, "essai"); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := c.Account(ctx, caller, "staging"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("compte : %v", err)
 	}
 	if _, _, err := c.Controls(ctx, caller, ControlsRequest{Env: "production"}); err != nil {
@@ -247,7 +247,7 @@ func TestSameNamesAccount(t *testing.T) {
 		into   any
 	}{
 		{agentSummary("production"), &Summary{}},
-		{acme.AccountAnswer{Env: "essai", Registered: true, Contact: "c", Terms: "t", TermsNow: "n", At: at("2026-11-01T00:00:00Z"),
+		{acme.AccountAnswer{Env: "staging", Registered: true, Contact: "c", Terms: "t", TermsNow: "n", At: at("2026-11-01T00:00:00Z"),
 			By: "b"}, &Account{}},
 	} {
 		raw, err := json.Marshal(tc.answer)
@@ -265,8 +265,8 @@ func TestSameNamesAccount(t *testing.T) {
 		}
 	}
 	// What the console sends, the agent reads.
-	for _, v := range []any{Registration{Env: "essai", Terms: "t", Contact: "c"},
-		ControlsRequest{Env: "essai", Names: []string{"a"}, KeyBits: 2048}} {
+	for _, v := range []any{Registration{Env: "staging", Terms: "t", Contact: "c"},
+		ControlsRequest{Env: "staging", Names: []string{"a"}, KeyBits: 2048}} {
 		raw, _ := json.Marshal(v)
 		var into any = &acme.AccountRequest{}
 		if _, ok := v.(ControlsRequest); ok {
@@ -319,7 +319,7 @@ func TestDemoAccount(t *testing.T) {
 	}
 	s, id, err := d.Controls(ctx, caller, ControlsRequest{Env: EnvTry, Names: []string{"webmail.exemple.test", "www.ailleurs.test",
 		"MAIL.exemple.test"}})
-	if err != nil || s.ID != id || !commandID.MatchString(id) || s.Env != EnvTry || s.KeyBits != 2048 || len(s.Names) != 5 {
+	if err != nil || s.ID != id || !commandID.MatchString(id) || s.Env != EnvTry || s.KeyBits != 2048 || len(s.Names) != 7 {
 		t.Fatalf("contrôles : %+v, %v", s, err)
 	}
 	verdict := map[string]bool{}
@@ -327,7 +327,7 @@ func TestDemoAccount(t *testing.T) {
 		verdict[n.Name] = n.Proposed
 	}
 	if !verdict["mail.exemple.test"] || !verdict["webmail.exemple.test"] || !verdict["autodiscover.exemple.test"] ||
-		verdict["autodiscover.filiale.test"] || verdict["www.ailleurs.test"] || len(verdict) != 5 {
+		!verdict["autoconfig.exemple.test"] || verdict["autodiscover.filiale.test"] || verdict["autoconfig.filiale.test"] || verdict["www.ailleurs.test"] || len(verdict) != 7 {
 		t.Errorf("verdicts : %v", verdict)
 	}
 	if !s.NextWindow.After(at("2026-11-30T12:00:00Z")) || s.Installed == nil || s.Installed.Deployed == nil ||

@@ -51,27 +51,27 @@ func TestCertificates(t *testing.T) {
 		t.Errorf("sans précédent : %+v, %v", cs, err)
 	}
 	for name, body := range map[string]string{
-		"sans la liste":       `{"autosigne":{"noms":["mail.exemple.test"]}}`,
-		"liste nulle":         `{"precedents":null,"autosigne":{"noms":["mail.exemple.test"]}}`,
-		"noms et message":     `{"precedents":[],"autosigne":{"noms":["mail.exemple.test"],"message":"m"}}`,
+		"sans la liste":       `{"autosigne":{"names":["mail.exemple.test"]}}`,
+		"liste nulle":         `{"precedents":null,"autosigne":{"names":["mail.exemple.test"]}}`,
+		"noms et message":     `{"precedents":[],"autosigne":{"names":["mail.exemple.test"],"message":"m"}}`,
 		"ni noms ni message":  `{"precedents":[],"autosigne":{}}`,
 		"pas un objet":        `[]`,
-		"auto-signé sans nom": `{"precedents":[],"autosigne":{"noms":[]}}`,
+		"auto-signé sans nom": `{"precedents":[],"autosigne":{"names":[]}}`,
 	} {
 		f.set(reply(http.StatusOK, body))
 		if _, err := c.Certificates(ctx, caller); ReasonOf(err) != ReasonAnswer {
 			t.Errorf("%s : %v", name, err)
 		}
 	}
-	f.set(replyJSON(t, http.StatusConflict, map[string]string{"raison": "occupe", "message": "occupé"}))
+	f.set(replyJSON(t, http.StatusConflict, map[string]string{"raison": "busy", "message": "occupé"}))
 	if _, err := c.Certificates(ctx, caller); ReasonOf(err) != ReasonBusy {
 		t.Errorf("occupé : %v", err)
 	}
-	f.set(replyJSON(t, http.StatusBadGateway, map[string]string{"raison": "gestes", "message": "etat : délai"}))
+	f.set(replyJSON(t, http.StatusBadGateway, map[string]string{"raison": "actions", "message": "etat : délai"}))
 	if _, err := c.Certificates(ctx, caller); ReasonOf(err) != ReasonGestures {
 		t.Errorf("geste en échec : %v", err)
 	}
-	// The gesture etat has its bound, longer than a reading's.
+	// The gesture state has its bound, longer than a reading's.
 	if c.certificates < c.read+25*time.Second {
 		t.Errorf("borne : %v, lecture %v", c.certificates, c.read)
 	}
@@ -95,9 +95,9 @@ func TestPutWithdraw(t *testing.T) {
 		req  PutRequest
 		body string
 	}{
-		{PutRequest{To: ToPrevious, Fingerprint: fp}, `{"vers":"precedent","empreinte":"` + fp + `"}`},
-		{PutRequest{To: ToSelf, Days: 365, KeyBits: 2048}, `{"vers":"auto-signe","jours":365,"taille":2048}`},
-		{PutRequest{To: ToSelf}, `{"vers":"auto-signe"}`},
+		{PutRequest{To: ToPrevious, Fingerprint: fp}, `{"to":"previous","fingerprint":"` + fp + `"}`},
+		{PutRequest{To: ToSelf, Days: 365, KeyBits: 2048}, `{"to":"self-signed","days":365,"key_bits":2048}`},
+		{PutRequest{To: ToSelf}, `{"to":"self-signed"}`},
 	} {
 		f.set(withCommand(command, replyJSON(t, http.StatusAccepted, agentOperation(ActionWithdraw))))
 		op, id, err := c.Put(ctx, caller, ActionWithdraw, tc.req)
@@ -141,7 +141,7 @@ func TestPutWithdraw(t *testing.T) {
 	}
 }
 
-// The gesture revenir takes a previous set valid seven days more, to the second.
+// The gesture revert takes a previous set valid seven days more, to the second.
 func TestRevertible(t *testing.T) {
 	now := at("2026-11-30T12:00:00Z")
 	for end, want := range map[time.Time]bool{
@@ -265,7 +265,7 @@ func TestDemoWithdraw(t *testing.T) {
 	if r := st.Restart; r == nil || r.Cert != self.Fingerprint || !r.Expires.Equal(le.NotAfter) {
 		t.Errorf("redémarrage : %+v", st.Restart)
 	}
-	want := []string{"demande", "etat", "avant", "retrait", "attente", "rechargement", "verification", "fin"}
+	want := []string{"request", "state", "before", "withdrawal", "pending", "reload", "verification", "end"}
 	if got := demoSteps(t, ctx, d, id, self.Fingerprint); !slices.Equal(got, want) {
 		t.Errorf("lignes : %v", got)
 	}
@@ -291,7 +291,7 @@ func TestDemoWithdraw(t *testing.T) {
 	if got := demoSteps(t, ctx, d, id, le.Fingerprint); !slices.Equal(got, want) {
 		t.Errorf("lignes : %v", got)
 	}
-	if got := demoDetail(t, ctx, d, id, "retrait"); got != "le précédent est remis en service ; aucun jeu en service à garder "+
+	if got := demoDetail(t, ctx, d, id, "withdrawal"); got != "le précédent est remis en service ; aucun jeu en service à garder "+
 		"comme précédent" {
 		t.Errorf("retrait : %q", got)
 	}
@@ -321,7 +321,7 @@ func TestDemoWithdraw(t *testing.T) {
 		d.deployed.Fingerprint != other.Fingerprint || d.previous.Fingerprint != le.Fingerprint {
 		t.Errorf("revenu d'un jeu commercial : %+v, précédent %+v", st.Operation, d.previous)
 	}
-	if got := demoDetail(t, ctx, d, id, "retrait"); got != "le précédent est remis en service ; le jeu qu'il remplace est "+
+	if got := demoDetail(t, ctx, d, id, "withdrawal"); got != "le précédent est remis en service ; le jeu qu'il remplace est "+
 		"gardé comme précédent : "+le.Fingerprint {
 		t.Errorf("retrait : %q", got)
 	}
@@ -350,8 +350,8 @@ func demoSteps(t *testing.T, ctx context.Context, d *Demo, command, fp string) [
 			continue
 		}
 		steps = append(steps, e.Step)
-		from = from || e.Step == "retrait"
-		if e.Step == "demande" && len(e.Names) != 0 || e.Step == "etat" && e.Cert != "" || from && e.Cert != fp {
+		from = from || e.Step == "withdrawal"
+		if e.Step == "request" && len(e.Names) != 0 || e.Step == "state" && e.Cert != "" || from && e.Cert != fp {
 			t.Errorf("ligne %s : noms %v, certificat %q", e.Step, e.Names, e.Cert)
 		}
 	}

@@ -341,6 +341,21 @@ func (f *fakeCore) refuses(name string, args map[string]any) (typ, text string) 
 			return "overQuota", "the user's uploads waiting for a message are over what it may keep"
 		}
 	}
+	if name == "CalendarEvent/export" {
+		cal, hasCal := args["calendarId"].(string)
+		if hasCal == (args["ids"] != nil) {
+			return "invalidArguments", "exactly one of calendarId and ids is given"
+		}
+		if hasCal && !slices.ContainsFunc(f.Calendars, func(c map[string]any) bool { return c["id"] == cal }) {
+			return "invalidArguments", "calendarId names no calendar the user reads"
+		}
+		if f.ExportTooLarge {
+			return "requestTooLarge", ""
+		}
+		if f.ExportFull && len(f.eventsOfCalendar(cal)) > 0 {
+			return "overQuota", "the user's uploads waiting for a message are over what it may keep"
+		}
+	}
 	if name == "ContactCard/set" {
 		if n := len(jobj(args["create"])) + len(jobj(args["update"])) + len(strs(args["destroy"])); n > f.maxSet() {
 			return "requestTooLarge", ""

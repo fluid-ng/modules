@@ -1,6 +1,9 @@
 {{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
 {{/* ---------- Servers: the list ---------- */}}
 
+{{/* The point of a server: the state of its services, in words beside it. The shape changes with the colour: a disc, a ring, a triangle. */}}
+{{define "point"}}<span class="etat"{{with .Detail}} title="{{.}}"{{end}}><span class="point {{.State}}" aria-hidden="true"></span>{{.Text}}{{with .Detail}}<span class="masque"> ({{.}})</span>{{end}}</span>{{end}}
+
 {{define "serveurs"}}{{template "debut" .}}{{$v := .Data}}
 <div class="entete"><h1>{{$.L.T "Servers"}}</h1></div>
 {{if and $v.Servers (not $v.Known)}}<div class="message avert">{{$.L.T "The console does not know which server it talks to (-zimbra-name): it protects mailbox, ldap and proxy on all the servers."}}</div>{{end}}
@@ -10,7 +13,7 @@
     <thead><tr><th>{{$.L.T "Server"}}</th><th>{{$.L.T "Enabled services"}}</th></tr></thead>
     <tbody>
     {{range $v.Servers}}<tr>
-      <td><a href="{{p "/serveurs/"}}{{seg .Name}}">{{.Name}}</a>{{if .Own}} <span class="etiquette admin">{{$.L.T "the console talks to it"}}</span>{{end}}{{with .Attrs.Get "description"}}<br><span class="sous">{{.}}</span>{{end}}</td>
+      <td><a href="{{p "/serveurs/"}}{{seg .Name}}">{{.Name}}</a> {{template "point" .Point}}{{with .Attrs.Get "description"}}<br><span class="sous">{{.}}</span>{{end}}</td>
       <td>{{range $i, $x := .Services}}{{if $i}}, {{end}}{{$x}}{{end}}</td>
     </tr>{{end}}
     </tbody>
@@ -25,10 +28,11 @@
 <div class="fil"><a href="{{p "/serveurs"}}">{{$.L.T "Servers"}}</a></div>
 <div class="entete">
   <h1>{{$sv.Name}}</h1>
-  {{if and $v.Own $v.Known}}<span class="etiquette admin">{{$.L.T "the console talks to it"}}</span>{{end}}
+  {{template "point" $v.Point}}
   <div class="actions"><a class="bouton" href="{{p "/services"}}">{{$.L.T "Status of the services"}}</a></div>
 </div>
-{{if not $v.Known}}<div class="message avert">{{$.L.T "The console does not know which server it talks to (-zimbra-name): it protects mailbox, ldap and proxy on all the servers."}}</div>{{end}}
+{{with $v.Point.Detail}}<p class="sous" aria-hidden="true">{{.}}</p>
+{{end}}{{if not $v.Known}}<div class="message avert">{{$.L.T "The console does not know which server it talks to (-zimbra-name): it protects mailbox, ldap and proxy on all the servers."}}</div>{{end}}
 <p class="sous">{{$.L.T "Each setting is the server's own, or inherited from the global configuration. The console restarts nothing: depending on the setting, Zimbra applies it at once, zmconfigd within one or two minutes, or at the restart of the service shown."}}</p>
 <div class="pile">
 <div class="pile">
@@ -155,20 +159,25 @@
 
 {{/* ---------- The certificates, read only ---------- */}}
 
-{{define "certificats"}}{{template "debut" .}}{{$v := .Data}}
+{{define "certificats"}}{{template "debut" .}}{{template "certificates-list" .}}
+{{template "fin" .}}{{end}}
+
+{{define "certificates-list"}}{{$v := .Data}}
+<div id="certificates-list"{{if $v.Pending}} hx-get="{{p "/certificats/lecture"}}" hx-trigger="load" hx-swap="outerHTML"{{end}}>
 <div class="entete">
   <h1>{{$.L.T "Certificates"}}</h1>
   {{if $v.Expired}}<span class="etiquette closed">{{$.L.Nf $v.Expired "%d expired" "%d expired|plural"}}</span>{{end}}
   {{if $v.Soon}}<span class="etiquette locked">{{$.L.Nf $v.Soon "%d expires within 20 days" "%d expire within 20 days"}}</span>{{end}}
-  {{if and $v.Servers (not $v.Expired) (not $v.Soon)}}<span class="etiquette actif">{{$.L.T "all valid"}}</span>{{end}}
+  {{if and $v.Servers (not $v.Pending) (not $v.Expired) (not $v.Soon)}}<span class="etiquette actif">{{$.L.T "all valid"}}</span>{{end}}
 </div>
-<p class="sous">{{$.L.T "The certificates in service on each server, as zmcertmgr reads them there (GetCertRequest). The chain is not shown: Zimbra's API does not return it, only the certificate's issuer is. A commercial certificate is deployed on the server the console talks to, and the Let's Encrypt one is obtained there, by the agent that runs there."}}</p>
+<p class="sous">{{$.L.T "The certificates in service on each server, as zmcertmgr reads them there (GetCertRequest). The chain is not shown: Zimbra's API does not return it, only the certificate's issuer is."}}{{if $v.Servers}}{{if not $v.Here.Name}} {{$.L.T "The console does not know which server it talks to (-zimbra-name): it deploys no certificate anywhere."}}{{else if $v.Here.Others}} {{$.L.Tf "This console deploys certificates only on %s: for another server, use the console of that server." $v.Here.Name}}{{end}}{{end}}</p>
 <div class="pile">
 {{range $v.Servers}}
 <div class="carte">
   <h2>{{.Name}}</h2>
   {{if .Own}}<div class="boutons"><a class="bouton" href="{{p "/certificats/"}}{{seg .Name}}/commercial">{{$.L.T "Commercial certificate"}}</a>{{if $v.ACME}}<a class="bouton" href="{{p "/certificats/"}}{{seg .Name}}/letsencrypt">Let's Encrypt</a>{{end}}</div>{{end}}
-  {{with .Error}}<p class="vide">{{.Message}}</p>{{else}}{{if .Certs}}
+  {{if .Reading}}<p class="vide" role="status">{{$.L.T "Reading the certificates…"}}</p>
+  <noscript>{{template "certificate-wait-link" (printf "%s?wait=1" (p "/certificats"))}}</noscript>{{else}}{{with .Error}}<p class="vide">{{.Message}}</p>{{else}}{{if .Certs}}
   <table class="droits empile">
     <thead><tr><th>{{$.L.T "Service"}}</th><th>{{$.L.T "Names"}}</th><th class="masquable">{{$.L.T "Issuer"}}</th><th>{{$.L.T "Expiry"}}</th></tr></thead>
     <tbody>
@@ -180,9 +189,9 @@
     </tr>{{end}}
     </tbody>
   </table>
-  {{else}}<p class="vide">{{$.L.T "No certificate read on this server."}}</p>{{end}}{{end}}
+  {{else}}<p class="vide">{{$.L.T "No certificate read on this server."}}</p>{{end}}{{end}}{{end}}
   <p class="aide">{{$.L.T "zmcertmgr also deploys a certificate for imapd, the IMAP service apart from mailboxd, even where it does not run; Zimbra does not read it through its API (GetCertRequest reads only ldap, mailboxd, mta and proxy):"}} <code>zmcertmgr viewdeployedcrt imapd</code> {{$.L.T "shows it on the server."}}{{if .Imapd}} {{$.L.T "This server runs imapd: this is the certificate of its IMAP."}}{{end}}</p>
 </div>
 {{else}}<div class="carte"><p class="vide">{{$.L.T "No server visible with your rights: listServer is needed."}}</p></div>{{end}}
 </div>
-{{template "fin" .}}{{end}}
+</div>{{end}}

@@ -1,6 +1,6 @@
 {
   "paquet": "fluid-ng-2fa",
-  "version": "0.9.5.5",
+  "version": "0.9.5.6",
   "revision": "fluidng1",
   "date_vide": 1796940675,
   "depot": "https://github.com/maldua-suite/zimbra-maldua-2fa",
@@ -46,11 +46,11 @@
     "zimbrastore.jar": "513b57915c5ce93bdc911f3ea68987bebe99509dc07b6ec6d1a1d674d33f4445"
   },
   "coeur_minimal": "10.1.21.1795663800~",
-  "sha256_jar": "1d1cb5af355197f469442fb7d5b49259c1b07d137c3dd119d5d84fdfae190b22",
+  "sha256_jar": "9dc155331f3bdb4d577cac62b774bc0a20035a19350e34745278b273eb6941a2",
   "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
   "veille": {
     "amont": "https://github.com/maldua-suite/zimbra-maldua-2fa (tags v*)",
-    "protocole": "AccountService et AdminService de zm-mailbox : EnableTwoFactorAuth, GetScratchCodes, CreateAppSpecificPassword…",
-    "jdk": "Temurin 17 (eclipse-temurin), même version majeure que l'OpenJDK de zimbra-openjdk"
+    "protocole": "AccountService and AdminService of zm-mailbox: EnableTwoFactorAuth, GetScratchCodes, CreateAppSpecificPassword…",
+    "jdk": "Temurin 17 (eclipse-temurin), same major version as the OpenJDK of zimbra-openjdk"
   }
 }

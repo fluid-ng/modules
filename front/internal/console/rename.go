@@ -23,7 +23,7 @@ func (s *Server) renameAccount(w http.ResponseWriter, r *http.Request, se *sessi
 	ctx := r.Context()
 	a, err := s.dir.Account(ctx, r.PathValue("compte"))
 	if err != nil {
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	lg := lang(r)

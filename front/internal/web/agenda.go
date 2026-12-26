@@ -255,7 +255,8 @@ func (s *Server) calendar(w http.ResponseWriter, r *http.Request) {
 	v := &CalendarView{View: s.view(w, r), Mode: mode, Date: d, WeekNumbers: prefs.WeekNumbers}
 	v.Module, v.Folder = "agenda", mail.Folder{ID: "agenda", Name: lang(r).T("Calendar")}
 	if n := r.URL.Query().Get("importes"); n != "" {
-		v.Done = importDone(lang(r), wholeOf(n), wholeOf(r.URL.Query().Get("sur")))
+		q := r.URL.Query()
+		v.Done = importDone(lang(r), mail.CalendarImport{Taken: wholeOf(n), Total: wholeOf(q.Get("sur")), Existing: wholeOf(q.Get("existants")), Refused: wholeOf(q.Get("refuses"))})
 	} else {
 		v.Done = lang(r).T(messagesCalendar[r.URL.Query().Get("ok")])
 	}
@@ -375,7 +376,7 @@ type CardView struct {
 	Query      string
 	Editable   bool
 	CanRespond bool
-	Taggable   bool // labels are set by whoever writes in the calendar, organizer or not
+	Taggable   bool // labels are set by whoever writes in the calendar, organizer or not, or may write their own values there (mail.TagRight)
 	Occurrence string
 	// The composer opened about it: to the organizer, to all (rdv_ecrire.go); empty when no one.
 	WriteOrganizer, WriteAll string
@@ -478,7 +479,7 @@ func (s *Server) viewCard(r *http.Request, e *mail.Event) CardView {
 	e.CalendarID = id
 	v := CardView{Ev: *e, Calendar: f, When: whenEvent(lang(r), *e, s.store.Timezone(r.Context())), Query: r.URL.RawQuery,
 		Editable: known && f.Writable() && (e.Organizer || e.OrganizerEmail == ""), CanRespond: e.Invite() && known && !f.Share, Occurrence: e.Occurrence,
-		Taggable: known && f.Writable()}
+		Taggable: known && (f.Writable() || strings.Contains(f.Rights, mail.TagRight))}
 	v.WriteOrganizer, v.WriteAll = s.writeLinks(*e, s.account(r))
 	v.Forward = shown && s.forwardOffered(r.Context(), f, known, *e)
 	v.Propose = proposable(f, known, *e)

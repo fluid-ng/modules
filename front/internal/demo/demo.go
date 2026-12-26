@@ -34,34 +34,36 @@ type Store struct {
 	personas        []mail.Persona
 	signatures      []mail.Signature
 	absence         mail.Absence
-	absenceOff      bool                     // the class of service no longer offers the automatic reply
-	absenceNoRemind bool                     // zimbraPrefOutOfOfficeStatusAlertOnLogin=FALSE
-	composeText     bool                     // new messages in plain text
-	noReminder      bool                     // the reminder of a forgotten attachment is off
-	orders          map[string]mail.Order    // the order of a folder's list, when one is kept
-	markRead        int                      // seconds before an opened conversation is read (-1 never)
-	calendarPrefs   *mail.CalendarPrefs      // nil: the front's defaults
-	blocked         []string                 // senders whose mail goes to the junk
-	allowed         []string                 // senders whose mail never does
-	forwarding      []string                 // where incoming mail is forwarded
-	forwardingOff   bool                     // the class of service no longer offers forwarding
-	otherClients    mail.ExternalAccess      // POP and IMAP, as a new account has them
-	popOff          bool                     // the class of service does not offer POP
-	delegates       []mail.Delegate          // who may send for the account (delegues.go)
-	forwarded       []Forwarded              // invitations forwarded (ForwardEvent)
-	rights          []mail.ACE               // who may see the free/busy times and invite (WriteRights)
-	noAutoAdd       bool                     // invitations are not added by themselves (invitations.go)
-	deniedReply     bool                     // a refusal goes to who may not invite
-	deniedTargets   string                   // whom it may go to, as the administrator chose
-	forwardInvites  []string                 // where invitations are copied
-	client          string                   // the webmail chosen after login (client_choix.go)
-	front           mail.FrontPrefs          // the front's own settings (reglages_front.go)
-	proposals       []Proposed               // times proposed to organizers (ProposeTime)
-	resent          []Forwarded              // invitations sent again (ResendInvitation)
-	noLocalCopy     bool                     // and not kept here
-	redirected      []Redirection            // the messages sent again, for the tests
-	attached        map[string]mail.Message  // the messages attached to others, by carrier and part (joint.go)
-	absenceEvent    string                   // the appointment that blocks the calendar during an absence
+	absenceOff      bool                    // the class of service no longer offers the automatic reply
+	absenceNoRemind bool                    // zimbraPrefOutOfOfficeStatusAlertOnLogin=FALSE
+	composeText     bool                    // new messages in plain text
+	noReminder      bool                    // the reminder of a forgotten attachment is off
+	orders          map[string]mail.Order   // the order of a folder's list, when one is kept
+	markRead        int                     // seconds before an opened conversation is read (-1 never)
+	calendarPrefs   *mail.CalendarPrefs     // nil: the front's defaults
+	blocked         []string                // senders whose mail goes to the junk
+	allowed         []string                // senders whose mail never does
+	forwarding      []string                // where incoming mail is forwarded
+	forwardingOff   bool                    // the class of service no longer offers forwarding
+	otherClients    mail.ExternalAccess     // POP and IMAP, as a new account has them
+	popOff          bool                    // the class of service does not offer POP
+	delegates       []mail.Delegate         // who may send for the account (delegues.go)
+	forwarded       []Forwarded             // invitations forwarded (ForwardEvent)
+	rights          []mail.ACE              // who may see the free/busy times and invite (WriteRights)
+	noAutoAdd       bool                    // invitations are not added by themselves (invitations.go)
+	deniedReply     bool                    // a refusal goes to who may not invite
+	deniedTargets   string                  // whom it may go to, as the administrator chose
+	forwardInvites  []string                // where invitations are copied
+	client          string                  // the webmail chosen after login (client_choix.go)
+	front           mail.FrontPrefs         // the front's own settings (reglages_front.go)
+	proposals       []Proposed              // times proposed to organizers (ProposeTime)
+	resent          []Forwarded             // invitations sent again (ResendInvitation)
+	noLocalCopy     bool                    // and not kept here
+	redirected      []Redirection           // the messages sent again, for the tests
+	attached        map[string]mail.Message // the messages attached to others, by carrier and part (joint.go)
+	absenceEvent    string                  // the appointment that blocks the calendar during an absence
+	clockBase       time.Time               // the date the demo was given (New), and when it was given: its clock runs on from there
+	clockStart      time.Time
 	byMessage       bool                     // the list shows messages one by one
 	afterDelete     string                   // what opens after a deletion
 	noCopyToSent    bool                     // zimbraPrefSaveToSent off
@@ -282,7 +284,7 @@ func New(now time.Time) *Store {
 	received := receivedDemo()
 	m = append(m, noticeShareDemo(now, &received[3]))
 	normalize(m)
-	return &Store{convs: m, events: evs, loc: now.Location(), next: 1000, Rules_: rulesDemo(), otherClients: mail.ExternalAccess{Pop: true, Imap: true},
+	return &Store{convs: m, events: evs, loc: now.Location(), clockBase: now, clockStart: time.Now(), next: 1000, Rules_: rulesDemo(), otherClients: mail.ExternalAccess{Pop: true, Imap: true},
 		attached:        attached,
 		receipts:        mail.ReceiptPolicy{Enabled: true, Send: mail.ReceiptsAsk},
 		contactPrefs:    mail.ContactPrefs{Gal: true}, // the server's default (zimbra-attrs.xml)
@@ -635,7 +637,7 @@ func (s *Store) OfferAbsence(offered bool) {
 func (s *Store) WriteAbsence(ctx context.Context, a mail.Absence) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if i := s.indexEv(s.absenceEvent); s.absenceEvent != "" && i >= 0 && (s.absence.To.IsZero() || !s.absence.Ends().Before(time.Now())) {
+	if i := s.indexEv(s.absenceEvent); s.absenceEvent != "" && i >= 0 && (s.absence.To.IsZero() || !s.absence.Ends().Before(s.clock())) {
 		s.events = slices.Delete(s.events, i, i+1)
 		s.absenceEvent = ""
 	}
@@ -1654,3 +1656,6 @@ func recipientsOf(f mail.Thread) string {
 	}
 	return mail.Fold(b.String())
 }
+
+// clock is the demo's date: the one New was given, running on from then. A test that gives a date lives in it, whatever the day it runs.
+func (s *Store) clock() time.Time { return s.clockBase.Add(time.Since(s.clockStart)) }

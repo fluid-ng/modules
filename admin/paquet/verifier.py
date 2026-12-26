@@ -20,7 +20,7 @@ Checks:
   exact: no extra directive or script;
 - the log tool has the -acme form of each verb, towards the agent's log, group and unit;
 - health check of the console and of the agent, each under the user of its service;
-- HTTP-01 challenge route, exact: GET only, to defi.sock, without the client address; installed under two
+- HTTP-01 challenge route, exact: GET only, to challenge.sock, without the client address; installed under two
   names, ports 80 and 443, after the check of the proxy include points (§ 3.4);
 - acme.conf template: the two Let's Encrypt directories, nothing else active, installed only if it is
   missing;
@@ -30,8 +30,8 @@ Checks:
   connection at a time; services under zimbra with the Perl paths; nothing outside their option list,
   the whole operations sandbox, and for renewal KillMode=process without any namespace or
   NoNewPrivileges (docs/admin/certificats.md, § 3.3 and § 9);
-- units of the Let's Encrypt agent: console.sock at fluid-ng-acme:fluid-ng-admin, defi.sock at
-  fluid-ng-acme:zimbra and named defi, in 0660; service under fluid-ng-acme, nothing outside its
+- units of the Let's Encrypt agent: console.sock at fluid-ng-acme:fluid-ng-admin, challenge.sock at
+  fluid-ng-acme:zimbra and named challenge, in 0660; service under fluid-ng-acme, nothing outside its
   option list, the console's sandbox except what the agent reaches, and its one state directory
   (§ 3.2 and § 9).
 """
@@ -51,7 +51,7 @@ PREFIXES_ADMIS = ("usr/lib/fluid-ng-admin/", "usr/sbin/fluid-ng-admin-config", "
 BINAIRE = "usr/lib/fluid-ng-admin/fluid-ng-admin"
 # Each binary and the key of its sum in source.json.
 BINAIRES = {BINAIRE: "sha256_binaire", "usr/lib/fluid-ng-admin/fluid-ng-admin-acme": "sha256_acme",
-            "usr/lib/fluid-ng-admin/fluid-ng-admin-acme-gestes": "sha256_acme_gestes"}
+            "usr/lib/fluid-ng-admin/fluid-ng-admin-acme-actions": "sha256_acme_actions"}
 CONFIG = "usr/sbin/fluid-ng-admin-config"
 JOURNAL_OUTIL = "usr/lib/fluid-ng-admin/fluid-ng-admin-journal"
 ROTATION = "usr/lib/fluid-ng-admin/logrotate.in"
@@ -59,8 +59,8 @@ UNITE = "usr/lib/systemd/system/fluid-ng-admin.service"
 UNITE_SOCKET = "usr/lib/systemd/system/fluid-ng-admin.socket"
 SOCKET = "/run/fluid-ng-admin/admin.sock"
 ROUTE = "usr/lib/fluid-ng-admin/fluid-ng-admin.admin.conf"
-ROUTE_DEFI = "usr/lib/fluid-ng-admin/fluid-ng-admin-acme.defi.conf"
-DEFI_SOCKET = "/run/fluid-ng-admin-acme/defi.sock"
+ROUTE_DEFI = "usr/lib/fluid-ng-admin/fluid-ng-admin-acme.challenge.conf"
+DEFI_SOCKET = "/run/fluid-ng-admin-acme/challenge.sock"
 ACME_CONF = "usr/lib/fluid-ng-admin/acme.conf"
 JOURNAL = "/var/log/fluid-ng/admin/audit.jsonl"
 JOURNAL_ACME = "/var/log/fluid-ng/admin-acme/acme.jsonl"
@@ -82,8 +82,8 @@ PERL = "/opt/zimbra/common/lib/perl5/x86_64-linux-gnu-thread-multi:/opt/zimbra/c
 # with its value. An option outside the list is an anomaly: the sandbox of the renewal must gain
 # nothing, that of the operations lose nothing, and sudo breaks under any option that sets NoNewPrivileges.
 ACME_SOCKETS = {
-    "usr/lib/systemd/system/fluid-ng-admin-acme-gestes.socket": "/run/fluid-ng-admin-acme-gestes/gestes.sock",
-    "usr/lib/systemd/system/fluid-ng-admin-acme-relance.socket": "/run/fluid-ng-admin-acme-gestes/relance.sock",
+    "usr/lib/systemd/system/fluid-ng-admin-acme-actions.socket": "/run/fluid-ng-admin-acme-actions/actions.sock",
+    "usr/lib/systemd/system/fluid-ng-admin-acme-renewal.socket": "/run/fluid-ng-admin-acme-actions/renewal.sock",
 }
 ACME_SERVICE_COMMUN = {
     "Unit": [("Description", None), ("ConditionPathExists", None), ("CollectMode", "inactive-or-failed")],
@@ -92,12 +92,12 @@ ACME_SERVICE_COMMUN = {
                 ("Environment", f"PERL5LIB={PERL}"), ("UMask", "0027"), ("TimeoutStopSec", None), ("RuntimeMaxSec", None)],
 }
 ACME_SERVICES = {
-    "usr/lib/systemd/system/fluid-ng-admin-acme-gestes@.service": [
-        ("ExecStart", "/usr/lib/fluid-ng-admin/fluid-ng-admin-acme-gestes -set actions"),
+    "usr/lib/systemd/system/fluid-ng-admin-acme-actions@.service": [
+        ("ExecStart", "/usr/lib/fluid-ng-admin/fluid-ng-admin-acme-actions -set actions"),
         ("StateDirectory", "fluid-ng-admin-acme-gestes"), ("StateDirectoryMode", "0700"),
         ("ProtectHome", "yes"), ("PrivateTmp", "yes"), ("ProtectControlGroups", "yes"), ("PrivateIPC", "yes")],
-    "usr/lib/systemd/system/fluid-ng-admin-acme-relance@.service": [
-        ("ExecStart", "/usr/lib/fluid-ng-admin/fluid-ng-admin-acme-gestes -set renewal"), ("KillMode", "process")],
+    "usr/lib/systemd/system/fluid-ng-admin-acme-renewal@.service": [
+        ("ExecStart", "/usr/lib/fluid-ng-admin/fluid-ng-admin-acme-actions -set renewal"), ("KillMode", "process")],
 }
 # The Let's Encrypt agent (§ 3.2): its two sockets and its service, each option with its value. It
 # reaches Let's Encrypt, the DNS and the addresses of the server name: neither IPAddressAllow nor IPAddressDeny=any,
@@ -106,16 +106,16 @@ AGENT = "usr/lib/systemd/system/fluid-ng-admin-acme.service"
 AGENT_SOCKETS = {
     "usr/lib/systemd/system/fluid-ng-admin-acme.socket": [
         ("ListenStream", "/run/fluid-ng-admin-acme/console.sock"), ("SocketGroup", "fluid-ng-admin")],
-    "usr/lib/systemd/system/fluid-ng-admin-acme-defi.socket": [
-        ("ListenStream", "/run/fluid-ng-admin-acme/defi.sock"), ("FileDescriptorName", "defi"), ("SocketGroup", "zimbra")],
+    "usr/lib/systemd/system/fluid-ng-admin-acme-challenge.socket": [
+        ("ListenStream", "/run/fluid-ng-admin-acme/challenge.sock"), ("FileDescriptorName", "challenge"), ("SocketGroup", "zimbra")],
 }
 AGENT_SOCKET_COMMUN = [("Service", "fluid-ng-admin-acme.service"), ("SocketUser", "fluid-ng-acme"), ("SocketMode", "0660"),
                        ("DirectoryMode", "0755"), ("RemoveOnStop", "yes")]
 AGENT_SERVICE = {
-    "Unit": [("Description", None), ("Requires", "fluid-ng-admin-acme.socket fluid-ng-admin-acme-defi.socket"),
-             ("After", "fluid-ng-admin-acme.socket fluid-ng-admin-acme-defi.socket network-online.target"),
+    "Unit": [("Description", None), ("Requires", "fluid-ng-admin-acme.socket fluid-ng-admin-acme-challenge.socket"),
+             ("After", "fluid-ng-admin-acme.socket fluid-ng-admin-acme-challenge.socket network-online.target"),
              ("Wants", "network-online.target"), ("ConditionPathExists", "/etc/fluid-ng-admin/fluid-ng-admin.conf")],
-    "Service": [("Type", "simple"), ("Sockets", "fluid-ng-admin-acme.socket fluid-ng-admin-acme-defi.socket"),
+    "Service": [("Type", "simple"), ("Sockets", "fluid-ng-admin-acme.socket fluid-ng-admin-acme-challenge.socket"),
                 ("User", "fluid-ng-acme"), ("Group", "fluid-ng-acme"),
                 ("EnvironmentFile", "/etc/fluid-ng-admin/fluid-ng-admin.conf"),
                 ("ExecStartPre", "+/usr/lib/fluid-ng-admin/fluid-ng-admin-journal preparer-acme"),
@@ -280,8 +280,6 @@ def main():
 
     # Contract: the package activates nothing, only fluid-ng-admin-config install does.
     # The migrator: Pre-Depends, preinst with the items from before, postinst with apres then suite.
-    if "Pre-Depends: fluid-ng-migrer\n" not in ctl["control"] + "\n":
-        erreurs.append("control: Pre-Depends: fluid-ng-migrer expected")
     brut_pre = ctl.get("preinst", "")
     appel = re.search(r"/usr/lib/fluid\-ng/fluid\-ng\-migrer avant fluid-ng-admin((?:\s*\\\n|[^\n])*)", brut_pre)
     elements = sorted(re.findall(r"--(unite|chemin-ajout-seul|chemin|extension|renommer) (\S+)", appel.group(1))) if appel else None
@@ -330,6 +328,30 @@ def main():
     i_apres, i_suite, i_reload = brut_post.find("/usr/lib/fluid-ng/fluid-ng-migrer apres"), brut_post.find("/usr/lib/fluid-ng/fluid-ng-migrer suite"), brut_post.find("daemon-reload")
     if not 0 <= i_apres < i_suite or (i_reload >= 0 and i_reload > i_apres):
         erreurs.append("postinst: apres comes after daemon-reload, and before suite")
+    # The internal renames: the table is the migrator's (Pre-Depends on a version that has it); the preinst notes
+    # before the move of the old names is checked, the postinst takes the old links away after apres, before suite, and
+    # stops the old units after the configuration, without ever failing the installation.
+    if not any(l.startswith("Breaks:") and "fluid-ng-gateway (<< 0.8.0)" in l for l in ctl["control"].splitlines()):
+        erreurs.append("control: Breaks: fluid-ng-gateway (<< 0.8.0) expected (#342: the two go up together)")
+    if "Pre-Depends: fluid-ng-migrer (>= 0.1.3)\n" not in ctl["control"] + "\n":
+        erreurs.append("control: Pre-Depends: fluid-ng-migrer (>= 0.1.3) expected (the version that has interne-*)")
+    if "/usr/lib/fluid-ng/fluid-ng-migrer interne-avant fluid-ng-admin /usr/lib/fluid-ng/noms-internes.tsv\n" not in brut_pre:
+        erreurs.append("preinst: interne-avant fluid-ng-admin /usr/lib/fluid-ng/noms-internes.tsv missing")
+    for attendu in ("/usr/lib/fluid-ng/fluid-ng-migrer interne-apres fluid-ng-admin /usr/lib/fluid-ng/noms-internes.tsv\n",
+                    "/usr/lib/fluid-ng/fluid-ng-migrer interne-fin fluid-ng-admin /usr/lib/fluid-ng/noms-internes.tsv \\\n"):
+        if attendu not in brut_post:
+            erreurs.append(f"postinst: '{attendu.strip()}' missing")
+    i_ia = brut_post.find("/usr/lib/fluid-ng/fluid-ng-migrer interne-apres")
+    # the call (its line goes on with a backslash), not the messages that name the command
+    i_if = brut_post.find("/usr/lib/fluid-ng/fluid-ng-migrer interne-fin fluid-ng-admin /usr/lib/fluid-ng/noms-internes.tsv \\\n")
+    i_ins = brut_post.find("fluid-ng-admin-config install", i_suite)
+    if not 0 <= i_apres < i_ia < i_suite < i_ins < i_if:
+        erreurs.append("postinst: the order apres, interne-apres, suite, the configuration, interne-fin is required")
+    if "|| echo \"fluid-ng-admin: old units not stopped" not in brut_post:
+        erreurs.append("postinst: interne-fin must not fail the installation (|| echo ...)")
+    # interne-fin only follows a configuration that succeeded: a failure sets fin=non, and the call is under [ "$fin" = oui ].
+    if "fin=non" not in brut_post or 'if [ "$fin" = oui ]; then' not in brut_post or brut_post.find("fin=non") > i_if:
+        erreurs.append("postinst: interne-fin must only run after a configuration that succeeded (fin=non on a failure)")
     # An aborted installation or upgrade (abort-install, abort-upgrade) does nothing: the guard is the
     # first command of postrm, before any removal and before the systemd reload.
     postrm_actif = [l.strip() for l in ctl.get("postrm", "").splitlines() if l.strip() and not l.strip().startswith("#")]
@@ -389,9 +411,12 @@ def main():
         if attendu not in lignes_unite:
             erreurs.append(f"unit: '{attendu}' missing")
     # No other write: no state, cache, runtime or logs directory.
-    for interdit in ("StateDirectory", "CacheDirectory", "LogsDirectory", "RuntimeDirectory", "ConfigurationDirectory"):
+    for interdit in ("StateDirectory", "CacheDirectory", "LogsDirectory", "ConfigurationDirectory"):
         if re.search(rf"^{interdit}=", unite, re.M):
             erreurs.append(f"unit: {interdit}= opens one more write")
+    # The one runtime directory: the public key of the signed orders, for the gateway, world-readable and nothing else.
+    if re.findall(r"^RuntimeDirectory=(.*)$", unite, re.M) != ["fluid-ng-admin-keys"] or re.findall(r"^RuntimeDirectoryMode=(.*)$", unite, re.M) != ["0755"]:
+        erreurs.append("unit: exactly RuntimeDirectory=fluid-ng-admin-keys with RuntimeDirectoryMode=0755 expected")
     if len(re.findall(r"^ReadWritePaths=", unite, re.M)) != 1 or len(re.findall(r"^ExecStartPre=", unite, re.M)) != 1:
         erreurs.append("unit: exactly one ReadWritePaths= and one ExecStartPre= expected")
     if len(re.findall(r"^CapabilityBoundingSet=", unite, re.M)) != 1 or re.search(r"^AmbientCapabilities=.", unite, re.M):
@@ -403,7 +428,7 @@ def main():
     debut = re.search(r"^ExecStart=(.*)$", unite, re.M)
     commande = debut.group(1) + " " if debut else ""
     for attendu in ("-listen systemd ", "-proxy unix ", f"-audit {JOURNAL} ", "-zimbra ${ADMIN_ZIMBRA} ",
-                    "-zimbra-name ${ADMIN_ZIMBRA_NOM} ", "-zimbra-ca ${ADMIN_ZIMBRA_CA} ", "-eas unix:/run/fluid-ng-eas/admin.sock ", "-gateway-admin unix:/run/fluid-ng-gateway/admin.sock ", "-require-second-factor=${ADMIN_SECOND_FACTOR} "):
+                    "-zimbra-name ${ADMIN_ZIMBRA_NOM} ", "-zimbra-ca ${ADMIN_ZIMBRA_CA} ", "-eas unix:/run/fluid-ng-eas/admin.sock ", "-gateway-admin unix:/run/fluid-ng-gateway/admin.sock ", "-gateway-keys /run/fluid-ng-admin-keys ", "-require-second-factor=${ADMIN_SECOND_FACTOR} "):
         if attendu not in commande:
             erreurs.append(f"unit: '{attendu.strip()}' missing from ExecStart")
     if "-demo" in commande:
@@ -461,7 +486,7 @@ def main():
         if not any(f.search(c) for f in formes.values()):
             erreurs.append(f"fluid-ng-admin-config: -health outside the user of the service: '{c.strip()}'")
 
-    # The HTTP-01 challenge route (§ 3.4): GET only, to defi.sock, without the client address. Exact.
+    # The HTTP-01 challenge route (§ 3.4): GET only, to challenge.sock, without the client address. Exact.
     defi = [" ".join(l.split()) for l in lignes_actives(texte[ROUTE_DEFI])]
     if defi != ["location ^~ /.well-known/acme-challenge/ {", "limit_except GET { deny all; }",
                 f"proxy_pass http://unix:{DEFI_SOCKET}:;", "proxy_set_header Host $host;",

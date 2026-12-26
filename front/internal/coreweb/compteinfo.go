@@ -16,12 +16,39 @@ func (s *Store) Info(ctx context.Context) (mail.Info, error) {
 		return mail.Info{}, err
 	}
 	var info mail.Info
-	if _, ok := j.Capabilities[capQuota]; !ok {
+	// One request for what the login reads: the quota, the automatic reply for its reminder, and the preferences for the format of a
+	// new message. A capability the account does not offer is not asked: an unknown one would fail the whole request.
+	using, calls := []string{capCore}, []invocation(nil)
+	quotaAt, awayAt, prefsAt := -1, -1, -1
+	if _, ok := j.Capabilities[capQuota]; ok {
+		using, calls, quotaAt = append(using, capQuota), append(calls, call("Quota/get", map[string]any{"accountId": j.mailAccount()}, "q")), len(calls)
+	}
+	if j.offers(capVacation) {
+		using, calls, awayAt = append(using, capVacation), append(calls, j.vacationGet()), len(calls)
+	}
+	if j.offers(capPreferences) {
+		using, calls, prefsAt = append(using, capPreferences), append(calls, j.prefsGet()), len(calls)
+	}
+	if len(calls) == 0 {
 		return info, nil
 	}
-	_, rs, err := s.api(ctx, []string{capCore, capQuota}, call("Quota/get", map[string]any{"accountId": j.mailAccount()}, "q"))
+	_, rs, err := s.api(ctx, using, calls...)
 	if err != nil {
 		return info, err
+	}
+	// An error of one of these methods leaves what it tells at its defaults: the login must not fail for it.
+	if awayAt >= 0 {
+		if v, err := readVacation(rs[awayAt]); err == nil {
+			absenceInfo(&info, v)
+		}
+	}
+	if prefsAt >= 0 {
+		if p, err := readPrefs(rs[prefsAt]); err == nil {
+			prefsInfo(&info, p)
+		}
+	}
+	if quotaAt < 0 {
+		return info, nil
 	}
 	var got struct {
 		List []struct {
@@ -30,7 +57,7 @@ func (s *Store) Info(ctx context.Context) (mail.Info, error) {
 			HardLimit    int64  `json:"hardLimit"`
 		} `json:"list"`
 	}
-	if err := decode(rs[0], "Quota/get", &got); err != nil {
+	if err := decode(rs[quotaAt], "Quota/get", &got); err != nil {
 		return info, err
 	}
 	for _, q := range got.List {

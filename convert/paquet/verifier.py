@@ -268,6 +268,11 @@ def main():
             manifeste = z.read("META-INF/MANIFEST.MF").decode("utf-8", "replace")
             if f"Zimbra-Extension-Class: {EXT_CLASSE}" not in manifeste:
                 erreurs.append("jar: manifest without 'Zimbra-Extension-Class: %s'" % EXT_CLASSE)
+            # The class the manifest names must be in the jar: mailboxd loads it by that name (GA 152: the manifest named the
+            # former name, whose class the jar no longer held: ClassNotFoundException at every start).
+            m_ext = re.search(r"^Zimbra-Extension-Class: *(\S+)", manifeste, re.M)
+            if m_ext and m_ext.group(1).replace(".", "/") + ".class" not in classes:
+                erreurs.append("jar: the manifest names %s, which is not in the jar" % m_ext.group(1))
             if "Created-By" in manifeste and "construire.py" not in manifeste:
                 erreurs.append("jar: unexpected manifest (not ours)")
     except zipfile.BadZipFile:

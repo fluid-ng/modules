@@ -3,6 +3,8 @@
 Conception de la 0.8, partie de la 0.7.5. « Établi » : lu dans la source, ou mesuré sur un serveur d'essai.
 « À vérifier » : à confirmer sur une VM d'essai avant le code (§ 12).
 
+> **Noms d'avant.** Les gestes, les clés JSON, les mots, les routes, les unités et les sockets de l'agent ont des noms anglais depuis la mise à jour qui suit la 0.8.4 ; les noms de ce document sont ceux d'avant. La table ancien → nouveau est dans [noms-internes.md](noms-internes.md).
+
 ## Résumé
 
 - **Ce que fait la 0.8**, sur le serveur de la console :
@@ -10,7 +12,7 @@ Conception de la 0.8, partie de la 0.7.5. « Établi » : lu dans la source, ou 
     l'administrateur, certificat par certificat ;
   - le retirer, pour revenir au certificat d'avant ou à un auto-signé ;
   - poser un auto-signé ;
-  - mettre `autodiscover.<domaine>` dans le certificat quand ce nom mène au serveur.
+  - mettre `autodiscover.<domaine>` et `autoconfig.<domaine>` dans le certificat quand ces noms mènent au serveur.
 - **Le nouveau certificat sert sans geste.** Le proxy et le MTA se rechargent dès le déploiement, sans coupure. Ce
   qui coupe attend une fenêtre de nuit, réglable dans la console : LDAP et mailboxd redémarrent ensemble, en une
   minute environ (§ 6.10). Il n'y a aucune tâche planifiée à poser.
@@ -36,7 +38,7 @@ Conception de la 0.8, partie de la 0.7.5. « Établi » : lu dans la source, ou 
 | B2 | Le renouveler : automatique par défaut, à la main au choix de l'administrateur, certificat par certificat |
 | B3 | Le retirer, avec un retour clair : au certificat précédent, ou à un auto-signé |
 | B4 | Le proxy reprend le nouveau certificat sans geste à la main ni tâche planifiée |
-| B5 | `autodiscover.<domaine>` entre dans le certificat quand ce nom pointe sur le serveur |
+| B5 | `autodiscover.<domaine>` et `autoconfig.<domaine>` entrent dans le certificat quand ces noms pointent sur le serveur |
 | B6 | Poser un auto-signé |
 | B7 | L'administrateur accepte les conditions de Let's Encrypt et donne l'adresse de contact |
 
@@ -231,14 +233,16 @@ D'où deux pièces nouvelles, chacune avec le moins possible :
 | `deployer` | id de la clé, certificat, chaîne | § 4.2 : copie du précédent, `zmcertmgr deploycrt comm <cert> <chaîne>`, retour en arrière sur échec | 300 s, plus 300 s pour le retour |
 | `revenir` | empreinte d'un précédent | § 4.4 : copie de ce qui est en service, `zmcertmgr deploycrt comm` avec les fichiers de ce précédent, et le même retour en arrière | 300 s, plus 300 s pour le retour |
 | `auto-signe` | noms, jours, taille de clé | § 6.8 : copie de ce qui est en service, `zmcertmgr createcrt -new -days <n> -subjectAltNames <noms séparés par des virgules> -keysize <taille>`, puis `zmcertmgr deploycrt self` (V5 ; `createcrt` ne prend pas `self`), retour en arrière sur échec | 300 s, plus 300 s pour le retour |
-| `recharger` | — | `zmproxyctl reload`, puis `sudo -n /opt/zimbra/common/sbin/postfix reload` (V12, § 6.10) | 60 s |
+| `recharger` | — | `zmproxyctl reload`, puis `sudo -n /opt/zimbra/libexec/zmpostfix reload`, ou `sudo -n /opt/zimbra/common/sbin/postfix reload` sans cet enveloppeur (V12, § 6.10) | 60 s |
 | `redemarrer` | — | `ldap restart`, puis `zmmailboxdctl restart` (§ 6.10) | 600 s |
 | `domaines` | — | `zmprov -l gad`. Une ligne qui n'est pas un nom DNS en minuscules est écartée et comptée ; une sortie de plus de 64 Kio est refusée plutôt que coupée | 30 s |
 | `etat` | — | rien : lit le jeu commercial en service, dit si sa clé va avec son certificat (sinon, une demande commerciale attend) et s'il peut être copié comme précédent | 10 s |
 
 - **Les règles des gestes :**
   - des arguments, jamais un shell ; des chemins absolus sous `/opt/zimbra/bin`, avec une seule exception :
-    `/usr/bin/sudo -n /opt/zimbra/common/sbin/postfix reload`, que le sudoers de Zimbra permet à zimbra (V12) ;
+    `/usr/bin/sudo -n <l'outil du MTA> reload`, où l'outil est `/opt/zimbra/libexec/zmpostfix` quand il est là (le sudoers du
+    produit ne permet à zimbra que celui-là, et refuse `postfix` : c'est « la seule voie de zimbra vers postfix »), sinon
+    `/opt/zimbra/common/sbin/postfix`, que le sudoers d'un Zimbra d'origine permet à zimbra (V12) ;
     l'environnement dit plus bas ;
   - des noms qui suivent la règle du parcours commercial (des noms DNS en minuscules, sans joker), 100 au plus ;
   - des PEM lus strictement : un bloc qui n'est pas `CERTIFICATE` est refusé ;
@@ -381,7 +385,7 @@ location ^~ /.well-known/acme-challenge/ {
 | l'agent | les ports du serveur, 127.0.0.1 | TLS | ce que sert chaque port |
 | l'agent | LDAP, 389 et 636, à une adresse de la machine | STARTTLS sur 389, TLS sur 636 | ce que sert LDAP |
 | les gestes | zmcertmgr, zmprov | exec, sous zimbra | les gestes |
-| la relance | zmproxyctl, `postfix` par sudo, `ldap`, zmmailboxdctl | exec, sous zimbra | les gestes |
+| la relance | zmproxyctl, `zmpostfix` (ou `postfix`) par sudo, `ldap`, zmmailboxdctl | exec, sous zimbra | les gestes |
 
 ### 3.6 Deux écarts aux principes de la console
 
@@ -575,13 +579,14 @@ Le geste `deployer`, dans l'ordre :
 - **La console propose d'autres noms** :
   - les `zimbraPublicServiceHostname` des domaines qui diffèrent du nom du serveur ;
   - les `autodiscover.<domaine>` ;
-  - des noms que l'administrateur saisit.
+  - des noms que l'administrateur saisit ;
+  - les `autoconfig.<domaine>`, en dernier : ils ne prennent que la place qui reste des 100 noms d'un certificat.
 
   Chacun passe la même règle (§ 5.2, § 5.3).
 
 ### 5.2 La règle « pointe sur le serveur »
 
-- **Les candidats** : `autodiscover.<domaine>` pour chaque domaine de l'installation (geste `domaines`).
+- **Les candidats**, dans cet ordre : le nom du serveur, `autodiscover.<domaine>` pour chaque domaine de l'installation (geste `domaines`), les noms saisis, puis `autoconfig.<domaine>` pour chaque domaine. L'ordre décide qui passe les bornes que les noms partagent (100 noms, les questions de la vue publique, la durée de la règle) : un nom que le certificat porte déjà, et dont un téléphone dépend, ne sort pas pour un nom neuf, d'où les `autoconfig` en dernier. À la reprise d'un état de la version 1, un `autoconfig` qui pointe est décoché (comme tout nom qui pointe depuis la dernière commande, § 3.2).
 - **Un nom pointe sur le serveur** si trois conditions tiennent, après les CNAME :
   - il a au moins une adresse A ou AAAA ;
   - toutes ses adresses sont publiques ;
@@ -727,7 +732,7 @@ Le geste `deployer`, dans l'ordre :
 - **Seuls les noms qui passent** entrent dans la commande.
   - À la main, l'administrateur voit la liste avec, pour chaque nom écarté, la raison, et il peut en décocher.
   - En automatique (0.8.4), la règle décide à chaque renouvellement, sur les candidats : le nom du serveur, les
-    `autodiscover.<domaine>` et les noms saisis à la commande. Un nom qu'un administrateur a décoché reste dehors,
+    `autodiscover.<domaine>`, les noms saisis à la commande et les `autoconfig.<domaine>` (dans cet ordre). Un nom qu'un administrateur a décoché reste dehors,
     même s'il passe la règle : il ne revient que si un administrateur le recoche, par une nouvelle commande
     (§ 6.5). Quand la vue publique n'a pas répondu, la règle ne garde que le nom du serveur, parce que la vue
     interne peut différer de celle de Let's Encrypt. C'est aussi le cas quand les noms ne sont vus que par un
@@ -740,7 +745,7 @@ Le geste `deployer`, dans l'ordre :
   téléphone qui demande `https://autodiscover.<domaine>/Autodiscover/Autodiscover.xml` a sa réponse sans alerte de
   certificat. La réponse donne l'adresse d'ActiveSync sur 443, aux comptes qui ont la synchronisation mobile
   (établi, V9).
-- **`autoconfig.<domaine>`** (Thunderbird) n'en est pas : rien n'y répond aujourd'hui.
+- **`autoconfig.<domaine>`** (Thunderbird) : le proxy y répond par une réponse fixe (le bloc de configuration de messagerie de `fluid-ng-front`, quand `-clients` donne `imap=` et `smtp=`), et le client exige pour ce nom un certificat valide (draft « Autoconfiguration », § 4.1.1) : le nom entre dans le certificat sous la même règle que `autodiscover`, quand il pointe sur le serveur.
 
 ### 5.3 La sonde
 
@@ -794,14 +799,75 @@ donné tel quel.
 
 ## 6. Les parcours
 
+### 6.0 Obtenir un certificat, de bout en bout
+
+Tant que le certificat que le serveur présente aux navigateurs est auto-signé (celui du proxy, ou à défaut tous ceux
+que `zmcertmgr` donne), la page de l'agent ouvre sur une carte « Obtenir un certificat », et la page des domaines, par
+laquelle la console s'ouvre, le signale d'une ligne discrète avec le lien. La console lit ce certificat comme la page
+des certificats le lit, sans l'agent ; pour la page des domaines, la lecture est celle de l'administrateur connecté, faite au plus
+une fois toutes les 5 minutes, et un droit manquant ou une lecture qui échoue ne montrent simplement rien.
+
+Le parcours enchaîne les gestes existants, sans en ajouter à l'agent :
+
+1. Un premier écran : le nom du serveur, les conditions de Let's Encrypt à accepter (case à cocher et lien) quand le
+   compte de l'environnement n'existe pas encore, et un repli « Options » (environnement d'essai, taille de clé, autres
+   noms, contact). Sans changer une option : production, RSA 2048, aucun autre nom, aucun contact.
+2. « Continuer » demande la confirmation par mot de passe, **une fois**, avec un résumé de ce qui va être fait. Dans la
+   même requête, la console enregistre le compte s'il manque, puis lance les contrôles, et montre le récapitulatif.
+3. La commande sur le récapitulatif passe sans redemander le mot de passe, tant que la dernière confirmation a moins de
+   5 minutes (`confirmWindow`, inchangée) ; au-delà, elle le redemande, et le récapitulatif le dit.
+4. À la fin d'une commande, la page de l'agent dit ce que ses contrôles ont vu sur les ports (`ports` de l'opération) :
+   ceux qui présentent le nouveau certificat, ceux qui ne le présentent pas avec leur erreur, ou « aucun port vu » quand
+   aucun n'a été vérifié ; les ports écartés ne sont pas cités. Elle dit ce qui ne l'aura qu'au redémarrage (LDAP et
+   mailboxd), et donne les boutons « Redémarrer maintenant » et « Recharger le proxy et le MTA » : ce sont les gestes
+   des § 6.10, avec leur confirmation et leur audit. Quand la commande s'arrête sur la raison `verification` avec un
+   certificat en place (un port présente encore l'ancien), la même carte a pour titre « Certificat en place, pas
+   présenté partout », liste ces ports et met « Recharger » en bouton principal. Elle vaut aussi quand le
+   rechargement lui-même échoue après le déploiement (étape `reload`, sans retour arrière) : sans port vérifié, son
+   titre dit que le rechargement n'est pas allé au bout, et aucun port n'est mis en cause.
+
+Les droits, les règles des noms et le journal ne changent pas : le compte, les contrôles et la commande écrivent chacun
+leurs lignes d'intention et de résultat (`certificate.acme.account`, `certificate.acme.checks`, puis l'action de
+la commande), comme depuis leurs pages.
+
+### Ce qui prend du temps
+
+**La lecture des certificats** (`zmcertmgr`, une vingtaine de secondes sur une vraie machine) se fait hors de la
+requête de la page, avec une limite de 2 minutes, une seule à la fois pour une connexion et un serveur : une seconde
+page la rejoint. La page l'attend 700 ms, puis s'affiche avec « Lecture des certificats… » ; htmx charge alors la
+partie qui manque (`…/certificats/lecture`, `…/letsencrypt/certificats`, `…/certificats/autosigne`,
+`…/commercial/remplace`), avec les mêmes contrôles de droit que la page. Sur la liste, les compteurs ne disent que ce
+qui est lu, et « tout est valide » attend tous les serveurs. Une lecture montrée est oubliée, une lecture finie que
+rien n'a montrée l'est après 30 s, et une commande qui peut changer un certificat jette celle qui est en cours : la
+console n'en garde aucun. Sans JavaScript, un lien (`?wait=1`) fait attendre la page. Une lecture qui échoue laisse
+sur la page de l'agent un lien vers « Obtenir un certificat ».
+
+**Les boutons lents** s'arrêtent au clic et disent ce qu'on attend. Pendant « Continuer » et « Contrôler », la requête
+reste une seule requête ; à côté du formulaire, htmx lit chaque seconde `…/letsencrypt/etapes`, qui liste les lignes
+du journal de l'agent pour le compte et les contrôles de cet administrateur depuis l'envoi, jusqu'à la ligne de fin
+ou 3 minutes. Aucun script de la console.
+
+**En haut de la page de l'agent**, sous le titre : l'opération en cours avec ses étapes, puis sa fin. Pour
+« Obtenir » et « Renouveler », la carte de fin, ou une carte d'échec avec l'étape, le message et ce qu'est devenu le
+certificat en service ; « il n'a pas changé » n'est dit que sans certificat obtenu ni retour arrière. Les autres
+actions finies y restent 10 minutes. Le suivi toutes les 2 s reprend ce haut avec `#suivi` (`hx-select-oob`).
+
+**Ce que dit l'agent** est en anglais. La console écrit ses codes en mots, retire les renvois à cette documentation,
+et dit un échec qu'elle reconnaît dans la langue de l'administrateur, le texte d'origine sous « détails ». Le port 80
+n'est nommé que pour une validation HTTP dont la connexion n'a pas abouti (délai, refus, pare-feu) ; toute autre
+réponse est « Let's Encrypt a refusé ». La sonde des contrôles part du serveur et ne voit pas un pare-feu placé
+devant : le récapitulatif le dit.
+
+
 ### 6.1 Le compte (B7)
 
 - **Un compte par environnement**, production et essai. Sa clé EC P-256 est faite par l'agent et gardée en `0600`
   dans son état. Elle n'est jamais au journal, jamais montrée.
 - **À la première fois**, la console montre :
   - l'adresse des conditions du moment, lue dans l'annuaire (`meta.termsOfService`), avec une case à cocher ;
-  - l'adresse de contact, facultative. La console propose `cert@<domaine par défaut>`. Let's Encrypt n'envoie plus
-    d'avis d'expiration depuis juin 2025 : l'échéance se surveille chez nous (§ 6.5).
+  - l'adresse de contact, facultative et vide par défaut : la console ne propose aucune adresse, qui pourrait ne pas
+    exister. L'agent accepte un contact vide (le compte est alors enregistré sans contact). Let's Encrypt n'envoie plus d'avis d'expiration depuis juin 2025 : l'échéance se surveille
+    chez nous (§ 6.5).
 - **Les conditions acceptées doivent être celles du moment.** L'agent n'enregistre le compte que si l'adresse acceptée
   est celle de l'annuaire au moment de l'enregistrement. Sinon, il montre la nouvelle.
   - Il relit l'annuaire à chaque demande, et compare avant de faire la clé : un refus ne laisse rien derrière lui.
@@ -864,8 +930,8 @@ déployer.
 
 - **Les contrôles, dans l'agent** (`POST /controles`). Ils ne changent rien, et durent 5 min au plus :
   - le compte de l'environnement doit être enregistré (§ 6.1). Sinon, rien n'est demandé (`compte`) ;
-  - le geste `domaines`, puis la règle des noms (§ 5.2), sur le nom du serveur, les `autodiscover.<domaine>` et les
-    noms saisis, 100 au plus ;
+  - le geste `domaines`, puis la règle des noms (§ 5.2), sur le nom du serveur, les `autodiscover.<domaine>`, les noms saisis et les
+    `autoconfig.<domaine>`, 100 au plus ;
   - les sondes (§ 5.3), pour les noms que la règle garde. Le port 80 fermé, en mode `https`, fait échouer la sonde
     locale du nom du serveur (`route`). Depuis la 0.8.7, la console n'offre pas les contrôles dans ce mode (§ 3.4) ;
   - le geste `etat` ;
@@ -1049,7 +1115,7 @@ déployer.
   - Le redémarrage de LDAP et de mailboxd est laissé à la fenêtre, sous la garde de l'expiration (§ 6.10) : pas de
     « maintenant » sans administrateur.
   - `GET /etat` le suit dans `operation`, comme une commande.
-- **Les noms.** Les candidats sont le nom du serveur, les `autodiscover.<domaine>`, et les noms saisis à la commande,
+- **Les noms.** Les candidats sont le nom du serveur, les `autodiscover.<domaine>`, les noms saisis, puis les `autoconfig.<domaine>` à la commande,
   qui redeviennent candidats à chaque renouvellement. La règle les juge de nouveau à chaque fois (§ 5.2, § 5.4).
   - Ne partent que les noms que la vue publique a conclus. Le nom du serveur part toujours, seul s'il n'est lui-même
     vu que par la vue interne ou par un serveur local (§ 5.2). La sonde publique reste indicative : elle n'écarte
@@ -1772,7 +1838,6 @@ Aucune demande à la production de Let's Encrypt dans ces essais.
 
 - **Les défis DNS-01 et TLS-ALPN-01**, et les jokers.
 - **La révocation.**
-- **`autoconfig.<domaine>`**.
 - **Les autres autorités ACME.**
 - **Les certificats courts** : le profil classique est retenu.
 - **Plusieurs serveurs, et un certificat par domaine** : c'est la 0.9. L'état de l'agent tient une liste de

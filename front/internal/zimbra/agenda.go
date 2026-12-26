@@ -1173,10 +1173,10 @@ func (s *Store) ExportCalendar(ctx context.Context, id string) (*mail.Attachment
 // ImportCalendar sends the file, then has the server add its events (ImportAppointments): it
 // keeps an event by its UID, sends no invitation, and skips what it cannot read. Its answer
 // gives the events of the file (n) and those it took (ids, « item-invite » each).
-func (s *Store) ImportCalendar(ctx context.Context, id string, ics []byte) (int, int, error) {
+func (s *Store) ImportCalendar(ctx context.Context, id string, ics []byte) (mail.CalendarImport, error) {
 	aid, err := s.c.Upload(ctx, mail.Token(ctx), "agenda.ics", "text/calendar", bytes.NewReader(ics))
 	if err != nil {
-		return 0, 0, err
+		return mail.CalendarImport{}, err
 	}
 	var rep struct {
 		Appt []struct {
@@ -1185,16 +1185,16 @@ func (s *Store) ImportCalendar(ctx context.Context, id string, ics []byte) (int,
 		} `json:"appt"`
 	}
 	if err := s.call(ctx, "ImportAppointments", map[string]any{"_jsns": nsMail, "l": id, "ct": "ics", "content": map[string]any{"aid": aid}}, &rep); err != nil {
-		return 0, 0, err
+		return mail.CalendarImport{}, err
 	}
 	if len(rep.Appt) == 0 {
-		return 0, 0, nil
+		return mail.CalendarImport{}, nil
 	}
 	taken := 0
 	if rep.Appt[0].IDs != "" {
 		taken = strings.Count(rep.Appt[0].IDs, ",") + 1
 	}
-	return taken, rep.Appt[0].N, nil
+	return mail.CalendarImport{Total: rep.Appt[0].N, Taken: taken, Refused: max(rep.Appt[0].N-taken, 0)}, nil
 }
 
 // ForwardEvent forwards the invitation as Classic does (ZmAppt.forward): the item, the date

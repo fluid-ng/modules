@@ -1,0 +1,6 @@
+golang.org/x/net/html v0.64.0, parse.go: a bound on the size of one document.
+
+The parser ends with an error past the bound (maxNodes and maxCopied, parse.go).
+
+When x/net is updated (go mod vendor), the same change is applied again and the version above is changed: internal/lecture has tests that
+fail without it, and when go.mod names another version of x/net than this one.

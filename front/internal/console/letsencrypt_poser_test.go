@@ -172,7 +172,7 @@ func TestLetsEncryptWindow(t *testing.T) {
 		!strings.Contains(body, "occupé &lt;b&gt;ici") || !strings.Contains(card, `<option value="22" selected>`) {
 		t.Errorf("occupé : %d", res.StatusCode)
 	}
-	if lines := h.auditOf(acmeadmin.ActionWindow); len(lines) != 4 || lines[3].Result != "refuse" || lines[3].Code != "acme.occupe" {
+	if lines := h.auditOf(acmeadmin.ActionWindow); len(lines) != 4 || lines[3].Result != "refuse" || lines[3].Code != "acme.busy" {
 		t.Errorf("audit du refus : %+v", lines)
 	}
 	a.winErr = &acmeadmin.Error{Status: http.StatusForbidden, Reason: acmeadmin.ReasonRight, Right: "installCertificate"}
@@ -199,7 +199,7 @@ func TestLetsEncryptRestartReload(t *testing.T) {
 			"Redémarrage de LDAP et de mailboxd lancé. La console ne répond plus pendant une minute environ : rechargez ensuite cette " +
 				"page, qui en dira la fin."},
 		{leReload, acmeadmin.ActionReload, "Recharger le proxy et le MTA sur " + mainServer + " : zmproxyctl reload, puis postfix reload, " +
-			"par l&#39;agent, sans coupure.", "Rechargement du proxy et du MTA lancé. La dernière opération, plus bas, dit où il en est."},
+			"par l&#39;agent, sans coupure.", "Rechargement du proxy et du MTA lancé. Le haut de cette page dit où il en est."},
 	} {
 		// Each later than the code of the one before.
 		h.later(time.Duration(i+1) * (confirmWindow + time.Minute))
@@ -333,7 +333,7 @@ func TestLetsEncryptSelfSigned(t *testing.T) {
 		in.Target == nil || in.Target.Name != mainServer || out.Result != "ok" || !reflect.DeepEqual(out.After, map[string]any{"commande": leCommand}) {
 		t.Errorf("audit : %+v\n%+v", in, out)
 	}
-	if _, body := h.get(lePage); !strings.Contains(body, "Certificat auto-signé lancé. La dernière opération, plus bas, dit où il en est.") {
+	if _, body := h.get(lePage); !strings.Contains(body, "Certificat auto-signé lancé. Le haut de cette page dit où il en est.") {
 		t.Error("message de fin")
 	}
 	// The defaults, when nothing is typed: the server alone, 365 days, 2048 bits.
@@ -359,7 +359,7 @@ func TestLetsEncryptRestarting(t *testing.T) {
 		Operation: &acmeadmin.Operation{Command: leCommand, Action: acmeadmin.ActionRestart, Started: time.Now(), Step: "redemarrage"}}}
 	h := leHarness(t, a)
 	_, body := h.get(lePage)
-	if strings.Contains(body, "hx-trigger") || strings.Contains(body, "toutes les 2 s") ||
+	if strings.Contains(body, "every 2s") || strings.Contains(body, "toutes les 2 s") ||
 		!strings.Contains(body, "LDAP et mailboxd redémarrent : la console ne répond plus pendant une minute environ.") {
 		t.Errorf("redémarrage en cours : %s", body)
 	}
@@ -370,7 +370,7 @@ func TestLetsEncryptRestarting(t *testing.T) {
 		}
 	}
 	a.state.Operation.Action, a.state.Operation.Ended, a.state.Operation.Result = acmeadmin.ActionRestart, time.Now(), "ok"
-	if _, body := h.get(lePage); strings.Contains(body, "hx-trigger") || strings.Contains(body, "LDAP et mailboxd redémarrent") {
+	if _, body := h.get(lePage); strings.Contains(body, "every 2s") || strings.Contains(body, "LDAP et mailboxd redémarrent") {
 		t.Error("redémarrage fini")
 	}
 }
@@ -401,7 +401,7 @@ func TestLetsEncryptDemoPut(t *testing.T) {
 	}
 	clock.Add(int64(30 * time.Second))
 	_, body = h.get(lePage)
-	if strings.Contains(body, "hx-trigger") || !strings.Contains(body, "LDAP et mailboxd attendent la fenêtre") ||
+	if strings.Contains(body, "every 2s") || !strings.Contains(body, "LDAP et mailboxd attendent la fenêtre") ||
 		!strings.Contains(body, "<dt>En attente</dt><dd>le redémarrage de LDAP et de mailboxd") {
 		t.Errorf("auto-signé fini : %s", body)
 	}
@@ -409,7 +409,7 @@ func TestLetsEncryptDemoPut(t *testing.T) {
 		t.Fatalf("maintenant : %d", res.StatusCode)
 	}
 	_, body = h.get(lePage)
-	if strings.Contains(body, "hx-trigger") || !strings.Contains(body, "LDAP et mailboxd redémarrent") {
+	if strings.Contains(body, "every 2s") || !strings.Contains(body, "LDAP et mailboxd redémarrent") {
 		t.Errorf("maintenant : %s", body)
 	}
 	clock.Add(int64(30 * time.Second))

@@ -26,6 +26,9 @@ func (f *fakeCore) primaryAccounts() map[string]string {
 	if f.Calendars != nil {
 		m[capCalendars] = "A1"
 	}
+	if f.Vacation != nil {
+		m[capVacation] = "A1"
+	}
 	return m
 }
 

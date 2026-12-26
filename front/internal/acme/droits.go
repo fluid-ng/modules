@@ -231,6 +231,9 @@ func (r *Rights) call(ctx context.Context, c *http.Client, token, ns, name strin
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	// The name sent in SNI is also the one Host carries: Jetty compares them when the certificate
+	// has several names, and refuses a request that reaches it as 127.0.0.1.
+	req.Host = net.JoinHostPort(r.Server, strconv.Itoa(int(r.port())))
 	res, err := httpsec.Do(c, req)
 	if err != nil {
 		return fmt.Errorf("rights: mailboxd does not answer on %s: %w", host, err)

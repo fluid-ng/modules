@@ -177,8 +177,8 @@ func TestSessionsDelegated(t *testing.T) {
 	if res, _ := h.post("/ngadmin/comptes/hugo.lambert@filiale.test/sessions/fermer", url.Values{"csrf": {tok}}); res.StatusCode != http.StatusSeeOther {
 		t.Errorf("fermer dans son domaine : %d", res.StatusCode)
 	}
-	if res, _ := h.get("/ngadmin/comptes/camille.bernard@exemple.test/sessions"); res.StatusCode != http.StatusForbidden {
-		t.Errorf("hors de son domaine : %d", res.StatusCode)
+	if res, _ := h.get("/ngadmin/comptes/camille.bernard@exemple.test/sessions"); res.StatusCode != http.StatusNotFound {
+		t.Errorf("hors de son domaine (répond comme un compte absent) : %d", res.StatusCode)
 	}
 }
 

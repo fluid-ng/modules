@@ -74,9 +74,9 @@ func TestRenewalState(t *testing.T) {
 		return b
 	}
 	b := file()
-	for _, k := range []string{`"version": 2`, `"renouvellement"`, `"certificat"`, `"environnement"`, `"taille"`, `"noms"`,
-		`"saisis"`, `"decoches"`, `"debut"`, `"fin"`, `"mode"`, `"mode_par"`, `"mode_le"`, `"echeance"`, `"veille"`, `"echecs"`,
-		`"reprise"`, `"derive"`, `"le"`, `"empreinte"`, `"retire"`, `"repris"`} {
+	for _, k := range []string{`"version": 3`, `"renewal"`, `"certificate"`, `"environment"`, `"key_bits"`, `"names"`,
+		`"typed"`, `"unchecked"`, `"not_before"`, `"not_after"`, `"mode"`, `"mode_by"`, `"mode_at"`, `"due"`, `"watch"`, `"failures"`,
+		`"retry"`, `"drift"`, `"at"`, `"fingerprint"`, `"withdrawn"`, `"taken_over"`} {
 		if !bytes.Contains(b, []byte(k)) {
 			t.Errorf("%s manque :\n%s", k, b)
 		}
@@ -89,7 +89,7 @@ func TestRenewalState(t *testing.T) {
 		t.Fatal(err)
 	}
 	b = file()
-	for _, k := range []string{`"mode_par"`, `"saisis"`, `"decoches"`, `"echecs"`, `"reprise"`, `"derive"`, `"retire"`, `"repris"`} {
+	for _, k := range []string{`"mode_par"`, `"saisis"`, `"decoches"`, `"echecs"`, `"reprise"`, `"drift"`, `"retire"`, `"repris"`} {
 		if bytes.Contains(b, []byte(k)) {
 			t.Errorf("%s écrit :\n%s", k, b)
 		}
@@ -156,7 +156,7 @@ func TestRenewalCheck(t *testing.T) {
 		})
 	}
 	st := State{Version: oldStateVersion, Window: DefaultWindow, Renewal: testRecord()}
-	if err := st.check(); err == nil || err.Error() != "version 1 with a renewal, which exists only from 2 on" {
+	if err := st.check(); err == nil || err.Error() != "version 1 with a renewal, which exists only from 3 on" {
 		t.Errorf("version 1 : %v", err)
 	}
 	st.Renewal = nil
@@ -271,7 +271,7 @@ func TestObtainRecord(t *testing.T) {
 	ob.rnd = func(time.Duration) time.Duration { return 0 }
 	ob.summary.typed = []string{"webmail.example.com"}
 	before := time.Now()
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "webmail.example.com", "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "webmail.example.com", "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	after := time.Now()
@@ -302,11 +302,11 @@ func TestObtainRecord(t *testing.T) {
 		t.Errorf("suivi : %+v", r)
 	}
 	lines := ob.actionLines(t, ActionObtain)
-	if e := lineOf(t, lines, StepAsked); !strings.HasSuffix(e.Detail, "; mode automatique") {
+	if e := lineOf(t, lines, StepAsked); !strings.HasSuffix(e.Detail, "; mode automatic") {
 		t.Errorf("demande : %q", e.Detail)
 	}
 	if e := lineOf(t, lines, StepDeploy); e.Result != ResultOK ||
-		!strings.HasSuffix(e.Detail, "; recorded for its renewal, mode automatique") {
+		!strings.HasSuffix(e.Detail, "; recorded for its renewal, mode automatic") {
 		t.Errorf("déploiement : %+v", e)
 	}
 	if e := lineOf(t, lines, StepDone); !strings.HasSuffix(e.Detail, "wait for the window; "+dueText(r)) ||
@@ -328,7 +328,7 @@ func TestObtainRecordManual(t *testing.T) {
 	old.Withdrawn, old.Failures, old.Retry = old.Due, 3, old.Due
 	keepRecord(t, ob.Store, old)
 	body := bodyOf(ObtainBody{Summary: summaryID, Names: []string{"example.com"}, Mode: ModeManual})
-	if w, _ := ob.start(t, "/obtenir", body); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", body); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	r := ob.loadState(t).Renewal
@@ -337,7 +337,7 @@ func TestObtainRecordManual(t *testing.T) {
 		t.Fatalf("enregistrement : %+v", r)
 	}
 	lines := ob.actionLines(t, ActionObtain)
-	if e := lineOf(t, lines, StepDeploy); !strings.HasSuffix(e.Detail, "; recorded for its renewal, mode manuel") {
+	if e := lineOf(t, lines, StepDeploy); !strings.HasSuffix(e.Detail, "; recorded for its renewal, mode manual") {
 		t.Errorf("déploiement : %q", e.Detail)
 	}
 	if e := lineOf(t, lines, StepDone); !strings.HasSuffix(e.Detail, "; by hand: to renew from "+day(r.Due.Local())) {
@@ -350,7 +350,7 @@ func TestObtainRecordManual(t *testing.T) {
 	if err := ob.Store.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if st := ob.loadState(t); st.Version != stateVersion || st.Renewal == nil || len(st.Accounts) == 0 {
@@ -372,7 +372,7 @@ func manyNames(n int) []string {
 func TestObtainRecordManyProposed(t *testing.T) {
 	ob := newObtainAgent(t, nil)
 	ob.summary.names = append(ob.summary.names, manyNames(147)...)
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	r := ob.loadState(t).Renewal
@@ -390,12 +390,12 @@ func TestObtainRecordManyProposed(t *testing.T) {
 // The dry run deploys nothing: it takes no mode, and writes no record.
 func TestTryNoRecord(t *testing.T) {
 	ob := newObtainAgent(t, nil)
-	w := ob.do("POST", "/essai", "jeton-essai", orderBody(summaryID, "example.com"))
+	w := ob.do("POST", "/try", "jeton-essai", orderBody(summaryID, "example.com"))
 	if r := refusalOf(t, w); w.Code != http.StatusBadRequest || r.Reason != ReasonRequest ||
 		r.Message != "the dry run takes no mode: nothing is deployed" {
 		t.Errorf("%d %+v", w.Code, r)
 	}
-	if w, _ := ob.start(t, "/essai", tryBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/try", tryBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if st := ob.loadState(t); st.Renewal != nil || ob.lastOperation().Result != ResultOK {
@@ -443,11 +443,11 @@ func TestSetMode(t *testing.T) {
 			t.Errorf("ligne %d : %+v", i, e)
 		}
 	}
-	if e := lines[0]; e.Step != StepAsked || e.Result != "" || e.Detail != "requested mode: manuel" {
+	if e := lines[0]; e.Step != StepAsked || e.Result != "" || e.Detail != "requested mode: manual" {
 		t.Errorf("demande : %+v", e)
 	}
 	if e := lines[1]; e.Step != StepDone || e.Result != ResultOK || e.Cert != r.Cert || e.Env != r.Env ||
-		!slices.Equal(e.Names, r.Names) || e.Detail != "from automatique to manuel; by hand: to renew from "+
+		!slices.Equal(e.Names, r.Names) || e.Detail != "from automatic to manual; by hand: to renew from "+
 		day(r.Due.Local()) {
 		t.Errorf("fin : %+v", e)
 	}
@@ -457,7 +457,7 @@ func TestSetMode(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	lines = ta.lines(t)
-	if e := lines[len(lines)-1]; e.Result != ResultOK || e.Detail != "from manuel to automatique; renewal planned on "+
+	if e := lines[len(lines)-1]; e.Result != ResultOK || e.Detail != "from manual to automatic; renewal planned on "+
 		day(r.Due.Local())+": the deadline has passed, the renewal leaves at the timer's next turn" {
 		t.Errorf("fin : %+v", e)
 	}
@@ -584,8 +584,8 @@ func TestWithdrawnRecord(t *testing.T) {
 		action string
 		body   func(pa *putAgent) string
 	}{
-		{"/autosigne", ActionSelf, func(*putAgent) string { return `{"noms":["example.com"],"jours":30,"taille":2048}` }},
-		{"/retirer", ActionWithdraw, func(pa *putAgent) string { return `{"vers":"precedent","empreinte":"` + pa.prevFP + `"}` }},
+		{"/self-signed", ActionSelf, func(*putAgent) string { return `{"noms":["example.com"],"jours":30,"taille":2048}` }},
+		{"/withdraw", ActionWithdraw, func(pa *putAgent) string { return `{"vers":"precedent","empreinte":"` + pa.prevFP + `"}` }},
 	} {
 		t.Run(c.path, func(t *testing.T) {
 			pa := newPutAgent(t, nil)
@@ -612,7 +612,7 @@ func TestWithdrawnRecord(t *testing.T) {
 	r := testRecord()
 	r.Withdrawn = r.Due
 	keepRecord(t, pa.Store, r)
-	pa.start(t, "/autosigne", `{"noms":["example.com"],"jours":30,"taille":2048}`)
+	pa.start(t, "/self-signed", `{"noms":["example.com"],"jours":30,"taille":2048}`)
 	if st, _ := pa.Store.Load(); !st.Renewal.Withdrawn.Equal(r.Due) {
 		t.Errorf("date : %v", st.Renewal.Withdrawn)
 	}
@@ -641,7 +641,7 @@ func TestWithdrawnStateFails(t *testing.T) {
 	})
 	t.Cleanup(func() { _ = os.Chmod(pa.state, 0o700) })
 	keepRecord(t, pa.Store, testRecord())
-	pa.start(t, "/autosigne", `{"noms":["example.com"],"jours":30,"taille":2048}`)
+	pa.start(t, "/self-signed", `{"noms":["example.com"],"jours":30,"taille":2048}`)
 	said := withdrawnLines(pa.actionLines(t, ActionSelf))
 	if len(said) != 1 || !strings.HasPrefix(said[0].Detail, "deployed;") ||
 		!strings.Contains(said[0].Detail, "; the stop of the renewal of the agent's certificate is not written: ") {

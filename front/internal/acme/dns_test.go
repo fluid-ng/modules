@@ -156,6 +156,7 @@ func zoneRecords() []dnsmessage.Resource {
 		rrA("mail.example.org", "192.0.2.11"),
 		rrAAAA("mail.example.org", "2001:db8::10"),
 		rrCNAME("autodiscover.example.org", "mail.example.org"),
+		rrCNAME("autoconfig.example.org", "mail.example.org"),
 		rrCNAME("alias1.example.org", "alias2.example.org"),
 		rrCNAME("alias2.example.org", "mail.example.org"),
 		rrCNAME("boucle1.example.org", "boucle2.example.org"),
@@ -187,15 +188,15 @@ func TestDNSLookup(t *testing.T) {
 		what    string
 		servers []*fakeServer
 		host    string
-		want    string // the addresses, "erreur", or "absent" when the name itself does not exist
+		want    string // the addresses, "error", or "absent" when the name itself does not exist
 		calls   []string
 	}{
 		{"plusieurs adresses", []*fakeServer{good}, "mail.example.org", mailAddrs, nil},
 		{"casse et point final", []*fakeServer{good}, "Mail.Example.Org.", mailAddrs, nil},
 		{"un alias", []*fakeServer{good}, "autodiscover.example.org", mailAddrs, nil},
 		{"deux alias", []*fakeServer{good}, "alias1.example.org", mailAddrs, nil},
-		{"alias en boucle", []*fakeServer{good}, "boucle1.example.org", "erreur", nil},
-		{"dix alias", []*fakeServer{good}, "c0.example.org", "erreur", nil},
+		{"alias en boucle", []*fakeServer{good}, "boucle1.example.org", "error", nil},
+		{"dix alias", []*fakeServer{good}, "c0.example.org", "error", nil},
 		{"A seulement", []*fakeServer{good}, "v4.example.org", "192.0.2.12", nil},
 		{"nom absent : une seule question, A", []*fakeServer{good}, "absent.example.org", "absent", []string{"udp " + ns1.String()}},
 		{"alias vers un nom absent : NXDOMAIN avec l'alias", []*fakeServer{good}, "perdu.example.org", "", nil},
@@ -211,10 +212,10 @@ func TestDNSLookup(t *testing.T) {
 		{"premier sans récursion", []*fakeServer{{records: zoneRecords(), lame: true}, good}, "mail.example.org", mailAddrs, nil},
 		{"premier, autre identifiant", []*fakeServer{{records: zoneRecords(), wrongID: true}, good}, "mail.example.org", mailAddrs, nil},
 		{"premier, autre question", []*fakeServer{{records: zoneRecords(), wrongQ: true}, good}, "mail.example.org", mailAddrs, nil},
-		{"tous muets", []*fakeServer{{mute: true}, {mute: true}}, "mail.example.org", "erreur",
+		{"tous muets", []*fakeServer{{mute: true}, {mute: true}}, "mail.example.org", "error",
 			[]string{"udp 192.0.2.53:53", "udp 192.0.2.54:53", "udp 192.0.2.53:53", "udp 192.0.2.54:53"}},
 		{"AAAA sans réponse", []*fakeServer{{records: zoneRecords(), silent: map[dnsmessage.Type]bool{dnsmessage.TypeAAAA: true}}},
-			"mail.example.org", "erreur", nil},
+			"mail.example.org", "error", nil},
 		{"des noms non demandés", []*fakeServer{{records: zoneRecords(), extra: []dnsmessage.Resource{
 			rrA("autre.example.org", "192.0.2.99"), rrAAAA("autre.example.org", "2001:db8::99")}}}, "mail.example.org", mailAddrs, nil},
 	}
@@ -241,7 +242,7 @@ func TestDNSLookup(t *testing.T) {
 }
 
 // lookupError names an error of LookupNetIP: "absent" when the name itself does not exist, with
-// IsNotFound alone, "erreur" for a temporary one. Anything else fails the test.
+// IsNotFound alone, "error" for a temporary one. Anything else fails the test.
 func lookupError(t *testing.T, what, host string, err error) string {
 	t.Helper()
 	var dnsErr *net.DNSError
@@ -251,7 +252,7 @@ func lookupError(t *testing.T, what, host string, err error) string {
 	case dnsErr.IsNotFound && !dnsErr.IsTemporary && !dnsErr.IsTimeout && dnsErr.Name == dnsName(host):
 		return "absent"
 	case dnsErr.IsTemporary && !dnsErr.IsNotFound:
-		return "erreur"
+		return "error"
 	default:
 		t.Errorf("%s : %#v, attendu IsNotFound seul pour un nom absent, IsTemporary seul sinon", what, dnsErr)
 	}

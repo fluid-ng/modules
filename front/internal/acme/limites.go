@@ -22,8 +22,8 @@ const (
 
 // Issued is one certificate the agent obtained: its names, and when.
 type Issued struct {
-	Names []string  `json:"noms"`
-	At    time.Time `json:"le"`
+	Names []string  `json:"names" former:"noms"`
+	At    time.Time `json:"at" former:"le"`
 }
 
 // sameSet: the names as Let's Encrypt compares them, without case, order or repetition.

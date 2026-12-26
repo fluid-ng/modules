@@ -325,9 +325,9 @@ func (c *config) mailClient(wrap func(http.RoundTripper) http.RoundTripper) (*zi
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
 	t.TLSClientConfig = tc
-	var rt http.RoundTripper = t
+	rt := zimbra.WithHost(t, tc.ServerName)
 	if wrap != nil {
-		rt = wrap(t)
+		rt = wrap(rt)
 	}
 	return zimbra.NewClientVia(c.SOAP, rt, func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }), nil
 }

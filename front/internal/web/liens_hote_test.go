@@ -2,7 +2,11 @@
 
 package web
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/fluid-ng/modules/front/internal/lecture"
+)
 
 // The letters that pass for Latin ones are given as escapes, so that what a test says cannot be
 // changed by an editor that shows or folds them: U+0430 is the Cyrillic small letter A and U+0435 the
@@ -44,7 +48,7 @@ func TestDeceptiveHosts(t *testing.T) {
 		{"nothing", "", false},
 	}
 	for _, c := range cases {
-		if got := deceptive(c.host); got != c.want {
+		if got := lecture.Deceptive(c.host); got != c.want {
 			t.Errorf("%s: deceptive(%q) = %v, want %v", c.name, c.host, got, c.want)
 		}
 	}
@@ -60,7 +64,7 @@ func TestDeceptiveDestination(t *testing.T) {
 		{"mailto:ex\u0430mple@example.org", ""},
 		{"https://www.google.com/url?q=https%3A%2F%2Fex\u0430mple.example.org%2F", "xn--exmple-4nf.example.org"},
 	} {
-		got, ok := deceptiveDestination(c.href)
+		got, ok := lecture.DeceptiveDestination(c.href)
 		if got != c.want || ok != (c.want != "") {
 			t.Errorf("deceptiveDestination(%q) = %q, %v; want %q", c.href, got, ok, c.want)
 		}
@@ -71,5 +75,5 @@ func FuzzDeceptive(f *testing.F) {
 	for _, s := range []string{"example.org", "xn--pple-43d.org", "a.b.c", "", "xn--", "..", "аpple.org"} {
 		f.Add(s)
 	}
-	f.Fuzz(func(t *testing.T, host string) { _ = deceptive(host) })
+	f.Fuzz(func(t *testing.T, host string) { _ = lecture.Deceptive(host) })
 }

@@ -14,9 +14,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
-	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -45,7 +43,7 @@ const summaryID = "r-essai"
 
 // obtainSetup is what the fakes do, set before they start.
 type obtainSetup struct {
-	// demande, when set, answers the gesture demande instead of the fake.
+	// demande, when set, answers the gesture request instead of the fake.
 	demande string
 	// deploy, when set, answers deployer instead of the fake.
 	deploy func(req acmegestes.Request) string
@@ -266,7 +264,7 @@ func (ob *obtainAgent) start(t *testing.T, path, body string) (*httptest.Respons
 // status is GET /etat.
 func (ob *obtainAgent) status(t *testing.T) stateAnswer {
 	t.Helper()
-	w := ob.do("GET", "/etat", "jeton-essai", "")
+	w := ob.do("GET", "/state", "jeton-essai", "")
 	if w.Code != http.StatusOK {
 		t.Fatalf("état : %d %s", w.Code, w.Body)
 	}
@@ -300,7 +298,7 @@ func (ob *obtainAgent) loadState(t *testing.T) State {
 // production registers the production account; the production CA validates against the agent too.
 func (ob *obtainAgent) production(t *testing.T) {
 	t.Helper()
-	if w := ob.do("POST", "/compte", "jeton", registerBody(EnvProduction, acmetest.TermsURL, "")); w.Code != http.StatusOK {
+	if w := ob.do("POST", "/account", "jeton", registerBody(EnvProduction, acmetest.TermsURL, "")); w.Code != http.StatusOK {
 		t.Fatalf("compte : %d %s", w.Code, w.Body)
 	}
 	ob.prod.SetValidator(ob.validate)
@@ -325,7 +323,7 @@ func afterChain(t *testing.T, lines []Event) []string {
 func TestObtain(t *testing.T) {
 	ob := newObtainAgent(t, nil)
 	before := time.Now()
-	w, op := ob.start(t, "/obtenir", orderBody(summaryID, "webmail.example.com", "EXAMPLE.com"))
+	w, op := ob.start(t, "/obtain", orderBody(summaryID, "webmail.example.com", "EXAMPLE.com"))
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -362,11 +360,11 @@ func TestObtain(t *testing.T) {
 		t.Errorf("chaîne : %d %v, noms %v", len(chain), err, leaf.DNSNames)
 	}
 	asked := ob.gestes.requests()
-	if len(asked) != 2 || !strings.Contains(asked[0], `"geste":"demande","noms":["example.com","webmail.example.com"],"taille":3072`) ||
-		!strings.Contains(asked[1], `"geste":"deployer"`) || !strings.Contains(asked[1], `"id":"`+d.ID+`"`) {
+	if len(asked) != 2 || !strings.Contains(asked[0], `"gesture":"request","names":["example.com","webmail.example.com"],"key_bits":3072`) ||
+		!strings.Contains(asked[1], `"gesture":"deploy"`) || !strings.Contains(asked[1], `"id":"`+d.ID+`"`) {
 		t.Errorf("gestes : %q", asked)
 	}
-	if got := ob.relance.requests(); len(got) != 1 || got[0] != `{"geste":"recharger"}` {
+	if got := ob.relance.requests(); len(got) != 1 || got[0] != `{"gesture":"reload"}` {
 		t.Errorf("relance : %q", got)
 	}
 
@@ -444,7 +442,7 @@ func TestObtainProduction(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := time.Now()
-	w, _ := ob.start(t, "/obtenir", orderBody(summaryID, set...))
+	w, _ := ob.start(t, "/obtain", orderBody(summaryID, set...))
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -471,7 +469,7 @@ func TestObtainProduction(t *testing.T) {
 	// The limit is reached for this set: refused, with its fin line. The summary is not spent.
 	ob.summary = &summary{id: "r-2", expires: time.Now().Add(time.Minute), env: EnvProduction, keyBits: 2048,
 		names: slices.Clone(summaryNames), servedUntil: servedEnd}
-	w = ob.do("POST", "/obtenir", "jeton-essai", orderBody("r-2", "EXAMPLE.com", "webmail.example.com"))
+	w = ob.do("POST", "/obtain", "jeton-essai", orderBody("r-2", "EXAMPLE.com", "webmail.example.com"))
 	if rf := refusalOf(t, w); w.Code != http.StatusConflict || rf.Reason != ReasonLimit ||
 		!strings.HasPrefix(rf.Message, "Already 4 certificates for these names in 7 days") {
 		t.Errorf("limite : %d %s", w.Code, w.Body)
@@ -485,13 +483,13 @@ func TestObtainProduction(t *testing.T) {
 		t.Errorf("fin : %+v", e)
 	}
 	// Another set is not counted.
-	if w, _ := ob.start(t, "/obtenir", orderBody("r-2", "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody("r-2", "example.com")); w.Code != http.StatusAccepted {
 		t.Errorf("autre jeu : %d %s", w.Code, w.Body)
 	}
 	// In staging, the history of production does not count.
 	ob.summary = &summary{id: "r-3", expires: time.Now().Add(time.Minute), env: EnvStaging, keyBits: 2048,
 		names: slices.Clone(summaryNames), servedUntil: servedEnd}
-	if w, _ := ob.start(t, "/obtenir", orderBody("r-3", "example.com", "webmail.example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody("r-3", "example.com", "webmail.example.com")); w.Code != http.StatusAccepted {
 		t.Errorf("essai : %d %s", w.Code, w.Body)
 	}
 }
@@ -501,7 +499,7 @@ func TestObtainProduction(t *testing.T) {
 func TestTry(t *testing.T) {
 	ob := newObtainAgent(t, nil)
 	ob.summary.env = EnvProduction
-	w, op := ob.start(t, "/essai", tryBody(summaryID, "example.com", "autodiscover.example.org"))
+	w, op := ob.start(t, "/try", tryBody(summaryID, "example.com", "autodiscover.example.org"))
 	if w.Code != http.StatusAccepted || op.Action != ActionTry || op.Env != EnvStaging {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -520,14 +518,14 @@ func TestTry(t *testing.T) {
 	if len(ob.deployed()) != 0 || len(ob.relance.requests()) != 0 || len(ob.ca.Orders()) != 1 || len(ob.prod.Orders()) != 0 {
 		t.Errorf("déployé %d, rechargé, commandes %d", len(ob.deployed()), len(ob.ca.Orders()))
 	}
-	if got := ob.gestes.requests(); len(got) != 1 || !strings.Contains(got[0], `"geste":"demande"`) {
+	if got := ob.gestes.requests(); len(got) != 1 || !strings.Contains(got[0], `"gesture":"request"`) {
 		t.Errorf("gestes : %q", got)
 	}
 	if ob.summary == nil || ob.summary.id != summaryID || len(ob.loadState(t).Issued) != 0 {
 		t.Errorf("récapitulatif : %+v", ob.summary)
 	}
 	// "Obtenir" on the same summary is in production, without an account there.
-	w = ob.do("POST", "/obtenir", "jeton-essai", orderBody(summaryID, "example.com"))
+	w = ob.do("POST", "/obtain", "jeton-essai", orderBody(summaryID, "example.com"))
 	if rf := refusalOf(t, w); w.Code != http.StatusConflict || rf.Reason != ReasonNoAccount {
 		t.Errorf("obtenir : %d %s", w.Code, w.Body)
 	}
@@ -582,7 +580,7 @@ func TestObtainRefusals(t *testing.T) {
 				c.change(ob)
 			}
 			kept := ob.summary
-			w := ob.do("POST", "/obtenir", "jeton-essai", c.body)
+			w := ob.do("POST", "/obtain", "jeton-essai", c.body)
 			ob.Wait()
 			if rf := refusalOf(t, w); w.Code != c.code || rf.Reason != c.reason || !strings.HasPrefix(rf.Message, c.detail) {
 				t.Errorf("%d %s", w.Code, w.Body)
@@ -613,7 +611,7 @@ func TestObtainRefusals(t *testing.T) {
 // the check again. Still old after it: an error, and nothing goes back.
 func TestObtainStale(t *testing.T) {
 	ob := newObtainAgent(t, func(ob *obtainAgent) { ob.set.stale = 1 })
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	lines := ob.actionLines(t, ActionObtain)
@@ -637,7 +635,7 @@ func TestObtainStale(t *testing.T) {
 	}
 
 	ob = newObtainAgent(t, func(ob *obtainAgent) { ob.set.stale = 2 })
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	lines = ob.actionLines(t, ActionObtain)
@@ -663,7 +661,7 @@ func TestObtainLate(t *testing.T) {
 	// The reads stop at the third, which serves the new certificate: a long span keeps a slow run
 	// (-race, a loaded machine) from reaching it first.
 	ob.checkSpan = 10 * time.Second
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	lines := ob.actionLines(t, ActionObtain)
@@ -700,22 +698,22 @@ func TestObtainGestureFails(t *testing.T) {
 		{"retour", func(s *obtainSetup) { s.deploy = func(acmegestes.Request) string { return rollback } }, StepDeploy,
 			"deploycrt a échoué; restored: the set that was in service"},
 		{"autre empreinte", func(s *obtainSetup) { s.deploy = func(acmegestes.Request) string { return other } }, StepDeploy,
-			`the deployer gesture says it deployed "eeee`},
+			`the deploy gesture says it deployed "eeee`},
 		{"retour manqué", func(s *obtainSetup) {
 			s.deploy = func(acmegestes.Request) string {
 				return `{"ok":false,"erreur":"deploycrt a échoué","retour":{"vers":"auto-signe","ok":false}}`
 			}
 		}, StepDeploy, "deploycrt a échoué; the return to the self-signed one failed"},
 		{"sans id", func(s *obtainSetup) { s.demande = `{"ok":true,"csr":"x"}` }, StepKey,
-			"the demande gesture returned neither the id of a pending key, nor its CSR"},
+			"the request gesture returned neither the id of a pending key, nor its CSR"},
 		{"sans CSR", func(s *obtainSetup) { s.demande = `{"ok":true,"id":"` + strings.Repeat("0a", 16) + `"}` }, StepKey,
-			"the demande gesture returned neither the id of a pending key, nor its CSR"},
+			"the request gesture returned neither the id of a pending key, nor its CSR"},
 		{"demande refusée", func(s *obtainSetup) { s.demande = `{"ok":false,"erreur":"8 keys already wait"}` }, StepKey,
 			"8 keys already wait"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ob := newObtainAgent(t, func(ob *obtainAgent) { c.set(ob.set) })
-			if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+			if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 				t.Fatalf("%d %s", w.Code, w.Body)
 			}
 			lines := ob.actionLines(t, ActionObtain)
@@ -758,7 +756,7 @@ func TestObtainPending(t *testing.T) {
 	if err := ob.Store.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	// It keeps its date, its end and its try, and expects the certificate deployed now.
@@ -776,7 +774,7 @@ func TestObtainPending(t *testing.T) {
 
 	ob = newObtainAgent(t, nil)
 	ob.summary.servedUntil = time.Time{}
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	block, _ := pem.Decode([]byte(ob.deployed()[0].Certificate))
@@ -801,7 +799,7 @@ func TestObtainStateFails(t *testing.T) {
 	ob := newObtainAgent(t, func(ob *obtainAgent) { ob.set.onDeploy = func() { _ = os.Chmod(ob.state, 0o750) } })
 	open := func() { _ = os.Chmod(ob.state, 0o700) }
 	t.Cleanup(open)
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	lines := ob.actionLines(t, ActionObtain)
@@ -842,7 +840,7 @@ func TestObtainStateFails(t *testing.T) {
 			_ = os.Chmod(ob.state, 0o750)
 		}
 	})
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	lines = ob.actionLines(t, ActionObtain)
@@ -871,11 +869,11 @@ func TestObtainStops(t *testing.T) {
 				cancel()
 			}
 		})
-		if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+		if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 			t.Fatalf("%s : %d %s", at, w.Code, w.Body)
 		}
 		const said = "the agent is stopping: the step under way is cut, and nothing follows"
-		if op := ob.status(t).Operation; op.Result != ResultError || op.Reason != "arret" || op.Message != said ||
+		if op := ob.status(t).Operation; op.Result != ResultError || op.Reason != "stop" || op.Message != said ||
 			len(ob.deployed()) != 0 {
 			t.Errorf("%s : opération %+v, déployé %d", at, op, len(ob.deployed()))
 		}
@@ -884,10 +882,10 @@ func TestObtainStops(t *testing.T) {
 			t.Fatalf("%s : %d lignes", at, len(lines))
 		}
 		cut, done := lines[len(lines)-2], lines[len(lines)-1]
-		if cut.Result != ResultError || cut.Code != "arret" || !strings.HasSuffix(cut.Detail, said) {
+		if cut.Result != ResultError || cut.Code != "stop" || !strings.HasSuffix(cut.Detail, said) {
 			t.Errorf("%s : étape coupée %+v", at, cut)
 		}
-		if done.Step != StepDone || done.Result != ResultError || done.Code != "arret" || !strings.HasSuffix(done.Detail, said) {
+		if done.Step != StepDone || done.Result != ResultError || done.Code != "stop" || !strings.HasSuffix(done.Detail, said) {
 			t.Errorf("%s : fin %+v", at, done)
 		}
 		for _, e := range lines {
@@ -901,7 +899,7 @@ func TestObtainStops(t *testing.T) {
 	defer cancel()
 	ob := newObtainAgent(t, func(ob *obtainAgent) { ob.set.onDeploy = cancel })
 	ob.Base = ctx
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if op := ob.status(t).Operation; op.Result != ResultOK || len(ob.relance.requests()) != 1 || !op.Ports[0].OK {
@@ -913,9 +911,9 @@ func TestObtainStops(t *testing.T) {
 func TestObtainFollowed(t *testing.T) {
 	seen := make(chan *httptest.ResponseRecorder, 1)
 	ob := newObtainAgent(t, func(ob *obtainAgent) {
-		ob.set.onDeploy = func() { seen <- ob.do("GET", "/etat", "jeton-essai", "") }
+		ob.set.onDeploy = func() { seen <- ob.do("GET", "/state", "jeton-essai", "") }
 	})
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	var during stateAnswer
@@ -971,7 +969,7 @@ func TestObtainJournalFails(t *testing.T) {
 			}
 			t.Cleanup(func() { j.Close() })
 			h.j, ob.Journal = j, j
-			if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+			if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 				t.Fatalf("%d %s", w.Code, w.Body)
 			}
 			if n := len(ob.actionLines(t, ActionObtain)); n != c.k {
@@ -995,7 +993,7 @@ func TestObtainJournalFails(t *testing.T) {
 	// The demande line itself: 503, and nothing starts.
 	ob := newObtainAgent(t, nil)
 	ob.Journal.Close()
-	w := ob.do("POST", "/obtenir", "jeton-essai", orderBody(summaryID, "example.com"))
+	w := ob.do("POST", "/obtain", "jeton-essai", orderBody(summaryID, "example.com"))
 	ob.Wait()
 	if rf := refusalOf(t, w); w.Code != http.StatusServiceUnavailable || rf.Reason != ReasonJournal || rf.Message != errNothingDone.Error() ||
 		ob.lastOperation() != nil || ob.summary == nil {
@@ -1012,7 +1010,7 @@ func TestObtainJournalFails(t *testing.T) {
 	}
 	t.Cleanup(func() { j.Close() })
 	h.j, ob.Journal = j, j
-	w = ob.do("POST", "/obtenir", "jeton-essai", orderBody("r-autre", "example.com"))
+	w = ob.do("POST", "/obtain", "jeton-essai", orderBody("r-autre", "example.com"))
 	ob.Wait()
 	if rf := refusalOf(t, w); w.Code != http.StatusServiceUnavailable || rf.Reason != ReasonJournal || rf.Message != errNothingDone.Error() ||
 		len(ob.actionLines(t, ActionObtain)) != 1 || len(ob.stopCalls()) != 1 {
@@ -1025,7 +1023,7 @@ func TestObtainReloadFails(t *testing.T) {
 	ob := newObtainAgent(t, func(ob *obtainAgent) {
 		ob.set.reload = `{"ok":false,"erreur":"zmproxyctl reload a échoué","etapes":[{"commande":"zmproxyctl reload","code":1}]}`
 	})
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	lines := ob.actionLines(t, ActionObtain)
@@ -1056,7 +1054,7 @@ func TestPending(t *testing.T) {
 	now := time.Date(2027, 1, 10, 12, 0, 0, 0, time.Local)
 	served := time.Date(2027, 2, 1, 12, 0, 0, 0, time.UTC)
 	private := func() string {
-		d := filepath.Join(t.TempDir(), "etat")
+		d := filepath.Join(t.TempDir(), "state")
 		if err := os.Mkdir(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -1115,12 +1113,12 @@ func TestChosen(t *testing.T) {
 
 // To order, or to try, the rights to act: a right missing, nothing is asked of the gestures.
 func TestObtainRights(t *testing.T) {
-	for _, path := range []string{"/obtenir", "/essai"} {
+	for _, path := range []string{"/obtain", "/try"} {
 		ob := newObtainAgent(t, nil)
 		m := newMailboxd(t, granting(infoOK, map[string]string{RightInstall: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 		ob.Rights = m.rights(t)
 		body := orderBody(summaryID, "example.com")
-		if path == "/essai" {
+		if path == "/try" {
 			body = tryBody(summaryID, "example.com")
 		}
 		w := ob.do("POST", path, "jeton-essai", body)
@@ -1185,16 +1183,9 @@ func TestStopBound(t *testing.T) {
 	}
 	_, reload, _ := acmegestes.Wait(acmegestes.GestureReload)
 	worst := gesture + 2*(reload+checkFor+time.Duration(len(AfterReload))*probeTimeout)
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "admin", "paquet", "racine", "usr", "lib", "systemd", "system",
-		"fluid-ng-admin-acme.service"))
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("la recette du paquet n'est pas dans cet arbre : l'essai saute")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := shippedUnit(t, "fluid-ng-admin-acme.service")
 	unit := string(b)
-	if said := fmt.Sprintf("de deployer à la fin, %d s au pire", int(worst/time.Second)); !strings.Contains(unit, said) && !strings.Contains(unit, fmt.Sprintf("from deployer to the end, %d s at worst", int(worst/time.Second))) {
+	if said := fmt.Sprintf("from deployer to the end, %d s at worst", int(worst/time.Second)); !strings.Contains(unit, said) {
 		t.Errorf("l'unité ne dit pas %q", said)
 	}
 	var stop []time.Duration
@@ -1210,4 +1201,19 @@ func TestStopBound(t *testing.T) {
 	if len(stop) != 1 || stop[0] < worst+acmegestes.Margin {
 		t.Errorf("TimeoutStopSec %v, pour %s au pire", stop, worst)
 	}
+}
+
+// shippedUnit reads a systemd unit of the package the release ships, in the directory the environment
+// names. The front keeps no copy of these units: without the variable the test is skipped, and says so.
+func shippedUnit(t *testing.T, name string) []byte {
+	t.Helper()
+	dir := os.Getenv("ZCSNG_UNITES_ADMIN")
+	if dir == "" {
+		t.Skip("ZCSNG_UNITES_ADMIN is not set: the shipped units are not read")
+	}
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

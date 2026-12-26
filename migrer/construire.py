@@ -30,6 +30,7 @@ import deb  # noqa: E402
 
 PACKAGE = json.loads((HERE / "paquet.json").read_text(encoding="utf-8"))
 SCRIPT = "usr/lib/fluid-ng/fluid-ng-migrer"
+TABLE = "usr/lib/fluid-ng/noms-internes.tsv"
 COPYRIGHT = "usr/share/doc/fluid-ng-migrer/copyright"
 
 
@@ -95,14 +96,15 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__.split("\n\n")[1])
     out_dir = Path(sys.argv[1]).resolve()
+    deb.garder_place(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     version = f"{PACKAGE['version']}-{PACKAGE['revision']}"
     mtime = int(os.environ.get("SOURCE_DATE_EPOCH") or calendar.timegm(time.strptime(PACKAGE["date"], "%Y-%m-%d")))
 
     root = HERE / "racine"
     found = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p.name != ".DS_Store")
-    if found != [SCRIPT]:
-        raise SystemExit(f"racine/ must hold {SCRIPT} only; found {found}")
+    if found != sorted([SCRIPT, TABLE]):
+        raise SystemExit(f"racine/ must hold {SCRIPT} and {TABLE} only; found {found}")
     script = root / SCRIPT
     if not os.access(script, os.X_OK):
         raise SystemExit(f"{SCRIPT} is not executable in the repository")
@@ -114,6 +116,7 @@ def main():
               tarfile.open(fileobj=z, mode="w|", format=tarfile.GNU_FORMAT) as t):
             archive = Archive(t, mtime)
             archive.add_file(SCRIPT, script.read_bytes(), 0o755)
+            archive.add_file(TABLE, (root / TABLE).read_bytes(), 0o644)
             archive.add_file(COPYRIGHT, copyright_text(), 0o644)
         control = (HERE / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=PACKAGE["mainteneur"],

@@ -47,7 +47,7 @@
   <div class="actions"><a class="bouton" href="{{p "/files/"}}{{seg $v.Server}}/{{seg $v.Queue}}?relire=1">{{$.L.T "Read the queue again"}}</a></div>
 </div>
 <p class="sous">{{$.L.T "Queue"}} <code>{{$v.Queue}}</code> {{$.L.Tf "of %s" $v.Server}}{{if and (not $pg.Scanning) (not $pg.ScannedAt.IsZero)}}{{$.L.Tf ", read on %s" (heure $pg.ScannedAt)}}{{end}}.{{if and $pg.Scanning (not $v.Stuck)}} {{$.L.T "The server is still reading it: read it again in a moment."}}{{end}}</p>
-{{if $v.Stuck}}<div class="message avert" role="alert">{{$.L.Tf "The server says it has been reading this queue for at least %d minutes, counting from the first page of the console that showed it: its reading has probably failed; mailbox.log, on that server, may tell why. The list below is that of the last finished reading, and “Read the queue again” cannot start another: restart mailboxd" $v.Minutes}} (<code>zmmailboxdctl restart</code>) {{$.L.T "on the server the console talks to."}}</div>{{end}}
+{{if $v.Stuck}}<div class="message avert" role="alert">{{$.L.Tf "The server says it has been reading this queue for at least %d minutes, counting from the first page of the console that showed it: its reading has probably failed; mailbox.log, on that server, may tell why. The list below is that of the last finished reading, and “Read the queue again” cannot start another: restart mailboxd" $v.Minutes}} (<code>zmmailboxdctl restart</code>){{if $v.Here.Others}} {{if $v.Here.Name}}{{$.L.Tf "on %s." $v.Here.Name}}{{else}}{{$.L.T "on the mailbox server."}}{{end}}{{else}}.{{end}}</div>{{end}}
 <div class="pile">
 {{if $v.Summary}}<div class="pile">
 {{range $v.Summary}}<div class="carte">

@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/net/html"
 
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // treeCases are the test mails (F6 to F8) and the variants its report lists.
@@ -105,7 +105,7 @@ func TestShadowRoot(t *testing.T) {
 		`<div><template data-shadowrootmode=open></template></div>`: false,
 		`<div shadowrootmode=open>x</div>`:                          false,
 	} {
-		body, _ := web.BodyOf(html)
+		body, _ := lecture.BodyOf(html)
 		if got := shadowRoot(body); got != want {
 			t.Errorf("%s: %v, %v wanted", html, got, want)
 		}

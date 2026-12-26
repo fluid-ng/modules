@@ -9,51 +9,52 @@ import (
 	"time"
 
 	"github.com/fluid-ng/modules/front/internal/demo"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // Each <img> of a sanitized body, and whether it stays, goes, or stays without its address.
 func TestImageFate(t *testing.T) {
 	const src = `src="https://images.exemple.fr/a.gif" `
 	for markup, want := range map[string]int{
-		`<img ` + src + `width="1" height="1">`:                                              imageGone,
-		`<img ` + src + `width="2" height="2" alt="">`:                                       imageGone,
-		`<img ` + src + `width="1px" height="1px">`:                                          imageGone,
-		`<img ` + src + `style="width:1px;height:1px">`:                                      imageGone,
-		`<img ` + src + `width="600" height="1" style="width:1px;height:1px">`:               imageGone, // the style wins
-		`<img ` + src + `width="0">`:                                                         imageGone,
-		`<img ` + src + `height="0" width="600">`:                                            imageGone,
-		`<img ` + src + `style="height:0em">`:                                                imageGone,
-		`<img ` + src + `width="1" height="1" class="pixel">`:                                imageGone, // attributes count, class or not
-		`<img ` + src + `width="0" height="0" class="w100pc" style="display:block">`:         imageKept, // a phone's logo, shown by @media
-		`<img ` + src + `width="1" class="pixel">`:                                           imageKept,
-		`<img ` + src + `width="1" height="1" class="logo" style="width:200px;height:50px">`: imageKept, // drawn by its style
-		`<img ` + src + `class="p" style="width:1px;height:1px">`:                            imageGone,
-		`<img src="https://ea.pstmrk.it/open?m=v3_1.abc">`:                                   imageGone, // no size: the list
-		`<img ` + src + `style="display:none">`:                                              imageGone,
-		`<img ` + src + `style="DISPLAY: NONE">`:                                             imageGone,
-		`<img ` + src + `style="max-height:0px">`:                                            imageGone,
-		`<img ` + src + `style="max-width:0">`:                                               imageGone,
-		`<img ` + src + `style="visibility:hidden" width="120" height="40">`:                 imageBare,
-		`<img ` + src + `style="opacity:0">`:                                                 imageBare,
-		`<img ` + src + `style="opacity:0.0">`:                                               imageBare,
-		`<img ` + src + `width="3" height="3">`:                                              imageKept,
-		`<img ` + src + `width="1" height="20">`:                                             imageKept, // a rule, one pixel wide
-		`<img ` + src + `width="1">`:                                                         imageKept, // its height unknown
-		`<img ` + src + `width="100%" height="1">`:                                           imageKept,
-		`<img ` + src + `width="600" height="200">`:                                          imageKept,
-		`<img ` + src + `style="width:auto;height:auto" width="1" height="1">`:               imageKept, // the style says nothing of the size
-		`<img ` + src + `style="opacity:0.5">`:                                               imageKept,
-		`<img ` + src + `style="display:block">`:                                             imageKept,
-		`<img ` + src + `class="mobile" style="display:none;width:0;max-height:0">`:          imageKept, // a @media rule may show it
-		`<img ` + src + `id="telephone" style="display:none">`:                               imageKept,
-		`<img ` + src + `class="cache" style="visibility:hidden">`:                           imageKept,
-		`<img ` + src + `width="-1" height="-1">`:                                            imageKept,
-		`<img ` + src + `width="abc" height="1">`:                                            imageKept,
-		`<img src="cid:logo@exemple" width="1" height="1">`:                                  imageKept, // in the message
-		`<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="1" height="1">`:        imageKept,
-		`<img src="//images.exemple.fr/a.gif" width="1" height="1">`:                         imageGone,
+		`<img ` + src + `width="1" height="1">`:                                              lecture.ImageGone,
+		`<img ` + src + `width="2" height="2" alt="">`:                                       lecture.ImageGone,
+		`<img ` + src + `width="1px" height="1px">`:                                          lecture.ImageGone,
+		`<img ` + src + `style="width:1px;height:1px">`:                                      lecture.ImageGone,
+		`<img ` + src + `width="600" height="1" style="width:1px;height:1px">`:               lecture.ImageGone, // the style wins
+		`<img ` + src + `width="0">`:                                                         lecture.ImageGone,
+		`<img ` + src + `height="0" width="600">`:                                            lecture.ImageGone,
+		`<img ` + src + `style="height:0em">`:                                                lecture.ImageGone,
+		`<img ` + src + `width="1" height="1" class="pixel">`:                                lecture.ImageGone, // attributes count, class or not
+		`<img ` + src + `width="0" height="0" class="w100pc" style="display:block">`:         lecture.ImageKept, // a phone's logo, shown by @media
+		`<img ` + src + `width="1" class="pixel">`:                                           lecture.ImageKept,
+		`<img ` + src + `width="1" height="1" class="logo" style="width:200px;height:50px">`: lecture.ImageKept, // drawn by its style
+		`<img ` + src + `class="p" style="width:1px;height:1px">`:                            lecture.ImageGone,
+		`<img src="https://ea.pstmrk.it/open?m=v3_1.abc">`:                                   lecture.ImageGone, // no size: the list
+		`<img ` + src + `style="display:none">`:                                              lecture.ImageGone,
+		`<img ` + src + `style="DISPLAY: NONE">`:                                             lecture.ImageGone,
+		`<img ` + src + `style="max-height:0px">`:                                            lecture.ImageGone,
+		`<img ` + src + `style="max-width:0">`:                                               lecture.ImageGone,
+		`<img ` + src + `style="visibility:hidden" width="120" height="40">`:                 lecture.ImageBare,
+		`<img ` + src + `style="opacity:0">`:                                                 lecture.ImageBare,
+		`<img ` + src + `style="opacity:0.0">`:                                               lecture.ImageBare,
+		`<img ` + src + `width="3" height="3">`:                                              lecture.ImageKept,
+		`<img ` + src + `width="1" height="20">`:                                             lecture.ImageKept, // a rule, one pixel wide
+		`<img ` + src + `width="1">`:                                                         lecture.ImageKept, // its height unknown
+		`<img ` + src + `width="100%" height="1">`:                                           lecture.ImageKept,
+		`<img ` + src + `width="600" height="200">`:                                          lecture.ImageKept,
+		`<img ` + src + `style="width:auto;height:auto" width="1" height="1">`:               lecture.ImageKept, // the style says nothing of the size
+		`<img ` + src + `style="opacity:0.5">`:                                               lecture.ImageKept,
+		`<img ` + src + `style="display:block">`:                                             lecture.ImageKept,
+		`<img ` + src + `class="mobile" style="display:none;width:0;max-height:0">`:          lecture.ImageKept, // a @media rule may show it
+		`<img ` + src + `id="telephone" style="display:none">`:                               lecture.ImageKept,
+		`<img ` + src + `class="cache" style="visibility:hidden">`:                           lecture.ImageKept,
+		`<img ` + src + `width="-1" height="-1">`:                                            lecture.ImageKept,
+		`<img ` + src + `width="abc" height="1">`:                                            lecture.ImageKept,
+		`<img src="cid:logo@exemple" width="1" height="1">`:                                  lecture.ImageKept, // in the message
+		`<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="1" height="1">`:        lecture.ImageKept,
+		`<img src="//images.exemple.fr/a.gif" width="1" height="1">`:                         lecture.ImageGone,
 	} {
-		body := parseBody(markup)
+		body := lecture.ParseBody(markup)
 		var img = body.FirstChild
 		for img != nil && img.Data != "img" {
 			img = img.FirstChild
@@ -61,7 +62,7 @@ func TestImageFate(t *testing.T) {
 		if img == nil {
 			t.Fatalf("%s : pas d'image", markup)
 		}
-		if got := imageFate(img); got != want {
+		if got := lecture.ImageFate(img); got != want {
 			t.Errorf("%s : %d, %d attendu", markup, got, want)
 		}
 	}
@@ -73,14 +74,14 @@ func TestWithoutPixels(t *testing.T) {
 	raw := `<p>Bonjour <img src="https://images.exemple.fr/bandeau.jpg" width="560" alt="Bandeau"></p>` +
 		`<img src="https://lettre.exemple.fr/o/1.gif" width="1" height="1" alt="">` +
 		`<p><img src="https://lettre.exemple.fr/o/2.gif" style="display:none"><img src="https://lettre.exemple.fr/o/3.gif" style="visibility:hidden" width="40" height="10">fin</p>`
-	propre, im := clean(raw, true)
+	propre, im := lecture.Clean(raw, true)
 	if strings.Contains(propre, "/o/1.gif") || strings.Contains(propre, "/o/2.gif") || strings.Contains(propre, "/o/3.gif") ||
 		!strings.Contains(propre, "bandeau.jpg") || !strings.Contains(propre, `width="40"`) || im.Pixels != 3 || im.Blocked {
 		t.Errorf("%+v : %s", im, propre)
 	}
 	plain := `<p>Bonjour <img src="https://images.exemple.fr/bandeau.jpg" width="560" alt="Bandeau"> <br/></p>`
-	sanitized := policyWithImages.Sanitize(plain)
-	if out, n := withoutPixels(sanitized); out != sanitized || n != 0 {
+	sanitized := lecture.PolicyWithImages.Sanitize(plain)
+	if out, n := lecture.WithoutPixels(sanitized); out != sanitized || n != 0 {
 		t.Errorf("sans pixel, le corps change : %d %q", n, out)
 	}
 }
@@ -102,7 +103,7 @@ func TestRemoteImagesBar(t *testing.T) {
 		{`<p><img src="https://images.exemple.fr/a.jpg" width="300"></p>` + pixel, true, 1},
 		{`<p style="background:url(https://images.exemple.fr/fond.png)">x</p>` + pixel, true, 1},
 	} {
-		if _, im := clean(c.raw, false); im.Blocked != c.blocked || im.Pixels != c.pixels {
+		if _, im := lecture.Clean(c.raw, false); im.Blocked != c.blocked || im.Pixels != c.pixels {
 			t.Errorf("%s : %+v, attendu bloquées %v, pixels %d", c.raw, im, c.blocked, c.pixels)
 		}
 	}
@@ -174,7 +175,7 @@ func TestOpenTrackers(t *testing.T) {
 		"HTTPS://EA.PSTMRK.IT/open?m=v3_1.AbcDefGhi",
 	}
 	for _, u := range counters {
-		if !isOpenTracker(u) {
+		if !lecture.IsOpenTracker(u) {
 			t.Errorf("compteur d'ouverture manqué : %s", u)
 		}
 	}
@@ -206,7 +207,7 @@ func TestOpenTrackers(t *testing.T) {
 		"https://%zz/open?m=1",
 	}
 	for _, u := range others {
-		if isOpenTracker(u) {
+		if lecture.IsOpenTracker(u) {
 			t.Errorf("pris pour un compteur d'ouverture : %s", u)
 		}
 	}
@@ -218,15 +219,15 @@ func TestTrackerURLsInStyles(t *testing.T) {
 	counter := "https://ea.pstmrk.it/open?m=v3_1.AbcDef"
 	raw := `<html><head><style>.fond { background: url(` + counter + `) no-repeat; color: red } .logo { background-image: url(https://images.exemple.fr/logo.png) }</style></head>` +
 		`<body><table><tr><td style="background: url('` + counter + `') no-repeat; color: blue">a</td></tr></table><div style="background-image: url(https://images.exemple.fr/fond.png)">b</div></body></html>`
-	propre, im := clean(raw, true)
+	propre, im := lecture.Clean(raw, true)
 	if strings.Contains(propre, "pstmrk") || !strings.Contains(propre, "background: none no-repeat") || !strings.Contains(propre, "images.exemple.fr/fond.png") || im.Pixels != 1 {
 		t.Errorf("styles en ligne : %+v %s", im, propre)
 	}
-	sheet := sheets(raw, true)
+	sheet := lecture.Sheets(raw, true)
 	if strings.Contains(sheet, "pstmrk") || !strings.Contains(sheet, "none") || !strings.Contains(sheet, "images.exemple.fr/logo.png") {
 		t.Errorf("feuille : %s", sheet)
 	}
-	if out, n := withoutTrackerURLs("background: url(https://images.exemple.fr/a.png)"); n != 0 || out != "background: url(https://images.exemple.fr/a.png)" {
+	if out, n := lecture.WithoutTrackerURLs("background: url(https://images.exemple.fr/a.png)"); n != 0 || out != "background: url(https://images.exemple.fr/a.png)" {
 		t.Errorf("une image ordinaire : %d %s", n, out)
 	}
 }
@@ -260,7 +261,7 @@ func TestCounterInStylesheetCounted(t *testing.T) {
 	if _, page = get(t, h, "/ng/d/2/m/"+conv, nil); !strings.Contains(page, ">1 pixel de suivi retiré</p>") {
 		t.Error("une feuille écrite en capitales")
 	}
-	if _, n := sheetsCounted(`<style>.a { background: url(https://images.exemple.fr/a.png) }</style>`, true); n != 0 {
+	if _, n := lecture.SheetsCounted(`<style>.a { background: url(https://images.exemple.fr/a.png) }</style>`, true); n != 0 {
 		t.Errorf("une image ordinaire comptée : %d", n)
 	}
 }

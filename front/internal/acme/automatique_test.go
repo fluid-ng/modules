@@ -86,7 +86,7 @@ func newRenewAgent(t *testing.T) *renewAgent {
 	ob.Route = Route{Dial: ob.ports.dial, Timeout: 2 * time.Second}
 	ob.summary.names = []string{"example.com", "autodiscover.example.org", "autodiscover.example.net", "webmail.example.com"}
 	ob.summary.typed = []string{"webmail.example.com"}
-	if w, _ := ob.start(t, "/obtenir", orderBody(summaryID, renewNames...)); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/obtain", orderBody(summaryID, renewNames...)); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if op := ob.status(t).Operation; op == nil || op.Result != ResultOK {
@@ -523,7 +523,7 @@ func TestRenewLimit(t *testing.T) {
 	ra.dueNow(t)
 	ra.renewTurn(context.Background())
 
-	if len(ra.deployed()) != 1 || slices.ContainsFunc(ra.gestes.requests(), func(r string) bool { return strings.Contains(r, `"demande"`) }) {
+	if len(ra.deployed()) != 1 || slices.ContainsFunc(ra.gestes.requests(), func(r string) bool { return strings.Contains(r, `"request"`) }) {
 		t.Fatal("une commande est partie")
 	}
 	if r := ra.record(t); r.Failures != 1 || !r.Retry.Equal(ra.clock.Add(time.Hour)) {
@@ -656,7 +656,7 @@ func TestRenewStateFails(t *testing.T) {
 	}
 }
 
-// The agent stops before the gesture demande: the try is given back, and the fin line says so.
+// The agent stops before the gesture request: the try is given back, and the fin line says so.
 func TestRenewStops(t *testing.T) {
 	r := testRecord()
 	pa := newRecordAgent(t, r, nil, r.Due.Add(time.Minute))
@@ -673,7 +673,7 @@ func TestRenewStops(t *testing.T) {
 	if e := lines[1]; e.Code != ReasonStop {
 		t.Errorf("dérive: %+v", e)
 	}
-	if e := lines[2]; e.Code != ReasonStop || !strings.HasPrefix(e.Detail, "the demande gesture did not leave: the attempt is not counted: ") {
+	if e := lines[2]; e.Code != ReasonStop || !strings.HasPrefix(e.Detail, "the request gesture did not leave: the attempt is not counted: ") {
 		t.Errorf("fin: %+v", e)
 	}
 }
@@ -707,7 +707,7 @@ func TestRenewStopsInControls(t *testing.T) {
 	if got := steps(lines); !slices.Contains(got, StepNames) || got[len(got)-1] != StepDone {
 		t.Fatalf("étapes: %v", got)
 	}
-	if e := lines[len(lines)-1]; !strings.HasPrefix(e.Detail, "the demande gesture did not leave: the attempt is not counted: ") {
+	if e := lines[len(lines)-1]; !strings.HasPrefix(e.Detail, "the request gesture did not leave: the attempt is not counted: ") {
 		t.Errorf("fin: %+v", e)
 	}
 	for _, e := range lines {
@@ -768,7 +768,7 @@ func stopSaid(t *testing.T, lines []Event, step string) {
 		t.Errorf("%s: %+v", step, e)
 	}
 	if e := lines[len(lines)-1]; e.Code != ReasonStop ||
-		e.Detail != "the demande gesture did not leave: the attempt is not counted: "+stop {
+		e.Detail != "the request gesture did not leave: the attempt is not counted: "+stop {
 		t.Errorf("fin: %+v", e)
 	}
 	for _, e := range lines {

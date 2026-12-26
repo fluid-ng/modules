@@ -748,7 +748,7 @@ func TestStateBound(t *testing.T) {
 		Deployed:   &info,
 		Previous:   []CertInfo{info, info},
 	}}
-	b, err := encode(resp)
+	b, err := encode(resp, true)
 	if err != nil {
 		t.Fatal(err)
 	}

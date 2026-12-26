@@ -22,7 +22,7 @@ import (
 )
 
 // ReasonSilent: the code of an alert when 443 gives no certificate.
-const ReasonSilent = "muet"
+const ReasonSilent = "silent"
 
 // passageTurn takes the state over from version 1, under the lock of the actions. The agent's
 // certificate gets its record, in automatic, and the state goes to version 2; another certificate,

@@ -14,8 +14,12 @@ import (
 	"github.com/fluid-ng/modules/front/internal/acmegestes"
 )
 
-// gesturesDir holds the two sockets of the gestures, gestes.sock and relance.sock (§ 3.3).
-const gesturesDir = "/run/fluid-ng-admin-acme-gestes"
+// gesturesDir holds the two sockets of the gestures, actions.sock and renewal.sock (§ 3.3).
+const gesturesDir = "/run/fluid-ng-admin-acme-actions"
+
+// formerGesturesDir and the former names of the sockets: those of the units of before the update. The agent goes
+// to them when the sockets of now are not there.
+const formerGesturesDir = "/run/fluid-ng-admin-acme-gestes"
 
 // Gestures is the agent's side of the gestures (docs/admin/certificats.md, § 3.3). It sends each
 // gesture to the socket of its set, one gesture at a time, the two sockets taken together, and
@@ -30,7 +34,7 @@ const gesturesDir = "/run/fluid-ng-admin-acme-gestes"
 // firstPause, then after twice the pause before, as long as the next sending falls within retryFor
 // of the first. The fault of a gesture sent again is counted from its last sending.
 type Gestures struct {
-	// Dir holds gestes.sock and relance.sock; "" is /run/fluid-ng-admin-acme-gestes.
+	// Dir holds actions.sock and renewal.sock; "" is /run/fluid-ng-admin-acme-actions.
 	Dir string
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
@@ -98,7 +102,7 @@ func (g *Gestures) Do(ctx context.Context, req acmegestes.Request) (acmegestes.R
 	}
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), wait)
 	defer cancel()
-	socket := filepath.Join(g.dir(), string(set)+".sock")
+	socket := g.socketOf(set)
 	first := time.Now()
 	resp, err := acmegestes.Call(cctx, socket, req)
 	for tries, pause := 1, firstPause; acmegestes.Unread(err); tries, pause = tries+1, pause*2 {
@@ -117,6 +121,28 @@ func (g *Gestures) Do(ctx context.Context, req acmegestes.Request) (acmegestes.R
 		return resp, fmt.Errorf("The \"%s\" gesture did not answer in %d s: no gesture will leave before %s UTC, when systemd has stopped its instance.", req.Gesture, int(wait/time.Second), clock(g.closedUntil))
 	}
 	return resp, err
+}
+
+// socketOf is the socket of a set: the one of now, or the one of the unit of before when only that one is there, in the
+// directory given or in the former default one.
+func (g *Gestures) socketOf(set acmegestes.Set) string {
+	now := filepath.Join(g.dir(), string(set)+".sock")
+	if _, err := os.Stat(now); err == nil {
+		return now
+	}
+	file := map[acmegestes.Set]string{acmegestes.SetGestures: "gestes.sock", acmegestes.SetRelance: "relance.sock"}[set]
+	dirs := []string{g.dir()}
+	if g.Dir == "" {
+		dirs = append(dirs, formerGesturesDir)
+	}
+	for _, d := range dirs {
+		if p := filepath.Join(d, file); p != now {
+			if _, err := os.Stat(p); err == nil {
+				return p
+			}
+		}
+	}
+	return now
 }
 
 func (g *Gestures) dir() string {

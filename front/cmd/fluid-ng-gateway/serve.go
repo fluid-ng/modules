@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,10 +29,12 @@ import (
 	"github.com/fluid-ng/modules/front/internal/gateway/mcp"
 	"github.com/fluid-ng/modules/front/internal/gateway/modules"
 	"github.com/fluid-ng/modules/front/internal/gateway/opaque"
+	"github.com/fluid-ng/modules/front/internal/gateway/order"
 	"github.com/fluid-ng/modules/front/internal/gateway/slots"
 	"github.com/fluid-ng/modules/front/internal/gateway/soapcore"
 	"github.com/fluid-ng/modules/front/internal/gateway/soapcore/wire"
 	"github.com/fluid-ng/modules/front/internal/gateway/tools"
+	adminwire "github.com/fluid-ng/modules/front/internal/gateway/wire"
 	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/mail"
 	"github.com/fluid-ng/modules/front/internal/sdsocket"
@@ -146,8 +149,16 @@ func serveSockets(ctx context.Context, cfg *config, socks sockets, log *slog.Log
 		if cfg.SOAP == "" {
 			return i18n.New("configuration: soap is missing, and serve needs it")
 		}
-		if al != nil && cfg.AdminSOAP == "" {
-			return i18n.New("configuration: admin_soap is missing, and the administration socket needs it")
+		// A file from before has no order_keys: the service starts all the same, and the console's socket answers 503, no key, until the
+		// package gives it one. A path that is not absolute is a mistake, and stops it.
+		if al != nil && cfg.OrderKeys == "" {
+			log.Warn("configuration: order_keys is missing: the administration socket refuses every order until it is set")
+		}
+		if al != nil && cfg.OrderKeys != "" && (!filepath.IsAbs(cfg.OrderKeys) || filepath.Clean(cfg.OrderKeys) != cfg.OrderKeys) {
+			return i18n.Errorf("configuration: order_keys must be an absolute path, and the administration socket needs it (%q)", cfg.OrderKeys)
+		}
+		if al != nil && cfg.AdminSOAP != "" {
+			log.Info("configuration: admin_soap is no longer read: the console proves the administrator, the service has no access to the administration port")
 		}
 	}
 	store, err := grant.Open(cfg.State)
@@ -263,12 +274,20 @@ func serveSockets(ctx context.Context, cfg *config, socks sockets, log *slog.Log
 		servers = append(servers, served{"front", guarded, httpServer(fh, log)})
 	}
 	if al != nil {
-		access, err := cfg.adminAccess()
-		if err != nil {
-			return err
+		keys := order.NewKeyDir(cfg.OrderKeys)
+		if cfg.OrderKeysOwner != "" {
+			u, err := user.Lookup(cfg.OrderKeysOwner)
+			if err != nil {
+				return i18n.Errorf("configuration: order_keys_owner %q: %w", cfg.OrderKeysOwner, err)
+			}
+			uid, err := strconv.Atoi(u.Uid)
+			if err != nil {
+				return i18n.Errorf("configuration: order_keys_owner %q: %w", cfg.OrderKeysOwner, err)
+			}
+			keys.OwnedBy(uid)
 		}
-		ah := adminapi.Handler(adminapi.Config{Store: store, Verify: access.Verify, Lookup: access.Lookup, Scope: access, Audit: trail, Log: log,
-			Alert: alertTo(trail, log), Secret: cfg.issuerCredential() == grant.CredentialSecret})
+		ah := adminapi.Handler(adminapi.Config{Store: store, Orders: order.NewVerifier(adminwire.OrderAudience, keys.Key), Ready: keys.Ready,
+			Audit: trail, Log: log, Alert: alertTo(trail, log), Secret: cfg.issuerCredential() == grant.CredentialSecret})
 		servers = append(servers, served{"admin", al, httpServer(ah, log)})
 	}
 	sweeping, stopSweep := context.WithCancel(context.Background())

@@ -117,7 +117,7 @@ func placeOf(what, now, former string) string {
 // addresses; the other commands read the state directory alone.
 type config struct {
 	SOAP       string `json:"soap"`        // mailboxd's ordinary SOAP base, as the front has it
-	AdminSOAP  string `json:"admin_soap"`  // mailboxd's administration port, for the console's socket: https://127.0.0.1:7071
+	AdminSOAP  string `json:"admin_soap"`  // no longer read: the console's socket holds no access to the administration port; accepted so an older file starts
 	MTAAuth    string `json:"mta_auth"`    // the MTA authentication port, on the loopback
 	CAFile     string `json:"ca_file"`     // Zimbra's authority; empty: the system's
 	ServerName string `json:"server_name"` // the name on Zimbra's certificate, toward loopback addresses
@@ -136,6 +136,12 @@ type config struct {
 	// ModulesKeys is the directory of the keys trusted to sign a module's manifest, on the Go core: each
 	// <name>.pub holds one ssh-ed25519 key. Needed when systemd passes the modules' socket.
 	ModulesKeys string `json:"modules_keys"`
+	// OrderKeys is the directory the console writes its public key to, which the console's socket proves its orders with
+	// (internal/gateway/order): an absolute path, that the account of the service cannot write. Needed when systemd passes
+	// that socket.
+	OrderKeys string `json:"order_keys"`
+	// OrderKeysOwner is the console's account: the key and its directory must belong to it. Empty: to any account but the service's.
+	OrderKeysOwner string `json:"order_keys_owner"`
 }
 
 // issuerCredential is the Credential the issuer of new grants is given.

@@ -81,6 +81,7 @@
   {{if .DemoCode}}<p class="demo">{{$.L.T "Demo: the code is"}} <code>{{.DemoCode}}</code>.</p>{{end}}
   {{else}}
   <p class="sous">{{if .Require2F}}{{$.L.T "Administration console of the mail service. Two-factor authentication is required."}}{{else}}{{$.L.T "Administration console of the mail service."}}{{end}}</p>
+  {{if .Notice}}<div class="message ok" role="status">{{.Notice}}</div>{{end}}
   {{if .Error}}<div class="message erreur" role="alert">{{.Error}}</div>{{end}}
   <form method="post" action="{{.Prefix}}/connexion" class="champs">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -98,11 +99,14 @@
 
 {{/* ---------- Domains ---------- */}}
 
+{{define "certificate-self-signed-notice"}}{{with .Data.SelfSigned}}<p class="aide" id="certificat-autosigne">{{$.L.Tf "The certificate that %s serves is self-signed: browsers warn whoever opens the webmail." .}} <a href="{{$.Data.SelfLink}}">{{$.L.T "Obtain a certificate"}}</a></p>{{end}}{{end}}
+
 {{define "domaines"}}{{template "debut" .}}
 <div class="entete">
   <h1>{{$.L.T "Domains"}}</h1>
   {{if .Data.CanCreate}}<div class="actions"><a class="bouton principal-btn" href="{{p "/domaines/nouveau"}}">{{$.L.T "New domain"}}</a></div>{{end}}
 </div>
+{{template "certificate-self-signed-notice" .}}{{if .Data.SelfPending}}<div hx-get="{{p "/certificats/autosigne"}}" hx-trigger="load" hx-swap="outerHTML"></div>{{end}}
 <div class="carte">
 {{if .Data.Domains}}
 <table>
@@ -295,7 +299,8 @@
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>{{$.L.T "New password"}}<input type="password" name="motdepasse" autocomplete="new-password" required></label>
     <label>{{$.L.T "Once more"}}<input type="password" name="confirmation" autocomplete="new-password" required></label>
-    <label class="case"><input type="checkbox" name="doitchanger" checked> {{$.L.T "The user will have to change it at their next sign-in"}}</label>
+    {{if eq $a.ID $.Who.ID}}<span class="aide">{{$.L.T "This is your own account: once the password is changed, the console asks you to sign in again."}}</span>
+    {{else}}<label class="case"><input type="checkbox" name="doitchanger" checked> {{$.L.T "The user will have to change it at their next sign-in"}}</label>{{end}}
     <div class="boutons"><button type="submit">{{$.L.T "Change the password"}}</button></div>
   </form>
 </div>

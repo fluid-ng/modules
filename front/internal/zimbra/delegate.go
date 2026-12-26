@@ -215,10 +215,19 @@ func (s *AdminStore) DelegateReach(ctx context.Context) (DelegateReach, error) {
 // more. The accounts come by their identifier and the name they have today. Complete is false when max accounts were read and
 // more remain, and the caller then takes no decision from the list.
 func (s *AdminStore) AccountsIn(ctx context.Context, domain string, max int) (accounts map[string]string, complete bool, err error) {
+	return s.entriesIn(ctx, "accounts", domain, max)
+}
+
+// AccountsAndResourcesIn is AccountsIn with the calendar resources of the domain: they have a password, and may be signed in to.
+func (s *AdminStore) AccountsAndResourcesIn(ctx context.Context, domain string, max int) (map[string]string, bool, error) {
+	return s.entriesIn(ctx, "accounts,resources", domain, max)
+}
+
+func (s *AdminStore) entriesIn(ctx context.Context, types, domain string, max int) (accounts map[string]string, complete bool, err error) {
 	const page = 200
 	accounts = map[string]string{}
 	for offset := 0; ; offset += page {
-		p, err := s.Accounts(ctx, domain, "", offset, page)
+		p, err := s.search(ctx, types, domain, "", offset, page)
 		var fault *Fault
 		if errors.As(err, &fault) && fault.Code == "account.TOO_MANY_SEARCH_RESULTS" {
 			// the server's own bound on a search: the list is not complete, which the caller reads as too many, not as a failure

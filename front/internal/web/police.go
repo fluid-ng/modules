@@ -11,6 +11,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -62,7 +63,7 @@ func (f composeFont) Style() string {
 
 // Sheet: the colour is not a neutral black or dark grey. The composer then shows the text on a
 // light sheet, as reading does such a message (hasItsSheet); a neutral one follows the theme.
-func (f composeFont) Sheet() bool { return !colorNeutral.MatchString("color: " + f.Color) }
+func (f composeFont) Sheet() bool { return !lecture.ColorNeutral.MatchString("color: " + f.Color) }
 
 // wrap puts an HTML body in the wrapper. An empty body stays empty.
 func (f composeFont) wrap(body string) string {

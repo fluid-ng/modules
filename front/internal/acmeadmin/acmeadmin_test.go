@@ -94,21 +94,21 @@ func at(s string) time.Time {
 // agentState is an answer of GET /etat, made of the agent's own types, every field set.
 func agentState(message string) map[string]any {
 	return map[string]any{
-		"fenetre": acme.Window{Hour: 3, Hours: 1},
-		"redemarrage": &acme.Restart{Since: at("2026-11-28T02:10:00Z"), Expires: at("2026-12-07T00:00:00Z"), Cert: "aa",
+		"window": acme.Window{Hour: 3, Hours: 1},
+		"restart": &acme.Restart{Since: at("2026-11-28T02:10:00Z"), Expires: at("2026-12-07T00:00:00Z"), Cert: "aa",
 			Tried: at("2026-11-29T03:00:00Z"), Forced: true, Missed: at("2026-11-29T03:00:00Z")},
 		"operation": &acme.Operation{Command: "c1", Action: "certificate.acme.obtain", Env: "production",
 			Names: []string{"mail.exemple.test", "a\x07b"}, Started: at("2026-11-28T02:09:30Z"), Step: "fin",
-			Ended: at("2026-11-28T02:10:00Z"), Result: "erreur", Reason: "verification", Message: message, Cert: "aa",
+			Ended: at("2026-11-28T02:10:00Z"), Result: "error", Reason: "verification", Message: message, Cert: "aa",
 			Previous: "bb", Rollback: &acmegestes.Rollback{To: "bb", Fingerprint: "bb", OK: true},
 			Ports: []acme.Checked{
 				{Served: acme.Served{Port: 443, Fingerprint: "aa", NotAfter: at("2027-02-26T00:00:00Z")}, OK: true},
 				{Served: acme.Served{Port: 993, Error: "refusé\x00"}, Skipped: true},
 			}},
-		"renouvellement": &acme.Renewal{Cert: "aa", Env: "production", KeyBits: 2048,
+		"renewal": &acme.Renewal{Cert: "aa", Env: "production", KeyBits: 2048,
 			Names: []string{"mail.exemple.test", "webmail.exemple.test"}, Typed: []string{"webmail.exemple.test", "c\x07d"},
 			Unchecked: []string{"autodiscover.exemple.test"}, NotBefore: at("2026-11-28T01:10:00Z"),
-			NotAfter: at("2027-02-26T01:10:00Z"), Mode: "automatique", ModeBy: &acme.Admin{Name: "admin@exemple.test\n", ID: "u1"},
+			NotAfter: at("2027-02-26T01:10:00Z"), Mode: "automatic", ModeBy: &acme.Admin{Name: "admin@exemple.test\n", ID: "u1"},
 			ModeAt: at("2026-11-28T02:10:00Z"), Due: at("2027-01-27T09:00:00Z"), Look: at("2026-11-28T14:00:00Z"),
 			Failures: 2, Retry: at("2027-01-27T12:00:00Z"), Drift: &acme.Drift{At: at("2027-01-27T11:00:00Z"), Cert: "cc\x00"},
 			Withdrawn: at("2027-01-28T00:00:00Z"), TakenOver: at("2026-11-28T02:10:00Z")},
@@ -131,8 +131,8 @@ func TestRead(t *testing.T) {
 		case StatePath:
 			replyJSON(t, 200, agentState(strings.Repeat("é", 600)))(w, r)
 		case EventsPath:
-			replyJSON(t, 200, map[string]any{"evenements": []acme.Event{agentEvent("i2", strings.Repeat("x", 3000)),
-				agentEvent("i1", "")}, "illisibles": 2})(w, r)
+			replyJSON(t, 200, map[string]any{"events": []acme.Event{agentEvent("i2", strings.Repeat("x", 3000)),
+				agentEvent("i1", "")}, "unreadable": 2})(w, r)
 		}
 	})
 	if !c.Available() {
@@ -195,13 +195,13 @@ func TestErrors(t *testing.T) {
 		message string
 		refused bool
 	}{
-		{"droit", refusal(403, "droit", RightRead, "il manque le droit "+RightRead), ReasonRight, RightRead,
+		{"right", refusal(403, "right", RightRead, "il manque le droit "+RightRead), ReasonRight, RightRead,
 			"il manque le droit " + RightRead, true},
-		{"droit illisible", refusal(403, "droit", "<b>x</b>", ""), ReasonRight, "", "", true},
-		{"droit hors d'un refus de droit", refusal(409, "occupe", RightRead, "occupé"), ReasonBusy, "", "occupé", true},
+		{"droit illisible", refusal(403, "right", "<b>x</b>", ""), ReasonRight, "", "", true},
+		{"droit hors d'un refus de droit", refusal(409, "busy", RightRead, "occupé"), ReasonBusy, "", "occupé", true},
 		{"session", refusal(401, "session", "", "jeton refusé"), ReasonSession, "", "jeton refusé", true},
 		{"zimbra", refusal(502, "zimbra", "", "rien\x01"), ReasonZimbra, "", "rien", false},
-		{"lecture", refusal(500, "lecture", "", ""), ReasonRead, "", "", false},
+		{"read", refusal(500, "read", "", ""), ReasonRead, "", "", false},
 		{"journal", refusal(503, "journal", "", ""), ReasonJournal, "", "", false},
 		{"raison inconnue", refusal(403, "<b>autre</b>", "", "x"), ReasonAnswer, "", "", true},
 		{"pas une réponse de l'agent", reply(404, "404 page not found\n"), ReasonAnswer, "", "", false},
@@ -309,7 +309,7 @@ func TestSameNames(t *testing.T) {
 		into   any
 	}{
 		{agentState("message"), &State{}},
-		{map[string]any{"evenements": []acme.Event{agentEvent("i1", "d")}, "illisibles": 1}, &Events{}},
+		{map[string]any{"events": []acme.Event{agentEvent("i1", "d")}, "unreadable": 1}, &Events{}},
 		{agentCertificates(), &Certificates{}},
 	} {
 		raw, err := json.Marshal(tc.answer)
@@ -331,7 +331,7 @@ func TestSameNames(t *testing.T) {
 		}
 	}
 	// The same empty answer as the agent's (TestReadEvents in internal/acme).
-	if b, _ := json.Marshal(Events{List: []Event{}}); string(b) != `{"evenements":[],"illisibles":0}` {
+	if b, _ := json.Marshal(Events{List: []Event{}}); string(b) != `{"events":[],"unreadable":0}` {
 		t.Errorf("vide : %s", b)
 	}
 }
@@ -369,7 +369,7 @@ func TestDemo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ev.List) < 15 || len(ev.List) > acme.MaxEvents || ev.Unread != 0 || ev.List[0].Step != "fin" {
+	if len(ev.List) < 15 || len(ev.List) > acme.MaxEvents || ev.Unread != 0 || ev.List[0].Step != "end" {
 		t.Fatalf("%d lignes : %+v", len(ev.List), ev.List[0])
 	}
 	ids := map[string]bool{}

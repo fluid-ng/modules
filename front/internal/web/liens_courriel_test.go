@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -33,7 +34,7 @@ func TestMailLinkMarkedInThePane(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := forReading(context.Background(), `<p>`+c.html+`</p>`, mail.Highlight{}, nil)
+			got := lecture.ForReading(context.Background(), `<p>`+c.html+`</p>`, mail.Highlight{}, nil)
 			m := markValue.FindStringSubmatch(got)
 			switch {
 			case c.want == "" && m != nil:

@@ -15,6 +15,8 @@ case "$1" in
       --chemin /etc/zcs-ng-front \
       --renommer /etc/zcs-ng-front/zcs-ng-front.conf \
       --renommer /etc/systemd/system/zcs-ng-front.service.d/zcs-ng-front-config.conf
+    # The health socket changes its name inside the module (#328): the migrator notes whether it runs and what enables it.
+    /usr/lib/fluid-ng/fluid-ng-migrer interne-avant fluid-ng-front /usr/lib/fluid-ng/noms-internes.tsv
     ;;
 esac
 

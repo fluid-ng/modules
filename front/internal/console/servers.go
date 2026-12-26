@@ -552,7 +552,7 @@ func (s *Server) serviceGuard(l *i18n.Lang, sv *admin.Server, changes admin.Attr
 	var warnings []string
 	for _, x := range removed {
 		if own && slices.Contains(protectedServices, x) {
-			why := l.Tf("The console depends on “%s” on the server it talks to: it refuses to disable it, even confirmed.", x)
+			why := l.Tf("The console depends on “%s” on this server: it refuses to disable it, even confirmed.", x)
 			if !known {
 				why = l.Tf("The console does not know which server it runs on (-zimbra-name): it refuses to disable “%s”, which it depends on, on any server.", x)
 			}
@@ -577,7 +577,7 @@ func (s *Server) serviceGuard(l *i18n.Lang, sv *admin.Server, changes admin.Attr
 
 type serverRow struct {
 	admin.Server
-	Own      bool
+	Point    pointView
 	Services []string
 }
 
@@ -594,10 +594,10 @@ func (s *Server) serversPage(w http.ResponseWriter, r *http.Request, se *session
 	}
 	slices.SortFunc(all, func(a, b admin.Server) int { return strings.Compare(a.Name, b.Name) })
 	v := serversView{}
+	point := s.servicePoints(r.Context(), se, lang(r))
 	for _, x := range all {
-		own, known := s.ownServer(x, all, nil)
-		v.Known = known
-		v.Servers = append(v.Servers, serverRow{Server: x, Own: own && known, Services: x.Attrs.All(servicesAttr)})
+		_, v.Known = s.ownServer(x, all, nil)
+		v.Servers = append(v.Servers, serverRow{Server: x, Point: point(x), Services: x.Attrs.All(servicesAttr)})
 	}
 	s.render(w, r, se, http.StatusOK, "serveurs", page{Section: "serveurs", Title: "Servers", Data: v})
 }
@@ -689,6 +689,7 @@ type serviceView struct {
 type serverView struct {
 	Server        *admin.Server
 	Own, Known    bool
+	Point         pointView
 	Groups        []groupView
 	Services      []serviceView
 	CanServices   bool
@@ -719,6 +720,7 @@ func (s *Server) renderServer(w http.ResponseWriter, r *http.Request, se *sessio
 	l := lang(r)
 	v := serverView{Server: sv, Fresh: s.fresh(se), GlobalUnknown: gErr != nil}
 	v.Own, v.Known = s.ownServer(*sv, all, listErr)
+	v.Point = s.servicePoints(ctx, se, l)(*sv)
 	view := func(f serverField, editable bool) fieldView {
 		fv := fieldView{serverField: fieldIn(l, f), l: l, Own: sv.Attrs.All(f.Attr), Eff: sv.Effective.All(f.Attr), Global: global.Attrs.All(f.Attr),
 			Denied: slices.Contains(sv.Denied, f.Attr)}

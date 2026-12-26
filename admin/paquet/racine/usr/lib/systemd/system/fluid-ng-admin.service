@@ -22,12 +22,16 @@ EnvironmentFile=/etc/fluid-ng-admin/fluid-ng-admin.conf
 # As root, outside the sandbox (+): puts the audit log back to append-only before each start.
 # If it does not succeed, the console does not start.
 ExecStartPre=+/usr/lib/fluid-ng-admin/fluid-ng-admin-journal preparer
-ExecStart=/usr/lib/fluid-ng-admin/fluid-ng-admin -listen systemd -proxy unix -audit /var/log/fluid-ng/admin/audit.jsonl -zimbra ${ADMIN_ZIMBRA} -zimbra-name ${ADMIN_ZIMBRA_NOM} -zimbra-ca ${ADMIN_ZIMBRA_CA} -eas unix:/run/fluid-ng-eas/admin.sock -gateway-admin unix:/run/fluid-ng-gateway/admin.sock -require-second-factor=${ADMIN_SECOND_FACTOR}
+ExecStart=/usr/lib/fluid-ng-admin/fluid-ng-admin -listen systemd -proxy unix -audit /var/log/fluid-ng/admin/audit.jsonl -zimbra ${ADMIN_ZIMBRA} -zimbra-name ${ADMIN_ZIMBRA_NOM} -zimbra-ca ${ADMIN_ZIMBRA_CA} -eas unix:/run/fluid-ng-eas/admin.sock -gateway-admin unix:/run/fluid-ng-gateway/admin.sock -gateway-keys /run/fluid-ng-admin-keys -require-second-factor=${ADMIN_SECOND_FACTOR}
 # logrotate: the console reopens its audit log
 ExecReload=/bin/kill -HUP $MAINPID
 # The only write allowed: the audit log, where the directory's permissions and append-only leave it
 # nothing but adding lines.
 ReadWritePaths=/var/log/fluid-ng/admin
+# The public key of the signed orders for the gateway (#342): a directory of its own, owned by the console, read by the gateway
+# (0755), recreated at each start: the pair changes at each start. Not under /var/lib: nothing persistent.
+RuntimeDirectory=fluid-ng-admin-keys
+RuntimeDirectoryMode=0755
 UMask=0077
 Restart=on-failure
 RestartSec=5s

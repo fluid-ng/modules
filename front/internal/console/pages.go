@@ -136,6 +136,12 @@ func domainFields(cosIDs []string) []field {
 type domainsView struct {
 	Domains   []admin.Domain
 	CanCreate bool
+	// SelfSigned: the console's server, when it serves a self-signed certificate and the Let's
+	// Encrypt agent is there to replace it; the page says so, discreetly, with the link.
+	SelfSigned string
+	SelfLink   string
+	// SelfPending: the certificate is not read yet; the page asks for the notice.
+	SelfPending bool
 }
 
 func (s *Server) domainsPage(w http.ResponseWriter, r *http.Request, se *session) {
@@ -146,8 +152,13 @@ func (s *Server) domainsPage(w http.ResponseWriter, r *http.Request, se *session
 	}
 	slices.SortFunc(ds, func(a, b admin.Domain) int { return strings.Compare(a.Name, b.Name) })
 	rg := s.rights(r.Context(), se, admin.TargetGlobal, "")
-	s.render(w, r, se, http.StatusOK, "domaines", page{Section: "domaines", Title: "Domains",
-		Data: domainsView{Domains: ds, CanCreate: rg.Can("createTopDomain")}})
+	v := domainsView{Domains: ds, CanCreate: rg.Can("createTopDomain")}
+	wait, cancel := s.patience(r)
+	defer cancel()
+	if v.SelfSigned, v.SelfPending = s.selfSignedNotice(wait, r, se); v.SelfSigned != "" {
+		v.SelfLink = s.selfSignedLink(v.SelfSigned)
+	}
+	s.render(w, r, se, http.StatusOK, "domaines", page{Section: "domaines", Title: "Domains", Data: v})
 }
 
 type newDomainView struct {
@@ -564,16 +575,8 @@ func (s *Server) accountView(r *http.Request, se *session, a *admin.Account) acc
 
 func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, se *session) {
 	a, err := s.dir.Account(r.Context(), r.PathValue("compte"))
-	var refused *admin.Refused
-	if errors.As(err, &refused) {
-		// For a delegate, Zimbra says « can not access account » whatever the right missing: the page
-		// says what opening an account takes.
-		s.render(w, r, se, http.StatusForbidden, "erreur", page{Section: "domaines", Title: "Access denied", Problem: &problem{
-			"The server does not open this record to you. It takes, on the account, its domain or a list it belongs to: getAccountInfo, to find it by name, and a right to read at least one of its attributes (getAccount, or a get. or set. right on an attribute); and, if you hold these rights through a list of another domain than its own, crossDomainAdmin of your domain on its own. Zimbra does not say which one is missing.", refused.Reason}})
-		return
-	}
 	if err != nil {
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	s.readRecord(r, se, "account.view", &Target{Type: "account", ID: a.ID, Name: a.Name})
@@ -598,7 +601,7 @@ func (s *Server) modifyAccount(w http.ResponseWriter, r *http.Request, se *sessi
 	ctx := r.Context()
 	a, err := s.dir.Account(ctx, r.PathValue("compte"))
 	if err != nil {
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	v := s.accountView(r, se, a)
@@ -647,7 +650,7 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request, se *session
 	ctx := r.Context()
 	a, err := s.dir.Account(ctx, r.PathValue("compte"))
 	if err != nil {
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	target := s.prefix + "/comptes/" + url.PathEscape(a.Name)
@@ -659,7 +662,10 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request, se *session
 		s.accountAgain(w, r, se, a, http.StatusBadRequest, &problem{"The two entries of the password differ, or are empty.", ""}, nil)
 		return
 	}
-	mustChange := r.PostFormValue("doitchanger") == "on"
+	// The server's identifier says whose password it is, however the address was written (alias, case). Changing their own ends the
+	// administrator's token: nothing can be asked of the server after it, and « must change » would close the console to them.
+	own := a.ID == se.who.ID
+	mustChange := !own && r.PostFormValue("doitchanger") == "on"
 	t := &Target{Type: "account", ID: a.ID, Name: a.Name}
 	soap := []string{"SetPassword"}
 	if mustChange {
@@ -686,6 +692,10 @@ func (s *Server) setPassword(w http.ResponseWriter, r *http.Request, se *session
 		if status, pb, ok := s.fail(w, r, se, err); ok {
 			s.accountAgain(w, r, se, a, status, pb, nil)
 		}
+		return
+	}
+	if own {
+		s.ownPasswordChanged(w, r, se)
 		return
 	}
 	message := i18n.Mark("Password changed.")
@@ -753,7 +763,7 @@ func (s *Server) alias(w http.ResponseWriter, r *http.Request, se *session, add 
 	ctx := r.Context()
 	a, err := s.dir.Account(ctx, r.PathValue("compte"))
 	if err != nil {
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	alias := strings.ToLower(strings.TrimSpace(r.PostFormValue("alias")))
@@ -1013,6 +1023,10 @@ func (s *Server) funcs(l *i18n.Lang) template.FuncMap {
 		// motACME and empreinte: the Let's Encrypt page (letsencrypt.go).
 		"motACME":   func(v string) string { return acmeWordIn(l, v) },
 		"empreinte": shortPrint,
+		// The agent's codes and texts, said for an administrator (letsencrypt_words.go).
+		"reasonWords":  func(v string) string { return reasonWordsIn(l, v) },
+		"failureWords": failureWords,
+		"agentDetail":  agentDetail,
 		"mo": func(bytes string) string {
 			if bytes == "" {
 				return ""

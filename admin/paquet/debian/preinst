@@ -48,6 +48,9 @@ case "$1" in
         exit 1
       fi
     fi
+    # The units and sockets that change names inside the module (#328): which ones run, which links enable them, the
+    # administrator's drop-ins to the new names. The old unit files are still here.
+    /usr/lib/fluid-ng/fluid-ng-migrer interne-avant fluid-ng-admin /usr/lib/fluid-ng/noms-internes.tsv
     ;;
 esac
 

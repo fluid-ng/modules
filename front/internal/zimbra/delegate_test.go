@@ -278,3 +278,20 @@ func TestAdminAccountsInServerBoundAtTheFirstPage(t *testing.T) {
 		t.Fatalf("%d accounts, complete %v, %v", len(got), complete, err)
 	}
 }
+
+// The search of a domain for a global administrator's closure takes the calendar resources too, which a resource that was signed in
+// to may hold an access of; the delegates' search stays on accounts.
+func TestAccountsAndResourcesIn(t *testing.T) {
+	f, s := newFakeAdmin(t, map[string]string{"SearchDirectory": `{"account":[{"id":"a1","name":"a1@a.test"}],"calresource":[{"id":"r1","name":"salle@a.test"}],"more":0}`})
+	ctx := admin.WithToken(context.Background(), "j")
+	got, complete, err := s.AccountsAndResourcesIn(ctx, "a.test", 5000)
+	if err != nil || !complete || len(got) != 2 || got["r1"] != "salle@a.test" || got["a1"] != "a1@a.test" {
+		t.Fatalf("%v %v %v", got, complete, err)
+	}
+	if f.got["SearchDirectory"]["types"] != "accounts,resources" {
+		t.Errorf("types: %v", f.got["SearchDirectory"]["types"])
+	}
+	if _, _, err := s.AccountsIn(ctx, "a.test", 5000); err != nil || f.got["SearchDirectory"]["types"] != "accounts" {
+		t.Errorf("the delegates' search: %v %v", err, f.got["SearchDirectory"]["types"])
+	}
+}

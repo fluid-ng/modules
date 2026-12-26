@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -247,7 +246,7 @@ func TestTimerWindow(t *testing.T) {
 		}
 	}
 	b, err := json.Marshal(op)
-	if err != nil || strings.Contains(string(b), `"environnement"`) || strings.Contains(string(b), `"noms"`) {
+	if err != nil || strings.Contains(string(b), `"environnement"`) || strings.Contains(string(b), `"names"`) {
 		t.Errorf("opération en JSON : %s %v", b, err)
 	}
 
@@ -614,7 +613,7 @@ func TestTimerLDAP(t *testing.T) {
 	}
 	ra.waiting(t, nil)
 	ra.Ports.Local = []netip.Addr{ldapAt}
-	if w := ra.do("POST", "/redemarrer", "jeton-essai", "{}"); w.Code != http.StatusAccepted {
+	if w := ra.do("POST", "/restart", "jeton-essai", "{}"); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	ra.Wait()
@@ -830,7 +829,7 @@ func TestRestartNow(t *testing.T) {
 	})
 	ra.setClock(at(2, 12, 0))
 	ra.waiting(t, nil)
-	w := ra.do("POST", "/redemarrer", "jeton-essai", "{}")
+	w := ra.do("POST", "/restart", "jeton-essai", "{}")
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -860,7 +859,7 @@ func TestRestartNow(t *testing.T) {
 	ra = newRestartAgent(t, func(ra *restartAgent) { ra.keep[7993] = true })
 	ra.setClock(at(2, 12, 0))
 	ra.waiting(t, nil)
-	if w := ra.do("POST", "/redemarrer", "jeton-essai", "{}"); w.Code != http.StatusAccepted {
+	if w := ra.do("POST", "/restart", "jeton-essai", "{}"); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	ra.Wait()
@@ -875,7 +874,7 @@ func TestRestartNow(t *testing.T) {
 
 	// Without a restart waiting: what 443 serves is expected, and nothing waits after.
 	ra = newRestartAgent(t, nil)
-	if w := ra.do("POST", "/redemarrer", "jeton-essai", "{}"); w.Code != http.StatusAccepted {
+	if w := ra.do("POST", "/restart", "jeton-essai", "{}"); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	ra.Wait()
@@ -890,21 +889,21 @@ func TestRestartNowRefusals(t *testing.T) {
 	ra := newRestartAgent(t, nil)
 	m := newMailboxd(t, granting(infoOK, map[string]string{RightInstall: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 	ra.Rights = m.rights(t)
-	if w := ra.do("POST", "/redemarrer", "jeton-essai", "{}"); w.Code != http.StatusForbidden || refusalOf(t, w).Right != RightInstall {
+	if w := ra.do("POST", "/restart", "jeton-essai", "{}"); w.Code != http.StatusForbidden || refusalOf(t, w).Right != RightInstall {
 		t.Errorf("droit : %d %s", w.Code, w.Body)
 	}
 
 	ra = newRestartAgent(t, nil)
 	for _, body := range []string{"", `{"maintenant":true}`, "{}{}"} {
-		if w := ra.do("POST", "/redemarrer", "jeton-essai", body); w.Code != http.StatusBadRequest || refusalOf(t, w).Reason != ReasonRequest {
+		if w := ra.do("POST", "/restart", "jeton-essai", body); w.Code != http.StatusBadRequest || refusalOf(t, w).Reason != ReasonRequest {
 			t.Errorf("%q : %d %s", body, w.Code, w.Body)
 		}
 	}
-	if w := ra.do("GET", "/redemarrer", "jeton-essai", ""); w.Code != http.StatusMethodNotAllowed {
+	if w := ra.do("GET", "/restart", "jeton-essai", ""); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET : %d", w.Code)
 	}
 	ra.act.Lock()
-	w := ra.do("POST", "/redemarrer", "jeton-essai", "{}")
+	w := ra.do("POST", "/restart", "jeton-essai", "{}")
 	ra.act.Unlock()
 	if w.Code != http.StatusConflict || refusalOf(t, w).Reason != ReasonBusy {
 		t.Errorf("occupé : %d %s", w.Code, w.Body)
@@ -917,7 +916,7 @@ func TestRestartNowRefusals(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ra.state, stateFile), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w = ra.do("POST", "/redemarrer", "jeton-essai", "{}")
+	w = ra.do("POST", "/restart", "jeton-essai", "{}")
 	ra.Wait()
 	lines := ra.restartLines(t)
 	if w.Code != http.StatusInternalServerError || refusalOf(t, w).Reason != ReasonState || !slices.Equal(steps(lines),
@@ -928,7 +927,7 @@ func TestRestartNowRefusals(t *testing.T) {
 	// The journal closed: nothing is done.
 	ra = newRestartAgent(t, nil)
 	ra.Journal.Close()
-	if w := ra.do("POST", "/redemarrer", "jeton-essai", "{}"); w.Code != http.StatusServiceUnavailable ||
+	if w := ra.do("POST", "/restart", "jeton-essai", "{}"); w.Code != http.StatusServiceUnavailable ||
 		refusalOf(t, w).Message != errNothingDone.Error() || len(ra.gestures()) != 0 {
 		t.Errorf("journal : %d %s", w.Code, w.Body)
 	}
@@ -943,14 +942,7 @@ func TestRestartStopBound(t *testing.T) {
 		t.Fatal("redemarrer sans attente")
 	}
 	worst := gesture + restartFor + time.Duration(len(AfterRestart))*probeTimeout
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "admin", "paquet", "racine", "usr", "lib", "systemd", "system",
-		"fluid-ng-admin-acme.service"))
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("la recette du paquet n'est pas dans cet arbre : l'essai saute")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := shippedUnit(t, "fluid-ng-admin-acme.service")
 	var stop []time.Duration
 	for _, line := range strings.Split(string(b), "\n") {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "TimeoutStopSec="); ok {

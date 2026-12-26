@@ -52,18 +52,20 @@ type card struct {
 // Hooks gives the points the account is offered; ErrNotFound for a message that is not in the account. A type of object the demo has no point
 // for has none, and is not refused.
 func (s *Store) Hooks(_ context.Context, objType, id string) ([]mail.Hook, error) {
-	if (objType == "") != (id == "") {
+	if objType == "" && id != "" {
 		return nil, mail.ErrNotFound
 	}
 	if objType != "" {
 		if objType != mail.HookTypeEmail {
 			return nil, nil
 		}
-		s.mu.Lock()
-		_, ok := s.findMessage(id)
-		s.mu.Unlock()
-		if !ok {
-			return nil, mail.ErrNotFound
+		if id != "" { // a type with no object: what the type is offered, whichever message
+			s.mu.Lock()
+			_, ok := s.findMessage(id)
+			s.mu.Unlock()
+			if !ok {
+				return nil, mail.ErrNotFound
+			}
 		}
 	}
 	var out []mail.Hook
@@ -180,7 +182,7 @@ func (s *Store) InvokeHook(_ context.Context, c mail.HookCall) (mail.HookStream,
 		return nil, failure(404, mail.HookUnknown)
 	}
 	if c.AccountID != "" && c.AccountID != AccountID { // the source says the account that holds the message when the client does not
-		return nil, failure(403, mail.HookBadRequest)
+		return nil, failure(403, mail.HookNoAccount)
 	}
 	if (c.Type == "") != (c.ID == "") || c.Type != "" && c.Type != mail.HookTypeEmail || len(c.Form) > 0 && c.Action == "" {
 		return nil, failure(400, mail.HookBadRequest) // type and id come together, and a form comes with its action

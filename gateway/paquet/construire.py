@@ -159,6 +159,7 @@ def main():
     if len(sys.argv) != 3:
         raise SystemExit(__doc__)
     tree, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
+    deb.garder_place(out)
     out.mkdir(parents=True, exist_ok=True)
     version = f"{SOURCE['version']}-{SOURCE['revision']}"
 

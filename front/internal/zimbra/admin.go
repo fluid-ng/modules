@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"slices"
@@ -72,7 +73,33 @@ func NewAdminClient(base, serverName, caFile string) (*AdminClient, error) {
 	}
 	tr.TLSClientConfig = cfg
 	return &AdminClient{Base: strings.TrimRight(base, "/"),
-		HTTP: &http.Client{Timeout: 30 * time.Second, Transport: adminOrigin{tr}}}, nil
+		HTTP: &http.Client{Timeout: 30 * time.Second, Transport: adminOrigin{WithHost(tr, serverName)}}}, nil
+}
+
+// WithHost makes every request name the server in its Host header, which is the name sent in SNI
+// when a program reaches Zimbra at 127.0.0.1. Jetty checks the two against each other whenever the
+// certificate carries several names or a wildcard, and answers 400 ("Host does not match SNI") when
+// Host stays the address. Host keeps the port of the address aimed at, as RFC 9112 asks (name:7071).
+// An empty name leaves the transport as it is.
+func WithHost(next http.RoundTripper, name string) http.RoundTripper {
+	if name == "" {
+		return next
+	}
+	return hostName{next, name}
+}
+
+type hostName struct {
+	next http.RoundTripper
+	name string
+}
+
+func (t hostName) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Host = t.name
+	if p := req.URL.Port(); p != "" {
+		req.Host = net.JoinHostPort(t.name, p)
+	}
+	return t.next.RoundTrip(req)
 }
 
 // adminOrigin tells Zimbra whose request it is, as originTransport does for the front. Zimbra
@@ -714,7 +741,12 @@ const accountListAttrs = "displayName,zimbraAccountStatus,zimbraMailQuota,zimbra
 // the entries the caller's token may list come back. The query is an LDAP filter in Zimbra's
 // administration API: the text typed by the administrator is escaped, never pasted.
 func (s *AdminStore) Accounts(ctx context.Context, domain, query string, offset, limit int) (admin.AccountPage, error) {
-	body := map[string]any{"types": "accounts", "offset": offset, "limit": limit,
+	return s.search(ctx, "accounts", domain, query, offset, limit)
+}
+
+// search is Accounts for the kinds of entry types says (SearchDirectory's own words): accounts, and calendar resources.
+func (s *AdminStore) search(ctx context.Context, types, domain, query string, offset, limit int) (admin.AccountPage, error) {
+	body := map[string]any{"types": types, "offset": offset, "limit": limit,
 		"sortBy": "name", "sortAscending": true, "applyCos": false, "attrs": accountListAttrs}
 	if domain != "" { // without a domain, the search covers every domain the caller may list
 		body["domain"] = domain
@@ -724,6 +756,7 @@ func (s *AdminStore) Accounts(ctx context.Context, domain, query string, offset,
 	}
 	var rep struct {
 		Account     []adminObject   `json:"account"`
+		Resource    []adminObject   `json:"calresource"`
 		More        flag            `json:"more"`
 		SearchTotal json.RawMessage `json:"searchTotal"`
 	}
@@ -732,7 +765,7 @@ func (s *AdminStore) Accounts(ctx context.Context, domain, query string, offset,
 	}
 	p := admin.AccountPage{More: bool(rep.More)}
 	p.Total, _ = strconv.Atoi(text(rep.SearchTotal))
-	for _, a := range rep.Account {
+	for _, a := range append(rep.Account, rep.Resource...) {
 		p.Accounts = append(p.Accounts, admin.Account{ID: a.ID, Name: a.Name, Attrs: a.attrs()})
 	}
 	return p, nil

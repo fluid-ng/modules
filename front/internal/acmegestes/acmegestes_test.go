@@ -171,9 +171,9 @@ func TestRequestRefusals(t *testing.T) {
 		"taille":        Request{Gesture: GestureRequest, Names: []string{"mail.example.org"}, KeyBits: 1024},
 		"noms":          Request{Gesture: GestureRequest, Names: []string{"*.example.org"}},
 		"geste inconnu": Request{Gesture: "shell"},
-		"champ inconnu": `{"geste":"demande","noms":["mail.example.org"],"cle":"x"}`,
-		"illisible":     `{"geste":`,
-		"trop long":     `{"geste":"demande","noms":["` + strings.Repeat("a", MaxRequest) + `"]}`,
+		"champ inconnu": `{"gesture":"request","names":["mail.example.org"],"cle":"x"}`,
+		"illisible":     `{"gesture":`,
+		"trop long":     `{"gesture":"request","names":["` + strings.Repeat("a", MaxRequest) + `"]}`,
 	}
 	for what, req := range cases {
 		resp, _ := serve(t, g, req)

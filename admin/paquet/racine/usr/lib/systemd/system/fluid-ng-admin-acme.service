@@ -1,18 +1,18 @@
 # fluid-ng-admin-acme: the console's Let's Encrypt agent (docs/admin/certificats.md, § 3.2). It does
-# not listen itself: it takes console.sock and defi.sock from its two sockets. It keeps no
-# certificate key, no password: the operations as zimbra go through gestes.sock and
-# relance.sock, to their own units. Neither enabled nor started by the package: see fluid-ng-admin-config.
+# not listen itself: it takes console.sock and challenge.sock from its two sockets. It keeps no
+# certificate key, no password: the operations as zimbra go through actions.sock and
+# renewal.sock, to their own units. Neither enabled nor started by the package: see fluid-ng-admin-config.
 [Unit]
 Description=fluid-ng-admin-acme: Let's Encrypt agent of the console
-Requires=fluid-ng-admin-acme.socket fluid-ng-admin-acme-defi.socket
-After=fluid-ng-admin-acme.socket fluid-ng-admin-acme-defi.socket network-online.target
+Requires=fluid-ng-admin-acme.socket fluid-ng-admin-acme-challenge.socket
+After=fluid-ng-admin-acme.socket fluid-ng-admin-acme-challenge.socket network-online.target
 Wants=network-online.target
 ConditionPathExists=/etc/fluid-ng-admin/fluid-ng-admin.conf
 
 [Service]
 Type=simple
 # The two sockets pass to the service, stated here rather than drawn from their Service=.
-Sockets=fluid-ng-admin-acme.socket fluid-ng-admin-acme-defi.socket
+Sockets=fluid-ng-admin-acme.socket fluid-ng-admin-acme-challenge.socket
 User=fluid-ng-acme
 Group=fluid-ng-acme
 EnvironmentFile=/etc/fluid-ng-admin/fluid-ng-admin.conf

@@ -35,10 +35,10 @@ func (d *Demo) SetWindow(ctx context.Context, c Caller, w Window) (Window, strin
 	d.state.Window = w
 	t := now.UTC().Truncate(time.Millisecond)
 	text := func(w Window) string { return fmt.Sprintf("%02d:00 pour %d h", w.Hour, w.Hours) }
-	asked := Event{T: t, ID: command + "-00", Command: command, Admin: d.admin, Action: ActionWindow, Step: "demande",
+	asked := Event{T: t, ID: command + "-00", Command: command, Admin: d.admin, Action: ActionWindow, Step: "request",
 		Detail: "fenêtre demandée : " + text(w)}
 	done := asked
-	done.ID, done.Step, done.Result, done.Detail = command+"-01", "fin", "ok", "de "+text(before)+" à "+text(w)
+	done.ID, done.Step, done.Result, done.Detail = command+"-01", "end", "ok", "de "+text(before)+" à "+text(w)
 	d.events = append([]Event{done, asked}, d.events...)
 	d.events = d.events[:min(len(d.events), demoEvents)]
 	return w, command, nil
@@ -182,12 +182,12 @@ func (d *Demo) newPut(command, action, to string, names []string, days, bits int
 		t = t.Add(after)
 		e := Event{T: t, ID: fmt.Sprintf("%s-%02d", command, len(o.lines)), Command: command, Admin: d.admin, Action: action,
 			Step: step, Result: result, Detail: detail, Names: names}
-		if action == ActionWithdraw && step == "demande" {
+		if action == ActionWithdraw && step == "request" {
 			// The agent knows the names of a withdrawal only after etat.
 			e.Names = nil
 		}
-		if step == "autosigne" || step == "retrait" || step == "attente" || step == "rechargement" || step == "verification" ||
-			step == "fin" {
+		if step == "self-signed" || step == "withdrawal" || step == "pending" || step == "reload" || step == "verification" ||
+			step == "end" {
 			e.Cert = o.cert.Fingerprint
 		}
 		o.lines = append(o.lines, e)
@@ -214,24 +214,24 @@ func (d *Demo) newPut(command, action, to string, names []string, days, bits int
 		if d.state.Restart == nil || old == "" {
 			old = d.deployed.Fingerprint
 		}
-		line("demande", "", "« Maintenant », à la demande de la console", 0)
-		line("avant", "ok", served(o.ports[:3], old), 500*time.Millisecond)
-		line("redemarrage", "ok", "ldap restart : 0 ; zmmailboxdctl restart : 0", 5*time.Second)
+		line("request", "", "« Maintenant », à la demande de la console", 0)
+		line("before", "ok", served(o.ports[:3], old), 500*time.Millisecond)
+		line("restart", "ok", "ldap restart : 0 ; zmmailboxdctl restart : 0", 5*time.Second)
 		line("verification", "ok", checked(o.ports), time.Second)
-		line("fin", "ok", "LDAP et mailboxd redémarrés : ils servent le certificat déployé", 100*time.Millisecond)
+		line("end", "ok", "LDAP et mailboxd redémarrés : ils servent le certificat déployé", 100*time.Millisecond)
 	case ActionReload:
 		o.ports = reload
-		line("demande", "", "le proxy et le MTA, sur le certificat déployé", 0)
-		line("etat", "ok", "déployé "+d.deployed.Fingerprint, time.Second)
-		line("avant", "ok", served(reload[:2], d.deployed.Fingerprint), 500*time.Millisecond)
-		line("rechargement", "ok", "zmproxyctl reload : 0 ; postfix reload : 0", time.Second)
+		line("request", "", "le proxy et le MTA, sur le certificat déployé", 0)
+		line("state", "ok", "déployé "+d.deployed.Fingerprint, time.Second)
+		line("before", "ok", served(reload[:2], d.deployed.Fingerprint), 500*time.Millisecond)
+		line("reload", "ok", "zmproxyctl reload : 0 ; postfix reload : 0", time.Second)
 		line("verification", "ok", checked(reload), time.Second)
 		pending := "LDAP et mailboxd servent déjà le déployé : rien n'attend la fenêtre"
 		if d.state.Restart != nil {
 			pending = "le redémarrage de LDAP et de mailboxd attend déjà la fenêtre"
 		}
-		line("attente", "ok", pending, 500*time.Millisecond)
-		line("fin", "ok", "rechargé et servi sur les ports du rechargement", 100*time.Millisecond)
+		line("pending", "ok", pending, 500*time.Millisecond)
+		line("end", "ok", "rechargé et servi sur les ports du rechargement", 100*time.Millisecond)
 	case ActionWithdraw:
 		o.ports = reload
 		asked := "vers le précédent " + o.cert.Fingerprint
@@ -243,25 +243,25 @@ func (d *Demo) newPut(command, action, to string, names []string, days, bits int
 			asked = fmt.Sprintf("vers un auto-signé aux noms du déployé ; %d jours ; clé de %d bits", days, bits)
 			done = "posé ; le jeu en service est gardé comme précédent : " + d.deployed.Fingerprint
 		}
-		line("demande", "", asked, 0)
-		line("etat", "ok", "déployé "+d.deployed.Fingerprint, time.Second)
-		line("avant", "ok", served(reload[:2], d.deployed.Fingerprint), 500*time.Millisecond)
-		line("retrait", "ok", done, 3*time.Second)
-		line("attente", "ok", "redémarrage de LDAP et de mailboxd laissé à la fenêtre", 100*time.Millisecond)
-		line("rechargement", "ok", "zmproxyctl reload : 0 ; postfix reload : 0", time.Second)
+		line("request", "", asked, 0)
+		line("state", "ok", "déployé "+d.deployed.Fingerprint, time.Second)
+		line("before", "ok", served(reload[:2], d.deployed.Fingerprint), 500*time.Millisecond)
+		line("withdrawal", "ok", done, 3*time.Second)
+		line("pending", "ok", "redémarrage de LDAP et de mailboxd laissé à la fenêtre", 100*time.Millisecond)
+		line("reload", "ok", "zmproxyctl reload : 0 ; postfix reload : 0", time.Second)
 		line("verification", "ok", checked(reload), time.Second)
-		line("fin", "ok", "en service, rechargé et servi sur les ports du rechargement ; LDAP et mailboxd attendent la "+
+		line("end", "ok", "en service, rechargé et servi sur les ports du rechargement ; LDAP et mailboxd attendent la "+
 			"fenêtre", 500*time.Millisecond)
 	default:
 		o.ports = reload
-		line("demande", "", fmt.Sprintf("%d noms ; %d jours ; clé de %d bits", len(names), days, bits), 0)
-		line("etat", "ok", "déployé "+d.deployed.Fingerprint, time.Second)
-		line("avant", "ok", served(reload[:2], d.deployed.Fingerprint), 500*time.Millisecond)
-		line("autosigne", "ok", "posé ; le jeu en service est gardé comme précédent : "+d.deployed.Fingerprint, 3*time.Second)
-		line("attente", "ok", "redémarrage de LDAP et de mailboxd laissé à la fenêtre", 100*time.Millisecond)
-		line("rechargement", "ok", "zmproxyctl reload : 0 ; postfix reload : 0", time.Second)
+		line("request", "", fmt.Sprintf("%d noms ; %d jours ; clé de %d bits", len(names), days, bits), 0)
+		line("state", "ok", "déployé "+d.deployed.Fingerprint, time.Second)
+		line("before", "ok", served(reload[:2], d.deployed.Fingerprint), 500*time.Millisecond)
+		line("self-signed", "ok", "posé ; le jeu en service est gardé comme précédent : "+d.deployed.Fingerprint, 3*time.Second)
+		line("pending", "ok", "redémarrage de LDAP et de mailboxd laissé à la fenêtre", 100*time.Millisecond)
+		line("reload", "ok", "zmproxyctl reload : 0 ; postfix reload : 0", time.Second)
 		line("verification", "ok", checked(reload), time.Second)
-		line("fin", "ok", "posé, rechargé et servi sur les ports du rechargement ; LDAP et mailboxd attendent la fenêtre",
+		line("end", "ok", "posé, rechargé et servi sur les ports du rechargement ; LDAP et mailboxd attendent la fenêtre",
 			500*time.Millisecond)
 	}
 	return o

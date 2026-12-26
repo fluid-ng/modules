@@ -48,7 +48,7 @@ type putAgent struct {
 	earlyFP string
 
 	mu sync.Mutex
-	// etat answers the gesture etat; nil answers an error.
+	// etat answers the gesture state; nil answers an error.
 	etat *acmegestes.State
 	// answers: the answer of a gesture instead of the fake's.
 	answers map[string]string
@@ -217,7 +217,7 @@ func (pa *putAgent) restart(t *testing.T) *Restart {
 // the administrator.
 func TestSelfSigned(t *testing.T) {
 	pa := newPutAgent(t, nil)
-	op := pa.start(t, "/autosigne", `{"noms":["Autre.example.org","example.com"],"jours":30,"taille":3072}`)
+	op := pa.start(t, "/self-signed", `{"noms":["Autre.example.org","example.com"],"jours":30,"taille":3072}`)
 	lines := pa.actionLines(t, ActionSelf)
 	if got := steps(lines); !slices.Equal(got, putSteps) {
 		t.Fatalf("étapes : %v", got)
@@ -259,14 +259,14 @@ func TestSelfSigned(t *testing.T) {
 
 	// The defaults: 365 days, 2048 bits, and the server's name alone.
 	pa = newPutAgent(t, nil)
-	pa.start(t, "/autosigne", `{"noms":[]}`)
+	pa.start(t, "/self-signed", `{"noms":[]}`)
 	if r, _ := pa.request(acmegestes.GestureSelf); !slices.Equal(r.Names, []string{"example.com"}) || r.Days != 365 || r.KeyBits != 2048 {
 		t.Errorf("par défaut : %+v", r)
 	}
 	// Without a deployed certificate, the end kept is the new one's: the guard does not play.
 	pa = newPutAgent(t, func(pa *putAgent) { pa.etat.Deployed = nil })
 	before := time.Now()
-	pa.start(t, "/autosigne", `{"jours":10}`)
+	pa.start(t, "/self-signed", `{"jours":10}`)
 	if r := pa.restart(t); r == nil || r.Expires.Before(before.AddDate(0, 0, 10).Add(-time.Second)) ||
 		r.Expires.After(time.Now().AddDate(0, 0, 10)) {
 		t.Errorf("sans déployé : %+v", r)
@@ -279,13 +279,13 @@ func TestSelfSigned(t *testing.T) {
 	if err := pa.Store.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	pa.start(t, "/autosigne", `{}`)
+	pa.start(t, "/self-signed", `{}`)
 	if r := pa.restart(t); r == nil || !r.Since.Equal(since) || !r.Expires.Equal(servedEnd) || r.Cert != pa.nextFP {
 		t.Errorf("déjà en attente : %+v", r)
 	}
 	// Nothing in service to keep as the previous set.
 	pa = newPutAgent(t, func(pa *putAgent) { pa.noPrevious = true })
-	pa.start(t, "/autosigne", `{}`)
+	pa.start(t, "/self-signed", `{}`)
 	if e := pa.actionLines(t, ActionSelf)[3]; e.Detail != "deployed; no set in service to keep as the previous one" {
 		t.Errorf("sans précédent : %+v", e)
 	}
@@ -302,7 +302,7 @@ func TestSelfSigned(t *testing.T) {
 			_ = os.Chmod(pa.state, 0o500)
 		}
 	}
-	pa.start(t, "/autosigne", "{}")
+	pa.start(t, "/self-signed", "{}")
 	lines = pa.actionLines(t, ActionSelf)
 	if got := steps(lines); !slices.Equal(got, putSteps) || lines[4].Result != ResultError || lines[4].Code != ReasonState {
 		t.Errorf("état : %v %+v", got, lines)
@@ -317,7 +317,7 @@ func TestSelfSignedRefusals(t *testing.T) {
 	pa := newPutAgent(t, nil)
 	for _, body := range []string{"", `{"noms":["a.example.org","A.example.org"]}`, `{"noms":["*.example.org"]}`,
 		`{"jours":-1}`, `{"jours":3651}`, `{"taille":1024}`, `{"autre":1}`, "{}{}"} {
-		if w := pa.do("POST", "/autosigne", "jeton-essai", body); w.Code != http.StatusBadRequest || refusalOf(t, w).Reason != ReasonRequest {
+		if w := pa.do("POST", "/self-signed", "jeton-essai", body); w.Code != http.StatusBadRequest || refusalOf(t, w).Reason != ReasonRequest {
 			t.Errorf("%q : %d %s", body, w.Code, w.Body)
 		}
 	}
@@ -326,11 +326,11 @@ func TestSelfSignedRefusals(t *testing.T) {
 		names[i] = fmt.Sprintf("n%d.example.org", i)
 	}
 	b, _ := json.Marshal(selfBody{Names: names})
-	if w := pa.do("POST", "/autosigne", "jeton-essai", string(b)); w.Code != http.StatusBadRequest {
+	if w := pa.do("POST", "/self-signed", "jeton-essai", string(b)); w.Code != http.StatusBadRequest {
 		t.Errorf("%d noms et celui du serveur : %d", len(names), w.Code)
 	}
 	pa.act.Lock()
-	w := pa.do("POST", "/autosigne", "jeton-essai", "{}")
+	w := pa.do("POST", "/self-signed", "jeton-essai", "{}")
 	pa.act.Unlock()
 	if w.Code != http.StatusConflict || refusalOf(t, w).Reason != ReasonBusy {
 		t.Errorf("occupé : %d %s", w.Code, w.Body)
@@ -340,12 +340,12 @@ func TestSelfSignedRefusals(t *testing.T) {
 	}
 	m := newMailboxd(t, granting(infoOK, map[string]string{RightInstall: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 	pa.Rights = m.rights(t)
-	for _, path := range []string{"/autosigne", "/retirer", "/recharger"} {
+	for _, path := range []string{"/self-signed", "/withdraw", "/reload"} {
 		if w := pa.do("POST", path, "jeton-essai", "{}"); w.Code != http.StatusForbidden || refusalOf(t, w).Right != RightInstall {
 			t.Errorf("droit, %s : %d %s", path, w.Code, w.Body)
 		}
 	}
-	for _, path := range []string{"/autosigne", "/retirer", "/recharger"} {
+	for _, path := range []string{"/self-signed", "/withdraw", "/reload"} {
 		if w := pa.do("GET", path, "jeton-essai", ""); w.Code != http.StatusMethodNotAllowed {
 			t.Errorf("GET %s : %d", path, w.Code)
 		}
@@ -354,7 +354,7 @@ func TestSelfSignedRefusals(t *testing.T) {
 	// The journal closed: nothing is done.
 	pa = newPutAgent(t, nil)
 	pa.Journal.Close()
-	if w := pa.do("POST", "/autosigne", "jeton-essai", "{}"); w.Code != http.StatusServiceUnavailable ||
+	if w := pa.do("POST", "/self-signed", "jeton-essai", "{}"); w.Code != http.StatusServiceUnavailable ||
 		refusalOf(t, w).Message != errNothingDone.Error() || len(pa.gestures()) != 0 {
 		t.Errorf("journal : %d %s", w.Code, w.Body)
 	}
@@ -368,10 +368,10 @@ func TestSelfSignedFails(t *testing.T) {
 	}{
 		{"échec", `{"ok":false,"erreur":"createcrt a échoué","retour":{"vers":"precedent","empreinte":"` + strings.Repeat("cd", 32) +
 			`","ok":true}}`, "createcrt a échoué; restored: the set that was in service"},
-		{"sans empreinte", `{"ok":true}`, "the auto-signe gesture did not return the fingerprint of the certificate it put in service"},
+		{"sans empreinte", `{"ok":true}`, "the self-signed gesture did not return the fingerprint of the certificate it put in service"},
 	} {
 		pa := newPutAgent(t, func(pa *putAgent) { pa.answers[acmegestes.GestureSelf] = c.answer })
-		pa.start(t, "/autosigne", "{}")
+		pa.start(t, "/self-signed", "{}")
 		lines := pa.actionLines(t, ActionSelf)
 		e := lines[len(lines)-1]
 		if got := steps(lines); !slices.Equal(got, append(slices.Clone(putSteps[:4]), StepDone)) {
@@ -389,7 +389,7 @@ func TestSelfSignedFails(t *testing.T) {
 	}
 
 	pa := newPutAgent(t, func(pa *putAgent) { pa.etat = nil })
-	pa.start(t, "/autosigne", "{}")
+	pa.start(t, "/self-signed", "{}")
 	lines := pa.actionLines(t, ActionSelf)
 	if got := steps(lines); !slices.Equal(got, []string{StepAsked, StepState, StepDone}) || lines[1].Result != ResultError ||
 		lines[1].Code != ReasonGestures || !slices.Equal(pa.gestures(), []string{acmegestes.GestureState}) {
@@ -401,10 +401,10 @@ func TestSelfSignedFails(t *testing.T) {
 
 	// etat that answers without the state.
 	pa = newPutAgent(t, func(pa *putAgent) { pa.answers[acmegestes.GestureState] = `{"ok":true}` })
-	pa.start(t, "/autosigne", "{}")
+	pa.start(t, "/self-signed", "{}")
 	lines = pa.actionLines(t, ActionSelf)
 	if got := steps(lines); !slices.Equal(got, []string{StepAsked, StepState, StepDone}) || lines[1].Code != ReasonGestures ||
-		!strings.Contains(lines[1].Detail, "the etat gesture returned nothing") {
+		!strings.Contains(lines[1].Detail, "the state gesture returned nothing") {
 		t.Errorf("etat vide : %v %+v", got, lines)
 	}
 
@@ -412,7 +412,7 @@ func TestSelfSignedFails(t *testing.T) {
 	pa = newPutAgent(t, func(pa *putAgent) {
 		pa.answers[acmegestes.GestureReload] = `{"ok":false,"erreur":"zmproxyctl a échoué"}`
 	})
-	pa.start(t, "/autosigne", "{}")
+	pa.start(t, "/self-signed", "{}")
 	lines = pa.actionLines(t, ActionSelf)
 	if got := steps(lines); !slices.Equal(got, append(slices.Clone(putSteps[:6]), StepDone)) {
 		t.Errorf("rechargement : étapes %v", got)
@@ -436,11 +436,11 @@ func TestSelfSignedStops(t *testing.T) {
 			cancel()
 		}
 	}
-	pa.start(t, "/autosigne", "{}")
+	pa.start(t, "/self-signed", "{}")
 	lines := pa.actionLines(t, ActionSelf)
 	if got := steps(lines); !slices.Equal(got, []string{StepAsked, StepState, StepBefore, StepSelf, StepDone}) ||
 		lines[3].Result != ResultError || lines[3].Code != ReasonStop || !strings.HasSuffix(lines[3].Detail,
-		"the agent is stopping: the \"auto-signe\" gesture did not leave, and nothing follows") || lines[4].Code != ReasonStop ||
+		"the agent is stopping: the \"self-signed\" gesture did not leave, and nothing follows") || lines[4].Code != ReasonStop ||
 		!slices.Equal(pa.gestures(), []string{acmegestes.GestureState}) {
 		t.Errorf("étapes %v, gestes %v", got, pa.gestures())
 	}
@@ -456,7 +456,7 @@ func TestSelfSignedStopsAfterGesture(t *testing.T) {
 			cancel()
 		}
 	}
-	pa.start(t, "/autosigne", "{}")
+	pa.start(t, "/self-signed", "{}")
 	lines := pa.actionLines(t, ActionSelf)
 	if got := steps(lines); !slices.Equal(got, putSteps) || lines[7].Result != ResultOK {
 		t.Errorf("étapes %v, fin %+v", got, lines[len(lines)-1])
@@ -476,7 +476,7 @@ func TestPutJournalFails(t *testing.T) {
 			}
 			t.Cleanup(func() { j.Close() })
 			h.j, pa.Journal = j, j
-			pa.start(t, "/autosigne", "{}")
+			pa.start(t, "/self-signed", "{}")
 			lines := pa.actionLines(t, ActionSelf)
 			if got := steps(lines); !slices.Equal(got, putSteps[:k]) || len(pa.stopCalls()) != 1 {
 				t.Errorf("étapes %v, arrêts %d", got, len(pa.stopCalls()))
@@ -501,7 +501,7 @@ func TestPutJournalFails(t *testing.T) {
 // window with the end of what was deployed.
 func TestWithdrawPrevious(t *testing.T) {
 	pa := newPutAgent(t, nil)
-	op := pa.start(t, "/retirer", `{"vers":"precedent","empreinte":"`+pa.prevFP+`"}`)
+	op := pa.start(t, "/withdraw", `{"vers":"precedent","empreinte":"`+pa.prevFP+`"}`)
 	lines := pa.actionLines(t, ActionWithdraw)
 	want := slices.Clone(putSteps)
 	want[3] = StepWithdraw
@@ -525,7 +525,7 @@ func TestWithdrawPrevious(t *testing.T) {
 
 	// revenir that keeps nothing: the set it replaced could not be copied.
 	pa = newPutAgent(t, func(pa *putAgent) { pa.noPrevious = true })
-	pa.start(t, "/retirer", `{"vers":"precedent","empreinte":"`+pa.prevFP+`"}`)
+	pa.start(t, "/withdraw", `{"vers":"precedent","empreinte":"`+pa.prevFP+`"}`)
 	lines = pa.actionLines(t, ActionWithdraw)
 	if lines[3].Detail != "the previous one is back in service; no set in service to keep as the previous one" {
 		t.Errorf("sans copie : %+v", lines[3])
@@ -536,7 +536,7 @@ func TestWithdrawPrevious(t *testing.T) {
 
 	// Without a deployed certificate, the end kept is the previous set's.
 	pa = newPutAgent(t, func(pa *putAgent) { pa.etat.Deployed = nil })
-	pa.start(t, "/retirer", `{"vers":"precedent","empreinte":"`+pa.prevFP+`"}`)
+	pa.start(t, "/withdraw", `{"vers":"precedent","empreinte":"`+pa.prevFP+`"}`)
 	if r := pa.restart(t); r == nil || r.Cert != pa.prevFP || !r.Expires.Equal(deployedEnd.AddDate(0, 1, 0)) {
 		t.Errorf("sans déployé : %+v", r)
 	}
@@ -545,7 +545,7 @@ func TestWithdrawPrevious(t *testing.T) {
 	pa = newPutAgent(t, func(pa *putAgent) {
 		pa.answers[acmegestes.GestureRevert] = gestureAnswer(acmegestes.Response{OK: true, Fingerprint: strings.Repeat("ef", 32)})
 	})
-	pa.start(t, "/retirer", `{"vers":"precedent","empreinte":"`+pa.prevFP+`"}`)
+	pa.start(t, "/withdraw", `{"vers":"precedent","empreinte":"`+pa.prevFP+`"}`)
 	lines = pa.actionLines(t, ActionWithdraw)
 	if e := lines[3]; e.Result != ResultError || !strings.Contains(e.Detail, "not the chosen previous one") ||
 		slices.Contains(pa.gestures(), acmegestes.GestureReload) {
@@ -556,7 +556,7 @@ func TestWithdrawPrevious(t *testing.T) {
 // To a self-signed certificate of the names deployed, the server's first.
 func TestWithdrawSelf(t *testing.T) {
 	pa := newPutAgent(t, func(pa *putAgent) { pa.etat.Deployed.Names = []string{"autre.example.org", "example.com"} })
-	pa.start(t, "/retirer", `{"vers":"auto-signe","jours":90}`)
+	pa.start(t, "/withdraw", `{"vers":"auto-signe","jours":90}`)
 	lines := pa.actionLines(t, ActionWithdraw)
 	want := slices.Clone(putSteps)
 	want[3] = StepWithdraw
@@ -577,7 +577,7 @@ func TestWithdrawRefusals(t *testing.T) {
 	for _, body := range []string{"{}", `{"vers":"ailleurs"}`, `{"vers":"precedent"}`, `{"vers":"precedent","empreinte":"AB"}`,
 		`{"vers":"precedent","empreinte":"` + pa.prevFP + `","jours":3}`, `{"vers":"precedent","empreinte":"` + pa.prevFP + `","taille":2048}`,
 		`{"vers":"auto-signe","empreinte":"` + pa.prevFP + `"}`, `{"vers":"auto-signe","jours":4000}`, `{"vers":"auto-signe","noms":[]}`} {
-		if w := pa.do("POST", "/retirer", "jeton-essai", body); w.Code != http.StatusBadRequest || refusalOf(t, w).Reason != ReasonRequest {
+		if w := pa.do("POST", "/withdraw", "jeton-essai", body); w.Code != http.StatusBadRequest || refusalOf(t, w).Reason != ReasonRequest {
 			t.Errorf("%q : %d %s", body, w.Code, w.Body)
 		}
 	}
@@ -597,7 +597,7 @@ func TestWithdrawRefusals(t *testing.T) {
 		{"joker", `{"vers":"auto-signe"}`, ReasonNames, func(pa *putAgent) { pa.etat.Deployed.Names = []string{"*.example.org"} }},
 	} {
 		pa := newPutAgent(t, c.change)
-		pa.start(t, "/retirer", c.body)
+		pa.start(t, "/withdraw", c.body)
 		lines := pa.actionLines(t, ActionWithdraw)
 		if got := steps(lines); !slices.Equal(got, []string{StepAsked, StepState, StepDone}) || lines[1].Result != ResultError ||
 			lines[1].Code != c.reason || lines[2].Result != ResultRefused || !slices.Equal(pa.gestures(), []string{acmegestes.GestureState}) {
@@ -616,7 +616,7 @@ func TestReload(t *testing.T) {
 		pa.etat.Deployed.Fingerprint = pa.nextFP
 		pa.inService = &pa.next
 	})
-	op := pa.start(t, "/recharger", "{}")
+	op := pa.start(t, "/reload", "{}")
 	lines := pa.actionLines(t, ActionReload)
 	if got := steps(lines); !slices.Equal(got, reloadSteps) {
 		t.Fatalf("étapes : %v", got)
@@ -652,7 +652,7 @@ func TestReload(t *testing.T) {
 		pa.inService = &pa.next
 		pa.served[389], pa.served[7071] = pa.next, pa.next
 	})
-	pa.start(t, "/recharger", "{}")
+	pa.start(t, "/reload", "{}")
 	lines = pa.actionLines(t, ActionReload)
 	if e := lines[len(lines)-1]; e.Result != ResultOK || e.Detail != "reloaded and served on the reload's ports; LDAP and "+
 		"mailboxd already serve this certificate: nothing waits for the window" || pa.restart(t) != nil {
@@ -668,7 +668,7 @@ func TestReload(t *testing.T) {
 		pa.inService = &pa.next
 		pa.served[389], pa.served[7071] = pa.prev, pa.early
 	})
-	pa.start(t, "/recharger", "{}")
+	pa.start(t, "/reload", "{}")
 	if r, want := pa.restart(t), certEnd(t, pa.early); r == nil || !r.Expires.Equal(want) || !want.Before(certEnd(t, pa.prev)) {
 		t.Errorf("la plus proche : %+v, attendue %v", r, want)
 	}
@@ -687,7 +687,7 @@ func TestReload(t *testing.T) {
 			pa.served[7071] = pa.next
 		})
 		pa.locals = c.locals
-		pa.start(t, "/recharger", "{}")
+		pa.start(t, "/reload", "{}")
 		lines = pa.actionLines(t, ActionReload)
 		e := lines[5]
 		if !strings.Contains(e.Detail, "LDAP is not read") || strings.Contains(e.Detail, "serve another certificate") ||
@@ -710,7 +710,7 @@ func TestReload(t *testing.T) {
 	})
 	delete(pa.ports.servers, hp("127.0.0.1:7071"))
 	delete(pa.ports.servers, netip.AddrPortFrom(ldapAt, 389))
-	pa.start(t, "/recharger", "{}")
+	pa.start(t, "/reload", "{}")
 	lines = pa.actionLines(t, ActionReload)
 	if e := lines[5]; e.Result != ResultOK || !strings.Contains(e.Detail, "LDAP is not read") ||
 		strings.Contains(e.Detail, "serve another certificate") {
@@ -731,7 +731,7 @@ func TestReload(t *testing.T) {
 	if err := pa.Store.Save(st); err != nil {
 		t.Fatal(err)
 	}
-	pa.start(t, "/recharger", "{}")
+	pa.start(t, "/reload", "{}")
 	if r := pa.restart(t); r == nil || !r.Since.Equal(since) || !r.Expires.Equal(servedEnd) || r.Cert != pa.nextFP {
 		t.Errorf("déjà en attente : %+v", r)
 	}
@@ -750,7 +750,7 @@ func TestReloadStops(t *testing.T) {
 			cancel()
 		}
 	}
-	pa.start(t, "/recharger", "{}")
+	pa.start(t, "/reload", "{}")
 	lines := pa.actionLines(t, ActionReload)
 	if got := steps(lines); !slices.Equal(got, reloadSteps) || lines[len(lines)-1].Result != ResultOK || pa.restart(t) == nil {
 		t.Errorf("étapes %v, fin %+v", got, lines[len(lines)-1])
@@ -774,7 +774,7 @@ func TestReloadJournalFails(t *testing.T) {
 			}
 			t.Cleanup(func() { j.Close() })
 			h.j, pa.Journal = j, j
-			pa.start(t, "/recharger", "{}")
+			pa.start(t, "/reload", "{}")
 			lines := pa.actionLines(t, ActionReload)
 			if got := steps(lines); !slices.Equal(got, reloadSteps[:k]) || len(pa.stopCalls()) != 1 {
 				t.Errorf("étapes %v, arrêts %d", got, len(pa.stopCalls()))
@@ -796,7 +796,7 @@ func TestReloadFails(t *testing.T) {
 		pa.etat.Deployed.Fingerprint = pa.nextFP
 		pa.answers[acmegestes.GestureReload] = `{"ok":false,"erreur":"zmproxyctl a échoué"}`
 	})
-	pa.start(t, "/recharger", "{}")
+	pa.start(t, "/reload", "{}")
 	lines := pa.actionLines(t, ActionReload)
 	if got := steps(lines); !slices.Equal(got, []string{StepAsked, StepState, StepBefore, StepReload, StepPending, StepDone}) {
 		t.Fatalf("étapes : %v", got)
@@ -810,7 +810,7 @@ func TestReloadFails(t *testing.T) {
 
 	// The ports that keep the old one after the second reload.
 	pa = newPutAgent(t, func(pa *putAgent) { pa.etat.Deployed.Fingerprint = pa.nextFP })
-	pa.start(t, "/recharger", "{}")
+	pa.start(t, "/reload", "{}")
 	lines = pa.actionLines(t, ActionReload)
 	if got := steps(lines); !slices.Equal(got, []string{StepAsked, StepState, StepBefore, StepReload, StepCheck, StepReload, StepCheck,
 		StepPending, StepDone}) {
@@ -821,7 +821,7 @@ func TestReloadFails(t *testing.T) {
 	}
 
 	pa = newPutAgent(t, func(pa *putAgent) { pa.etat.Deployed = nil })
-	pa.start(t, "/recharger", "{}")
+	pa.start(t, "/reload", "{}")
 	lines = pa.actionLines(t, ActionReload)
 	if got := steps(lines); !slices.Equal(got, []string{StepAsked, StepState, StepDone}) || lines[1].Code != ReasonGestures ||
 		!slices.Equal(pa.gestures(), []string{acmegestes.GestureState}) {
@@ -842,7 +842,7 @@ func TestReloadFails(t *testing.T) {
 			_ = os.Chmod(pa.state, 0o500)
 		}
 	}
-	pa.start(t, "/recharger", "{}")
+	pa.start(t, "/reload", "{}")
 	lines = pa.actionLines(t, ActionReload)
 	if e := lines[len(lines)-1]; e.Result != ResultError || e.Code != ReasonState || !strings.Contains(e.Detail, "they must be restarted by hand") {
 		t.Errorf("état : %+v", e)
@@ -857,7 +857,7 @@ func TestReloadFails(t *testing.T) {
 func TestReloadRefusals(t *testing.T) {
 	pa := newPutAgent(t, nil)
 	for _, body := range []string{"", `{"maintenant":true}`, "{}{}"} {
-		if w := pa.do("POST", "/recharger", "jeton-essai", body); w.Code != http.StatusBadRequest || refusalOf(t, w).Reason != ReasonRequest {
+		if w := pa.do("POST", "/reload", "jeton-essai", body); w.Code != http.StatusBadRequest || refusalOf(t, w).Reason != ReasonRequest {
 			t.Errorf("%q : %d %s", body, w.Code, w.Body)
 		}
 	}

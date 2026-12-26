@@ -140,6 +140,11 @@
         if (mine !== generation) return;
         // The end of a session is a redirection fetch follows: it leads to the sign-in page, never into the panel.
         if (res.redirected) { location.assign(res.url); return; }
+        // The same end, for a request of the interface: the server answers 401 and says where sign-in is (HX-Redirect, a path under the prefix).
+        if (res.status === 401) {
+          var to = res.headers.get('HX-Redirect') || '';
+          if (to.charAt(0) === '/' && to.charAt(1) !== '/') { location.assign(to); return; }
+        }
         var type = res.headers.get('Content-Type') || '';
         if (!res.ok || type.indexOf('text/event-stream') !== 0) {
           return res.text().then(function (t) {

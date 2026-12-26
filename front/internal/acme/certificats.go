@@ -3,7 +3,7 @@
 package acme
 
 // GET /certificats: what a withdrawal would put in service (docs/admin/certificats.md, § 3.7 and
-// § 6.7). It runs the gesture etat alone, under the lock of the actions, since etat reads the files
+// § 6.7). It runs the gesture state alone, under the lock of the actions, since state reads the files
 // an operation writes. A reading that succeeds writes nothing, as GET /etat.
 
 import (
@@ -17,15 +17,15 @@ import (
 // sets the gestures keep, the most recent first, and the self-signed certificate a withdrawal
 // would put instead.
 type CertificatesAnswer struct {
-	Deployed *acmegestes.CertInfo  `json:"deploye,omitempty"`
-	Previous []acmegestes.CertInfo `json:"precedents"`
-	Self     SelfChoice            `json:"autosigne"`
+	Deployed *acmegestes.CertInfo  `json:"deployed,omitempty" former:"deploye"`
+	Previous []acmegestes.CertInfo `json:"previous" former:"precedents"`
+	Self     SelfChoice            `json:"self_signed" former:"autosigne"`
 }
 
 // SelfChoice: the names of that self-signed certificate, the server's first; or, when the names
 // deployed do not go to one, why, in Message.
 type SelfChoice struct {
-	Names   []string `json:"noms,omitempty"`
+	Names   []string `json:"names,omitempty" former:"noms"`
 	Message string   `json:"message,omitempty"`
 }
 
@@ -41,7 +41,7 @@ func (a *Agent) readCertificates(w http.ResponseWriter, r *http.Request) {
 	defer a.act.Unlock()
 	resp, ie := a.gesture(r.Context(), acmegestes.GestureState)
 	if ie == nil && resp.State == nil {
-		ie = failed(http.StatusBadGateway, ReasonGestures, errors.New("the etat gesture returned nothing"))
+		ie = failed(http.StatusBadGateway, ReasonGestures, errors.New("the state gesture returned nothing"))
 	}
 	if ie != nil {
 		refuse(w, ie.status, ie.reason, "", ie.err)

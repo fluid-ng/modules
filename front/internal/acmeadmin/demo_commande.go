@@ -57,12 +57,12 @@ func (o *demoOrder) operation(now time.Time) Operation {
 		Step: o.lines[1].Step}
 	for _, e := range o.lines[1:] {
 		if e.T.After(now) {
-			if e.Step != "fin" {
+			if e.Step != "end" {
 				op.Step = e.Step
 			}
 			break
 		}
-		if e.Step == "fin" {
+		if e.Step == "end" {
 			op.Ended, op.Result = e.T, "ok"
 			if o.action != ActionTry {
 				op.Cert = o.cert.Fingerprint
@@ -190,7 +190,7 @@ func (d *Demo) Order(ctx context.Context, c Caller, action string, r OrderReques
 		}
 	}
 	for _, n := range names {
-		if !slices.Contains([]string{d.server, "autodiscover.exemple.test", "autodiscover.filiale.test"}, n) {
+		if !slices.Contains(slices.Concat([]string{d.server, "autodiscover.exemple.test", "autodiscover.filiale.test"}, demoAutoconfig), n) {
 			d.order.typed = append(d.order.typed, n)
 		}
 	}
@@ -239,36 +239,36 @@ func (d *Demo) newOrder(command, action, env, summary string, names []string, no
 		t = t.Add(after)
 		e := Event{T: t, ID: fmt.Sprintf("%s-%02d", command, len(o.lines)), Command: command, Admin: d.admin, Action: action,
 			Step: step, Result: result, Detail: detail}
-		if step != "demande" {
+		if step != "request" {
 			e.Env, e.Names = env, names
 		}
-		if step == "finalisation" || step == "deploiement" || step == "attente" || step == "rechargement" ||
-			step == "verification" || (step == "fin" && action != ActionTry) {
+		if step == "finalization" || step == "deployment" || step == "pending" || step == "reload" ||
+			step == "verification" || (step == "end" && action != ActionTry) {
 			e.Cert = o.cert.Fingerprint
 		}
 		o.lines = append(o.lines, e)
 	}
-	line("demande", "", fmt.Sprintf("récapitulatif %q ; %d noms choisis", summary, len(names)), 0)
-	line("cle", "ok", "clé en attente "+command+strings.Repeat("0", 14), time.Second)
-	line("commande", "ok", "", time.Second)
+	line("request", "", fmt.Sprintf("récapitulatif %q ; %d noms choisis", summary, len(names)), 0)
+	line("key", "ok", "clé en attente "+command+strings.Repeat("0", 14), time.Second)
+	line("order", "ok", "", time.Second)
 	for _, n := range names {
-		line("defi", "ok", n+" : http-01 validé", time.Second)
+		line("challenge", "ok", n+" : http-01 validé", time.Second)
 	}
-	line("finalisation", "ok", "", time.Second)
-	line("chaine", "ok", "2 certificats jusqu'à la racine", 500*time.Millisecond)
+	line("finalization", "ok", "", time.Second)
+	line("chain", "ok", "2 certificats jusqu'à la racine", 500*time.Millisecond)
 	if action == ActionTry {
-		line("fin", "ok", "essai réussi : le certificat d'essai est jeté, sa clé part dans 24 h", 500*time.Millisecond)
+		line("end", "ok", "essai réussi : le certificat d'essai est jeté, sa clé part dans 24 h", 500*time.Millisecond)
 		return o
 	}
 	if env == EnvProduction {
-		line("historique", "ok", "compté pour la limite du § 6.4", 100*time.Millisecond)
+		line("history", "ok", "compté pour la limite du § 6.4", 100*time.Millisecond)
 	}
-	line("avant", "ok", "443 "+o.previous.Fingerprint+" ; 993 "+o.previous.Fingerprint, 500*time.Millisecond)
-	line("deploiement", "ok", "déployé ; le jeu en service est gardé comme précédent : "+o.previous.Fingerprint, 2*time.Second)
-	line("attente", "ok", "redémarrage de LDAP et de mailboxd laissé à la fenêtre", 100*time.Millisecond)
-	line("rechargement", "ok", "zmproxyctl reload : 0 ; postfix reload : 0", time.Second)
+	line("before", "ok", "443 "+o.previous.Fingerprint+" ; 993 "+o.previous.Fingerprint, 500*time.Millisecond)
+	line("deployment", "ok", "déployé ; le jeu en service est gardé comme précédent : "+o.previous.Fingerprint, 2*time.Second)
+	line("pending", "ok", "redémarrage de LDAP et de mailboxd laissé à la fenêtre", 100*time.Millisecond)
+	line("reload", "ok", "zmproxyctl reload : 0 ; postfix reload : 0", time.Second)
 	line("verification", "ok", "443 ok ; 993 ok ; 995 ok ; 465 ok ; 143 ok ; 110 ok ; 25 ok ; 587 ok", time.Second)
-	line("fin", "ok", "déployé, rechargé et servi sur les ports du rechargement ; LDAP et mailboxd attendent la fenêtre",
+	line("end", "ok", "déployé, rechargé et servi sur les ports du rechargement ; LDAP et mailboxd attendent la fenêtre",
 		500*time.Millisecond)
 	return o
 }

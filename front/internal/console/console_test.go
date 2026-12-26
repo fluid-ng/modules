@@ -32,6 +32,8 @@ import (
 // spy wraps the demo directory and counts what reaches it.
 type spy struct {
 	admin.Directory
+	aliases       map[string]string // addresses Account answers for another account, as Zimbra does for an alias
+	passwordErr   error             // what SetPassword answers instead of the demo
 	mu            sync.Mutex
 	logouts       []string
 	writes        int
@@ -65,6 +67,7 @@ type spy struct {
 	certs         []admin.Certificate   // what Certificates answers instead of the demo, when set
 	certsErr      error                 // what Certificates answers instead of the demo, when set
 	certCalls     int                   // Certificates calls that reached the directory
+	certsGate     chan struct{}         // when set, Certificates answers only once it is closed
 	cosErr        error                 // what AllCOS answers instead of the demo
 	deployCalls   int                   // DeployCommercial that reached the directory
 	scanning      bool                  // Queue answers as the server does while it reads the queue again: empty, scan
@@ -113,6 +116,8 @@ type spy struct {
 	// instead of the demo; membershipsErr, what GroupMemberships answers instead of the demo.
 	grantsErr      map[string]error
 	membershipsErr error
+	// accountErr, what Account answers for an account, by its name, instead of the demo.
+	accountErr map[string]error
 }
 
 func (s *spy) Whoami(ctx context.Context) (admin.Identity, error) {
@@ -282,6 +287,15 @@ func (s *spy) Accounts(ctx context.Context, domain, query string, offset, limit 
 }
 
 func (s *spy) Account(ctx context.Context, name string) (*admin.Account, error) {
+	s.mu.Lock()
+	if to, ok := s.aliases[strings.ToLower(name)]; ok {
+		name = to
+	}
+	failing, refused := s.accountErr[strings.ToLower(name)]
+	s.mu.Unlock()
+	if refused {
+		return nil, failing
+	}
 	a, err := s.Directory.Account(ctx, name)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -460,8 +474,15 @@ func (s *spy) Server(ctx context.Context, name string) (*admin.Server, error) {
 func (s *spy) Certificates(ctx context.Context, serverID string) ([]admin.Certificate, error) {
 	s.mu.Lock()
 	s.certCalls++
-	certs, certsErr := s.certs, s.certsErr
+	certs, certsErr, gate := s.certs, s.certsErr, s.certsGate
 	s.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	if certsErr != nil {
 		return nil, certsErr
 	}
@@ -512,7 +533,11 @@ func (s *spy) ModifyServer(ctx context.Context, id string, attrs admin.Attrs) (*
 func (s *spy) SetPassword(ctx context.Context, id, password string) error {
 	s.mu.Lock()
 	s.passwords = append(s.passwords, password)
+	failing := s.passwordErr
 	s.mu.Unlock()
+	if failing != nil {
+		return failing
+	}
 	return s.Directory.SetPassword(ctx, id, password)
 }
 
@@ -888,8 +913,8 @@ func TestDelegatedAdminRefusals(t *testing.T) {
 		t.Error("l'admin délégué ne voit que son domaine")
 	}
 	res, body := h.get("/ngadmin/comptes/camille.bernard@exemple.test")
-	if res.StatusCode != http.StatusForbidden || !strings.Contains(body, "need right") {
-		t.Errorf("compte hors de son domaine : %d", res.StatusCode)
+	if res.StatusCode != http.StatusNotFound || strings.Contains(body, "need right") {
+		t.Errorf("compte hors de son domaine (répond comme un compte absent) : %d", res.StatusCode)
 	}
 	tok := h.csrf("/ngadmin/comptes/hugo.lambert@filiale.test")
 	res, body = h.post("/ngadmin/comptes/hugo.lambert@filiale.test", url.Values{"csrf": {tok}, "champs": {"quota"}, "quota": {"500"}})
@@ -1006,10 +1031,13 @@ func TestActionsFollowRights(t *testing.T) {
 	if _, body = d.get("/ngadmin/cos"); strings.Contains(body, "Nouvelle classe, par copie") {
 		t.Error("admin délégué : pas de copie de classe")
 	}
-	// A refused account says what opening one takes: Zimbra does not say which right is missing.
-	if res, body := d.get("/ngadmin/comptes/camille.bernard@exemple.test"); res.StatusCode != http.StatusForbidden ||
-		!strings.Contains(body, "getAccount, ou un droit get. ou set.") || !strings.Contains(body, "crossDomainAdmin") {
-		t.Errorf("compte hors de ses droits : %d", res.StatusCode)
+	// An account outside its rights answers as an account that is not there: same status, same page.
+	res404, body404 := d.get("/ngadmin/comptes/n-existe-pas@exemple.test")
+	res403, body403 := d.get("/ngadmin/comptes/camille.bernard@exemple.test")
+	if res403.StatusCode != http.StatusNotFound || res404.StatusCode != http.StatusNotFound ||
+		strings.ReplaceAll(body403, "camille.bernard", "x") != strings.ReplaceAll(body404, "n-existe-pas", "x") {
+		t.Errorf("compte hors de ses droits : %d, absent : %d, pages différentes : %v", res403.StatusCode, res404.StatusCode,
+			strings.ReplaceAll(body403, "camille.bernard", "x") != strings.ReplaceAll(body404, "n-existe-pas", "x"))
 	}
 	if _, body = d.get("/ngadmin/domaines"); strings.Contains(body, "Nouveau domaine") {
 		t.Error("admin délégué : pas de « Nouveau domaine »")
@@ -1032,8 +1060,8 @@ func TestRefusalKeepsInput(t *testing.T) {
 		t.Error("HX-Push-Url: false attendu sur un formulaire montré à nouveau")
 	}
 	res, body = h.get("/ngadmin/comptes/camille.bernard@exemple.test")
-	if res.StatusCode != http.StatusForbidden || !strings.Contains(body, "Accès refusé") {
-		t.Errorf("titre d'un refus : %d", res.StatusCode)
+	if res.StatusCode != http.StatusNotFound || strings.Contains(body, "Accès refusé") {
+		t.Errorf("un compte hors des droits répond comme un compte absent : %d", res.StatusCode)
 	}
 }
 
@@ -1168,7 +1196,7 @@ func TestSignInOnThePasswordNeedsTheSystemAttributeRead(t *testing.T) {
 	h.spy.unreadSystem = true
 	tok := h.csrf("/ngadmin/connexion")
 	res, body := h.post("/ngadmin/connexion", url.Values{"csrf": {tok}, "compte": {"sans2fa@exemple.test"}, "motdepasse": {"demo"}})
-	if res.StatusCode != http.StatusForbidden || !strings.Contains(body, "exige la double authentification") {
+	if res.StatusCode != http.StatusForbidden || !strings.Contains(body, "lire son propre attribut zimbraIsSystemAccount") {
 		t.Fatalf("attendu un refus, eu %d", res.StatusCode)
 	}
 	if len(h.spy.logouts) != 1 {
@@ -1195,9 +1223,13 @@ func TestConfirmationOnThePasswordNeedsTheSystemAttributeRead(t *testing.T) {
 	h.setAccount(syncName, admin.Attrs{"zimbraCOSId": {h.cosID("default")}})
 	h.later(confirmWindow + time.Minute)
 	h.spy.unreadSystem = true
-	res, _ := h.syncPost(syncName, "TRUE", url.Values{"confirmer": {"1"}, "motdepasse": {"x-essai"}})
+	res, body := h.syncPost(syncName, "TRUE", url.Values{"confirmer": {"1"}, "motdepasse": {"x-essai"}})
 	if res.StatusCode != http.StatusForbidden || h.fwdAttrs(syncName).Get(mobileSync) == "TRUE" {
 		t.Fatalf("attribut illisible : %d, %q", res.StatusCode, h.fwdAttrs(syncName).Get(mobileSync))
+	}
+	// The refusal says what is wrong, and does not speak of a second factor that the console does not require.
+	if !strings.Contains(body, "lire son propre attribut zimbraIsSystemAccount") || strings.Contains(body, "double authentification") {
+		t.Errorf("le refus ne dit pas l'attribut illisible : %.300s", body)
 	}
 }
 

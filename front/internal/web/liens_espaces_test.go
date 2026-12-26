@@ -5,6 +5,8 @@ package web
 import (
 	"strings"
 	"testing"
+
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // A browser follows an address with a raw space (URL Standard): the sanitizer must keep it, written
@@ -33,7 +35,7 @@ func TestLinkWithSpaces(t *testing.T) {
 		{"mailto: espaces aux extrémités", `<a href=" mailto:a@example.com ">x</a>`, "mailto:a@example.com"},
 	}
 	for _, c := range cases {
-		out := sanitize(policyWithoutImages, c.in)
+		out := sanitize(lecture.PolicyWithoutImages, c.in)
 		if c.want == "" {
 			if strings.Contains(out, "href") {
 				t.Errorf("%s : l'adresse devait être refusée : %s", c.name, out)
@@ -47,18 +49,18 @@ func TestLinkWithSpaces(t *testing.T) {
 }
 
 func TestImageWithSpaces(t *testing.T) {
-	out := sanitize(policyWithImages, `<img src="https://example.com/mon image.png?a=b c">`)
+	out := sanitize(lecture.PolicyWithImages, `<img src="https://example.com/mon image.png?a=b c">`)
 	if !strings.Contains(out, `src="https://example.com/mon%20image.png?a=b%20c"`) {
 		t.Errorf("image : %s", out)
 	}
-	if out := sanitize(policyWithoutImages, `<img src="https://example.com/mon image.png">`); strings.Contains(out, "src") {
+	if out := sanitize(lecture.PolicyWithoutImages, `<img src="https://example.com/mon image.png">`); strings.Contains(out, "src") {
 		t.Errorf("sans images distantes, la source doit rester refusée : %s", out)
 	}
 }
 
 func TestNormalizeURLKeepsWhatItDoesNotKnow(t *testing.T) {
 	for _, v := range []string{"cid:abc", "data:image/png;base64,AAAA", "mailto:a@example.com", "#ancre", "/relatif b"} {
-		if got := normalizeURL(v); got != v {
+		if got := lecture.NormalizeURL(v); got != v {
 			t.Errorf("%q devient %q", v, got)
 		}
 	}

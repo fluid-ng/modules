@@ -116,7 +116,7 @@ func (s *Server) renderDevices(w http.ResponseWriter, r *http.Request, se *sessi
 		if !errors.Is(err, admin.ErrSession) {
 			s.refusedReading(r, se, "account.devices.view", &Target{Type: "account", Name: name}, err)
 		}
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	v := devicesView{Account: a, Domain: domainPart(a.Name)}
@@ -151,7 +151,7 @@ func (s *Server) wipeDevice(w http.ResponseWriter, r *http.Request, se *session)
 	ctx := r.Context()
 	a, err := s.dir.Account(ctx, r.PathValue("compte"))
 	if err != nil {
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	back := s.prefix + "/comptes/" + url.PathEscape(a.Name) + "/appareils"

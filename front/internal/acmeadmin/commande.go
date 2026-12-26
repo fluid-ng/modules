@@ -22,8 +22,8 @@ const (
 
 // The modes of the agent's certificate (§ 6.5).
 const (
-	ModeAuto   = "automatique"
-	ModeManual = "manuel"
+	ModeAuto   = "automatic"
+	ModeManual = "manual"
 )
 
 // orderPaths: the route of each action.
@@ -33,9 +33,9 @@ var orderPaths = map[string]string{ActionTry: TryPath, ActionObtain: ObtainPath,
 // proposes. Mode is that of the certificate "Obtenir" and "Renouveler" deploy, which the agent
 // requires of them; the dry run has none, and the agent refuses one.
 type OrderRequest struct {
-	Summary string   `json:"recapitulatif"`
-	Names   []string `json:"noms"`
-	Mode    string   `json:"mode,omitempty"`
+	Summary string   `json:"summary" former:"recapitulatif"`
+	Names   []string `json:"names" former:"noms"`
+	Mode    string   `json:"mode,omitempty" vocab:"mode"`
 }
 
 // Fits tells whether the request is one the agent reads, before anything is written or sent.

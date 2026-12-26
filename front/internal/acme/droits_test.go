@@ -115,6 +115,8 @@ func granting(info string, allow map[string]string) func(string, map[string]any)
 	}
 }
 
+// The name sent in SNI is the one Host carries: with a certificate of several names Jetty compares
+// them, and answers 400 to a Host that is the address.
 func TestRightsGranted(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, nil))
 	admin, err := m.rights(t).Check(context.Background(), "jeton-essai", ActRights...)
@@ -127,7 +129,7 @@ func TestRightsGranted(t *testing.T) {
 	}
 	for _, s := range seen {
 		if s.Token != "jeton-essai" || s.Agent != "fluid-ng-admin-acme" || s.SNI != "example.com" ||
-			s.Host != "127.0.0.1:7071" || s.Path != "/service/admin/soap/"+s.Name+"Request" {
+			s.Host != "example.com:7071" || s.Path != "/service/admin/soap/"+s.Name+"Request" {
 			t.Errorf("%+v", s)
 		}
 	}

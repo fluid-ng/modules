@@ -26,6 +26,7 @@ import (
 	"github.com/fluid-ng/modules/front/internal/httpauth"
 	"github.com/fluid-ng/modules/front/internal/httpsec"
 	"github.com/fluid-ng/modules/front/internal/i18n"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 	"github.com/fluid-ng/modules/front/internal/marque"
 	"github.com/fluid-ng/modules/front/internal/office"
@@ -51,6 +52,10 @@ type Server struct {
 	hookTimes   hookTimes              // the delays of a call (plugins.go)
 	unsent      mail.InvitationsUnsent // the source, when the attendees of the events it writes are not told
 	noAway      any                    // the source, for mail.NoAway
+	identities  mail.IdentityBased     // the source when its personas are identities (the core's)
+	plain       mail.PlainAbsence      // the source when its automatic reply is a message and dates (the core's)
+	sieve       mail.SieveRules        // the source when its sorting rules are a Sieve script (the core's)
+	cards       mail.SettingsOffered   // the source when it keeps only some of the settings (the core's)
 	terms       mail.ShareTerms        // the source, when it says what its shares offer (the rights, and whether it tells the grantee itself)
 	photoSetter mail.ContactImages     // the source, when it keeps a record's photo in the record and takes the image itself
 	auth        mail.Auth              // nil when the source has no session (demo)
@@ -124,6 +129,10 @@ func New(store mail.Store, prefix string, log *slog.Logger) (*Server, error) {
 	s.hooks, _ = store.(mail.Hooks)
 	s.unsent, _ = store.(mail.InvitationsUnsent)
 	s.noAway = store
+	s.identities, _ = store.(mail.IdentityBased)
+	s.plain, _ = store.(mail.PlainAbsence)
+	s.sieve, _ = store.(mail.SieveRules)
+	s.cards, _ = store.(mail.SettingsOffered)
 	s.reauth, _ = store.(mail.Reauther)
 	if err := s.UseSessionKeys(newSessionKey()); err != nil {
 		return nil, err
@@ -140,7 +149,11 @@ func New(store mail.Store, prefix string, log *slog.Logger) (*Server, error) {
 	s.remote = httpsec.NewLoginLimiter(remoteRules, maxRemoteEntries, func() time.Time { return s.now() })
 	s.source, _ = sourceLink(DefaultSource, "")
 	t, err := i18n.NewSetLang(func(l *i18n.Lang) (*template.Template, error) {
-		return template.New("").Funcs(s.funcMap(l)).Funcs(l.Funcs()).ParseFS(templatesFS, "templates/*.html")
+		t, err := template.New("").Funcs(s.funcMap(l)).Funcs(l.Funcs()).ParseFS(templatesFS, "templates/*.html")
+		if err != nil {
+			return nil, err
+		}
+		return t.Parse(lecture.CorpsTemplate())
 	})
 	if err != nil {
 		return nil, err
@@ -467,9 +480,10 @@ type View struct {
 	Account       string // account address, for the bar
 	TabAccount    string // identifier of the account of the session, carried by the page (data-compte)
 	Initials      string
-	Session       bool   // a session to close: logout button
-	Theme         string // chosen in this browser (chosenTheme); empty, the page follows the system
-	Color         string // the accent color of the account (mail.FrontPrefs.Color); empty, blue
+	Session       bool         // a session to close: logout button
+	Theme         string       // chosen in this browser (chosenTheme); empty, the page follows the system
+	Color         string       // the accent color of the account (mail.FrontPrefs.Color); empty, blue
+	Plugins       PluginPoints // which places of the plugins the pages draw: what the source offers to this account now (plugins.go)
 }
 
 // ListID tells what the list shows: a folder, or the results of a search. The View's folder remains
@@ -521,10 +535,11 @@ func (v View) continued() string {
 // Search is the query it was opened from: its words are marked in the body.
 type MessageView struct {
 	mail.Message
-	Link   string
-	Search string
-	found  mail.Highlight
-	detect *detection // its numbers and dates as links (cliquables.go); nil, none
+	Link       string
+	PluginMenu bool // the core offers points on a message: the menu draws the place of their entries
+	Search     string
+	found      mail.Highlight
+	detect     *lecture.Detection // its numbers and dates as links (cliquables.go); nil, none
 }
 
 // Mark is a plain text paragraph, its numbers and dates as links, the search's words marked.
@@ -537,7 +552,8 @@ func (v MessageView) FoundIn(paragraphs []string) bool {
 
 // RcpView is a recipient badge.
 type RcpView struct {
-	Field string
+	Field    string
+	Identity bool // the copy an identity brings: the page takes it away when the sender changes
 	mail.Address
 }
 
@@ -552,7 +568,8 @@ func viewMessage(base, search string, m mail.Message) MessageView {
 func (s *Server) view(w http.ResponseWriter, r *http.Request) View {
 	c := s.account(r)
 	return View{CSRF: tokenCSRF(w, r), Account: c, TabAccount: s.tabAccount(r), Initials: initialsAccount(c), Session: s.auth != nil, ByMessage: mail.ByMessage(r.Context()),
-		Theme: chosenTheme(r), MiniCalendar: frontOf(r.Context()).MiniCalendar, Color: frontOf(r.Context()).Color, Folded: frontOf(r.Context()).Folded}
+		Theme: chosenTheme(r), MiniCalendar: frontOf(r.Context()).MiniCalendar, Color: frontOf(r.Context()).Color, Folded: frontOf(r.Context()).Folded,
+		Plugins: s.pluginPoints(r.Context())}
 }
 
 // chosenTheme is the theme chosen in this browser, which front.js tells the server by the
@@ -730,7 +747,7 @@ func (s *Server) box(w http.ResponseWriter, r *http.Request) {
 	}
 	s.loadInfo(ctx, &v)
 	if c, err := r.Cookie(cookieAbsence); err == nil {
-		if c.Value == "rappel" || c.Value == "arret" {
+		if c.Value == "rappel" || c.Value == "arret" || c.Value == "simple" {
 			v.AbsenceReminder = c.Value
 		}
 		s.setCookie(w, r, cookieAbsence, "", -1)
@@ -804,7 +821,9 @@ func (s *Server) message(w http.ResponseWriter, r *http.Request) {
 		s.failure(w, r, err)
 		return
 	}
-	s.render(w, r, "contenu", s.readMessage(lang(r), r.PathValue("dossier"), r.PathValue("id"), strings.TrimSpace(r.URL.Query().Get("r")), un[0]))
+	v := s.readMessage(lang(r), r.PathValue("dossier"), r.PathValue("id"), strings.TrimSpace(r.URL.Query().Get("r")), un[0])
+	v.PluginMenu = s.pluginPoints(r.Context()).Menu // a message opened from the folded ones has the place of the plugins too
+	s.render(w, r, "contenu", v)
 }
 
 // autocomplete loads the sidebar and the list of the view's folder.
@@ -970,7 +989,14 @@ func (s *Server) failure(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
-	s.render(w, r, "erreur", title)
+	s.render(w, r, "erreur", errorPage{Title: title, Gone: code == http.StatusNotFound})
+}
+
+// errorPage is the page of an error: its title, and whether it says that what was asked for may have been deleted or moved, which only
+// a page that is not found can say.
+type errorPage struct {
+	Title string
+	Gone  bool
 }
 
 // refuse says why a request is not accepted: in the interface when it comes from a script, on a
@@ -998,7 +1024,7 @@ func (s *Server) refuseWith(w http.ResponseWriter, r *http.Request, code int, me
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
-	s.render(w, r, "erreur", message)
+	s.render(w, r, "erreur", errorPage{Title: message})
 }
 
 // maxQuery bounds a search, or a filter, as typed: nobody types 2 000 characters into one, and
@@ -1309,8 +1335,6 @@ func (s *Server) funcMap(l *i18n.Lang) template.FuncMap {
 		"plusun": func(i int) int { return i + 1 },
 		// unsent says that the attendees of an event written here are not told of it (mail.InvitationsUnsent).
 		// noaway says that the source has no word for « away » (mail.NoAway): the form does not offer it.
-		// hasplugins says that the source has plugin points: the pages draw their menu entry and their panel.
-		"hasplugins": func() bool { return s.hooks != nil },
 		// blocde gives the template of a block the message the call was about.
 		"blocde": blocde,
 		"noaway": func() bool { u, ok := s.noAway.(mail.NoAway); return ok && u.NoAway() },
@@ -1466,14 +1490,18 @@ func (s *Server) funcMap(l *i18n.Lang) template.FuncMap {
 		"egal":    func(a, b string) bool { return a == b },
 		"join":    strings.Join,
 		"pluriel": func(n int) bool { return n > 1 },
-		"lire": func(folder, conv, search string, m mail.Message) MessageView {
-			return s.readMessage(l, folder, conv, search, m)
+		// lire is a message of the thread; plugins says whether the menu of its « More » has an entry for the plugins (View.Plugins.Menu).
+		"lire": func(folder, conv, search string, plugins bool, m mail.Message) MessageView {
+			v := s.readMessage(l, folder, conv, search, m)
+			v.PluginMenu = plugins
+			return v
 		},
 		// lignepj is an attachment of the list, served from the message read, removable or not.
 		"lignepj": func(link string, a mail.Attachment, removable bool) AttachmentRow {
 			return AttachmentRow{Attachment: a, Link: link, Removable: removable}
 		},
-		"rcp": func(field string, a mail.Address) RcpView { return RcpView{Field: field, Address: a} },
+		"rcp":         func(field string, a mail.Address) RcpView { return RcpView{Field: field, Address: a} },
+		"rcpIdentity": func(field string, a mail.Address) RcpView { return RcpView{Field: field, Identity: true, Address: a} },
 		// enordre gives a thread's messages in the order shown: the most recent first, or as read.
 		"enordre": func(ms []mail.Message, newest bool) []mail.Message {
 			if !newest {
@@ -1494,10 +1522,10 @@ func (s *Server) funcMap(l *i18n.Lang) template.FuncMap {
 		},
 		"nomstags": namesTags,
 		"valstag":  valsRetrait,
-		"imagesmail": func(html string) RemoteImages {
-			_, im := clean(html, false)
+		"imagesmail": func(html string) lecture.RemoteImages {
+			_, im := lecture.Clean(html, false)
 			if low := strings.ToLower(html); strings.Contains(low, "<style") && strings.Contains(low, "url(") {
-				_, n := sheetsCounted(html, true) // a counter alone in a stylesheet counts too
+				_, n := lecture.SheetsCounted(html, true) // a counter alone in a stylesheet counts too
 				im.Pixels += n
 			}
 			return im

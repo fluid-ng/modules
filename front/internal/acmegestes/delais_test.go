@@ -3,8 +3,6 @@
 package acmegestes
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,15 +42,18 @@ func TestWait(t *testing.T) {
 	}
 }
 
-// TestUnitLimits reads RuntimeMaxSec and TimeoutStopSec in the unit files of the package, and
+// TestUnitLimits reads RuntimeMaxSec and TimeoutStopSec in the unit files the release ships (the directory is ZCSNG_UNITES_ADMIN), and
 // checks that the agent never waits for a gesture beyond the net of its unit.
 func TestUnitLimits(t *testing.T) {
-	dir := filepath.Join("..", "..", "..", "admin", "paquet", "racine", "usr", "lib", "systemd", "system")
+	dir := os.Getenv("ZCSNG_UNITES_ADMIN")
+	if dir == "" {
+		t.Skip("ZCSNG_UNITES_ADMIN is not set: the shipped units are not read")
+	}
+	if len(limits) != 2 {
+		t.Fatalf("%d sets in limits: the two units of the agent's gestures are the ones to read", len(limits))
+	}
 	for set, l := range limits {
 		b, err := os.ReadFile(filepath.Join(dir, "fluid-ng-admin-acme-"+string(set)+"@.service"))
-		if errors.Is(err, fs.ErrNotExist) {
-			t.Skip("la recette du paquet n'est pas dans cet arbre : l'essai saute")
-		}
 		if err != nil {
 			t.Fatal(err)
 		}

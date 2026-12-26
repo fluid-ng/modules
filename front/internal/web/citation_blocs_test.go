@@ -6,6 +6,8 @@ import (
 	"html/template"
 	"strings"
 	"testing"
+
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // A reply written under a quote, or between its parts, is not folded with it: the pane folds the last quote,
@@ -100,7 +102,7 @@ func TestFootIsMutedInThePane(t *testing.T) {
 	body := `<p>Je réponds en haut.</p><div class="moz-cite-prefix">Le 3 nov. 2026, Marc a écrit :</div><blockquote type="cite">Question ?</blockquote>` +
 		`<hr><div>liste-exemple mailing list</div><div>liste-exemple@listes.exemple.org</div><div>https://listes.exemple.org/info/liste-exemple</div>`
 	var out strings.Builder
-	if err := paneTemplate().Execute(&out, BodyView{HTML: template.HTML(foldQuoted(inFrench(), body))}); err != nil {
+	if err := lecture.PaneTemplate().Execute(&out, lecture.BodyView{HTML: template.HTML(foldQuoted(inFrench(), body))}); err != nil {
 		t.Fatal(err)
 	}
 	page := out.String()

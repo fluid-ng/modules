@@ -362,8 +362,8 @@ func TestDeviceConsultationRefusalAudited(t *testing.T) {
 	h.withEAS()
 	h.signIn("domaine@filiale.test")                                 // delegate of filiale.test only
 	res, _ := h.get("/ngadmin/comptes/admin@exemple.test/appareils") // outside the delegate's domain
-	if res.StatusCode != http.StatusForbidden {
-		t.Fatalf("une consultation hors droits doit être refusée : %d", res.StatusCode)
+	if res.StatusCode != http.StatusNotFound {                       // as an account that is not there; the audit still says « refuse »
+		t.Fatalf("une consultation hors droits répond comme un compte absent : %d", res.StatusCode)
 	}
 	found := false
 	for _, ln := range strings.Split(strings.TrimSpace(h.auditLines()), "\n") {

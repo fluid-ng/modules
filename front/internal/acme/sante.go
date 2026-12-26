@@ -8,7 +8,7 @@ import (
 )
 
 // HealthPath is the route of fluid-ng-admin-config's check, on console.sock.
-const HealthPath = "/sante"
+const HealthPath = "/health"
 
 // health says whether the agent serves: 200, or 503 once it has stopped on a failure of its journal.
 // It asks no token and judges no right: console.sock is open to fluid-ng-acme and the group

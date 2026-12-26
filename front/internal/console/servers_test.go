@@ -32,7 +32,7 @@ func TestServersList(t *testing.T) {
 	h.signIn("admin@exemple.test")
 	res, body := h.get("/ngadmin/serveurs")
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, `href="/ngadmin/serveurs/`+mainServer+`"`) ||
-		!strings.Contains(body, `href="/ngadmin/serveurs/`+archiveServer+`"`) || strings.Count(body, "la console lui parle") != 1 {
+		!strings.Contains(body, `href="/ngadmin/serveurs/`+archiveServer+`"`) || strings.Contains(body, "la console lui parle") {
 		t.Errorf("liste : %d", res.StatusCode)
 	}
 	if strings.Contains(body, "ne sait pas à quel serveur") {

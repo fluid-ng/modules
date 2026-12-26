@@ -4,7 +4,7 @@ package acme
 
 // The restart of LDAP and mailboxd (docs/admin/certificats.md, § 6.10 and § 6.11): the timer of
 // the window, and "Maintenant", POST /redemarrer. Both go the one way: the ports of AfterRestart
-// read before, the gesture redemarrer, then the check, each step after the line of the one before.
+// read before, the gesture restart, then the check, each step after the line of the one before.
 // After a gesture that went to its end, the check reads the ports again while one of them gives no
 // certificate: mailboxd listens some seconds after `zmmailboxdctl status` says it runs (V3).
 // The restart a deployment left waiting is cleared once the gesture went to its end and no port
@@ -31,12 +31,12 @@ import (
 const (
 	ActionRestart = "certificate.restart"
 
-	StepRestart = "redemarrage"
-	StepAlert   = "alerte"
+	StepRestart = "restart"
+	StepAlert   = "alert"
 )
 
 // ReasonExpiry: the code of the alert of a window missed near the expiry of the old certificate.
-const ReasonExpiry = "expiration"
+const ReasonExpiry = "expiry"
 
 // tickEvery: the timer reads the state each minute. A change of the window counts at the next.
 const tickEvery = time.Minute

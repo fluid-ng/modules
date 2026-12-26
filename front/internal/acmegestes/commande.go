@@ -31,11 +31,11 @@ const (
 // Step is one command a gesture ran.
 type Step struct {
 	// Command: the tool and its arguments, without the directory.
-	Command string `json:"commande"`
+	Command string `json:"command" former:"commande"`
 	// Code: its exit code; -1 when it did not run to its end (not started, killed at the bound).
 	Code int `json:"code"`
 	// Output: its output and its errors, cleaned (cleanOutput).
-	Output string `json:"sortie,omitempty"`
+	Output string `json:"output,omitempty" former:"sortie"`
 }
 
 // ok: the command ran and exited 0. A code 0 does not prove the daemon runs: a restart is

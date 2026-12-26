@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fluid-ng/modules/front/internal/i18n"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -59,10 +60,16 @@ type SettingsHeader struct {
 	Theme             string // chosenTheme
 	Color             string // the account's accent color (mail.FrontPrefs.Color); empty, blue
 	TabAccount        string // the account of the session, carried by the page (data-compte)
+	// Identities: the personas are the identities of the account (mail.IdentityBased): one address, one name, one signature each.
+	Identities bool
+	// PlainAbsence: the automatic reply of this source is a message and its dates (mail.PlainAbsence): nothing for the outside, the calendar or the reminder.
+	PlainAbsence bool
+	// SieveRules: the sorting rules are a Sieve script (mail.SieveRules): the screen offers what the script can say.
+	SieveRules bool
 }
 
 func (s *Server) settingsHeader(w http.ResponseWriter, r *http.Request, section string) SettingsHeader {
-	e := SettingsHeader{CSRF: tokenCSRF(w, r), Section: section, Sections: slices.Clone(settingsSections), Theme: chosenTheme(r), Color: frontOf(r.Context()).Color, TabAccount: s.tabAccount(r)}
+	e := SettingsHeader{CSRF: tokenCSRF(w, r), Section: section, Sections: slices.Clone(settingsSections), Theme: chosenTheme(r), Color: frontOf(r.Context()).Color, TabAccount: s.tabAccount(r), Identities: s.identityBased(), PlainAbsence: s.plainAbsence(), SieveRules: s.sieveRules()}
 	for i := range e.Sections {
 		e.Sections[i].Title = lang(r).T(e.Sections[i].Title)
 		e.Sections[i].Active = e.Sections[i].ID == section
@@ -97,6 +104,7 @@ type SettingsView struct {
 	Images         string           // remote images shown « toujours » or for the « confiance » only; empty when unreadable
 	ImageProxy     bool             // they then go through the front's image proxy
 	Receipts       mail.ReceiptPolicy
+	ReceiptsFixed  bool                 // the source sends none by itself and the choice is not kept: the page says that the question is always asked
 	Notices        *mail.NoticePrefs    // nil when unreadable: the card is not offered
 	Contacts       *mail.ContactPrefs   // the address book's preferences, read from the server
 	Search         *mail.SearchPrefs    // the folders a search looks into; nil when unreadable: no card
@@ -118,7 +126,9 @@ type SettingsView struct {
 	ToTime         string
 	Direction      string // "envoi" for rules on sent mail
 	Rules          []RuleView
-	TrustedSenders []string
+	RuleError      string // the last error the delivery met running the script of the rules, when the source says it
+	TrustedSenders []TrustedView
+	Off            map[string]bool // the cards of the settings the source does not keep (mail.SettingsOffered)
 	Received       []ReceivedView
 	Given          []GivenView // the shares the account gives (partages_donnes.go)
 	Security       SecurityView
@@ -447,6 +457,10 @@ func (s *Server) viewSettings(w http.ResponseWriter, r *http.Request, section st
 		}
 	case "absence":
 		if v.Absence, err = s.store.Absence(ctx); err == nil {
+			// A message written elsewhere with formatting only: its text, cleaned, is what the page shows (and saving keeps).
+			if v.Absence.Message == "" && v.Absence.HTML != "" {
+				v.Absence.Message = strings.TrimSpace(inText(`<div>` + sanitize(lecture.PolicySignature, v.Absence.HTML) + `</div>`))
+			}
 			// The account's days, as they were typed (absenceOfForm).
 			loc := s.store.Timezone(ctx)
 			if !v.Absence.From.IsZero() {
@@ -466,7 +480,15 @@ func (s *Server) viewSettings(w http.ResponseWriter, r *http.Request, section st
 		if rules, err = s.store.Rules(ctx, set); err == nil {
 			names := s.namesFolders(ctx)
 			for _, e := range rules {
-				v.Rules = append(v.Rules, RuleView{Rule: e, If: ifRule(lang(r), e), Then: thenRule(lang(r), e, names)})
+				rv := RuleView{Rule: e, If: ifRule(lang(r), e), Then: thenRule(lang(r), e, names)}
+				// A script names its folder: one the account no longer has (or has put in the trash) is made again by the rule, under this name.
+				rv.Absent = s.sieveRules() && e.Folder != "" && names[e.Folder] == ""
+				v.Rules = append(v.Rules, rv)
+			}
+			if s.sieveRules() {
+				if st, e := s.sieve.RuleStatus(ctx); e == nil {
+					v.RuleError = st.Error
+				}
 			}
 		}
 	case "partages":
@@ -478,7 +500,12 @@ func (s *Server) viewSettings(w http.ResponseWriter, r *http.Request, section st
 			v.Given, err = s.sharesGiven(ctx)
 		}
 	case "confiance":
-		v.TrustedSenders, err = s.store.TrustedSenders(ctx)
+		var l []string
+		if l, err = s.store.TrustedSenders(ctx); err == nil {
+			for _, e := range l {
+				v.TrustedSenders = append(v.TrustedSenders, TrustedView{Value: e, Shown: mail.TrustedShown(e)})
+			}
+		}
 	case "contacts":
 		var p mail.ContactPrefs
 		if p, err = s.store.ContactPrefs(ctx); err == nil {
@@ -522,6 +549,10 @@ func (s *Server) viewSettings(w http.ResponseWriter, r *http.Request, section st
 			s.log.Warn("delegates: copy of sent mail for another", "err", e)
 		}
 	case "general":
+		v.Off = map[string]bool{}
+		for _, c := range mail.Cards {
+			v.Off[c] = !s.cardOffered(ctx, c)
+		}
 		if p, e := s.store.FrontPrefs(ctx); e == nil {
 			v.Front = &p
 			if l, e := s.store.Folders(mail.WithArchiveFolder(ctx, p.ArchiveFolder)); e == nil {
@@ -536,26 +567,40 @@ func (s *Server) viewSettings(w http.ResponseWriter, r *http.Request, section st
 		var info mail.Info
 		if info, err = s.store.Info(ctx); err == nil {
 			v.ComposeText, v.ByMessage, v.Reminder = info.ComposeText, info.ByMessage, info.AttachmentReminder
-			v.Quoting = &QuotingView{Reply: info.ReplyQuoting, Forward: info.ForwardQuoting, Prefix: info.QuotePrefix}
-			v.AfterDelete = mail.ReadAfterDelete(info.AfterDelete)
-			v.SaveToSent, v.Dedupe = info.SaveToSent, mail.ReadDedupe(info.DedupeSentToSelf)
-			v.Order = map[bool]string{true: "recent", false: "ancien"}[info.NewestFirst]
+			if !v.Off[mail.CardQuoting] {
+				v.Quoting = &QuotingView{Reply: info.ReplyQuoting, Forward: info.ForwardQuoting, Prefix: info.QuotePrefix}
+			}
+			if !v.Off[mail.CardAfterDel] {
+				v.AfterDelete = mail.ReadAfterDelete(info.AfterDelete)
+			}
+			if !v.Off[mail.CardSending] {
+				v.SaveToSent, v.Dedupe = info.SaveToSent, mail.ReadDedupe(info.DedupeSentToSelf)
+			}
+			if !v.Off[mail.CardOrder] {
+				v.Order = map[bool]string{true: "recent", false: "ancien"}[info.NewestFirst]
+			}
 		}
-		if n, e := s.store.MarkReadDelay(ctx); e == nil {
-			v.MarkRead = n
-		} else {
-			s.log.Warn("reading: delay before read", "err", e)
+		if !v.Off[mail.CardReading] {
+			if n, e := s.store.MarkReadDelay(ctx); e == nil {
+				v.MarkRead = n
+			} else {
+				s.log.Warn("reading: delay before read", "err", e)
+			}
 		}
 		// Unreadable, the card is not offered: the rest of the section opens.
 		if p, e := s.store.ReceiptPolicy(ctx); e == nil {
 			v.Receipts = p
+			v.ReceiptsFixed = v.Off[mail.CardReceipts] && p.Enabled
+			v.Receipts.Enabled = p.Enabled && !v.ReceiptsFixed
 		} else {
 			s.log.Warn("read receipt preferences", "err", e)
 		}
-		if p, e := s.store.ImagePolicy(ctx); e == nil {
-			v.Images, v.ImageProxy = map[bool]string{true: "toujours", false: "confiance"}[p.Always], s.images != nil
-		} else {
-			s.log.Warn("remote images", "err", e)
+		if !v.Off[mail.CardImages] {
+			if p, e := s.store.ImagePolicy(ctx); e == nil {
+				v.Images, v.ImageProxy = map[bool]string{true: "toujours", false: "confiance"}[p.Always], s.images != nil
+			} else {
+				s.log.Warn("remote images", "err", e)
+			}
 		}
 		if p, e := s.store.NoticePrefs(ctx); e == nil {
 			v.Notices = &p
@@ -625,6 +670,10 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	section := r.PathValue("section")
+	if slices.Contains(mail.Cards, section) && !s.cardOffered(ctx, section) {
+		http.Error(w, lang(r).T("this setting is not offered to this account"), http.StatusForbidden)
+		return
+	}
 	var err error
 	switch section {
 	case "autorisations":
@@ -769,7 +818,7 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 		s.writeGiven(w, r)
 		return
 	case "redaction":
-		if err = s.store.WriteComposeFormat(ctx, r.PostFormValue("format") == formatText); err == nil {
+		if err = s.store.WriteComposeFormat(ctx, r.PostFormValue("format") == formatText); err == nil && s.cardOffered(ctx, mail.CardReminder) {
 			err = s.store.WriteAttachmentReminder(ctx, r.PostFormValue("rappel") == "1")
 		}
 	case "liste":
@@ -1061,12 +1110,25 @@ func (s *Server) absenceOfForm(r *http.Request) (mail.Absence, string) {
 	a := mail.Absence{Active: r.PostFormValue("active") != "", Message: r.PostFormValue("message"), Remind: r.PostFormValue("rappel") == "1",
 		Outside: r.PostFormValue("exterieur"), OutsideMessage: r.PostFormValue("message-exterieur"),
 		Calendar: r.PostFormValue("agenda") != "", Busy: r.PostFormValue("statut") == "occupe"}
+	plain := s.plainAbsence()
+	if plain { // a message and its dates: nothing for the outside, the calendar or the reminder
+		a.Outside, a.OutsideMessage, a.Calendar, a.Busy, a.Remind = mail.OutsideSame, "", false, false, true
+		if len(strings.ReplaceAll(a.Message, "\r\n", "\n")) > 64<<10 {
+			return a, lg.T("The message is too long: 64 KiB at most.")
+		}
+	}
 	read := func(field string) (time.Time, error) {
 		v := r.PostFormValue(field)
 		if v == "" {
 			return time.Time{}, nil
 		}
-		return time.ParseInLocation("2006-01-02", v, s.store.Timezone(r.Context())) // the account's days, as in Classic
+		// The account's days, as in Classic: the first instant of the day (where a change of hour skips midnight, time.Date would give the day before).
+		t, err := time.Parse("2006-01-02", v)
+		if err != nil {
+			return time.Time{}, err
+		}
+		y, m, d := t.Date()
+		return mail.DayStart(y, m, d, s.store.Timezone(r.Context())), nil
 	}
 	var errOf, errTo error
 	a.From, errOf = read("du")
@@ -1166,7 +1228,7 @@ func (s *Server) trust(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	address := strings.TrimSpace(r.PostFormValue("adresse"))
-	if !strings.Contains(address, "@") || strings.ContainsAny(address, " \r\n") {
+	if address == "" || strings.Count(address, "@") > 1 || strings.ContainsAny(address, " \t\r\n") {
 		s.refuse(w, r, lang(r).T("This address is not valid."))
 		return
 	}
@@ -1421,4 +1483,12 @@ func (s *Server) original(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.serveOriginal(w, p)
+}
+
+// TrustedView is an entry of the trusted list: the value the source keeps, and what the page shows of it.
+type TrustedView struct{ Value, Shown string }
+
+// cardOffered says whether a card of the settings is kept by the source: all of them are, unless it says otherwise.
+func (s *Server) cardOffered(ctx context.Context, card string) bool {
+	return s.cards == nil || s.cards.SettingOffered(ctx, card)
 }

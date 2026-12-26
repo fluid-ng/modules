@@ -52,6 +52,9 @@ type Demo struct {
 	renewal *Renewal
 }
 
+// demoAutoconfig are the autoconfig names the demo's agent proposes, one per domain, as the real one does.
+var demoAutoconfig = []string{"autoconfig.exemple.test", "autoconfig.filiale.test"}
+
 // NewDemo makes the demo's agent for server, its lines dated from now.
 func NewDemo(now time.Time, check CheckRight, server string) *Demo {
 	at := now.Add(-50 * time.Hour).UTC().Truncate(time.Second)
@@ -66,44 +69,44 @@ func NewDemo(now time.Time, check CheckRight, server string) *Demo {
 		t += time.Duration(ms) * time.Millisecond
 		e := Event{T: at.Add(t), ID: fmt.Sprintf("demo-%02d", len(d.events)), Command: command, Admin: admin,
 			Action: action, Step: step, Result: result, Detail: detail, DurationMS: ms}
-		if action == "certificate.acme.obtain" && step != "demande" {
+		if action == "certificate.acme.obtain" && step != "request" {
 			e.Env, e.Names = "production", names
 		}
-		if step == "finalisation" || step == "deploiement" || step == "attente" || step == "rechargement" ||
-			step == "verification" || (step == "fin" && action == "certificate.acme.obtain") {
+		if step == "finalization" || step == "deployment" || step == "pending" || step == "reload" ||
+			step == "verification" || (step == "end" && action == "certificate.acme.obtain") {
 			e.Cert = fp
 		}
 		d.events = append(d.events, e)
 	}
-	line("certificate.acme.checks", "demande", "", "taille 2048 ; 0 noms saisis", 0)
-	line("certificate.acme.checks", "domaines", "ok", "2 domaines ; 0 lignes écartées", 180)
-	line("certificate.acme.checks", "noms", "ok", "3 noms gardés sur 3", 40)
-	line("certificate.acme.checks", "sondes", "ok", server+" : locale ok, publique ok ; autodiscover.exemple.test : locale ok, "+
+	line("certificate.acme.checks", "request", "", "taille 2048 ; 0 noms saisis", 0)
+	line("certificate.acme.checks", "domains", "ok", "2 domaines ; 0 lignes écartées", 180)
+	line("certificate.acme.checks", "names", "ok", "3 noms gardés sur 3", 40)
+	line("certificate.acme.checks", "probes", "ok", server+" : locale ok, publique ok ; autodiscover.exemple.test : locale ok, "+
 		"publique ok ; webmail.exemple.test : locale ok, publique ok", 900)
-	line("certificate.acme.checks", "etat", "ok", "déployé "+before+", jusqu'au "+at.AddDate(0, 0, 9).Format(time.RFC3339)+
+	line("certificate.acme.checks", "state", "ok", "déployé "+before+", jusqu'au "+at.AddDate(0, 0, 9).Format(time.RFC3339)+
 		" ; 2 précédents", 60)
-	line("certificate.acme.checks", "fin", "ok", "récapitulatif r-demo : 3 noms proposés sur 3 ; par rapport au déployé, noms "+
+	line("certificate.acme.checks", "end", "ok", "récapitulatif r-demo : 3 noms proposés sur 3 ; par rapport au déployé, noms "+
 		"qui entrent : 2, qui sortent : 0", 10)
 	command = "c-demo-2"
 	t += 90 * time.Second
-	line("certificate.acme.obtain", "demande", "", `récapitulatif "r-demo" ; 3 noms choisis`, 0)
-	line("certificate.acme.obtain", "cle", "ok", "clé en attente 6c1e0a9b2d4f4e8a9c3b5d7f1a2c4e6b", 1200)
-	line("certificate.acme.obtain", "commande", "ok", "", 800)
+	line("certificate.acme.obtain", "request", "", `récapitulatif "r-demo" ; 3 noms choisis`, 0)
+	line("certificate.acme.obtain", "key", "ok", "clé en attente 6c1e0a9b2d4f4e8a9c3b5d7f1a2c4e6b", 1200)
+	line("certificate.acme.obtain", "order", "ok", "", 800)
 	for _, n := range names {
-		line("certificate.acme.obtain", "defi", "ok", n+" : http-01 validé", 2500)
+		line("certificate.acme.obtain", "challenge", "ok", n+" : http-01 validé", 2500)
 	}
-	line("certificate.acme.obtain", "finalisation", "ok", "", 3100)
-	line("certificate.acme.obtain", "chaine", "ok", "2 certificats jusqu'à la racine ISRG Root X1", 20)
-	line("certificate.acme.obtain", "historique", "ok", "compté pour la limite du § 6.4", 10)
-	line("certificate.acme.obtain", "avant", "ok", "443 "+before+" ; 993 "+before, 300)
-	line("certificate.acme.obtain", "deploiement", "ok", "déployé ; le jeu en service est gardé comme précédent : "+before, 8200)
-	line("certificate.acme.obtain", "attente", "ok", "redémarrage de LDAP et de mailboxd laissé à la fenêtre du "+
+	line("certificate.acme.obtain", "finalization", "ok", "", 3100)
+	line("certificate.acme.obtain", "chain", "ok", "2 certificats jusqu'à la racine ISRG Root X1", 20)
+	line("certificate.acme.obtain", "history", "ok", "compté pour la limite du § 6.4", 10)
+	line("certificate.acme.obtain", "before", "ok", "443 "+before+" ; 993 "+before, 300)
+	line("certificate.acme.obtain", "deployment", "ok", "déployé ; le jeu en service est gardé comme précédent : "+before, 8200)
+	line("certificate.acme.obtain", "pending", "ok", "redémarrage de LDAP et de mailboxd laissé à la fenêtre du "+
 		at.Add(24*time.Hour).Format("2006-01-02")+", 03:00 ; le certificat que LDAP et mailboxd servent encore finit le "+
 		at.AddDate(0, 0, 9).Format("2006-01-02"), 10)
-	line("certificate.acme.obtain", "rechargement", "ok", "zmproxyctl reload : 0 ; postfix reload : 0", 2100)
+	line("certificate.acme.obtain", "reload", "ok", "zmproxyctl reload : 0 ; postfix reload : 0", 2100)
 	line("certificate.acme.obtain", "verification", "ok", "443 ok ; 9071 écarté ; 993 ok ; 995 ok ; 465 ok ; 143 ok ; 110 ok ; "+
 		"25 ok ; 587 ok", 700)
-	line("certificate.acme.obtain", "fin", "ok", "déployé, rechargé et servi sur les ports du rechargement ; LDAP et mailboxd "+
+	line("certificate.acme.obtain", "end", "ok", "déployé, rechargé et servi sur les ports du rechargement ; LDAP et mailboxd "+
 		"attendent la fenêtre", 10)
 	slices.Reverse(d.events)
 
@@ -236,7 +239,8 @@ func (d *Demo) Controls(ctx context.Context, c Caller, r ControlsRequest) (Summa
 	s.NowFirst = s.ServedUntil.Before(s.NextWindow)
 	seen := map[string]bool{}
 	var proposed []string
-	for _, n := range append([]string{d.server, "autodiscover.exemple.test", "autodiscover.filiale.test"}, r.Names...) {
+	// The order of the agent's candidates: the server, the autodiscover names, the names typed, then the autoconfig names (internal/acme/noms.go).
+	for _, n := range slices.Concat([]string{d.server, "autodiscover.exemple.test", "autodiscover.filiale.test"}, r.Names, demoAutoconfig) {
 		n = strings.ToLower(n)
 		if seen[n] {
 			continue
@@ -255,7 +259,7 @@ func (d *Demo) Controls(ctx context.Context, c Caller, r ControlsRequest) (Summa
 		}
 		s.Names = append(s.Names, sn)
 	}
-	s.Notes = []string{"Le nom du serveur et un nom autodiscover par domaine sont proposés d'office.",
+	s.Notes = []string{"Le nom du serveur, un nom autodiscover et un nom autoconfig par domaine sont proposés d'office.",
 		"La ligne de zmprov qui n'est pas un domaine est écartée."}
 	s.Installed = &Installed{
 		Commercial: &Commercial{Cert: cloneCert(deployed), KeyMatches: true, InService: true, Copyable: true},

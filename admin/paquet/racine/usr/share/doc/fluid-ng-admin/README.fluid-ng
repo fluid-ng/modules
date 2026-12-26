@@ -2,7 +2,7 @@ fluid-ng-admin
 ============
 
 Zimbra's administration console, built from fluid-ng-front (cmd/admin),
-and its Let's Encrypt agent (cmd/admin-acme and cmd/admin-acme-gestes). The commit
+and its Let's Encrypt agent (cmd/admin-acme and cmd/admin-acme-actions). The commit
 and the fingerprints of the three binaries appear in the package's description
 (dpkg -s fluid-ng-admin).
 
@@ -52,10 +52,10 @@ Let's Encrypt certificates, at the console's request (the "Let's
 Encrypt" page). It runs as fluid-ng-acme, with no capability, and keeps the keys
 of its accounts in /var/lib/fluid-ng-admin-acme. The Zimbra operations it
 requests run as zimbra, one instance per operation
-(fluid-ng-admin-acme-gestes@, fluid-ng-admin-acme-relance@). Its directories are
+(fluid-ng-admin-acme-actions@, fluid-ng-admin-acme-renewal@). Its directories are
 in /etc/fluid-ng-admin/acme.conf: install puts it there if it is missing, and never
 rewrites it. nginx relays /.well-known/acme-challenge/ to it, on ports 80
-and 443, through /run/fluid-ng-admin-acme/defi.sock (zimbra group); the console
+and 443, through /run/fluid-ng-admin-acme/challenge.sock (zimbra group); the console
 reaches it through /run/fluid-ng-admin-acme/console.sock (fluid-ng-admin group).
 
 Its log, /var/log/fluid-ng/admin-acme/acme.jsonl, follows the rules of the

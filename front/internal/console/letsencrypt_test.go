@@ -354,7 +354,7 @@ func TestLetsEncryptRefused(t *testing.T) {
 		t.Errorf("%d : %s", res.StatusCode, body)
 	}
 	lines := h.auditOf("certificate.state")
-	if len(lines) != 1 || lines[0].Result != "refuse" || lines[0].Code != "acme.droit" || lines[0].Target == nil ||
+	if len(lines) != 1 || lines[0].Result != "refuse" || lines[0].Code != "acme.right" || lines[0].Target == nil ||
 		lines[0].Target.Type != "server" || lines[0].Target.Name != mainServer || lines[0].Admin == nil {
 		t.Errorf("audit : %+v", lines)
 	}
@@ -409,7 +409,7 @@ func TestLetsEncryptBlocks(t *testing.T) {
 	if strings.Contains(body, "<b>gras") || strings.Contains(body, "Les 50 dernières lignes") {
 		t.Error("message non échappé, ou journal montré")
 	}
-	if lines := h.auditOf("certificate.state"); len(lines) != 1 || lines[0].Result != "erreur" || lines[0].Code != "acme.lecture" {
+	if lines := h.auditOf("certificate.state"); len(lines) != 1 || lines[0].Result != "erreur" || lines[0].Code != "acme.read" {
 		t.Errorf("audit : %+v", lines)
 	}
 	if len(a.tokens) != 2 || a.tokens[0] == "" || a.tokens[0] != a.tokens[1] {
@@ -433,7 +433,7 @@ func TestLetsEncryptBlocks(t *testing.T) {
 	if strings.Contains(body, "<script>x") || strings.Contains(body, "chaque jour de") {
 		t.Error("détail non échappé, ou état montré")
 	}
-	if lines := h.auditOf("certificate.state"); len(lines) != 2 || lines[1].Code != "acme.injoignable" {
+	if lines := h.auditOf("certificate.state"); len(lines) != 2 || lines[1].Code != "acme.unreachable" {
 		t.Errorf("audit : %+v", lines)
 	}
 

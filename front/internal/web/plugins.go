@@ -117,6 +117,27 @@ func hookContext(typ, id string) bool {
 	return typ == mail.HookTypeEmail && blocks.ValidID(id)
 }
 
+// PluginPoints says which places the pages draw for the plugins, from what the source lists now for this account (the core keeps the answer a
+// minute, so that a page is not drawn with a request each time): the button and the panel when a point is a panel that needs no message, the place in the menu
+// of a message when a point is offered on a message. A source that lists none, or that serves none (a core without the route), draws nothing.
+type PluginPoints struct{ Panel, Menu bool }
+
+func (s *Server) pluginPoints(ctx context.Context) PluginPoints {
+	var p PluginPoints
+	if s.hooks == nil {
+		return p
+	}
+	if es, err := s.hookEntries(ctx, "", ""); err == nil {
+		for _, e := range es {
+			p.Panel = p.Panel || e.Point == mail.HookPanel
+		}
+	}
+	if es, err := s.hookEntries(ctx, mail.HookTypeEmail, ""); err == nil {
+		p.Menu = len(es) > 0
+	}
+	return p
+}
+
 func (s *Server) hookEntries(ctx context.Context, typ, id string) ([]hookEntry, error) {
 	hs, err := s.hooks.Hooks(ctx, typ, id)
 	if err != nil {
@@ -348,6 +369,7 @@ func (s *Server) relayHook(r *http.Request, call mail.HookCall, body hookBody, s
 	l := lang(r)
 	ctx, cancel := context.WithTimeout(r.Context(), s.hookTimes.total)
 	defer cancel()
+	ctx = mail.WithHookObject(ctx, call.ID) // the messages the blocks link to are looked for in the account that holds this object
 	render := func(name string, v any) string {
 		var b bytes.Buffer
 		if err := s.tpl.For(l).ExecuteTemplate(&b, name, v); err != nil {
@@ -361,9 +383,45 @@ func (s *Server) relayHook(r *http.Request, call mail.HookCall, body hookBody, s
 	if !sink.start(render("plugin-debut", body)) {
 		return
 	}
-	st, err := s.hooks.InvokeHook(ctx, call)
-	if err != nil {
-		problem(err)
+	// The first octet is waited for from the call itself, not from its return: a core that relays holds the answer back until the plugin has
+	// opened it, and the call returns with the headers. The wait is the first octet of the answer, a keep-alive comment included.
+	first := time.NewTimer(s.hookTimes.first)
+	defer first.Stop()
+	type opened struct {
+		st  mail.HookStream
+		err error
+	}
+	open := make(chan opened, 1)
+	go func() {
+		st, err := s.hooks.InvokeHook(ctx, call)
+		open <- opened{st, err}
+	}()
+	var st mail.HookStream
+	select {
+	case o := <-open:
+		if o.err != nil {
+			problem(o.err)
+			return
+		}
+		st = o.st
+	case <-first.C:
+		cancel()
+		go func() {
+			if o := <-open; o.st != nil {
+				o.st.Close()
+			}
+		}()
+		problem(&mail.HookFailure{Status: 504, Code: mail.HookTimeout})
+		return
+	case <-ctx.Done():
+		go func() {
+			if o := <-open; o.st != nil {
+				o.st.Close()
+			}
+		}()
+		if r.Context().Err() == nil {
+			problem(&mail.HookFailure{Status: 504, Code: mail.HookTimeout})
+		}
 		return
 	}
 	defer st.Close()
@@ -413,9 +471,7 @@ func (s *Server) relayHook(r *http.Request, call mail.HookCall, body hookBody, s
 		}
 		return true
 	}
-	first := time.NewTimer(s.hookTimes.first) // the first octet, a keep-alive comment included, not the first event
-	defer first.Stop()
-	firstC := first.C
+	firstC := first.C // the first octet, a keep-alive comment included, not the first event
 	ping := time.NewTicker(s.hookTimes.ping)
 	defer ping.Stop()
 	var later <-chan time.Time // when the texts that went on are told
@@ -520,6 +576,8 @@ func (s *Server) hookNotice(r *http.Request, err error) string {
 		switch f.Code {
 		case mail.HookUnknown:
 			return l.T("This plugin is not offered to your account.")
+		case mail.HookNoAccount:
+			return l.T("This account is not one of your session's.")
 		case mail.HookBadRequest:
 			return l.T("The plugin could not take this request.")
 		case mail.HookTimeout:

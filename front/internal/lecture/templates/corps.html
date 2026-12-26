@@ -1,0 +1,44 @@
+{{define "corps"}}<!doctype html>
+<html writingsuggestions="false"{{if .Simple}} class="simple"{{end}}{{if .Theme}} data-theme="{{.Theme}}"{{end}}>
+<head>
+<meta charset="utf-8">
+<base target="_blank">
+<style>
+html { color-scheme: light; }
+html.simple { color-scheme: light dark; }
+html.simple[data-theme="dark"] { color-scheme: dark; }
+html.simple[data-theme="light"] { color-scheme: light; }
+body { display: flow-root; margin: 0; padding: 12px; background: #FFFFFF; color: #16161B; font: 15px/normal Inter, system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: break-word; }
+html.simple body { padding: 0; background: transparent; color: CanvasText; line-height: 1.6; overflow-wrap: anywhere; }
+html.simple body * { color: inherit !important; }
+html.simple a { color: LinkText !important; }
+img { max-width: 100%; height: auto; }
+table { max-width: 100%; }
+a { color: #3B5BDB; }
+blockquote { margin: 0 0 0 4px; padding-left: 12px; border-left: 3px solid #E4E4EA; color: #555561; }
+details.cite { margin-top: 12px; }
+details.cite > summary { display: inline-block; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, CanvasText 8%, transparent); color: CanvasText; font-size: 12px; line-height: 22px; cursor: pointer; list-style: none; }
+details.cite > summary::-webkit-details-marker { display: none; }
+details.cite[open] > summary { margin-bottom: 10px; }
+div.pied-texte { margin-top: 10px; font-size: 13px; opacity: .75; }
+/* A misleading link (liens.go) shows the site it leads to. In a layer and important: the mail's
+   stylesheet, unlayered, cannot hide it, whatever its selectors. The words of the search
+   (surligner.go) likewise, readable in both themes. */
+@layer alerte {
+  mark.trouve { background: color-mix(in srgb, #F59E0B 38%, transparent) !important; color: inherit !important;
+    border-radius: 3px !important; padding: 0 1px !important; visibility: visible !important; opacity: 1 !important; }
+  a[data-ailleurs]::after { content: none !important; display: inline-block !important; margin: 0 0 0 .35em !important; padding: 0 .4em !important;
+    border: 0 !important; border-radius: 4px !important; background: #FFF1C2 !important; color: #5C4300 !important;
+    font: 600 12px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif !important; letter-spacing: 0 !important;
+    text-transform: none !important; text-decoration: none !important; text-indent: 0 !important; text-shadow: none !important;
+    white-space: nowrap !important; vertical-align: baseline !important; visibility: visible !important; opacity: 1 !important;
+    position: static !important; float: none !important; transform: none !important; width: auto !important; height: auto !important;
+    max-width: none !important; overflow: visible !important; }
+  a[data-ailleurs]:is(:hover, :focus-visible)::after { content: "→ " attr(data-ailleurs) !important; }
+  @media (hover: none) { a[data-ailleurs]::after { content: "→ " attr(data-ailleurs) !important; } }
+}
+</style>
+<style>{{.CSS}}</style>
+</head>
+<body>{{.HTML}}</body>
+</html>{{end}}

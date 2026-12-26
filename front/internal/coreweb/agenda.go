@@ -106,7 +106,7 @@ func (c coreCalendar) frontID(own bool) string {
 }
 
 // calendarRights are the letters the front keeps of what the account may do in a calendar: read, write (put, change, delete an
-// event) and share.
+// event), share, and label the events without writing them (mail.TagRight, the core's mayUpdatePrivate).
 func calendarRights(r map[string]bool) string {
 	var s string
 	if r["mayReadItems"] {
@@ -119,6 +119,9 @@ func calendarRights(r map[string]bool) string {
 	}
 	if r["mayShare"] {
 		s += "x"
+	}
+	if r["mayUpdatePrivate"] {
+		s += mail.TagRight
 	}
 	return s
 }

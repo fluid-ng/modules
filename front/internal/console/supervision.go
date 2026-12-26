@@ -85,7 +85,7 @@ func (s *Server) servicesPage(w http.ResponseWriter, r *http.Request, se *sessio
 			sv = &serverServices{Name: st.Server}
 			byServer[st.Server] = sv
 		}
-		row := serviceRow{ServiceState: st, Label: lang(r).T(serviceLabels[st.Service]), Stale: !st.At.IsZero() && now.Sub(st.At) > staleAfter}
+		row := serviceRow{ServiceState: st, Label: lang(r).T(serviceLabels[st.Service]), Stale: oldReading(now, st)}
 		// An old reading says "we do not know", not "stopped".
 		if !st.Up && !row.Stale {
 			sv.Down++

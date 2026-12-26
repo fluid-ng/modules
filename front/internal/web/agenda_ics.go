@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/mail"
@@ -101,22 +102,28 @@ func (s *Server) importCalendar(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r, lang(r).T("This file is not a calendar in the iCalendar (.ics) format."))
 		return
 	}
-	taken, total, err := s.store.ImportCalendar(r.Context(), f.ID, ics)
+	res, err := s.store.ImportCalendar(r.Context(), f.ID, ics)
 	if err != nil {
 		s.failure(w, r, err)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("%s/agenda?importes=%d&sur=%d", s.prefix, taken, total), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("%s/agenda?importes=%d&sur=%d&existants=%d&refuses=%d", s.prefix, res.Taken, res.Total, res.Existing, res.Refused), http.StatusSeeOther)
 }
 
 // importDone says what an import did: the server may leave events aside, unreadable ones for
-// instance.
-func importDone(l *i18n.Lang, taken, total int) string {
+// instance; a source that counts the events it already had says them, and those it refused.
+func importDone(l *i18n.Lang, r mail.CalendarImport) string {
 	switch {
-	case total <= 0:
+	case r.Total <= 0:
 		return l.T("This file holds no event.")
-	case taken >= total:
-		return l.Nf(taken, "%d event imported.", "%d events imported.")
+	case r.Taken >= r.Total:
+		return l.Nf(r.Taken, "%d event imported.", "%d events imported.")
+	case r.Existing <= 0:
+		return l.Tf("%s of %d: the server left the others aside.", l.Nf(r.Taken, "%d event imported", "%d events imported"), r.Total)
 	}
-	return l.Tf("%s of %d: the server left the others aside.", l.Nf(taken, "%d event imported", "%d events imported"), total)
+	parts := []string{l.Nf(r.Existing, "%d already in the account", "%d already in the account")}
+	if r.Refused > 0 {
+		parts = append(parts, l.Nf(r.Refused, "%d event not imported", "%d events not imported"))
+	}
+	return l.Tf("%s of %d: %s.", l.Nf(r.Taken, "%d event imported", "%d events imported"), r.Total, strings.Join(parts, ", "))
 }

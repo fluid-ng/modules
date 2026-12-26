@@ -26,6 +26,7 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/fluid-ng/modules/front/internal/demo"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -474,7 +475,7 @@ func TestCleanup(t *testing.T) {
 	rawSource := `<p onclick="x()">Bonjour <script>alert(1)</script><a href="javascript:alert(2)">lien</a>` +
 		`<a href="https://exemple.fr/page">site</a><img src="https://pisteur.exemple/p.gif" onerror="alert(3)">` +
 		`<img src="cid:logo@x"><style>body{display:none}</style><form action="https://x"><input></form></p>`
-	propre, blocked := clean(rawSource, false)
+	propre, blocked := lecture.Clean(rawSource, false)
 	for _, forbidden := range []string{"<script", "onclick", "onerror", "javascript:", "<style", "<form", "<input", "pisteur.exemple"} {
 		if strings.Contains(propre, forbidden) {
 			t.Errorf("reste %q dans %s", forbidden, propre)
@@ -486,7 +487,7 @@ func TestCleanup(t *testing.T) {
 	if !strings.Contains(propre, `src="cid:logo@x"`) || !strings.Contains(propre, `rel="nofollow noreferrer noopener"`) {
 		t.Errorf("image cid: ou rel des liens absent : %s", propre)
 	}
-	with, _ := clean(rawSource, true)
+	with, _ := lecture.Clean(rawSource, true)
 	if !strings.Contains(with, "pisteur.exemple") || strings.Contains(with, "onerror") {
 		t.Errorf("images demandées : l'image doit revenir, sans son gestionnaire : %s", with)
 	}
@@ -500,7 +501,7 @@ func TestSheets(t *testing.T) {
 .danger {width: expression(alert(1)); behavior: url(x.htc)}
 @media (max-width: 600px) { .bloc {width: 100%} }
 --></style></head><body><p class="MsoNormal">Bonjour</p></body></html>`
-	f := sheets(rawSource, false)
+	f := lecture.Sheets(rawSource, false)
 	for _, expected := range []string{"p.MsoNormal", "margin: 0cm", "@media (max-width: 600px)", ".bloc", "color: red"} {
 		if !strings.Contains(f, expected) {
 			t.Errorf("absent : %q dans %s", expected, f)
@@ -511,13 +512,13 @@ func TestSheets(t *testing.T) {
 			t.Errorf("reste %q dans %s", forbidden, f)
 		}
 	}
-	if with := sheets(rawSource, true); !strings.Contains(with, "pisteur.exemple/p.png") {
+	if with := lecture.Sheets(rawSource, true); !strings.Contains(with, "pisteur.exemple/p.png") {
 		t.Errorf("images demandées : l'url doit revenir : %s", with)
 	}
-	if propre, _ := clean(rawSource, false); !strings.Contains(propre, `class="MsoNormal"`) {
+	if propre, _ := lecture.Clean(rawSource, false); !strings.Contains(propre, `class="MsoNormal"`) {
 		t.Errorf("la classe doit rester pour que le style s'applique : %s", propre)
 	}
-	if letterCase := sheets(`<style>a{color:red}</style><script>x</script><style>p{margin:0}</style>`, false); !strings.Contains(letterCase, "a {") || !strings.Contains(letterCase, "p {") {
+	if letterCase := lecture.Sheets(`<style>a{color:red}</style><script>x</script><style>p{margin:0}</style>`, false); !strings.Contains(letterCase, "a {") || !strings.Contains(letterCase, "p {") {
 		t.Errorf("plusieurs <style> : %s", letterCase)
 	}
 }
@@ -546,7 +547,7 @@ func TestSimple(t *testing.T) {
 		{`<font face="Helvetica" color="#ff0000">x</font>`, false},
 	}
 	for _, c := range scenario {
-		if got := simple(c.html, ""); got != c.awaits {
+		if got := lecture.Simple(c.html, ""); got != c.awaits {
 			t.Errorf("%s : %v", c.html, got)
 		}
 	}
@@ -557,7 +558,7 @@ func TestUtilityClassesSurvive(t *testing.T) {
 	rawSource := `<style>.\!hidden{display:none!important}.w-\[512px\]{width:512px}</style>` +
 		`<td class="!hidden">preview</td><table class="w-[512px] mx-auto md:!w-full"><tr><td>x</td></tr></table>` +
 		`<p class="a&quot;><b>b" id="bad id!">y</p>`
-	propre, _ := clean(rawSource, false)
+	propre, _ := lecture.Clean(rawSource, false)
 	for _, want := range []string{`class="!hidden"`, `class="w-[512px] mx-auto md:!w-full"`} {
 		if !strings.Contains(propre, want) {
 			t.Errorf("%s lost: %s", want, propre)
@@ -566,14 +567,14 @@ func TestUtilityClassesSurvive(t *testing.T) {
 	if strings.Contains(propre, "<b>") || strings.Contains(propre, "bad id") {
 		t.Errorf("a class must not escape its attribute, and ids stay filtered: %s", propre)
 	}
-	if f := sheets(rawSource, false); !strings.Contains(f, `.\!hidden`) || !strings.Contains(f, "display: none !important") {
+	if f := lecture.Sheets(rawSource, false); !strings.Contains(f, `.\!hidden`) || !strings.Contains(f, "display: none !important") {
 		t.Errorf("stylesheet: %s", f)
 	}
 }
 
 // One broken rule must not take the stylesheet with it.
 func TestBrokenRuleKeepsTheOthers(t *testing.T) {
-	got := sheets(`<style>.a{color:green}.b{{color:red}}.c{color:blue}@media (max-width:480px){.d{width:100%}}</style>`, false)
+	got := lecture.Sheets(`<style>.a{color:green}.b{{color:red}}.c{color:blue}@media (max-width:480px){.d{width:100%}}</style>`, false)
 	for _, want := range []string{".a {", ".c {", ".d {"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%s lost: %q", want, got)
@@ -714,7 +715,7 @@ func TestOriginalBodyStaysHarmless(t *testing.T) {
 		`<base href="https://t.test/"><meta http-equiv="refresh" content="0;url=https://t.test/">` +
 		`<div style="width:expression(alert(5));behavior:url(x.htc);background:url(https://t.test/p.gif);color:red;-moz-binding:url(x)">b</div>` +
 		`<div style="background:u\72l(https://t.test/q.gif);color:blue">c</div><td background="https://t.test/r.gif">d</td>`
-	propre, _ := clean(rawSource, false)
+	propre, _ := lecture.Clean(rawSource, false)
 	for _, bad := range []string{"script", "onerror", "javascript", "iframe", "<form", "<input", "onload", "<base", "<meta",
 		"expression", "behavior", "binding", "<svg", "animate", "feimage", "<math", "<noscript", "url(", "t.test", "\\72"} {
 		if strings.Contains(strings.ToLower(propre), bad) {
@@ -724,7 +725,7 @@ func TestOriginalBodyStaysHarmless(t *testing.T) {
 	if !strings.Contains(propre, "color: red") || !strings.Contains(propre, "color: blue") {
 		t.Errorf("the harmless part must stay: %s", propre)
 	}
-	if with, _ := clean(`<div style="background:url(https://t.test/p.gif)">b</div>`, true); !strings.Contains(with, "url(https://t.test/p.gif)") {
+	if with, _ := lecture.Clean(`<div style="background:url(https://t.test/p.gif)">b</div>`, true); !strings.Contains(with, "url(https://t.test/p.gif)") {
 		t.Errorf("images asked for: %s", with)
 	}
 }
@@ -760,7 +761,7 @@ func TestReasonableCSSCostsLittle(t *testing.T) {
 		"long sheet": strings.Repeat("p { margin: 0 0 8px; color: #333333; }\n", 5000),
 		"cjk font":   `font-family:\5b8b\4f53,\5FAE\8F6F\96C5\9ED1,sans-serif`,
 	} {
-		if work := cssWork(text); work > maxCSSWork/2 {
+		if work := lecture.CSSWork(text); work > lecture.MaxCSSWork/2 {
 			t.Errorf("%s: %d", name, work)
 		}
 	}
@@ -768,7 +769,7 @@ func TestReasonableCSSCostsLittle(t *testing.T) {
 
 func TestReasonableStylesheetsPass(t *testing.T) {
 	long := "/*" + strings.Repeat("licence ", 2000) + "*/"
-	got := sheets("<style>"+long+`.a{background:url(data:image/png;base64,`+strings.Repeat("A", 1<<16)+`)}@media (max-width:480px){@media print{.b{color:red}}}</style>`, true)
+	got := lecture.Sheets("<style>"+long+`.a{background:url(data:image/png;base64,`+strings.Repeat("A", 1<<16)+`)}@media (max-width:480px){@media print{.b{color:red}}}</style>`, true)
 	if !strings.Contains(got, ".a {") || !strings.Contains(got, ".b {") {
 		t.Errorf("%.200s", got)
 	}
@@ -776,7 +777,7 @@ func TestReasonableStylesheetsPass(t *testing.T) {
 
 // The composer is the application's own page: nothing of a mail may pass for one of our elements.
 func TestComposerTakesNoIdsOrClasses(t *testing.T) {
-	got := policyDraft.Sanitize(`<div id="r-texte" class="ligne">a</div><span class="signature">b</span><div class="signature">c</div>`)
+	got := lecture.PolicyDraft.Sanitize(`<div id="r-texte" class="ligne">a</div><span class="signature">b</span><div class="signature">c</div>`)
 	if strings.Contains(got, "r-texte") || strings.Contains(got, "ligne") || strings.Contains(got, `<span class`) {
 		t.Errorf("%s", got)
 	}
@@ -801,9 +802,9 @@ func TestHostileMailCorpus(t *testing.T) {
 	}
 	for _, payload := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
 		rawSource := strings.NewReplacer("LEAK", "https://leak.test/x", "XSS", "https://xss.test/x").Replace(payload)
-		propre, _ := clean(rawSource, false)
-		sheet := strings.ToLower(sheets(rawSource, false))
-		if strings.Contains(sheet, "leak.test") || loads.MatchString(sheet) {
+		propre, _ := lecture.Clean(rawSource, false)
+		sheet := strings.ToLower(lecture.Sheets(rawSource, false))
+		if strings.Contains(sheet, "leak.test") || lecture.Loads.MatchString(sheet) {
 			t.Errorf("stylesheet loads something: %s\n-> %s", payload, sheet)
 		}
 		z := html.NewTokenizer(strings.NewReader(propre))
@@ -822,7 +823,7 @@ func TestHostileMailCorpus(t *testing.T) {
 					t.Errorf("%s survived: %s", a.Key, payload)
 				case a.Key == "href" && !strings.HasPrefix(value, "https://"):
 					t.Errorf("href %q survived: %s", a.Val, payload)
-				case a.Key == "style" && (loads.MatchString(value) || strings.Contains(value, "expression")):
+				case a.Key == "style" && (lecture.Loads.MatchString(value) || strings.Contains(value, "expression")):
 					t.Errorf("style %q survived: %s", a.Val, payload)
 				case a.Key == "src" && value != "":
 					t.Errorf("src %q survived: %s", a.Val, payload)
@@ -841,7 +842,7 @@ func TestHostileMailInTheComposer(t *testing.T) {
 	}
 	for _, payload := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
 		rawSource := strings.NewReplacer("LEAK", "https://leak.test/x", "XSS", "https://xss.test/x").Replace(payload)
-		for name, policy := range map[string]*bluemonday.Policy{"reply": policyCompose, "draft": policyDraft} {
+		for name, policy := range map[string]*bluemonday.Policy{"reply": lecture.PolicyCompose, "draft": lecture.PolicyDraft} {
 			z := html.NewTokenizer(strings.NewReader(sanitize(policy, rawSource)))
 			for tt := z.Next(); tt != html.ErrorToken; tt = z.Next() {
 				if tt != html.StartTagToken && tt != html.SelfClosingTagToken {
@@ -856,7 +857,7 @@ func TestHostileMailInTheComposer(t *testing.T) {
 					switch {
 					case strings.HasPrefix(a.Key, "on"), a.Key == "id", a.Key == "name", a.Key == "class", a.Key == "src", a.Key == "srcset":
 						t.Errorf("%s: %s survived: %s", name, a.Key, payload)
-					case strings.Contains(value, "javascript"), a.Key == "style" && loads.MatchString(value):
+					case strings.Contains(value, "javascript"), a.Key == "style" && lecture.Loads.MatchString(value):
 						t.Errorf("%s: %s=%q survived: %s", name, a.Key, a.Val, payload)
 					}
 				}
@@ -866,7 +867,7 @@ func TestHostileMailInTheComposer(t *testing.T) {
 }
 
 func TestDarkVariantsAreLeftOut(t *testing.T) {
-	got := sheets(`<style>@media (prefers-color-scheme: dark){.a{color:white}}@media (max-width:480px){.b{width:100%}}</style>`, false)
+	got := lecture.Sheets(`<style>@media (prefers-color-scheme: dark){.a{color:white}}@media (max-width:480px){.b{width:100%}}</style>`, false)
 	if strings.Contains(got, ".a") || !strings.Contains(got, ".b") {
 		t.Errorf("stylesheet: %q", got)
 	}
@@ -1292,7 +1293,7 @@ func TestEmptyHeader(t *testing.T) {
 		"<div>Bonjour</div><div><br></div>":              "<div>Bonjour</div><div><br></div>",
 		"<div><img src=\"x\"></div>":                     "<div><img src=\"x\"></div>",
 	} {
-		if got := emptyHeader.ReplaceAllString(entry, ""); strings.TrimSpace(got) != expected {
+		if got := lecture.EmptyHeader.ReplaceAllString(entry, ""); strings.TrimSpace(got) != expected {
 			t.Errorf("%q → %q, attendu %q", entry, got, expected)
 		}
 	}
@@ -1417,17 +1418,17 @@ func TestSheetsLoadNothing(t *testing.T) {
 		`image-set("http://piege.example/a" 1x)`, `-webkit-image-set(url(http://piege.example/a) 1x)`,
 		`image("http://piege.example/a")`, `cross-fade("http://piege.example/a", red 50%)`, `src("http://piege.example/a")`,
 	} {
-		if css := sheets(`<style>p{background-image:`+value+`;color:red}</style>`, false); strings.Contains(css, "piege") {
+		if css := lecture.Sheets(`<style>p{background-image:`+value+`;color:red}</style>`, false); strings.Contains(css, "piege") {
 			t.Errorf("%s passe : %s", value, css)
 		} else if !strings.Contains(css, "color: red") {
 			t.Errorf("%s : la règle saine a disparu : %s", value, css)
 		}
 	}
 	// Images requested: the url is the user's choice, a disguised spelling is still refused.
-	if css := sheets(`<style>p{background:url(https://piege.example/a)}</style>`, true); !strings.Contains(css, "piege") {
+	if css := lecture.Sheets(`<style>p{background:url(https://piege.example/a)}</style>`, true); !strings.Contains(css, "piege") {
 		t.Errorf("images demandées : %s", css)
 	}
-	if css := sheets(`<style>p{background:ur\6c(https://piege.example/a)}</style>`, true); strings.Contains(css, "piege") {
+	if css := lecture.Sheets(`<style>p{background:ur\6c(https://piege.example/a)}</style>`, true); strings.Contains(css, "piege") {
 		t.Errorf("écriture masquée : %s", css)
 	}
 }

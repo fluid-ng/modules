@@ -74,8 +74,12 @@ func (n Name) Differ() bool {
 	return !slices.Equal(slices.Compact(a), slices.Compact(b))
 }
 
-// Candidates lists the names offered with the server's own: autodiscover.<domain> for each domain,
-// then the names the administrator gave. The server's name comes first and is never repeated;
+// Candidates lists the names offered with the server's own: autodiscover.<domain> for each domain, then the
+// names the administrator gave, then autoconfig.<domain> for each domain (the address Thunderbird asks first,
+// which must have a valid certificate for that name). The order decides who passes the bounds the names share
+// (100 names, the questions of the public view, the time of the rule): a name that the certificate already
+// carries and a phone depends on must not be pushed out by one that is new, so the autoconfig names come last
+// and take only the room that is left. The server's name comes first and is never repeated;
 // names that are not DNS names by the commercial flow's rule are left out with their reason.
 func Candidates(server string, domains, extra []string) []Name {
 	out := []Name{{Name: server, Kept: true}}
@@ -97,6 +101,9 @@ func Candidates(server string, domains, extra []string) []Name {
 	}
 	for _, n := range extra {
 		add(n)
+	}
+	for _, d := range domains {
+		add("autoconfig." + strings.TrimSuffix(d, "."))
 	}
 	return out
 }

@@ -22,9 +22,9 @@ import (
 // The steps of the automatic renewal, besides those of the controls and of an order.
 const (
 	// StepDrift: what 443 serves, against the agent's last certificate.
-	StepDrift = "derive"
+	StepDrift = "drift"
 	// StepChoice: the names chosen, and the limit in production.
-	StepChoice = "choix"
+	StepChoice = "choice"
 )
 
 // alertBefore: under this before the end of the agent's certificate, each failure of its renewal
@@ -133,7 +133,7 @@ func driftError(served, cert string) error {
 
 // renewOnce renews the agent's certificate, alone. The try is counted and written first: a fault in
 // the middle does not run it again before its retry, and when the state does not write, nothing
-// leaves. A try that the agent's stop cut before the gesture demande is given back, and so is one
+// leaves. A try that the agent's stop cut before the gesture request is given back, and so is one
 // that found a drift: nothing was tried.
 func (a *Agent) renewOnce(ctx context.Context, st State, now time.Time) {
 	r := st.Renewal
@@ -172,9 +172,9 @@ func (a *Agent) renewOnce(ctx context.Context, st State, now time.Time) {
 	case drifted:
 		done.Detail = "the drift is written: the attempt is not counted"
 	case !rn.tried && a.stopping(ctx):
-		done.Detail = "the demande gesture did not leave: the attempt is not counted"
+		done.Detail = "the request gesture did not leave: the attempt is not counted"
 		if err := a.giveBack(&was); err != nil {
-			done.Detail = "the demande gesture did not leave, and the state is not written: the attempt stays counted: " + err.Error()
+			done.Detail = "the request gesture did not leave, and the state is not written: the attempt stays counted: " + err.Error()
 		}
 	default:
 		counted = true

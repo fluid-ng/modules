@@ -3,7 +3,7 @@ Version: {version}
 Architecture: amd64
 Maintainer: {mainteneur}
 Installed-Size: {taille_kio}
-Pre-Depends: fluid-ng-migrer
+Pre-Depends: fluid-ng-migrer (>= 0.1.3)
 Depends: fluid-ng-nginx-d
 Section: mail
 Priority: optional

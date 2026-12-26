@@ -83,7 +83,7 @@ func TestCalendarICS(t *testing.T) {
 	}
 	before := len(events())
 	w := postICS(t, h, "258", icsTwoOfThree, true)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ng/agenda?importes=2&sur=3" {
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/ng/agenda?importes=2&sur=3&existants=0&refuses=1" {
 		t.Fatalf("import : %d %q", w.Code, w.Header().Get("Location"))
 	}
 	var comite, seminaire *mail.Event
@@ -106,6 +106,10 @@ func TestCalendarICS(t *testing.T) {
 	}
 	if _, body = get(t, h, "/ng/agenda?importes=2&sur=3", nil); !strings.Contains(body, `<p class="confirme bandeau-haut" role="status">2 événements importés sur 3 : le serveur a laissé les autres de côté.</p>`) {
 		t.Error("l'import doit dire ce qu'il a fait")
+	}
+	// Events the account already had are said apart from those the server refused.
+	if _, body = get(t, h, "/ng/agenda?importes=2&sur=5&existants=2&refuses=1", nil); !strings.Contains(body, `<p class="confirme bandeau-haut" role="status">2 événements importés sur 5 : 2 déjà au compte, 1 non importé.</p>`) {
+		t.Error("l'import doit dire ce qu'il a déjà")
 	}
 
 	if w = postICS(t, h, "258", "BEGIN:VCARD\r\nFN:Anne\r\nEND:VCARD\r\n", true); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "pas un agenda") {
@@ -136,12 +140,29 @@ func TestCalendarOwn(t *testing.T) {
 
 func TestImportDone(t *testing.T) {
 	for _, c := range []struct {
-		taken, total int
-		want         string
-	}{{0, 0, "Ce fichier ne contient aucun événement."}, {1, 1, "1 événement importé."}, {3, 3, "3 événements importés."},
-		{1, 2, "1 événement importé sur 2 : le serveur a laissé les autres de côté."}} {
-		if got := importDone(french, c.taken, c.total); got != c.want {
-			t.Errorf("%d/%d : %q", c.taken, c.total, got)
+		res  mail.CalendarImport
+		want string
+	}{{mail.CalendarImport{}, "Ce fichier ne contient aucun événement."}, {mail.CalendarImport{Total: 1, Taken: 1}, "1 événement importé."},
+		{mail.CalendarImport{Total: 3, Taken: 3}, "3 événements importés."},
+		{mail.CalendarImport{Total: 2, Taken: 1, Refused: 1}, "1 événement importé sur 2 : le serveur a laissé les autres de côté."},
+		{mail.CalendarImport{Total: 3, Taken: 0, Existing: 3}, "0 événement importé sur 3 : 3 déjà au compte."},
+		{mail.CalendarImport{Total: 5, Taken: 2, Existing: 2, Refused: 1}, "2 événements importés sur 5 : 2 déjà au compte, 1 non importé."}} {
+		if got := importDone(french, c.res); got != c.want {
+			t.Errorf("%+v : %q", c.res, got)
 		}
+	}
+}
+
+// The page of an error says that what was asked for may have been deleted or moved only when it is not found: a refusal with its reason
+// says the reason alone.
+func TestErrorPageFooter(t *testing.T) {
+	_, h := serverAccount(t)
+	res, body := get(t, h, "/ng/agenda/a/inconnu/export.ics", nil)
+	if res.StatusCode != http.StatusNotFound || !strings.Contains(body, "Il a peut-être été supprimé ou déplacé depuis.") {
+		t.Errorf("a calendar that is not there: %d %.300q", res.StatusCode, body)
+	}
+	w := postICS(t, h, "258", "not a calendar", true)
+	if w.Code != http.StatusUnprocessableEntity || strings.Contains(w.Body.String(), "supprimé ou déplacé") || !strings.Contains(w.Body.String(), "Ce fichier n’est pas un agenda") {
+		t.Errorf("a refusal with its reason: %d %.400q", w.Code, w.Body.String())
 	}
 }

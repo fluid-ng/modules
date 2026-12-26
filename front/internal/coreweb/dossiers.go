@@ -169,6 +169,13 @@ func (s *Store) Folders(ctx context.Context) ([]mail.Folder, error) {
 		system("trash", "3", "Trash", "trash"),
 	}
 	out = append(out, personal(m.boxes)...)
+	// The name a sorting rule files into, from the core's tree (Path is the front's own, in which a folder under the inbox is a root).
+	rp, _ := rulePaths(m.boxes)
+	for i := range out {
+		if b, ok := m.core(out[i].ID); ok && !b.shared && b.account == j.mailAccount() {
+			out[i].RulePath = rp[b.ID]
+		}
+	}
 	out = append(out, sharedFolders(j, m)...)
 	// The labels, by name, after the folders (Classic's order).
 	var labels []mail.Folder

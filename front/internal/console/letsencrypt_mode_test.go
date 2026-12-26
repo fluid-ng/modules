@@ -76,7 +76,7 @@ func TestLetsEncryptRenewalCard(t *testing.T) {
 		"<dt>Mode</dt><dd>automatique, choisi par admin@exemple.test, le " + dateHour(r.ModeAt) + "</dd>",
 		"<dt>Échéance</dt><dd>renouvellement prévu le " + dateHour(r.Due) + "</dd>",
 		"<dt>Saisis</dt><dd>webmail.exemple.test<br>", "<dt>Décochés</dt><dd>autodiscover.exemple.test<br>",
-		`action="` + leMode + `"`, `<input type="hidden" name="mode" value="manuel">`, ">Passer à la main</button>",
+		`action="` + leMode + `"`, `<input type="hidden" name="mode" value="manual">`, ">Passer à la main</button>",
 	}, []string{"<dt>Repris</dt>", "<dt>Échecs</dt>", "Passer en automatique", "Commander de nouveau", "expiré"})
 	if strings.Contains(body, alert) {
 		t.Error("alerte sans échec")
@@ -95,7 +95,7 @@ func TestLetsEncryptRenewalCard(t *testing.T) {
 	_, card = page(func(r *acmeadmin.Renewal) { r.Mode = acmeadmin.ModeManual })
 	check("à la main", card, []string{"<dt>Mode</dt><dd>à la main, choisi par admin@exemple.test",
 		"<dt>Échéance</dt><dd>à renouveler à partir du " + dateHour(r.Due) + "</dd>",
-		`<input type="hidden" name="mode" value="automatique">`, ">Passer en automatique</button>"},
+		`<input type="hidden" name="mode" value="automatic">`, ">Passer en automatique</button>"},
 		[]string{"Passer à la main", "renouvellement prévu", "qui est passée"})
 	_, card = page(func(r *acmeadmin.Renewal) { r.Mode, r.Due = acmeadmin.ModeManual, now.Add(-time.Minute) })
 	check("à la main, échéance passée", card, []string{"à partir de l&#39;échéance, qui est passée : dans la minute"}, nil)
@@ -138,7 +138,7 @@ func TestLetsEncryptRenewalCard(t *testing.T) {
 	check("dérive", card, []string{"Le certificat que sert le port 443 n&#39;est pas le dernier de l&#39;agent (<code class=\"empreinte\" title=\"" +
 		drift.Cert + "\">cdcdcdcdcdcdcdcd…</code>, lu le " + dateHour(drift.At) + ")", "<dt>Échéance</dt><dd>suspendue par la dérive</dd>",
 		`<a class="bouton" href="#controles">Commander de nouveau</a>`, `id="laisser"`,
-		`<input type="hidden" name="mode" value="manuel"><button type="submit">Laisser</button>`},
+		`<input type="hidden" name="mode" value="manual"><button type="submit">Laisser</button>`},
 		[]string{`id="mode"`, "Passer à la main", "renouvellement prévu"})
 	if strings.Contains(body, alert) {
 		t.Error("alerte d'un certificat en dérive")
@@ -166,7 +166,7 @@ func TestLetsEncryptMode(t *testing.T) {
 	a := &stubACME{command: leCommand, state: acmeadmin.State{Window: acmeadmin.Window{Hour: 3, Hours: 1}}}
 	h := leHarness(t, a)
 	h.later(confirmWindow + time.Minute)
-	manual, auto := url.Values{"mode": {"manuel"}}, url.Values{"mode": {"automatique"}}
+	manual, auto := url.Values{"mode": {"manual"}}, url.Values{"mode": {"automatic"}}
 	for _, tc := range []struct {
 		name   string
 		form   url.Values
@@ -226,9 +226,9 @@ func TestLetsEncryptMode(t *testing.T) {
 		t.Fatalf("demandes : %v", a.modes)
 	}
 	in, out := h.phases(acmeadmin.ActionMode)
-	if !reflect.DeepEqual(in.Before, map[string]any{"mode": "automatique", "empreinte": r.Cert}) || in.Target == nil ||
+	if !reflect.DeepEqual(in.Before, map[string]any{"mode": "automatic", "empreinte": r.Cert}) || in.Target == nil ||
 		in.Target.Name != mainServer || in.Target.Type != "server" || out.Result != "ok" ||
-		!reflect.DeepEqual(out.After, map[string]any{"commande": leCommand, "mode": "manuel"}) {
+		!reflect.DeepEqual(out.After, map[string]any{"commande": leCommand, "mode": "manual"}) {
 		t.Errorf("audit : %+v\n%+v", in, out)
 	}
 	if _, body := h.get(lePage); !strings.Contains(body, "Renouvellement à la main.") ||
@@ -299,15 +299,15 @@ func TestLetsEncryptModeReading(t *testing.T) {
 	// The token first: the page read for it would journal the refusal too.
 	tok := h.csrf(lePage)
 	a.stErr = &acmeadmin.Error{Status: http.StatusForbidden, Reason: acmeadmin.ReasonRight, Right: "getCertificateInfo"}
-	if res, body := h.post(leMode, url.Values{"csrf": {tok}, "mode": {"manuel"}}); res.StatusCode != http.StatusForbidden ||
+	if res, body := h.post(leMode, url.Values{"csrf": {tok}, "mode": {"manual"}}); res.StatusCode != http.StatusForbidden ||
 		!strings.Contains(body, "le droit getCertificateInfo") {
 		t.Errorf("droit : %d", res.StatusCode)
 	}
-	if lines := h.auditOf("certificate.state"); len(lines) != 1 || lines[0].Code != "acme.droit" {
+	if lines := h.auditOf("certificate.state"); len(lines) != 1 || lines[0].Code != "acme.right" {
 		t.Errorf("lecture refusée : %+v", lines)
 	}
 	a.stErr = &acmeadmin.Error{Status: http.StatusInternalServerError, Reason: acmeadmin.ReasonState}
-	if res, body := h.postLE(leMode, url.Values{"mode": {"manuel"}}); res.StatusCode != http.StatusInternalServerError ||
+	if res, body := h.postLE(leMode, url.Values{"mode": {"manual"}}); res.StatusCode != http.StatusInternalServerError ||
 		!strings.Contains(renewalCard(body), "L&#39;agent Let&#39;s Encrypt ne lit pas son état.") {
 		t.Errorf("état illisible : %d", res.StatusCode)
 	}
@@ -317,7 +317,7 @@ func TestLetsEncryptModeReading(t *testing.T) {
 	// The agent gone: nothing read, nothing asked.
 	a.stErr, a.absent = nil, true
 	readings := a.asked()
-	if res, body := h.postLE(leMode, url.Values{"mode": {"manuel"}}); res.StatusCode != http.StatusOK ||
+	if res, body := h.postLE(leMode, url.Values{"mode": {"manual"}}); res.StatusCode != http.StatusOK ||
 		!strings.Contains(body, "ne tourne pas sur ce serveur") || a.asked() != readings || len(a.modes) != 0 {
 		t.Errorf("absent : %d", res.StatusCode)
 	}
@@ -335,13 +335,13 @@ func TestLetsEncryptDemoMode(t *testing.T) {
 		!strings.Contains(card, ">Passer à la main</button>") || !strings.Contains(card, "<dt>Saisis</dt><dd>webmail.exemple.test") {
 		t.Fatalf("carte : %s", card)
 	}
-	if res, _ := h.postLE(leMode, url.Values{"mode": {"manuel"}}); res.StatusCode != http.StatusSeeOther {
+	if res, _ := h.postLE(leMode, url.Values{"mode": {"manual"}}); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("à la main : %d", res.StatusCode)
 	}
 	_, body = h.get(lePage)
 	if card := renewalCard(body); !strings.Contains(card, "<dt>Mode</dt><dd>à la main, choisi par admin@exemple.test") ||
-		!strings.Contains(card, "à renouveler à partir du") || !strings.Contains(body, "mode demandé : manuel") ||
-		!strings.Contains(body, "de automatique à manuel ; à la main : à renouveler à partir du ") {
+		!strings.Contains(card, "à renouveler à partir du") || !strings.Contains(body, "mode demandé : manual") ||
+		!strings.Contains(body, "de automatic à manual ; à la main : à renouveler à partir du ") {
 		t.Errorf("à la main : %s", card)
 	}
 	d.ChangeRenewal(func(r *acmeadmin.Renewal) *acmeadmin.Renewal {
@@ -352,7 +352,7 @@ func TestLetsEncryptDemoMode(t *testing.T) {
 	if card := renewalCard(body); !strings.Contains(card, `id="laisser"`) || !strings.Contains(card, "n&#39;est pas le dernier de l&#39;agent") {
 		t.Fatalf("dérive : %s", card)
 	}
-	if res, _ := h.postLE(leMode, url.Values{"mode": {"manuel"}}); res.StatusCode != http.StatusSeeOther {
+	if res, _ := h.postLE(leMode, url.Values{"mode": {"manual"}}); res.StatusCode != http.StatusSeeOther {
 		t.Fatalf("laisser : %d", res.StatusCode)
 	}
 	_, body = h.get(lePage)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -18,8 +19,8 @@ func TestATitleInALinkIsNotKept(t *testing.T) {
 		<a href="https://evil.example/z"><img src="data:image/png;base64,iVBORw0KGgo=" title="https://www.banque.fr/i" alt="l"></a>
 		<a href="https://verification.example/v" title="https://www.banque.fr/">www.banque.fr</a>
 		<span title="note">n</span><img src="data:image/png;base64,iVBORw0KGgo=" title="logo" alt="l"></p>`
-	propre, _ := clean(raw, false)
-	out := forReading(context.Background(), propre, mail.Highlight{}, nil)
+	propre, _ := lecture.Clean(raw, false)
+	out := lecture.ForReading(context.Background(), propre, mail.Highlight{}, nil)
 	if strings.Contains(out, `title="https://www.banque.fr`) || strings.Contains(out, "banque.fr/s") || strings.Contains(out, "banque.fr/i") {
 		t.Errorf("un title de l'expéditeur dans un lien passe : %s", out)
 	}

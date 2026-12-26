@@ -50,6 +50,8 @@ const (
 	cookieSession = "ngadmin_session"
 	cookieCSRF    = "ngadmin_csrf"
 	cookiePending = "ngadmin_code"
+	// cookiePasswordChanged carries, to the sign-in page, why it shows.
+	cookiePasswordChanged = "ngadmin_mdp"
 
 	idleTimeout  = 30 * time.Minute
 	maxLifetime  = 8 * time.Hour
@@ -68,7 +70,9 @@ type Server struct {
 	audit               *Audit
 	tpl                 *i18n.Set
 	now                 func() time.Time
-	demo                bool
+	// certWait: how long a page waits for the certificates (certReadWait; shorter in the tests).
+	certWait time.Duration
+	demo     bool
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -123,6 +127,14 @@ type session struct {
 	// acmeSummary: the last summary of the Let's Encrypt controls, kept for the order that may follow
 	// it, until it expires.
 	acmeSummary *acmeadmin.Summary
+	// certReads: the readings of the certificates under way or not shown yet, by server
+	// (certificates_read.go).
+	certReads map[string]*certReading
+	// acmeRun: when the checks were last sent, for the steps (letsencrypt_steps.go).
+	acmeRun time.Time
+	// selfSigned: what the console last read, for this sign-in, of the certificate its server serves, for the notice of
+	// the domains page.
+	selfSigned selfSignedRead
 }
 
 // pending is a sign-in waiting for its code. The provisional token stays here, on the server.
@@ -139,7 +151,7 @@ func New(dir admin.Directory, prefix string, audit *Audit, log *slog.Logger, dem
 		return nil, err
 	}
 	s := &Server{csrfKey: key, dir: dir, prefix: strings.TrimRight(prefix, "/"), log: log, audit: audit, now: time.Now, demo: demo,
-		sessions: map[string]*session{}, pending: map[string]*pending{}, readings: map[string]time.Time{},
+		sessions: map[string]*session{}, certWait: certReadWait, pending: map[string]*pending{}, readings: map[string]time.Time{},
 		lots: map[string]*lot{}}
 	if demo {
 		s.packages = demoPackages
@@ -234,8 +246,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+s.prefix+"/comptes/{account}/mcp/reopen", s.require(s.mcpReopenAccount))
 	mux.HandleFunc("POST "+s.prefix+"/comptes/{account}/mcp/access/revoke", s.require(s.mcpRevoke))
 	mux.HandleFunc("GET "+s.prefix+"/certificats", s.require(s.certificatesPage))
+	mux.HandleFunc("GET "+s.prefix+"/certificats/lecture", s.require(s.certificatesFragment))
+	mux.HandleFunc("GET "+s.prefix+"/certificats/autosigne", s.require(s.selfSignedFragment))
+	mux.HandleFunc("GET "+s.prefix+"/certificats/{serveur}/commercial/remplace", s.require(s.replacedFragment))
+	mux.HandleFunc("GET "+s.prefix+"/certificats/{serveur}/letsencrypt/certificats", s.require(s.letsEncryptCertificates))
+	mux.HandleFunc("GET "+s.prefix+"/certificats/{serveur}/letsencrypt/etapes", s.require(s.letsEncryptSteps))
 	mux.HandleFunc("GET "+s.prefix+"/certificats/{serveur}/commercial", s.require(s.commercialPage))
 	mux.HandleFunc("GET "+s.prefix+"/certificats/{serveur}/letsencrypt", s.require(s.letsEncryptPage))
+	mux.HandleFunc("GET "+s.prefix+"/certificats/{serveur}/letsencrypt/obtenir", s.require(s.letsEncryptStartPage))
+	mux.HandleFunc("POST "+s.prefix+"/certificats/{serveur}/letsencrypt/obtenir", s.require(s.letsEncryptStart))
 	mux.HandleFunc("GET "+s.prefix+"/certificats/{serveur}/letsencrypt/compte", s.require(s.letsEncryptAccount))
 	mux.HandleFunc("POST "+s.prefix+"/certificats/{serveur}/letsencrypt/compte", s.require(s.letsEncryptRegister))
 	mux.HandleFunc("POST "+s.prefix+"/certificats/{serveur}/letsencrypt/controles", s.require(s.letsEncryptControls))
@@ -489,6 +508,29 @@ func (s *Server) expired(w http.ResponseWriter, r *http.Request, se *session) {
 	s.toSignIn(w, r)
 }
 
+// ownPasswordChanged ends the session of an administrator who has just changed their own password: the server ended its token with
+// the change. The sign-in page says so.
+func (s *Server) ownPasswordChanged(w http.ResponseWriter, r *http.Request, se *session) {
+	s.mu.Lock()
+	delete(s.sessions, se.id)
+	s.mu.Unlock()
+	// A server that keeps the token after the change is asked to end it; the others answer that it is already gone.
+	if err := s.dir.Logout(r.Context(), se.token); err != nil {
+		s.log.Debug("token already ended by the password change", "err", err)
+	}
+	if err := s.audit.Record(Event{ID: admin.RequestID(r.Context()), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated},
+		Session: sessionHash(se.id), IP: se.ip, Action: "sign_out", Result: "ok", Detail: "own password changed"}); err != nil {
+		s.log.Error("audit journal", "err", err)
+	}
+	s.setCookie(w, r, cookieSession, "", -1)
+	s.setCookie(w, r, cookiePasswordChanged, "1", 60)
+	if r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("HX-Redirect", s.prefix+"/connexion")
+		return
+	}
+	http.Redirect(w, r, s.prefix+"/connexion", http.StatusSeeOther)
+}
+
 // --- Sign-in ---
 
 type signInView struct {
@@ -498,6 +540,7 @@ type signInView struct {
 	Account   string
 	Code      bool
 	Error     string
+	Notice    string // what has just happened, when it is why the page shows
 	Demo      bool
 	DemoCode  string
 	Require2F bool       // the console refuses an administrator who has no second factor: the page says so
@@ -509,11 +552,17 @@ func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, s.continued(r.URL.Query().Get("suite")), http.StatusSeeOther)
 		return
 	}
-	s.renderSignIn(w, r, http.StatusOK, signInView{Continued: s.continued(r.URL.Query().Get("suite"))})
+	v := signInView{Continued: s.continued(r.URL.Query().Get("suite"))}
+	if _, err := r.Cookie(cookiePasswordChanged); err == nil {
+		s.setCookie(w, r, cookiePasswordChanged, "", -1)
+		v.Notice = msgPasswordChanged
+	}
+	s.renderSignIn(w, r, http.StatusOK, v)
 }
 
 func (s *Server) renderSignIn(w http.ResponseWriter, r *http.Request, status int, v signInView) {
 	v.Error = lang(r).T(v.Error)
+	v.Notice = lang(r).T(v.Notice)
 	v.L = lang(r)
 	v.CSRF = s.csrfToken(w, r)
 	v.Prefix = s.prefix
@@ -527,13 +576,15 @@ func (s *Server) renderSignIn(w http.ResponseWriter, r *http.Request, status int
 }
 
 var (
-	msgCredentials = i18n.Mark("Address, password or code incorrect.")
-	msgNoSecond    = i18n.Mark("The console requires two-factor authentication, and this account has none: turn it on from the webmail, then come back. A technical account never opens the console.")
-	msgSetup       = i18n.Mark("This account must first turn on its two-factor authentication, from the webmail.")
-	msgExpired     = i18n.Mark("Password expired: change it from the webmail, then come back.")
-	msgPendingGone = i18n.Mark("This request has expired. Sign in again.")
-	msgUnreachable = i18n.Mark("The Zimbra server does not answer. Try again in a moment.")
-	msgSystem      = i18n.Mark("This account is a technical account: it does not open the console.")
+	msgPasswordChanged = i18n.Mark("Your password has changed. Sign in again with the new one.")
+	msgCredentials     = i18n.Mark("Address, password or code incorrect.")
+	msgNoSecond        = i18n.Mark("The console requires two-factor authentication, and this account has none: turn it on from the webmail, then come back. A technical account never opens the console.")
+	msgSetup           = i18n.Mark("This account must first turn on its two-factor authentication, from the webmail.")
+	msgExpired         = i18n.Mark("Password expired: change it from the webmail, then come back.")
+	msgPendingGone     = i18n.Mark("This request has expired. Sign in again.")
+	msgUnreachable     = i18n.Mark("The Zimbra server does not answer. Try again in a moment.")
+	msgSystem          = i18n.Mark("This account is a technical account: it does not open the console.")
+	msgUnreadAttr      = i18n.Mark("The console cannot tell whether this account is a technical one: it is not allowed to read its own zimbraIsSystemAccount attribute. Ask a global administrator to give it that right, then come back.")
 )
 
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
@@ -750,11 +801,11 @@ func (s *Server) openSession(w http.ResponseWriter, r *http.Request, ctx context
 		return
 	}
 	if passwordOnly && !who.SystemRead {
-		// The account may not read its own attribute: nothing says it is not a technical one. The refusal is the one it
-		// had until the second factor was a setting.
+		// The account may not read its own attribute: nothing says it is not a technical one. The refusal stays, with
+		// its own words.
 		s.dir.Logout(ctx, token)
 		s.refuseSignIn(r, addr, who.Name, "without a second factor, system attribute unreadable")
-		v.Code, v.Error = false, msgNoSecond
+		v.Code, v.Error = false, msgUnreadAttr
 		s.renderSignIn(w, r, http.StatusForbidden, v)
 		return
 	}
@@ -1005,6 +1056,18 @@ func invalidMessage(code string) string {
 		return i18n.Mark("A value is not accepted by the server.")
 	}
 	return i18n.Mark("The server refused this request.")
+}
+
+// asAbsent is the error of a page, or a form, about an account read by its name: a refusal of the server there is the answer of an
+// account that is not there. A delegated administrator who asks for an account outside its domains learns nothing from the answer
+// (RFC 9110 § 15.5.5). The refusal stays what it is in the directory, where the console decides or writes on it (a sender added to
+// a list, a batch), and in the audit, which is given the original error.
+func asAbsent(err error) error {
+	var refused *admin.Refused
+	if errors.As(err, &refused) {
+		return admin.ErrNotFound
+	}
+	return err
 }
 
 // notFound renders a page for an object that is not there.

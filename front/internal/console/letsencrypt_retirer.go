@@ -57,7 +57,7 @@ func (v acmeWithdrawView) Previous() []acmePrevious {
 	for _, p := range v.Certs.Previous {
 		ap := acmePrevious{Cert: p}
 		if !acmeadmin.Revertible(p, v.Now) {
-			ap.Why = i18n.Mark("It ends in less than 7 days: the put-back gesture would refuse it.")
+			ap.Why = i18n.Mark("It ends in less than 7 days: the agent would refuse to put it back.")
 		}
 		out = append(out, ap)
 	}
@@ -138,7 +138,7 @@ func (s *Server) letsEncryptWithdraw(w http.ResponseWriter, r *http.Request, se 
 	if !ok {
 		return
 	}
-	v := acmeWithdrawView{Server: sv.Name, Back: s.letsEncryptURL(sv), Now: s.now(), Choice: r.PostFormValue("vers")}
+	v := acmeWithdrawView{Server: sv.Name, Back: s.letsEncryptURL(sv), Now: s.now(), Choice: acmeadmin.WordOf(r.PostFormValue("vers"))}
 	refuse := func(pb *problem, status int) {
 		v.Problem = pb
 		s.renderWithdraw(w, r, se, v, status)
@@ -185,7 +185,7 @@ func (s *Server) letsEncryptWithdraw(w http.ResponseWriter, r *http.Request, se 
 			return
 		}
 		if !acmeadmin.Revertible(*prev, v.Now) {
-			refuse(&problem{lg.T("This previous one ends in less than 7 days: the go-back gesture would refuse it."), ""}, http.StatusConflict)
+			refuse(&problem{lg.T("This previous one ends in less than 7 days: the agent would refuse to put it back."), ""}, http.StatusConflict)
 			return
 		}
 		req = acmeadmin.PutRequest{To: acmeadmin.ToPrevious, Fingerprint: fp}
@@ -214,7 +214,7 @@ func (s *Server) letsEncryptWithdraw(w http.ResponseWriter, r *http.Request, se 
 		refuse(&problem{lg.T("Choose the previous one or the self-signed one."), ""}, http.StatusBadRequest)
 		return
 	}
-	if !s.secondConfirmation(w, r, se, confirmable{Section: "certificats", Back: s.letsEncryptWithdrawURL(sv), Fields: fields},
+	if !s.secondConfirmation(w, r, se, confirmable{Section: "certificats", Back: s.letsEncryptWithdrawURL(sv), Fields: fields, Wait: lang(r).T(waitWithdraw)},
 		text) {
 		return
 	}
@@ -225,6 +225,7 @@ func (s *Server) letsEncryptWithdraw(w http.ResponseWriter, r *http.Request, se 
 	}
 	_, command, err := s.acme.Put(r.Context(), s.acmeCaller(se), acmeadmin.ActionWithdraw, req)
 	act.End(err, commandAfter(command, nil))
+	s.dropCertReadings(sv.ID)
 	if err != nil {
 		if s.acmeWhole(w, r, se, sv, err) {
 			return

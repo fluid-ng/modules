@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/fluid-ng/modules/front/internal/auditchain"
+	"github.com/fluid-ng/modules/front/internal/dialect"
 	"github.com/fluid-ng/modules/front/internal/journald"
 )
 
@@ -53,15 +54,26 @@ type Event struct {
 	Command string   `json:"commande,omitempty"` // the request of the console the line belongs to
 	Admin   *Admin   `json:"admin,omitempty"`    // as Zimbra named them (GetInfo)
 	Action  string   `json:"action"`
-	Step    string   `json:"etape,omitempty"`         // a step of a command, a gesture
-	Env     string   `json:"environnement,omitempty"` // production, essai
+	Step    string   `json:"etape,omitempty" vocab:"step"`        // a step of a command, a gesture
+	Env     string   `json:"environnement,omitempty" vocab:"env"` // production, staging
 	Names   []string `json:"noms,omitempty"`
-	Cert    string   `json:"certificat,omitempty"` // the SHA-256 of a certificate: public
-	Result  string   `json:"resultat,omitempty"`   // ok, refuse, erreur
-	Code    string   `json:"code,omitempty"`
+	Cert    string   `json:"certificat,omitempty"`              // the SHA-256 of a certificate: public
+	Result  string   `json:"resultat,omitempty" vocab:"result"` // ok, refuse, erreur
+	Code    string   `json:"code,omitempty" vocab:"reason"`
 	Detail  string   `json:"detail,omitempty"`
 	// DurationMS is how long the step took.
 	DurationMS int64 `json:"duree_ms,omitempty"`
+}
+
+// presentWords gives the line with the words it says as they are now: a line written before the steps, the
+// results, the environments and the codes went English says the former ones, and the chain is never
+// rewritten. The names of its fields did not change.
+func (e Event) presentWords() Event {
+	e.Step = dialect.PresentWord("step", e.Step)
+	e.Result = dialect.PresentWord("result", e.Result)
+	e.Env = dialect.PresentWord("env", e.Env)
+	e.Code = dialect.PresentWord("reason", e.Code)
+	return e
 }
 
 // errKeyInJournal refuses a line that holds a private key: it must not reach the file, nor journald.
@@ -169,7 +181,7 @@ func (j *Journal) Tail(n int) (events []Event, unread int, err error) {
 			unread++
 			continue
 		}
-		events = append(events, e)
+		events = append(events, e.presentWords())
 	}
 	return events, unread, nil
 }
@@ -220,9 +232,12 @@ func deployedIn(path, fp string) (Event, bool, error) {
 		}
 		if len(b) > 0 && bytes.Contains(b, needle) {
 			var e Event
-			if json.Unmarshal(b, &e) == nil && e.Cert == fp && e.Step == StepDeploy && e.Result == ResultOK &&
-				(ActionOf(e.Action) == ActionObtain || ActionOf(e.Action) == ActionRenew) {
-				last, found = e, true
+			if json.Unmarshal(b, &e) == nil {
+				e = e.presentWords()
+				if e.Cert == fp && e.Step == StepDeploy && e.Result == ResultOK &&
+					(ActionOf(e.Action) == ActionObtain || ActionOf(e.Action) == ActionRenew) {
+					last, found = e, true
+				}
 			}
 		}
 		if err == io.EOF {
@@ -276,7 +291,7 @@ var lineOmitted = [2]string{"FLUIDNG_ACME_LIGNE_OMISE", "line too long for a dat
 // FLUIDNG_ACME_ACTION=obtenir » finds them. The full line comes last, so that it can be dropped alone.
 func journalFields(line []byte, e Event, hash string) [][2]string {
 	priority := "6" // info
-	if e.Result == "refuse" || e.Result == "erreur" {
+	if r := dialect.PresentWord("result", e.Result); r == ResultRefused || r == ResultError {
 		priority = "4" // warning
 	}
 	msg := []string{"acme", e.Action}

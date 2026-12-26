@@ -50,13 +50,13 @@
 {{end}}
 
 {{define "nav-carnet"}}<div class="nav-ligne">
-<a class="nav prof-{{.Depth}}{{if .Current}} on{{end}}" href="{{lien "/contacts/c/" .ID}}" title="{{.Name}}{{if .Owner}} — {{.Owner}}{{end}}"{{if .Current}} aria-current="page"{{end}}>{{icone .Icon}}{{if .Color}}{{template "pastille" .}}{{end}}<span class="nom">{{.Name}}</span></a>{{if .AActions}}<button class="ibtn nav-plus" type="button" data-palette="dossier" data-id="{{.ID}}" aria-label="{{tf "Actions on %s" .Name}}" title="{{t "Actions on this address book"}}">{{icone "plus"}}</button>{{end}}
+<a class="nav prof-{{.Depth}}{{if .Current}} on{{end}}" href="{{lien "/contacts/c/" .ID}}" title="{{.Name}}{{if .Owner}} — {{.Owner}}{{end}}"{{if .Current}} aria-current="page"{{else}} data-depot-carnet="{{.ID}}"{{end}}>{{icone .Icon}}{{if .Color}}{{template "pastille" .}}{{end}}<span class="nom">{{.Name}}</span></a>{{if .AActions}}<button class="ibtn nav-plus" type="button" data-palette="dossier" data-id="{{.ID}}" aria-label="{{tf "Actions on %s" .Name}}" title="{{t "Actions on this address book"}}">{{icone "plus"}}</button>{{end}}
 </div>{{end}}
 
 {{define "lignes-contacts"}}
 {{$v := .}}{{range .Contacts}}<li>
   {{if $v.Selectable}}<input class="coche" type="checkbox" value="{{.ID}}" aria-label="{{tf "Select: %s" (contactLabel .)}}" data-coche data-a="{{adressesFiche .}}">{{end}}
-  <a class="ligne ligne-contact{{if $v.Card}}{{if egal .ID $v.Card.ID}} sel{{end}}{{end}}" href="{{p ""}}{{$v.Link .ID}}" hx-get="{{p ""}}{{$v.Link .ID}}" hx-target="#lecture" hx-swap="innerHTML" hx-push-url="true" data-ligne>
+  <a class="ligne ligne-contact{{if $v.Card}}{{if egal .ID $v.Card.ID}} sel{{end}}{{end}}" href="{{p ""}}{{$v.Link .ID}}" hx-get="{{p ""}}{{$v.Link .ID}}" hx-target="#lecture" hx-swap="innerHTML" hx-push-url="true" data-ligne{{if $v.Selectable}} draggable="true" data-fiche="{{.ID}}"{{end}}>
     <span class="av {{avatar (or .Email (contactLabel .))}}" aria-hidden="true">{{if .Group}}{{icone "user"}}{{else}}{{.Initials}}{{end}}</span>
     <span class="ligne-texte"><span class="ligne-haut"><span class="de">{{contactLabel .}}</span>{{if .Group}}<span class="nb">{{len .Members}}</span>{{end}}</span>
       <span class="ligne-bas"><span class="extrait">{{if .Group}}{{t "Group"}}{{else if .Role}}{{.Role}}{{else}}{{.Email}}{{end}}</span><span id="pastilles-{{.ID}}" class="pastilles">{{template "pastilles" .Tags}}</span></span></span>

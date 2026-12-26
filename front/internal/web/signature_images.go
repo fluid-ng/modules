@@ -21,11 +21,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/microcosm-cc/bluemonday"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
 	"github.com/fluid-ng/modules/front/internal/i18n"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -53,17 +53,6 @@ const (
 	// pathFiles is the briefcase's path from the root, in Classic's doc: addresses.
 	pathFiles = "Briefcase"
 )
-
-// docSource is a doc: address as a signature keeps it.
-var docSource = regexp.MustCompile(`^doc:[^\x00-\x1f"'<>\\]{1,500}$`)
-
-// signaturePolicy is the policy of the account's signatures: remote images allowed, as the account
-// writes them, and Classic's doc: addresses.
-func signaturePolicy() *bluemonday.Policy {
-	p := basePolicy(true, allowedStyles)
-	p.AllowAttrs("dfsrc").Matching(docSource).OnElements("img")
-	return p
-}
 
 // prepareSignatureImage is where an image put in a signature is made ready before it goes to the
 // briefcase. Today it comes out as it went in; the re-encoding engine, once there is one, takes this
@@ -229,13 +218,13 @@ func withoutEmptyImages(propre string) string {
 	if !strings.Contains(propre, "<img") {
 		return propre
 	}
-	body := parseBody(propre)
+	body := lecture.ParseBody(propre)
 	if body == nil {
 		return propre
 	}
 	removed := false
 	for _, img := range allOf(body, atom.Img) {
-		if strings.TrimSpace(attr(img, "src")) == "" && strings.TrimSpace(attr(img, "dfsrc")) == "" {
+		if strings.TrimSpace(lecture.Attr(img, "src")) == "" && strings.TrimSpace(lecture.Attr(img, "dfsrc")) == "" {
 			img.Parent.RemoveChild(img)
 			removed = true
 		}
@@ -243,7 +232,7 @@ func withoutEmptyImages(propre string) string {
 	if !removed {
 		return propre
 	}
-	out, err := renderChildren(body)
+	out, err := lecture.RenderChildren(body)
 	if err != nil {
 		return propre
 	}
@@ -287,16 +276,16 @@ func (s *Server) shownImages(propre string) string {
 	if !strings.Contains(propre, "dfsrc=") {
 		return propre
 	}
-	body := parseBody(propre)
+	body := lecture.ParseBody(propre)
 	if body == nil {
 		return propre
 	}
 	for _, img := range allOf(body, atom.Img) {
-		if doc, ok := strings.CutPrefix(attr(img, "dfsrc"), "doc:"); ok {
-			img.Attr = append(withoutAttr(img.Attr, "src"), html.Attribute{Key: "src", Val: s.docImageLink(doc)})
+		if doc, ok := strings.CutPrefix(lecture.Attr(img, "dfsrc"), "doc:"); ok {
+			img.Attr = append(lecture.WithoutAttr(img.Attr, "src"), html.Attribute{Key: "src", Val: s.docImageLink(doc)})
 		}
 	}
-	out, err := renderChildren(body)
+	out, err := lecture.RenderChildren(body)
 	if err != nil {
 		return propre
 	}
@@ -334,28 +323,28 @@ func (s *Server) imagesInMessage(ctx context.Context, source, domain string) (st
 	if !strings.Contains(source, shown) && !strings.Contains(source, "dfsrc=") && !strings.Contains(strings.ToLower(source), "data:image/") {
 		return source, nil
 	}
-	body := parseBody(source)
+	body := lecture.ParseBody(source)
 	if body == nil {
 		return source, nil
 	}
 	var out []mail.InlineUpload
 	changed := false
 	for _, img := range allOf(body, atom.Img) {
-		src := attr(img, "src")
+		src := lecture.Attr(img, "src")
 		var raw []byte
 		var kind, name string
 		var err error
 		switch {
-		case strings.HasPrefix(attr(img, "dfsrc"), "doc:"), strings.HasPrefix(src, shown):
-			docPath := strings.TrimPrefix(attr(img, "dfsrc"), "doc:")
+		case strings.HasPrefix(lecture.Attr(img, "dfsrc"), "doc:"), strings.HasPrefix(src, shown):
+			docPath := strings.TrimPrefix(lecture.Attr(img, "dfsrc"), "doc:")
 			if docPath == "" {
 				docPath, err = url.PathUnescape(strings.TrimPrefix(src, shown))
 			}
 			if err == nil {
 				raw, kind, name, err = s.readDocImage(ctx, docPath)
 			}
-			if err == nil && attr(img, "alt") == "" {
-				img.Attr = append(withoutAttr(img.Attr, "alt"), html.Attribute{Key: "alt", Val: strings.TrimSuffix(name, path.Ext(name))})
+			if err == nil && lecture.Attr(img, "alt") == "" {
+				img.Attr = append(lecture.WithoutAttr(img.Attr, "alt"), html.Attribute{Key: "alt", Val: strings.TrimSuffix(name, path.Ext(name))})
 			}
 		case dataImage.MatchString(src):
 			raw, err = base64.StdEncoding.DecodeString(strings.TrimSpace(src[strings.IndexByte(src, ',')+1:]))
@@ -381,13 +370,13 @@ func (s *Server) imagesInMessage(ctx context.Context, source, domain string) (st
 		}
 		sized(img, raw)
 		cid := newContentID(domain)
-		img.Attr = append(withoutAttr(withoutAttr(img.Attr, "src"), "dfsrc"), html.Attribute{Key: "src", Val: "cid:" + cid})
+		img.Attr = append(lecture.WithoutAttr(lecture.WithoutAttr(img.Attr, "src"), "dfsrc"), html.Attribute{Key: "src", Val: "cid:" + cid})
 		out = append(out, mail.InlineUpload{Upload: aid, CID: cid})
 	}
 	if !changed {
 		return source, nil
 	}
-	rendered, err := renderChildren(body)
+	rendered, err := lecture.RenderChildren(body)
 	if err != nil {
 		return source, nil
 	}
@@ -414,8 +403,8 @@ func extensionOf(kind string) string {
 // sized gives an image the width and height it is drawn at, when neither its attributes nor its
 // style say them.
 func sized(img *html.Node, raw []byte) {
-	style := declarations(attr(img, "style"))
-	if attr(img, "width") != "" || attr(img, "height") != "" || style["width"] != "" || style["height"] != "" {
+	style := lecture.Declarations(lecture.Attr(img, "style"))
+	if lecture.Attr(img, "width") != "" || lecture.Attr(img, "height") != "" || style["width"] != "" || style["height"] != "" {
 		return
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))

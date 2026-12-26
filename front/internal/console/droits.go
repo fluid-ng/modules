@@ -548,6 +548,10 @@ type confirmable struct {
 	Back    string   // where « Annuler » goes
 	Fields  []string // the action's own form fields, carried through the confirmation
 	Always  bool     // a destructive gesture: its own window, that the sign-in does not open (reauthenticated)
+	// Wait: for an action that takes a while, what the confirmation says is under way once sent.
+	Wait string
+	// Steps: where the steps of the action are read while it runs, when it has some.
+	Steps string
 }
 
 // fresh: the minutes left before a confirmation is asked again; 0 when it will be asked.
@@ -572,6 +576,8 @@ type confirmView struct {
 	Error    string
 	DemoCode string
 	Fields   [][2]string
+	Wait     string
+	Steps    string
 }
 
 // secondConfirmation tells whether the action may go on. When the last code is too old, or when
@@ -631,7 +637,7 @@ func (s *Server) renderConfirm(w http.ResponseWriter, r *http.Request, se *sessi
 	}
 	s.render(w, r, se, status, "confirmer", page{Section: c.Section, Title: "Confirm", Data: confirmView{
 		Action: r.URL.Path, Always: c.Always, Summary: summary, Account: se.who.Name, Back: c.Back, Error: message,
-		DemoCode: s.demoCode(), Fields: fields}})
+		DemoCode: s.demoCode(), Fields: fields, Wait: c.Wait, Steps: c.Steps}})
 }
 
 // reconfirm signs the administrator in again, in two steps, then lets go of the new token: only
@@ -706,7 +712,10 @@ func (s *Server) confirmed(r *http.Request, se *session, ctx context.Context, ad
 	}
 	if passwordOnly && (who.System || !who.SystemRead) {
 		s.confirmRecord(r, se, "refuse", "without a second factor, system attribute unread or true")
-		return http.StatusForbidden, lang(r).T(msgNoSecond)
+		if who.System {
+			return http.StatusForbidden, lang(r).T(msgSystem)
+		}
+		return http.StatusForbidden, lang(r).T(msgUnreadAttr)
 	}
 	s.logins.Succeeded(addr, name)
 	s.mu.Lock()

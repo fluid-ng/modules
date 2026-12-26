@@ -290,3 +290,22 @@ func TestRespondForEveryParticipantOfTheAccount(t *testing.T) {
 		t.Errorf("only what changes: %+v", p)
 	}
 }
+
+// The right to write one's own values (mayUpdatePrivate) is a letter of its own: it labels events without writing them.
+func TestCalendarRightsOwnValues(t *testing.T) {
+	for _, c := range []struct {
+		row  map[string]bool
+		want string
+	}{
+		{map[string]bool{"mayReadItems": true, "mayUpdatePrivate": true}, "r" + mail.TagRight},
+		{map[string]bool{"mayReadItems": true, "mayWriteAll": true, "mayUpdatePrivate": true}, "rwid" + mail.TagRight},
+		{map[string]bool{"mayReadItems": true}, "r"},
+	} {
+		if got := calendarRights(c.row); got != c.want {
+			t.Errorf("%v : %q, attendu %q", c.row, got, c.want)
+		}
+	}
+	if (mail.Folder{Share: true, Rights: "r" + mail.TagRight}).Writable() {
+		t.Error("ce droit n'écrit pas l'événement")
+	}
+}

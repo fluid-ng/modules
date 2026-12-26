@@ -32,7 +32,7 @@
     <a class="module{{if egal .Module "contacts"}} on{{end}}" href="{{p "/contacts"}}"{{if egal .Module "contacts"}} aria-current="page"{{end}} title="{{t "Contacts (G then 3)"}}" data-module-touche="3">{{t "Contacts"}}</a>
     <a class="module{{if egal .Module "fichiers"}} on{{end}}" href="{{p "/fichiers"}}"{{if egal .Module "fichiers"}} aria-current="page"{{end}} title="{{t "Files (G then 4)"}}" data-module-touche="4">{{t "Files"}}</a>
     <a class="module{{if egal .Module "taches"}} on{{end}}" href="{{p "/taches"}}"{{if egal .Module "taches"}} aria-current="page"{{end}} title="{{t "Tasks (G then 5)"}}" data-module-touche="5">{{t "Tasks"}}</a>
-    {{if hasplugins}}<button class="module" type="button" hx-get="{{p "/plugins/panneaux"}}" hx-target="#plugin-corps" hx-swap="innerHTML" data-plugin-ouvre>{{t "Plugins"}}</button>{{end}}
+    {{if .Plugins.Panel}}<button class="module" type="button" hx-get="{{p "/plugins/panneaux"}}" hx-target="#plugin-corps" hx-swap="innerHTML" data-plugin-ouvre>{{t "Plugins"}}</button>{{end}}
   </nav>
   <form class="recherche{{if and .Query (not .ShowsConversation)}} avec-croix{{end}}" role="search" action="{{p "/recherche"}}">
     {{icone "search"}}
@@ -144,7 +144,7 @@
       <p class="vis-etat" data-vis-etat role="status"></p>
     </div>
   </aside>
-  {{if hasplugins}}<aside id="plugin-panneau" class="visionneuse plugin-panneau" aria-label="{{t "Plugin"}}" tabindex="-1" data-erreur="{{t "The plugin is not available. Try again later."}}" hidden>
+  {{if .Plugins.Panel}}<aside id="plugin-panneau" class="visionneuse plugin-panneau" aria-label="{{t "Plugin"}}" tabindex="-1" data-erreur="{{t "The plugin is not available. Try again later."}}" hidden>
     <header class="vis-tete"><div class="vis-titre"><span class="vis-nom">{{t "Plugin"}}</span></div>
       <button class="ibtn" type="button" data-plugin-ferme aria-label="{{t "Close the plugin panel (Esc)"}}" title="{{t "Close (Esc)"}}">{{icone "close"}}</button></header>
     <div class="vis-corps plugin-corps" id="plugin-corps" aria-live="polite"></div>
@@ -347,7 +347,7 @@
     {{if .Replies}}<button class="btn btn-leger tout-deplier" type="button" data-action="deplier" data-touche=";">{{t "Expand all"}}<kbd>;</kbd></button>{{end}}
   </div>
   {{if $.QuickAbove}}{{template "rapide" $}}{{end}}
-  <div class="msgs">{{range enordre .Messages $.NewestFirst}}{{template "message" (lire $.Folder.ID $conv $.Query .)}}{{end}}</div>
+  <div class="msgs">{{range enordre .Messages $.NewestFirst}}{{template "message" (lire $.Folder.ID $conv $.Query $.Plugins.Menu .)}}{{end}}</div>
   {{if $.QuickBelow}}{{template "rapide" $}}{{end}}
 </div>
 {{else}}
@@ -385,7 +385,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <script src="{{p "/static/tete.js"}}"></script>
-<title>{{tf "%s — Fluid-NG" .}}</title>
+<title>{{tf "%s — Fluid-NG" .Title}}</title>
 <link rel="stylesheet" href="{{p "/static/front.css"}}">
 <link rel="icon" type="image/svg+xml" href="{{p "/static/logo.svg"}}">
 <script type="application/json" id="i18n">{{i18nJS}}</script>
@@ -395,12 +395,12 @@
 <body class="page-connexion">
 <main class="connexion">
   <div class="marque marque-grande">{{marque}}</div>
-  <div class="carte"><h1>{{.}}</h1><p class="secondaire">{{t "It may have been deleted or moved since."}}</p><a class="btn btn-accent" href="{{p "/"}}">{{t "Back to the inbox"}}</a></div>
+  <div class="carte"><h1>{{.Title}}</h1>{{if .Gone}}<p class="secondaire">{{t "It may have been deleted or moved since."}}</p>{{end}}<a class="btn btn-accent" href="{{p "/"}}">{{t "Back to the inbox"}}</a></div>
 </main>
 </body>
 </html>{{end}}
 
-{{define "rcp"}}<span class="rcp"><span class="av av-xs {{avatar .Email}}" aria-hidden="true">{{.Initials}}</span><span class="rcp-nom" title="{{.Email}}">{{.Label}}</span><input type="hidden" name="{{.Field}}" value="{{.Value}}"><button class="ibtn" type="button" data-action="retirer" aria-label="{{tf "Remove %s" .Label}}" title="{{tf "Remove %s" .Label}}">{{icone "close"}}</button></span>{{end}}
+{{define "rcp"}}<span class="rcp"{{if .Identity}} data-identite{{end}}><span class="av av-xs {{avatar .Email}}" aria-hidden="true">{{.Initials}}</span><span class="rcp-nom" title="{{.Email}}">{{.Label}}</span><input type="hidden" name="{{.Field}}" value="{{.Value}}"><button class="ibtn" type="button" data-action="retirer" aria-label="{{tf "Remove %s" .Label}}" title="{{tf "Remove %s" .Label}}">{{icone "close"}}</button></span>{{end}}
 
 {{define "suggestions"}}{{range .}}<button class="sug" type="button" role="option" aria-selected="false" data-email="{{.Email}}" data-nom="{{.Name}}"{{if .Group}} data-liste="1"{{end}}>
   <span class="av av-petit {{avatar .Email}}" aria-hidden="true">{{.Initials}}</span><span class="it-texte"><strong>{{.Label}}</strong><span class="discret">{{if .Group}}{{t "List"}} · {{end}}{{.Email}}</span></span>
@@ -431,19 +431,19 @@
     <div class="rcps">{{range .To}}{{template "rcp" (rcp "a" .)}}{{end}}<input id="r-a" name="a-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
     <button class="lien-fin r-carnet-ouvrir" type="button" data-action="carnet-destinataires" aria-haspopup="dialog" aria-label="{{t "Choose from the address book"}}" title="{{t "Address book"}}">{{icone "user"}}</button>
     <button class="lien-fin" type="button" data-action="montrer" data-cible="cc"{{if .Cc}} hidden{{end}}>{{t "Cc"}}</button>
-    <button class="lien-fin" type="button" data-action="montrer" data-cible="cci"{{if .Bcc}} hidden{{end}}>{{t "Bcc"}}</button>
+    <button class="lien-fin" type="button" data-action="montrer" data-cible="cci"{{if or .Bcc .BccIdentity}} hidden{{end}}>{{t "Bcc"}}</button>
     <div class="sugs" role="listbox" aria-label="{{t "Suggestions"}}" hidden></div>
   </div>
-  {{if .Senders}}<div class="fld"><label for="r-de">{{t "From"}}</label><select id="r-de" class="r-de" name="de">{{range .Senders}}<option value="{{.Value}}" data-signature="{{.SignatureID}}"{{if egal .Value $.From}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>{{end}}
+  {{if .Senders}}<div class="fld"><label for="r-de">{{t "From"}}</label><select id="r-de" class="r-de" name="de">{{range .Senders}}<option value="{{.Value}}" data-signature="{{.SignatureID}}"{{if .Bcc}} data-cci="{{.Bcc}}"{{end}}{{if egal .Value $.From}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>{{end}}
   {{range .Signatures}}<template data-signature="{{.ID}}" data-texte="{{.Text}}"{{if .Card}} data-carte="{{.Card}}"{{end}}>{{.HTML}}</template>{{end}}
   <div class="fld" data-champ="cc"{{if not .Cc}} hidden{{end}}>
     <label for="r-cc">{{t "Cc"}}</label>
     <div class="rcps">{{range .Cc}}{{template "rcp" (rcp "cc" .)}}{{end}}<input id="r-cc" name="cc-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
     <div class="sugs" role="listbox" aria-label="{{t "Suggestions"}}" hidden></div>
   </div>
-  <div class="fld" data-champ="cci"{{if not .Bcc}} hidden{{end}}>
+  <div class="fld" data-champ="cci"{{if not (or .Bcc .BccIdentity)}} hidden{{end}}>
     <label for="r-cci">{{t "Bcc"}}</label>
-    <div class="rcps">{{range .Bcc}}{{template "rcp" (rcp "cci" .)}}{{end}}<input id="r-cci" name="cci-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
+    <div class="rcps">{{range .Bcc}}{{template "rcp" (rcp "cci" .)}}{{end}}{{range .BccIdentity}}{{template "rcp" (rcpIdentity "cci" .)}}{{end}}<input id="r-cci" name="cci-libre" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
     <div class="sugs" role="listbox" aria-label="{{t "Suggestions"}}" hidden></div>
   </div>
   <div class="fld"><label for="r-objet">{{t "Subject"}}</label><input id="r-objet" class="r-objet" name="objet" value="{{.Subject}}" autocomplete="off"></div>
@@ -646,7 +646,7 @@
       {{if not .InSent}}<a class="lien-fin" href="{{$r}}&type=copie" hx-get="{{$r}}&type=copie" hx-target="#redaction-zone">{{t "Send again"}}</a>{{end}}
       <a class="lien-fin" href="{{$r}}&type=fpj" hx-get="{{$r}}&type=fpj" hx-target="#redaction-zone">{{t "Forward as an attachment"}}</a>
       <button class="lien-fin" type="button" data-rediriger="{{.Link}}/rediriger" data-objet="{{.Subject}}" data-de="{{if .From}}{{.From}} &lt;{{.Email}}&gt;{{else}}{{.Email}}{{end}}">{{t "Redirect…"}}</button>
-      {{if hasplugins}}<span class="plugin-menu" data-plugin-menu hx-get="{{p "/plugins/menu"}}?type=Email&amp;id={{.ID | urlquery}}" hx-trigger="plugins-menu once" hx-swap="outerHTML"></span>{{end}}
+      {{if .PluginMenu}}<span class="plugin-menu" data-plugin-menu hx-get="{{p "/plugins/menu"}}?type=Email&amp;id={{.ID | urlquery}}" hx-trigger="plugins-menu once" hx-swap="outerHTML"></span>{{end}}
     </span></span>{{end}}
 </div>
 {{template "joints" .AttachedViews}}{{if .Attachments}}<div class="pjs">{{range .Attachments}}{{template "pj" (lignepj $.Link . (not $.Draft))}}{{end}}</div>
@@ -870,7 +870,7 @@
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
-  <form class="carte" id="liste" method="post" action="{{p "/reglages/liste"}}"><h2>{{t "Mail list"}}</h2>
+  {{if not (index .Off "liste")}}<form class="carte" id="liste" method="post" action="{{p "/reglages/liste"}}"><h2>{{t "Mail list"}}</h2>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <fieldset><legend>{{t "Grouping"}}</legend>
       <label><input type="radio" name="par" value="conversation"{{if not .ByMessage}} checked{{end}}> {{t "By conversation"}}</label>
@@ -878,7 +878,11 @@
     </fieldset>
     <p class="secondaire">{{t "Also applies to the classic version."}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
-  </form>
+  </form>{{end}}
+
+  {{if .ReceiptsFixed}}<section class="carte" id="accuses"><h2>{{t "Read receipts"}}</h2>
+    <p class="secondaire">{{t "When a sender asks for a read receipt, you are always asked before one is sent. Nothing is sent without your answer."}}</p>
+  </section>{{end}}
 
   {{if .Dedupe}}<form class="carte" id="envoi" method="post" action="{{p "/reglages/envoi"}}"><h2>{{t "Sending"}}</h2>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -927,7 +931,7 @@
     <p class="secondaire">{{t "Applies to the account, on all its devices."}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>
-  <form class="carte" id="archivage" method="post" action="{{p "/reglages/archivage"}}"><h2>{{t "Archiving"}}</h2>
+  {{if not (index $.Off "archivage")}}<form class="carte" id="archivage" method="post" action="{{p "/reglages/archivage"}}"><h2>{{t "Archiving"}}</h2>
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <label for="archivage-dossier">{{t "Archive folder"}}</label>
     <select id="archivage-dossier" name="dossier" aria-describedby="archivage-aide">
@@ -942,7 +946,7 @@
     </fieldset>
     <p class="secondaire">{{t "Applies to the account, on all its devices."}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
-  </form>{{end}}
+  </form>{{end}}{{end}}
 
   {{if .AfterDelete}}<form class="carte" id="apres" method="post" action="{{p "/reglages/apres"}}"><h2>{{t "After a deletion"}}</h2>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -955,7 +959,7 @@
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
-  <form class="carte" id="lecture" method="post" action="{{p "/reglages/lecture"}}"><h2>{{t "Reading messages"}}</h2>
+  {{if not (index .Off "lecture")}}<form class="carte" id="lecture" method="post" action="{{p "/reglages/lecture"}}"><h2>{{t "Reading messages"}}</h2>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <fieldset><legend>{{t "Mark a conversation as read"}}</legend>
       <label><input type="radio" name="lu" value="0"{{if eq .MarkRead 0}} checked{{end}}> {{t "As soon as it is opened"}}</label>
@@ -964,18 +968,20 @@
     </fieldset>
     <p class="secondaire">{{t "Also applies to the classic version. A conversation left before the end of the delay, or passed over for the next one with the keyboard, stays unread."}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
-  </form>
+  </form>{{end}}
 
-  <form class="carte" id="redaction-format" method="post" action="{{p "/reglages/redaction"}}"><h2>{{t "Writing"}}</h2>
+  {{if not (index $.Off "redaction")}}<form class="carte" id="redaction-format" method="post" action="{{p "/reglages/redaction"}}"><h2>{{t "Writing"}}</h2>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <fieldset><legend>{{t "Format of new messages"}}</legend>
       <label><input type="radio" name="format" value="html"{{if not .ComposeText}} checked{{end}}> {{t "HTML"}}</label>
       <label><input type="radio" name="format" value="texte"{{if .ComposeText}} checked{{end}}> {{t "Text, without formatting"}}</label>
     </fieldset>
-    <label class="case"><input type="checkbox" name="rappel" value="1"{{if .Reminder}} checked{{end}}> {{t "Remind about a forgotten attachment"}}</label>
-    <p class="secondaire">{{t "Also applies to the classic version. You can always change the format within a message. The reminder comes when sending, when what you wrote speaks of an attached file (“attached”, “enclosed”, “ci-joint”…) and the message carries none."}}</p>
+    {{if not (index .Off "rappel")}}<label class="case"><input type="checkbox" name="rappel" value="1"{{if .Reminder}} checked{{end}}> {{t "Remind about a forgotten attachment"}}</label>{{end}}
+    {{if index .Off "rappel"}}<p class="secondaire">{{t "You can always change the format within a message."}}</p>
+    {{else}}<p class="secondaire">{{t "Also applies to the classic version. You can always change the format within a message. The reminder comes when sending, when what you wrote speaks of an attached file (“attached”, “enclosed”, “ci-joint”…) and the message carries none."}}</p>
+    {{end}}
     <button class="btn" type="submit">{{t "Save"}}</button>
-  </form>
+  </form>{{end}}
 
   {{with .Quoting}}<form class="carte" id="citation" method="post" action="{{p "/reglages/citation"}}"><h2>{{t "Quoting"}}</h2>
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -1065,18 +1071,18 @@
     </fieldset>
   </section>
   {{else if eq .Section "personas"}}<section class="carte"><h2>{{t "Personas"}}</h2>
-    <p class="secondaire">{{t "A persona brings together a sending address, a name and signatures. The first one is offered by default when writing."}}</p>
+    <p class="secondaire">{{if .Identities}}{{t "An identity brings together a sending address, a name, a reply address and a signature. The first one is offered by default when writing."}}{{else}}{{t "A persona brings together a sending address, a name and signatures. The first one is offered by default when writing."}}{{end}}</p>
     {{range .Personas}}<div class="regle"><span class="regle-texte"><strong>{{.Label}}</strong>
         <span class="secondaire">{{if .FromName}}{{.FromName}} &lt;{{.FromAddress}}&gt;{{else}}{{.FromAddress}}{{end}}</span>
-        <span class="secondaire">{{t "Signature:"}} {{if .Signature}}{{.Signature}}{{else}}{{t "none|feminine"}}{{end}}{{if ne .Signature .ReplySignature}} · {{t "replies:"}} {{if .ReplySignature}}{{.ReplySignature}}{{else}}{{t "none|feminine"}}{{end}}{{end}}</span>
+        {{if $.Identities}}{{if .Signature}}<span class="secondaire">{{t "With a signature"}}</span>{{end}}{{else}}<span class="secondaire">{{t "Signature:"}} {{if .Signature}}{{.Signature}}{{else}}{{t "none|feminine"}}{{end}}{{if ne .Signature .ReplySignature}} · {{t "replies:"}} {{if .ReplySignature}}{{.ReplySignature}}{{else}}{{t "none|feminine"}}{{end}}{{end}}</span>{{end}}
         {{if .AutoReply}}<span class="secondaire">{{tf "Chosen to reply to the messages received at %s" (join .AutoAddresses ", ")}}</span>{{end}}
         {{if .FolderRule}}<span class="secondaire">{{if .FolderNames}}{{tf "Chosen for the messages of %s" .FolderNames}}{{else}}{{t "Chosen for the messages of folders absent from this list"}}{{end}}</span>{{end}}
-        {{if not (or .AutoReply .FolderRule)}}<span class="secondaire">{{t "No automatic choice"}}</span>{{end}}
+        {{if not (or $.Identities .AutoReply .FolderRule)}}<span class="secondaire">{{t "No automatic choice"}}</span>{{end}}
         {{if .Refused}}<span class="regle-alerte">{{t "The server does not allow this address: the messages would go out from the main address."}}</span>{{end}}</span>
       <span class="regle-actions"><a class="btn btn-leger" href="{{p "/reglages/personas/modifier"}}?id={{urlquery .ID}}">{{t "Edit"}}</a>
         {{if not .Default}}<form method="post" action="{{p "/reglages/personas/supprimer"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="ibtn" type="submit" aria-label="{{tf "Delete %s" .Label}}" title="{{t "Delete"}}" data-confirme="{{t "Delete?"}}">{{icone "trash"}}</button></form>{{end}}</span>
     </div>{{end}}
-    <a class="btn" href="{{p "/reglages/personas/modifier"}}">{{t "New persona"}}</a>
+    <a class="btn" href="{{p "/reglages/personas/modifier"}}">{{if .Identities}}{{t "New identity"}}{{else}}{{t "New persona"}}{{end}}</a>
   </section>
   {{else if eq .Section "comptes"}}{{with .External}}<section class="carte" id="comptes-externes"><h2>{{t "External accounts"}}</h2>
     <p class="secondaire">{{t "The server fetches these mailboxes, over POP or IMAP, into a folder of the account. It keeps their password, which this page never shows."}}</p>
@@ -1097,13 +1103,13 @@
     {{else}}<p class="secondaire">{{t "Your class of service does not allow adding an external account."}}</p>{{end}}
   </section>{{end}}
   {{else if eq .Section "signatures"}}<section class="carte"><h2>{{t "Signatures"}}</h2>
-    <p class="secondaire">{{t "Each persona chooses its own, for new messages and for replies."}}</p>
+    <p class="secondaire">{{if .Identities}}{{t "Each identity has its own, for new messages, replies and forwards."}}{{else}}{{t "Each persona chooses its own, for new messages and for replies."}}{{end}}</p>
     {{range .Signatures}}<div class="regle"><span class="regle-texte"><strong>{{.Name}}</strong><span class="secondaire regle-extrait">{{if .Preview}}{{.Preview}}{{else}}{{t "Empty"}}{{end}}</span>
-        <span class="secondaire">{{if .UsedBy}}{{tf "Used by %s" (join .UsedBy ", ")}}{{else}}{{t "No persona uses it"}}{{end}}</span></span>
+        {{if not $.Identities}}<span class="secondaire">{{if .UsedBy}}{{tf "Used by %s" (join .UsedBy ", ")}}{{else}}{{t "No persona uses it"}}{{end}}</span>{{end}}</span>
       <span class="regle-actions"><a class="btn btn-leger" href="{{p "/reglages/signatures/modifier"}}?id={{urlquery .ID}}">{{t "Edit"}}</a>
         <form method="post" action="{{p "/reglages/signatures/supprimer"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="ibtn" type="submit" aria-label="{{tf "Delete %s" .Name}}" title="{{t "Delete"}}" data-confirme="{{t "Delete?"}}">{{icone "trash"}}</button></form></span>
     </div>{{else}}<p class="secondaire">{{t "No signature yet."}}</p>{{end}}
-    <a class="btn" href="{{p "/reglages/signatures/modifier"}}">{{t "New signature"}}</a>
+    {{if not .Identities}}<a class="btn" href="{{p "/reglages/signatures/modifier"}}">{{t "New signature"}}</a>{{end}}
   </section>
   {{if .SignaturePlace}}<form class="carte" id="place-signature" method="post" action="{{p "/reglages/place-signature"}}"><h2>{{t "In a reply"}}</h2>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -1115,18 +1121,19 @@
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
   {{else if eq .Section "filtres"}}<section class="carte" id="regles"><h2>{{t "Filters"}}</h2>
-    <div class="regle-onglets" role="group" aria-label="{{t "Messages concerned"}}">
+    {{if .RuleError}}<p class="erreur" role="alert">{{tf "The sorting script met an error when the last message came: none of these filters has been applied since. The server says: %s" .RuleError}}</p>{{end}}
+    {{if not .SieveRules}}<div class="regle-onglets" role="group" aria-label="{{t "Messages concerned"}}">
       <a class="chip{{if not .Direction}} on{{end}}" href="{{p "/reglages/filtres"}}">{{t "Messages received"}}</a>
       <a class="chip{{if .Direction}} on{{end}}" href="{{p "/reglages/filtres"}}?sens=envoi">{{t "Messages sent"}}</a>
-    </div>
-    <p class="secondaire">{{if .Direction}}{{t "They apply to what you send"}}{{else}}{{t "They apply to the messages received"}}{{end}}{{t ", from top to bottom."}}</p>
+    </div>{{end}}
+    <p class="secondaire">{{if .Direction}}{{t "They apply to what you send"}}{{else}}{{t "They apply to the messages received"}}{{end}}{{t ", from top to bottom."}}{{if .SieveRules}} {{t "Messages in the junk folder are not filtered."}}{{end}}</p>
     {{range $i, $r := .Rules}}<form class="regle{{if not .Active}} eteinte{{end}}" method="post" action="{{p "/reglages/regles/action"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="nom" value="{{.Name}}"><input type="hidden" name="sens" value="{{$.Direction}}">
-      <span class="regle-texte"><strong>{{.Name}}</strong>{{if .Advanced}}<span class="secondaire">{{if .Unknown}}{{tf "Advanced filter, left intact but not editable here: %s." (joinsay .Unknown ", ")}}{{else}}{{t "Advanced filter, left intact but not editable here."}}{{end}}</span>{{else}}<span class="secondaire">{{.If}} → {{.Then}}</span>{{end}}</span>
+      <span class="regle-texte"><strong>{{.Name}}</strong>{{if .Advanced}}<span class="secondaire">{{if .Unknown}}{{tf "Advanced filter, left intact but not editable here: %s." (joinsay .Unknown ", ")}}{{else}}{{t "Advanced filter, left intact but not editable here."}}{{end}}</span>{{else}}<span class="secondaire">{{.If}} → {{.Then}}</span>{{if .Absent}}<span class="regle-alerte">{{t "This folder is not one of yours, or is in the trash: the filter will make a new one under this name."}}</span>{{end}}{{end}}</span>
       <span class="regle-actions">
         <button class="ibtn" type="submit" name="op" value="monter" aria-label="{{tf "Move %s up" .Name}}" title="{{t "Move up"}}"{{if eq $i 0}} disabled{{end}}>↑</button>
         <button class="ibtn" type="submit" name="op" value="descendre" aria-label="{{tf "Move %s down" .Name}}" title="{{t "Move down"}}"{{if eq (plusun $i) (len $.Rules)}} disabled{{end}}>↓</button>
         <button class="btn btn-leger" type="submit" name="op" value="{{if .Active}}desactiver{{else}}activer{{end}}">{{if .Active}}{{t "Turn off"}}{{else}}{{t "Turn on"}}{{end}}</button>
-        <a class="btn btn-leger" href="{{p "/reglages/regles/appliquer"}}?nom={{urlquery .Name}}{{if $.Direction}}&amp;sens=envoi{{end}}">{{t "Apply"}}</a>
+        {{if not $.SieveRules}}<a class="btn btn-leger" href="{{p "/reglages/regles/appliquer"}}?nom={{urlquery .Name}}{{if $.Direction}}&amp;sens=envoi{{end}}">{{t "Apply"}}</a>{{end}}
         {{if not .Advanced}}<a class="btn btn-leger" href="{{p "/reglages/regles/modifier"}}?nom={{urlquery .Name}}{{if $.Direction}}&amp;sens=envoi{{end}}">{{t "Edit"}}</a>{{end}}
         <button class="ibtn" type="submit" name="op" value="supprimer" aria-label="{{tf "Delete %s" .Name}}" title="{{t "Delete"}}" data-confirme="{{t "Delete?"}}">{{icone "trash"}}</button>
       </span>
@@ -1141,8 +1148,8 @@
   {{else}}<form class="carte" id="absence-carte" method="post" action="{{p "/reglages/absence"}}"><h2>{{t "Automatic reply"}}</h2>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label class="ligne-case"><input type="checkbox" name="active"{{if .Absence.Active}} checked{{end}}> {{t "Reply automatically to the messages received"}}</label>
-    <input type="hidden" name="rappel-offert" value="1">
-    <label class="ligne-case"><input type="checkbox" name="rappel" value="1"{{if .Absence.Remind}} checked{{end}}> {{t "Remind me at each sign-in while it is running"}}</label>
+    {{if not .PlainAbsence}}<input type="hidden" name="rappel-offert" value="1">
+    <label class="ligne-case"><input type="checkbox" name="rappel" value="1"{{if .Absence.Remind}} checked{{end}}> {{t "Remind me at each sign-in while it is running"}}</label>{{end}}
     <input type="hidden" name="heures-offertes" value="1">
     <label class="ligne-case"><input type="checkbox" name="journee" value="1"{{if not .Absence.Hours}} checked{{end}}> {{t "All day"}}</label>
     <div class="dates">
@@ -1153,7 +1160,9 @@
     </div>
     <label for="absence">{{t "Message"}}</label>
     <textarea id="absence" name="message" rows="5">{{.Absence.Message}}</textarea>
-    <fieldset id="absence-dehors"><legend>{{t "For senders outside the domain"}}</legend>
+    {{if .Absence.HTML}}<p class="secondaire">{{t "This message was written with formatting elsewhere: saving keeps its text only."}}</p>{{end}}
+    {{if .PlainAbsence}}<p class="secondaire">{{t "The server replies only once per sender, to every sender, and stops at the end of the last day, or at the given time without “All day”."}}</p>
+    {{else}}<fieldset id="absence-dehors"><legend>{{t "For senders outside the domain"}}</legend>
       <label><input type="radio" name="exterieur" value=""{{if eq .Absence.Outside ""}} checked{{end}}> {{t "The same message"}}</label>
       <label><input type="radio" name="exterieur" value="tous"{{if eq .Absence.Outside "tous"}} checked{{end}}> {{t "Another message, to everyone"}}</label>
       <label><input type="radio" name="exterieur" value="inconnus"{{if eq .Absence.Outside "inconnus"}} checked{{end}}> {{t "Another message, to those who are not in my contacts"}}</label>
@@ -1164,7 +1173,7 @@
     <label class="ligne-case"><input type="checkbox" name="agenda"{{if .Absence.Calendar}} checked{{end}}> {{t "Block the calendar during the absence"}}</label>
     <label for="absence-statut">{{t "Show the absence as"}}</label>
     <select id="absence-statut" name="statut"><option value="absent">{{t "Out of office"}}</option><option value="occupe"{{if .Absence.Busy}} selected{{end}}>{{t "Busy"}}</option></select>
-    <p class="secondaire">{{t "Also applies to the classic version. The server replies only once per sender, and stops at the end of the last day, or at the given time without “All day”. Blocking the calendar puts an “Out of office” appointment on the days of the absence, replaced at each save as long as it has not passed."}}</p>
+    <p class="secondaire">{{t "Also applies to the classic version. The server replies only once per sender, and stops at the end of the last day, or at the given time without “All day”. Blocking the calendar puts an “Out of office” appointment on the days of the absence, replaced at each save as long as it has not passed."}}</p>{{end}}
     <button class="btn btn-accent" type="submit">{{t "Save"}}</button>
   </form>{{end}}
   {{else if eq .Section "transfert"}}{{with .Forwarding}}
@@ -1296,7 +1305,7 @@
   </section>
   {{else if eq .Section "confiance"}}<section class="carte" id="confiance"><h2>{{t "Trusted senders"}}</h2>
     <p class="secondaire">{{t "Their images are shown right away. The banner of a message lets you add some."}}</p>
-    {{range .TrustedSenders}}<form class="regle" method="post" action="{{p "/reglages/confiance"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="adresse" value="{{.}}"><span class="regle-texte">{{.}}</span><button class="ibtn" type="submit" aria-label="{{tf "Remove %s" .}}" title="{{t "Remove"}}">{{icone "trash"}}</button></form>
+    {{range .TrustedSenders}}<form class="regle" method="post" action="{{p "/reglages/confiance"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="adresse" value="{{.Value}}"><span class="regle-texte">{{.Shown}}</span><button class="ibtn" type="submit" aria-label="{{tf "Remove %s" .Shown}}" title="{{t "Remove"}}">{{icone "trash"}}</button></form>
     {{else}}<p class="secondaire">{{t "None for now."}}</p>{{end}}
   </section>
   {{else if eq .Section "delegues"}}{{with .Delegates}}
@@ -1605,18 +1614,21 @@
   <form class="carte" method="post" action="{{p "/reglages/personas"}}">
     <h2>{{.Title}}</h2>
     <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{.Persona.ID}}">
-    {{if not .Persona.Default}}<label for="p-nom">{{t "Persona name"}}</label>
+    {{if not (or .Persona.Default .Identities)}}<label for="p-nom">{{t "Persona name"}}</label>
     <input id="p-nom" name="nom" value="{{.Persona.Name}}" maxlength="128" required placeholder="{{t "Support|persona"}}">{{end}}
     <label for="p-affichage">{{t "Name shown to the recipients"}}</label>
     <input id="p-affichage" name="affichage" value="{{.Persona.FromName}}" maxlength="256">
     <label for="p-adresse">{{t "Sending address"}}</label>
-    {{if .AnyAddress}}<input id="p-adresse" name="adresse" type="email" value="{{.Persona.FromAddress}}" required>
+    {{if .Identities}}<input id="p-adresse" name="adresse" type="email" value="{{.Persona.FromAddress}}" maxlength="256" required{{if .Persona.ID}} readonly{{end}}>
+    <p class="secondaire">{{if .Persona.ID}}{{t "The address of an identity does not change: to use another, create another identity."}}{{else}}{{t "The server decides whether the account may send from this address."}}{{end}}</p>
+    {{else if .AnyAddress}}<input id="p-adresse" name="adresse" type="email" value="{{.Persona.FromAddress}}" required>
     {{else}}<select id="p-adresse" name="adresse" required><option value="">{{t "Choose"}}</option>{{range .Addresses}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Name}}</option>{{end}}</select>
     <p class="secondaire">{{t "An address is missing? The administrator must declare it as an alias or allow it (zimbraAllowFromAddress): otherwise the server would send from the main address, without warning."}}</p>{{end}}
     <label for="p-repondrea">{{t "Reply to, if different"}}</label>
     <input id="p-repondrea" name="repondrea" type="email" value="{{.Persona.ReplyToAddress}}" placeholder="{{t "address@example.com"}}">
     <label for="p-repondreanom">{{t "Name for the replies"}}</label>
     <input id="p-repondreanom" name="repondreanom" value="{{.Persona.ReplyToName}}" maxlength="256">
+    {{if .Identities}}<p class="secondaire"><a href="{{p "/reglages/signatures"}}">{{t "Edit the signature"}}</a></p>{{else}}
     <label for="p-signature">{{t "Signature of new messages"}}</label>
     <select id="p-signature" name="signature"><option value="">{{t "None"}}</option>{{range .Signatures}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Name}}</option>{{end}}</select>
     <label for="p-signaturereponse">{{t "Signature of replies and forwards"}}</label>
@@ -1628,7 +1640,7 @@
     <p class="secondaire">{{t "One address per line. Empty: the sending address. The main recipient counts first, then the copy."}}</p>
     <label class="ligne-case"><input type="checkbox" name="regledossier"{{if .Persona.FolderRule}} checked{{end}}> {{t "Choose this persona according to the folder"}}</label>
     <fieldset class="choix-dossiers"><legend>{{t "Folders"}}</legend>{{range .Folders}}<label class="prof-{{.Depth}}"><input type="checkbox" name="dossier" value="{{.Value}}"{{if .Chosen}} checked{{end}}> {{.Name}}</label>{{end}}</fieldset>
-    <p class="secondaire">{{t "Applies to these folders and their subfolders: replies, forwards and new messages written from there. The addresses above count first."}}</p>
+    <p class="secondaire">{{t "Applies to these folders and their subfolders: replies, forwards and new messages written from there. The addresses above count first."}}</p>{{end}}
     <button class="btn btn-accent" type="submit">{{t "Save"}}</button>
   </form>
 {{template "reglages-bas"}}{{end}}
@@ -1656,10 +1668,10 @@
     <input id="ce-motdepasse" name="motdepasse" type="password" maxlength="1024" autocomplete="new-password"{{if .New}} required{{end}}>
     <p class="secondaire">{{if .PasswordTyped}}{{t "Type it again: this page never writes it back."}} {{end}}{{t "The mail server keeps this password to fetch the account: if the provider offers application passwords, prefer one."}}{{if not .New}} {{t "Empty, the kept password stays; it must be typed again to change the server, the port, the security or the user."}}{{end}}</p>
     {{if eq .Account.Kind "pop3"}}<label class="ligne-case"><input type="checkbox" name="laisser"{{if .Account.LeaveOnServer}} checked{{end}}> <span>{{t "Leave a copy of the messages on the remote server"}}<span class="secondaire"> {{t "— without it, they are deleted there after each fetch"}}</span></span></label>
-    {{else if .New}}<label class="ligne-case"><input type="checkbox" name="deux-sens"{{if .Account.TwoWay}} checked{{end}}> <span>{{t "Synchronize both ways"}}<span class="secondaire"> {{t "— a message deleted or moved here is too on the remote account, and a folder created here is created there. Without this box, the messages are only imported: nothing you do here touches the remote account. This choice does not change afterwards."}}</span></span></label>
-    {{else}}<p class="secondaire">{{if .Account.TwoWay}}{{t "Synchronized both ways: a message deleted or moved here is too on the remote account."}}{{else}}{{t "Import only: nothing you do here touches the remote account."}}{{end}} {{t "This choice does not change after the creation."}}</p>{{end}}
+    {{else if .New}}<label class="ligne-case"><input type="checkbox" name="deux-sens"{{if .Account.TwoWay}} checked{{end}}> <span>{{t "Synchronize both ways"}}<span class="secondaire"> {{t "— a message deleted here is deleted on the remote account too, and a message moved to another folder of that account is moved there. Without this box, the messages are only imported: nothing you do here touches the remote account. This choice does not change afterwards."}}</span></span></label>
+    {{else}}<p class="secondaire">{{if .Account.TwoWay}}{{t "Synchronized both ways: a message deleted here is deleted on the remote account too, and a message moved to another folder of that account is moved there."}}{{else}}{{t "Import only: nothing you do here touches the remote account."}}{{end}} {{t "This choice does not change after the creation."}}</p>{{end}}
     <label class="ligne-case"><input type="checkbox" name="actif"{{if .Account.Enabled}} checked{{end}}> {{t "Fetch this account"}}</label>
-    <p class="secondaire">{{if .Collection}}{{.Collection}} {{end}}{{t "The fetch frequency is the one set by the administrator; “Fetch now”, in the list, fetches without waiting."}}</p>
+    <p class="secondaire">{{if .Collection}}{{.Collection}} {{end}}{{t "The fetch frequency is the one set by the administrator; “Fetch now”, in the list, fetches without waiting. Testing, “Fetch now” and saving with a password connect to the remote server: ten times every quarter of an hour at most, for all your external accounts together."}}</p>
     {{if .AskForce}}<label class="ligne-case"><input type="checkbox" name="forcer" value="1"> {{t "Save despite the failure of the test"}}</label>{{end}}
     <p class="compte-test{{if .TestFailed}} erreur{{else if .Tested}} confirme{{end}}" id="ce-test" role="status" aria-live="polite"{{if not .Tested}} hidden{{end}}>{{.Tested}}</p>
     <div class="compte-boutons"><button class="btn btn-accent" type="submit">{{t "Save"}}</button>
@@ -1683,25 +1695,25 @@
   <form class="carte" method="post" action="{{p "/reglages/signatures"}}" data-signature-form>
     <h2>{{if .Signature.ID}}{{.Signature.Name}}{{else}}{{t "New signature"}}{{end}}</h2>
     <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{.Signature.ID}}">
-    <label for="s-nom">{{t "Name"}}</label>
-    <input id="s-nom" name="nom" value="{{.Signature.Name}}" maxlength="128" required>
+    {{if not .Identities}}<label for="s-nom">{{t "Name"}}</label>
+    <input id="s-nom" name="nom" value="{{.Signature.Name}}" maxlength="128" required>{{end}}
     <label for="s-source">{{t "Text"}}</label>
     <p class="secondaire">{{t "A signature image is sent only in HTML: in a plain text message, it leaves nothing, not even its name."}}</p>
     <div class="sig-outils" role="toolbar" aria-label="{{t "Formatting"}}" hidden>
       <button class="ibtn" type="button" data-commande="bold" aria-label="{{t "Bold"}}" title="{{t "Bold"}}">{{icone "bold"}}</button>
       <button class="ibtn" type="button" data-commande="italic" aria-label="{{t "Italic"}}" title="{{t "Italic"}}">{{icone "italic"}}</button>
       <button class="ibtn" type="button" data-commande="lien" aria-label="{{t "Link: select an http(s) address"}}" title="{{t "Link: select an http(s) address"}}">{{icone "link"}}</button>
-      <button class="ibtn" type="button" data-commande="image" aria-label="{{tf "Image: PNG, JPEG or GIF, %v at most" .ImageMax}}" title="{{tf "Image: PNG, JPEG or GIF, %v at most" .ImageMax}}">{{icone "image"}}</button>
-      <input type="file" accept="image/png,image/jpeg,image/gif" hidden data-sig-image data-max="{{.ImageMaxBytes}}">
+      {{if not .Identities}}<button class="ibtn" type="button" data-commande="image" aria-label="{{tf "Image: PNG, JPEG or GIF, %v at most" .ImageMax}}" title="{{tf "Image: PNG, JPEG or GIF, %v at most" .ImageMax}}">{{icone "image"}}</button>
+      <input type="file" accept="image/png,image/jpeg,image/gif" hidden data-sig-image data-max="{{.ImageMaxBytes}}">{{end}}
     </div>
     <div class="sig-texte" contenteditable="true" role="textbox" aria-multiline="true" aria-label="{{t "Signature text"}}" hidden>{{.Body}}</div>
-    <p class="secondaire" data-sig-aide hidden>{{tf "Image: PNG, JPEG or GIF, %v at most, by the image button, pasted or dropped in the text. It is stored in Files." .ImageMax}}</p>
+    {{if .Identities}}<p class="secondaire">{{t "A signature of this server takes no image: only text, links and formatting."}}</p>{{else}}<p class="secondaire" data-sig-aide hidden>{{tf "Image: PNG, JPEG or GIF, %v at most, by the image button, pasted or dropped in the text. It is stored in Files." .ImageMax}}</p>{{end}}
     <p class="erreur" role="alert" data-sig-erreur hidden></p>
     <p class="secondaire" role="status" data-sig-etat></p>
     <textarea id="s-source" name="html" rows="6">{{.Signature.HTML}}</textarea>
-    <label for="s-carte">{{t "Attached business card"}}</label>
+    {{if not .Identities}}<label for="s-carte">{{t "Attached business card"}}</label>
     <select id="s-carte" name="carte"><option value="">{{t "None"}}</option>{{range .Cards}}<option value="{{.ID}}"{{if eq .ID $.Signature.ContactID}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-    <p class="secondaire">{{t "The card of this contact goes as a business card (vCard) with each message that takes this signature, as in the classic version."}}</p>
+    <p class="secondaire">{{t "The card of this contact goes as a business card (vCard) with each message that takes this signature, as in the classic version."}}</p>{{end}}
     <button class="btn btn-accent" type="submit">{{t "Save"}}</button>
   </form>
 {{template "reglages-bas"}}{{end}}
@@ -1771,12 +1783,12 @@
     <select id="regle-dossier" name="dossier"><option value="">{{t "Do not move"}}</option>{{range .Folders}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Name}}</option>{{end}}</select>
     <label for="regle-etiquette">{{t "Apply a label"}}</label>
     <select id="regle-etiquette" name="etiquette"><option value="">{{t "No label"}}</option>{{range .Tags}}<option value="{{.Value}}"{{if .Chosen}} selected{{end}}>{{.Name}}</option>{{end}}</select>
-    <label for="regle-rediriger">{{t "Redirect to"}}</label>
-    <input id="regle-rediriger" name="rediriger" type="email" value="{{.Rule.Redirect}}" placeholder="{{t "address@example.com"}}">
+    {{if not .SieveRules}}<label for="regle-rediriger">{{t "Redirect to"}}</label>
+    <input id="regle-rediriger" name="rediriger" type="email" value="{{.Rule.Redirect}}" placeholder="{{t "address@example.com"}}">{{end}}
     <fieldset><legend>{{t "And also"}}</legend>
       <label><input type="checkbox" name="suivi"{{if .Rule.Flagged}} checked{{end}}> {{t "Mark as flagged"}}</label>
       <label><input type="checkbox" name="lu"{{if .Rule.Read}} checked{{end}}> {{t "Mark as read"}}</label>
-      <label><input type="checkbox" name="prioritaire"{{if .Rule.HighPriority}} checked{{end}}> {{t "Mark as high priority"}}</label>
+      {{if not .SieveRules}}<label><input type="checkbox" name="prioritaire"{{if .Rule.HighPriority}} checked{{end}}> {{t "Mark as high priority"}}</label>{{end}}
       <label><input type="checkbox" name="garder"{{if .Rule.Keep}} checked{{end}}> {{if .Direction}}{{t "Keep in Sent"}}{{else}}{{t "Keep in the inbox"}}{{end}}</label>
       <label><input type="checkbox" name="supprimer"{{if .Rule.Delete}} checked{{end}}> {{t "Delete without keeping"}}</label>
       <label><input type="checkbox" name="arreter"{{if .Rule.Stop}} checked{{end}}> {{t "Do not apply the following filters"}}</label>
@@ -1792,51 +1804,6 @@
 {{if sauf .ListID "recherche"}}<div id="filtres" class="filtres" hx-swap-oob="true">{{template "filtres" .}}</div>{{end}}
 <span id="empreinte" data-empreinte="{{.Fingerprint}}" hidden hx-swap-oob="true"></span>
 {{end}}
-
-{{define "corps"}}<!doctype html>
-<html writingsuggestions="false"{{if .Simple}} class="simple"{{end}}{{if .Theme}} data-theme="{{.Theme}}"{{end}}>
-<head>
-<meta charset="utf-8">
-<base target="_blank">
-<style>
-html { color-scheme: light; }
-html.simple { color-scheme: light dark; }
-html.simple[data-theme="dark"] { color-scheme: dark; }
-html.simple[data-theme="light"] { color-scheme: light; }
-body { display: flow-root; margin: 0; padding: 12px; background: #FFFFFF; color: #16161B; font: 15px/normal Inter, system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: break-word; }
-html.simple body { padding: 0; background: transparent; color: CanvasText; line-height: 1.6; overflow-wrap: anywhere; }
-html.simple body * { color: inherit !important; }
-html.simple a { color: LinkText !important; }
-img { max-width: 100%; height: auto; }
-table { max-width: 100%; }
-a { color: #3B5BDB; }
-blockquote { margin: 0 0 0 4px; padding-left: 12px; border-left: 3px solid #E4E4EA; color: #555561; }
-details.cite { margin-top: 12px; }
-details.cite > summary { display: inline-block; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, CanvasText 8%, transparent); color: CanvasText; font-size: 12px; line-height: 22px; cursor: pointer; list-style: none; }
-details.cite > summary::-webkit-details-marker { display: none; }
-details.cite[open] > summary { margin-bottom: 10px; }
-div.pied-texte { margin-top: 10px; font-size: 13px; opacity: .75; }
-/* A misleading link (liens.go) shows the site it leads to. In a layer and important: the mail's
-   stylesheet, unlayered, cannot hide it, whatever its selectors. The words of the search
-   (surligner.go) likewise, readable in both themes. */
-@layer alerte {
-  mark.trouve { background: color-mix(in srgb, #F59E0B 38%, transparent) !important; color: inherit !important;
-    border-radius: 3px !important; padding: 0 1px !important; visibility: visible !important; opacity: 1 !important; }
-  a[data-ailleurs]::after { content: none !important; display: inline-block !important; margin: 0 0 0 .35em !important; padding: 0 .4em !important;
-    border: 0 !important; border-radius: 4px !important; background: #FFF1C2 !important; color: #5C4300 !important;
-    font: 600 12px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif !important; letter-spacing: 0 !important;
-    text-transform: none !important; text-decoration: none !important; text-indent: 0 !important; text-shadow: none !important;
-    white-space: nowrap !important; vertical-align: baseline !important; visibility: visible !important; opacity: 1 !important;
-    position: static !important; float: none !important; transform: none !important; width: auto !important; height: auto !important;
-    max-width: none !important; overflow: visible !important; }
-  a[data-ailleurs]:is(:hover, :focus-visible)::after { content: "→ " attr(data-ailleurs) !important; }
-  @media (hover: none) { a[data-ailleurs]::after { content: "→ " attr(data-ailleurs) !important; } }
-}
-</style>
-<style>{{.CSS}}</style>
-</head>
-<body>{{.HTML}}</body>
-</html>{{end}}
 
 {{define "ligne-palette"}}
 {{if .Post}}<button class="it" type="button" role="option" hx-post="{{.Post}}" hx-vals="{{.Vals}}"{{if .WithoutTarget}} hx-swap="none"{{else}} hx-target="{{or .Target "#lecture"}}"{{end}}{{if .Announcement}} data-annonce="{{.Announcement}}"{{end}} data-ferme-palette{{if .Refine}} data-affiner="{{.Refine}}"{{end}}>

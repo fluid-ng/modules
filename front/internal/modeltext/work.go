@@ -8,7 +8,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // The work bound. Reading a mail costs work that no budget bounds: it is parsed, the reading pane
@@ -17,13 +17,13 @@ import (
 // is parsed, then on the tree, before the pane, and a mail that weighs more than maxWork is not
 // read. Its text is withheld and its formatting not evaluated, as under a sheet from elsewhere.
 //
-// The unit is the pane's own, web.CSSWork's: about a byte that one of the patterns of its CSS
-// reading goes over. A style weighs what web.CSSWork says; an element elementWork, a byte of text
+// The unit is the pane's own, lecture.CSSWork's: about a byte that one of the patterns of its CSS
+// reading goes over. A style weighs what lecture.CSSWork says; an element elementWork, a byte of text
 // or of an attribute textWork: as much as each cost, in the time of that unit, in the dearest
 // mails measured. The mail weighed is the one read, cut at MaxInput.
 //
 // The source holds what the tree may not: a body nested past the depth the pane keeps is read
-// flattened (web.BodyOf), the tags past that depth out of its tree, which the pane's filter still
+// flattened (lecture.BodyOf), the tags past that depth out of its tree, which the pane's filter still
 // goes through in the source. A repeated html or body tag that carries attributes weighs besides
 // the attributes its element holds: all those given to it before, counted each time, the same name
 // given again too. End tags, comments and the names of attributes are read in the source, the
@@ -49,14 +49,14 @@ func weigh(doc *html.Node) int {
 			work += elementWork
 			for _, a := range n.Attr {
 				if a.Key == "style" {
-					work += web.CSSWork(a.Val)
+					work += lecture.CSSWork(a.Val)
 				} else {
 					work += textWork * len(a.Val)
 				}
 			}
 		case html.TextNode:
 			if p := n.Parent; p != nil && p.DataAtom == atom.Style {
-				work += web.CSSWork(n.Data)
+				work += lecture.CSSWork(n.Data)
 			} else {
 				work += textWork * len(n.Data)
 			}
@@ -122,7 +122,7 @@ func weighSource(source string) (int, bool) {
 				}
 				markup -= len(val)
 				if string(key) == "style" {
-					work += web.CSSWork(string(val))
+					work += lecture.CSSWork(string(val))
 				} else {
 					work += textWork * len(val)
 				}
@@ -144,7 +144,7 @@ func weighSource(source string) (int, bool) {
 				continue
 			}
 			if raw == atom.Style {
-				work += web.CSSWork(string(z.Text()))
+				work += lecture.CSSWork(string(z.Text()))
 			} else {
 				work += textWork * len(z.Raw())
 			}

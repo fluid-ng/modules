@@ -3,7 +3,7 @@
 package acmeadmin
 
 // The withdrawal (docs/admin/certificats.md, § 6.7): what it would put in service, read by GET
-// /certificats, which runs the gesture etat; then POST /retirer, run in the background as the other
+// /certificats, which runs the gesture state; then POST /retirer, run in the background as the other
 // actions.
 
 import (
@@ -14,23 +14,23 @@ import (
 )
 
 const (
-	CertificatesPath = "/certificats"
-	WithdrawPath     = "/retirer"
+	CertificatesPath = "/certificates"
+	WithdrawPath     = "/withdraw"
 	// ActionWithdraw: the withdrawal, as the agent and the console's audit name it.
 	ActionWithdraw = "certificate.acme.withdraw"
 )
 
 // Where a withdrawal goes.
 const (
-	ToPrevious = "precedent"
-	ToSelf     = "auto-signe"
+	ToPrevious = "previous"
+	ToSelf     = "self-signed"
 )
 
 const (
-	// RevertMargin: the gesture revenir puts back only a previous set valid that long more (§ 4.4).
+	// RevertMargin: the gesture revert puts back only a previous set valid that long more (§ 4.4).
 	// The gesture decides; the console says it before.
 	RevertMargin = 7 * 24 * time.Hour
-	// certificatesTimeout: the gesture etat, 10 s and the agent's margin of 15 s, after the rights.
+	// certificatesTimeout: the gesture state, 10 s and the agent's margin of 15 s, after the rights.
 	certificatesTimeout = 25*time.Second + requestTimeout
 )
 
@@ -40,24 +40,24 @@ var fingerprintHex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // Certificates is GET /certificats: the certificate deployed, the previous sets the gestures keep,
 // the most recent first, and the self-signed certificate a withdrawal would put instead.
 type Certificates struct {
-	Deployed *Cert     `json:"deploye,omitempty"`
-	Previous []Cert    `json:"precedents"`
-	Self     SelfOffer `json:"autosigne"`
+	Deployed *Cert     `json:"deployed,omitempty" former:"deploye"`
+	Previous []Cert    `json:"previous" former:"precedents"`
+	Self     SelfOffer `json:"self_signed" former:"autosigne"`
 }
 
 // SelfOffer: the names of that self-signed certificate, the server's first; or, when the names
 // deployed do not go to one, the agent's message.
 type SelfOffer struct {
-	Names   []string `json:"noms,omitempty"`
+	Names   []string `json:"names,omitempty" former:"noms"`
 	Message string   `json:"message,omitempty"`
 }
 
-// Revertible tells whether the gesture revenir takes p at now: valid RevertMargin more.
+// Revertible tells whether the gesture revert takes p at now: valid RevertMargin more.
 func Revertible(p Cert, now time.Time) bool {
 	return !now.Add(RevertMargin).After(p.NotAfter)
 }
 
-// Certificates reads GET /certificats, bounded as the gesture etat. It writes nothing in the
+// Certificates reads GET /certificats, bounded as the gesture state. It writes nothing in the
 // agent's journal, unless the rights refuse.
 func (c *Client) Certificates(ctx context.Context, caller Caller) (Certificates, error) {
 	var cs Certificates

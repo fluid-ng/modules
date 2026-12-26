@@ -153,6 +153,7 @@ func (v acmeRecapView) Renewable() bool {
 }
 
 func (s *Server) renderRecap(w http.ResponseWriter, r *http.Request, se *session, v acmeRecapView, status int) {
+	v.Fresh = s.fresh(se)
 	s.render(w, r, se, status, "certificat-letsencrypt-recap", page{Section: "certificats", Title: "Summary", Data: v})
 }
 
@@ -248,9 +249,9 @@ func changedNames(l *i18n.Lang, d acmeadmin.Cert, names []string) string {
 
 // orderDone: the message once the agent took the order.
 var orderDone = map[string]string{
-	acmeadmin.ActionTry:    i18n.Mark("Dry run started. The last operation, below, says where it stands."),
-	acmeadmin.ActionObtain: i18n.Mark("Order started. The last operation, below, says where it stands."),
-	acmeadmin.ActionRenew:  i18n.Mark("Renewal started. The last operation, below, says where it stands."),
+	acmeadmin.ActionTry:    i18n.Mark("Dry run started. The top of this page says where it stands."),
+	acmeadmin.ActionObtain: i18n.Mark("Order started. The top of this page says where it stands."),
+	acmeadmin.ActionRenew:  i18n.Mark("Renewal started. The top of this page says where it stands."),
 }
 
 // letsEncryptOrder: POST …/letsencrypt/commande. What the console can refuse, it refuses before
@@ -274,7 +275,7 @@ func (s *Server) letsEncryptOrder(w http.ResponseWriter, r *http.Request, se *se
 		return
 	}
 	controls.Form.Env, controls.Form.KeyBits = sum.Env, sum.KeyBits
-	mode := r.PostFormValue("mode")
+	mode := acmeadmin.WordOf(r.PostFormValue("mode"))
 	v := acmeRecapView{Server: sv.Name, Back: s.letsEncryptURL(sv), Summary: *sum, Chosen: r.PostForm["noms"], Mode: mode}
 	names, pb := chosenNames(lang(r), *sum, r.PostForm["noms"])
 	req := acmeadmin.OrderRequest{Summary: sum.ID, Names: names}
@@ -311,7 +312,7 @@ func (s *Server) letsEncryptOrder(w http.ResponseWriter, r *http.Request, se *se
 		env = acmeadmin.EnvTry
 	}
 	if !s.secondConfirmation(w, r, se, confirmable{Section: "certificats", Back: v.Back,
-		Fields: []string{"action", "recapitulatif", "noms", "mode"}}, orderSummary(lang(r), sv, *sum, action, env, mode, names)) {
+		Fields: []string{"action", "recapitulatif", "noms", "mode"}, Wait: lang(r).T(waitOrder)}, orderSummary(lang(r), sv, *sum, action, env, mode, names)) {
 		return
 	}
 	before := admin.Attrs{"environnement": {env}, "taille": {strconv.Itoa(sum.KeyBits)}, "recapitulatif": {sum.ID}, "noms": names}
@@ -330,6 +331,7 @@ func (s *Server) letsEncryptOrder(w http.ResponseWriter, r *http.Request, se *se
 	}
 	_, command, err := s.acme.Order(r.Context(), s.acmeCaller(se), action, req)
 	act.End(err, commandAfter(command, nil))
+	s.dropCertReadings(sv.ID)
 	if err != nil {
 		if s.acmeWhole(w, r, se, sv, err) {
 			return

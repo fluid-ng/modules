@@ -121,15 +121,17 @@
   {{if $v.Always}}<p class="aide">{{$.L.T "This action cannot be undone: it asks for your password, and a code if your account has a second factor. Once given, they are valid for 15 minutes for the deletions, the device wipes and the second-factor resets of this session, without being extended; the sign-in code does not count. The server checks them; the console keeps nothing of them."}}</p>{{else}}
   <p class="aide">{{$.L.T "The actions on the rights, the administrators, the roles, the mail queues, the sensitive settings of the servers and of the global configuration, the password policy of a class of service, and the certificates ask for your password again, and a code if your account has a second factor, when the last ones are more than 5 minutes old. The server checks them; the console keeps nothing of them."}}</p>{{end}}
   {{if $v.Error}}<div class="message erreur" role="alert">{{$v.Error}}</div>{{end}}
-  <form method="post" action="{{$v.Action}}" class="champs">
+  <form method="post" action="{{$v.Action}}" class="champs"{{if $v.Wait}} hx-disabled-elt="find button"{{end}}{{if $v.Steps}} id="confirmation"{{end}}>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input type="hidden" name="confirmer" value="1">
     {{range $v.Fields}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">
     {{end}}<label>{{$.L.T "Account"}}<input type="text" value="{{$v.Account}}" autocomplete="username" readonly></label>
     <label>{{$.L.T "Password"}}<input type="password" name="motdepasse" autocomplete="current-password" autofocus required></label>
     <label>{{if $.CodeOptional}}{{$.L.T "Code, if your account has a second factor"}}{{else}}{{$.L.T "Code"}}{{end}}<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code"{{if not $.CodeOptional}} required{{end}}></label>
+    {{with $v.Wait}}{{template "wait-line" .}}{{end}}
     <div class="boutons"><button type="submit" class="principal-btn">{{$.L.T "Confirm"}}</button> <a class="bouton" href="{{$v.Back}}">{{$.L.T "Cancel"}}</a></div>
   </form>
+  {{with $v.Steps}}<div hx-get="{{.}}" hx-trigger="submit from:#confirmation delay:300ms" hx-swap="outerHTML"></div>{{end}}
   {{if $v.DemoCode}}<p class="demo">{{$.L.T "Demo: any password, and the code"}} <code>{{$v.DemoCode}}</code>.</p>{{end}}
 </div>
 {{template "fin" .}}{{end}}

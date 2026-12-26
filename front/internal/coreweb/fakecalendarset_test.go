@@ -66,6 +66,16 @@ func (f *fakeCore) calendarSetMethod(name string, args map[string]any) (any, boo
 		}
 		f.Sets = append(f.Sets, map[string]any{"create": args["create"]})
 		return map[string]any{"accountId": args["accountId"], "oldState": "s", "newState": "s1", "created": created, "notCreated": notCreated}, true
+	case "CalendarEvent/parse":
+		if !f.ICal {
+			return nil, false
+		}
+		return f.eventParse(args), true
+	case "CalendarEvent/export":
+		if !f.ICal {
+			return nil, false
+		}
+		return f.eventExport(args), true
 	case "CalendarEvent/set":
 		return f.eventSetCall(args), true
 	case "CalendarEvent/copy":
@@ -150,7 +160,21 @@ func (f *fakeCore) eventSetCall(args map[string]any) any {
 			continue
 		}
 		id := fmt.Sprintf("n%d", len(f.CalEvents)+1)
-		c["id"], c["uid"], c["@type"], c["version"], c["isOrigin"], c["isDraft"] = id, "uid-"+id, "Event", "2.0", true, false
+		// A uid the front gives is the event's: held by what the user does not see, it is forbidden; held by an event /get shows (one of
+		// the account's, or made earlier in this very call), alreadyExists, with the id of that event.
+		if uid, _ := c["uid"].(string); uid != "" {
+			if f.HiddenUIDs[uid] {
+				notCreated[cid] = map[string]any{"type": "forbidden"}
+				continue
+			}
+			if i := slices.IndexFunc(f.CalEvents, func(e map[string]any) bool { return e["uid"] == uid }); i >= 0 {
+				notCreated[cid] = map[string]any{"type": "alreadyExists", "existingId": f.CalEvents[i]["id"]}
+				continue
+			}
+		} else {
+			c["uid"] = "uid-" + id
+		}
+		c["id"], c["@type"], c["version"], c["isOrigin"], c["isDraft"] = id, "Event", "2.0", true, false
 		c["sequence"] = float64(0)
 		f.CalEvents = append(f.CalEvents, c)
 		created[cid] = map[string]any{"id": id, "uid": c["uid"]}

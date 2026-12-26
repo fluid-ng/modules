@@ -54,6 +54,33 @@ type parser struct {
 	// textNodes holds buffers for TextNodes that have had multiple text
 	// tokens coalesced into them.
 	textNodes map[*Node][]byte
+	// nodes is the size counted for the bound (Fluid-NG change, see PATCH-FLUID-NG).
+	nodes int
+	// copied is the second size counted for the bound (Fluid-NG change, see PATCH-FLUID-NG).
+	copied int
+}
+
+// maxNodes is a bound on the size of one document (Fluid-NG change, see PATCH-FLUID-NG).
+const maxNodes = 200000
+
+// maxCopied is the second bound on the size of one document (Fluid-NG change, see PATCH-FLUID-NG).
+const maxCopied = 4 << 20
+
+// countCopy applies the second bound.
+func (p *parser) countCopy(n *Node) {
+	for _, a := range n.Attr {
+		p.copied += len(a.Key) + len(a.Val)
+	}
+	if p.copied > maxCopied {
+		panic("html: document exceeds the bound of its copies")
+	}
+}
+
+// countNode applies the bound.
+func (p *parser) countNode(attrs int) {
+	if p.nodes += 1 + attrs; p.nodes > maxNodes {
+		panic("html: document exceeds 200000 nodes")
+	}
 }
 
 func (p *parser) top() *Node {
@@ -224,6 +251,7 @@ loop:
 // addChild adds a child node n to the top element, and pushes n onto the stack
 // of open elements if it is an element node.
 func (p *parser) addChild(n *Node) {
+	p.countNode(len(n.Attr))
 	if p.shouldFosterParent() {
 		p.fosterParent(n)
 	} else {
@@ -308,6 +336,7 @@ func (p *parser) addText(text string) {
 	if text == "" {
 		return
 	}
+	p.countNode(0)
 
 	if p.shouldFosterParent() {
 		p.fosterParent(&Node{
@@ -430,6 +459,7 @@ func (p *parser) reconstructActiveFormattingElements() {
 	}
 	for {
 		i++
+		p.countCopy(p.afe[i])
 		clone := p.afe[i].clone()
 		p.addChild(clone)
 		p.afe[i] = clone
@@ -1365,6 +1395,8 @@ func (p *parser) inBodyEndTagFormatting(tagAtom a.Atom, tagName string) {
 				continue
 			}
 			// Step 14.7.
+			p.countNode(len(node.Attr))
+			p.countCopy(node)
 			clone := node.clone()
 			p.afe[p.afe.index(node)] = clone
 			p.oe[p.oe.index(node)] = clone
@@ -1396,6 +1428,8 @@ func (p *parser) inBodyEndTagFormatting(tagAtom a.Atom, tagName string) {
 
 		// Steps 16-18. Reparent nodes from the furthest block's children
 		// to a clone of the formatting element.
+		p.countNode(len(formattingElement.Attr))
+		p.countCopy(formattingElement)
 		clone := formattingElement.clone()
 		reparentChildren(clone, furthestBlock)
 		furthestBlock.AppendChild(clone)

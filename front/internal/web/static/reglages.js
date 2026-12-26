@@ -82,8 +82,9 @@
   var refusal = form.querySelector('[data-sig-erreur]');
   // The bound is said before an image is chosen, and an image above it is refused here, before it
   // is sent; the server refuses it too (413).
-  var maxImage = Number(picker.getAttribute('data-max')) || 262144;
-  form.querySelector('[data-sig-aide]').hidden = false;
+  var maxImage = picker ? Number(picker.getAttribute('data-max')) || 262144 : 0;
+  var aide = form.querySelector('[data-sig-aide]');
+  if (aide) aide.hidden = false;
   // A size as the server says it (weightSaid): Ko rounded up below a megabyte, Mo with one decimal.
   function weight(n) {
     return n < 1048576 ? Tf('%d KB', Math.ceil(n / 1024)) : Tf('%s MB', new Intl.NumberFormat(document.documentElement.lang || undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n / 1048576));
@@ -148,20 +149,27 @@
   function imageFiles(list) {
     return Array.prototype.filter.call(list || [], function (f) { return /^image\//.test(f.type); });
   }
-  picker.addEventListener('change', function () {
+  if (picker) picker.addEventListener('change', function () {
     Array.prototype.forEach.call(picker.files, insertImage);
     picker.value = '';
   });
+  // Without an image tool (the signature of an identity of the core), a pasted or dropped image is refused, not taken.
+  function noImage(e, files) {
+    if (picker || !files.length) return false;
+    e.preventDefault();
+    refuse(T('A signature of this server takes no image: only text, links and formatting.'));
+    return true;
+  }
   editor.addEventListener('paste', function (e) {
     var files = imageFiles(e.clipboardData && e.clipboardData.files);
-    if (!files.length) return;
+    if (noImage(e, files) || !files.length) return;
     e.preventDefault();
     keepCaret();
     files.forEach(insertImage);
   });
   editor.addEventListener('drop', function (e) {
     var files = imageFiles(e.dataTransfer && e.dataTransfer.files);
-    if (!files.length) return;
+    if (noImage(e, files) || !files.length) return;
     e.preventDefault();
     files.forEach(insertImage);
   });

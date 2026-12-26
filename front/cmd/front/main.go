@@ -280,14 +280,15 @@ func main() {
 		}
 		srv.UseGateway(*gatewaySocket)
 	}
-	// systemd may pass a second socket, fluid-ng-front-sante.socket, for the administration console:
-	// it gets the health routes only (HealthHandler).
-	ln, health, err := sdsocket.ListenWith(*listening, "sante")
+	// systemd may pass a second socket, fluid-ng-front-health.socket, for the administration console:
+	// it gets the health routes only (HealthHandler). Its descriptor is named health, or sante as it was:
+	// both are served when both are passed, in the update between the unit of before and the one of now.
+	ln, healths, err := sdsocket.ListenSockets(*listening, "health", "sante")
 	if err != nil {
 		log.Error("-listen", "err", err)
 		os.Exit(1)
 	}
-	if health != nil {
+	for _, health := range healths {
 		hs := &http.Server{Handler: srv.HealthHandler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 			WriteTimeout: 20 * time.Second, IdleTimeout: 30 * time.Second}
 		go func() {

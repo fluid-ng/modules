@@ -12,7 +12,7 @@ import (
 // The tree this package reads may not be the one a client draws. Where it may not, which text
 // shows is not known, and the model reads the whole text undecided (readHTML):
 //
-//   - a tree flattened to be read at all (web.BodyOf): a client keeps the tags this package cut,
+//   - a tree flattened to be read at all (lecture.BodyOf): a client keeps the tags this package cut,
 //     a display:none among them;
 //   - a template that declares a shadow root: the parser of a browser that reads a whole document
 //     (Chrome 111, Safari 16.4, Firefox 123 and later) attaches it to the template's parent, whose

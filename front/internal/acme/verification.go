@@ -71,10 +71,10 @@ const (
 // Served is what one port serves, or why it could not be read.
 type Served struct {
 	Port        int    `json:"port"`
-	Fingerprint string `json:"empreinte,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty" former:"empreinte"`
 	// NotAfter is the end of the certificate served.
-	NotAfter time.Time `json:"fin,omitzero"`
-	Error    string    `json:"erreur,omitempty"`
+	NotAfter time.Time `json:"not_after,omitzero" former:"fin"`
+	Error    string    `json:"error,omitempty" former:"erreur"`
 }
 
 // Answered: the port gave a certificate.
@@ -86,7 +86,7 @@ type Checked struct {
 	// OK: the port serves the certificate wanted.
 	OK bool `json:"ok"`
 	// Skipped: the port gave no certificate before the gesture, and is not counted.
-	Skipped bool `json:"ecarte,omitempty"`
+	Skipped bool `json:"skipped,omitempty" former:"ecarte"`
 }
 
 // Prober reads what the ports of this machine serve.

@@ -4,14 +4,14 @@
 # writes in a unit supplement (IPAddressAllow); a connection refused by this firewall is
 # reported in the log. Its settings come from fluid-ng-front.conf, which install writes from
 # options.conf, verified: no unverified value reaches the service.
-# If it is active, it also receives fluid-ng-front-sante.socket, for the administration console, where it
+# If it is active, it also receives fluid-ng-front-health.socket, for the administration console, where it
 # serves only its health. Neither enabled nor started by the package: see fluid-ng-front-config.
 # The connected applications go through the socket that fluid-ng-gateway opens to the webmail
 # (-gateway), when install found it.
 [Unit]
 Description=fluid-ng-front: webmail for Zimbra
 Requires=fluid-ng-front.socket
-After=fluid-ng-front.socket fluid-ng-front-sante.socket network-online.target
+After=fluid-ng-front.socket fluid-ng-front-health.socket network-online.target
 Wants=network-online.target
 ConditionPathExists=/etc/fluid-ng-front/fluid-ng-front.conf
 

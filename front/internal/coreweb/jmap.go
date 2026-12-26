@@ -55,6 +55,9 @@ type jmapSession struct {
 	foldersAt time.Time
 	// zone is the account's time zone, read once for the session (Timezone).
 	zone *time.Location
+	// trusted is the trusted list of the core, read at trustedAt (reglages.go).
+	trusted   []string
+	trustedAt time.Time
 }
 
 type jmapAccount struct {

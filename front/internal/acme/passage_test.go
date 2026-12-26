@@ -305,6 +305,23 @@ func TestPassageRotated(t *testing.T) {
 	}
 }
 
+// A state still in version 1 meets lines written by the agent before the words went English: its trial
+// environment is read as the staging one, and the record is made.
+func TestPassageReadsALineWrittenBefore(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	cert, fp := rsaCert(t, 3, now.AddDate(0, 0, -10), now.AddDate(0, 0, 80), "example.com")
+	pa := newPassageAgent(t, cert)
+	pa.setClock(now)
+	pa.rotated(t, "20261101", `{"t":"2026-11-01T10:00:00.000Z","id":"x","prec":"","commande":"c-ancienne",`+
+		`"action":"certificat.acme.obtenir","etape":"deploiement","environnement":"essai","certificat":"`+fp+
+		`","resultat":"ok"}`)
+	pa.wake(context.Background())
+	r := pa.loaded(t).Renewal
+	if r == nil || r.Env != EnvStaging {
+		t.Fatalf("record %+v", r)
+	}
+}
+
 // Without a line of its deployment, the certificate 443 serves is not the agent's: the state goes
 // to version 2 without a record, and the line says that nothing is renewed. So too for a key that
 // is not RSA.
@@ -436,7 +453,7 @@ func TestPassageKeepsVersion(t *testing.T) {
 	cert, fp := rsaCert(t, 7, time.Now().AddDate(0, 0, -10), time.Now().AddDate(0, 0, 80), "example.com")
 	pa := newPassageAgent(t, cert)
 	pa.deployed(t, fp, "c-commande")
-	if w := pa.do("PUT", "/fenetre", "jeton-essai", `{"heure":2,"duree":2}`); w.Code != http.StatusOK {
+	if w := pa.do("PUT", "/window", "jeton-essai", `{"heure":2,"duree":2}`); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	if st := pa.loaded(t); st.Version != oldStateVersion || st.Window != (Window{Hour: 2, Hours: 2}) {

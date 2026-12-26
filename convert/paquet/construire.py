@@ -20,7 +20,7 @@ unverified bytes. Fill in source.json, then run again.
 
 File date: source_date_epoch of source.json (the %ct of the pinned commit; SOURCE_DATE_EPOCH, if set,
 must equal it); LANCER variable: it replaces the container command
-(default: Apple container, amd64 under Rosetta, no network).
+(default: podman on the forge, no network; never the workstation, rule of 07-12).
 """
 import hashlib
 import io
@@ -50,7 +50,7 @@ JAR = f"usr/lib/fluid-ng-convert/{EXT['jar']}"
 COPYRIGHT = "usr/share/doc/fluid-ng-convert/copyright"
 PREFIXES_ADMIS = ("usr/lib/fluid-ng-convert/", "usr/sbin/fluid-ng-convert-config",
                   "usr/share/doc/fluid-ng-convert/", "usr/lib/systemd/system/")
-LANCEUR_DEFAUT = "container run --rm --arch amd64 --rosetta --network none --memory 2g"
+LANCEUR_DEFAUT = "podman run --rm --network none --memory 2g"
 
 # No network (docs/fabrication.md): the binary imports only the standard library, so there is no
 # external module to fetch. GOPROXY=off -mod=readonly: the build is offline and
@@ -284,6 +284,7 @@ def main():
     if len(sys.argv) != 4:
         raise SystemExit(__doc__)
     arbre, jars_source, sortie = (Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())
+    deb.garder_place(sortie)
     sortie.mkdir(parents=True, exist_ok=True)
     controler_arbre(arbre)
     version = f"{SOURCE['version']}-{SOURCE['revision']}"

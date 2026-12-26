@@ -321,7 +321,10 @@ type Folder struct {
 
 	Short string // personal folders: the name alone, without the displayed path
 	Path  string // path as the server knows it, for a sorting rule
-	Trash bool   // personal folder stored in the trash
+	// RulePath is the name a sorting rule files into when the rules are a Sieve script (the core's): the folder's name under its parents, the
+	// inbox INBOX. Empty for a folder a rule does not file into: the trash and the junk folder, and what is under them.
+	RulePath string
+	Trash    bool // personal folder stored in the trash
 
 	Share  bool   // comes from another account
 	Link   bool   // root of a share: what the account added to its list
@@ -1293,6 +1296,12 @@ type Store interface {
 	Original(ctx context.Context, msg string) (*AttachmentBlob, error)
 }
 
+// PlainAbsence is what a source whose automatic reply is a message and its dates says of itself (the core's VacationResponse): no
+// other message for the outside, no appointment in the calendar, no reminder to keep. The pages offer only what it has.
+type PlainAbsence interface {
+	PlainAbsence() bool
+}
+
 // Absence is the automatic reply. Null dates: no limit.
 type Absence struct {
 	Active   bool
@@ -1312,6 +1321,9 @@ type Absence struct {
 	// Offered: the class of service offers the automatic reply (zimbraFeatureOutOfOfficeReplyEnabled);
 	// false when it says no, or cannot be read.
 	Offered bool
+	// HTML: the formatted body the source has, when it has one besides the text (the core's htmlBody, written by another client). Saving
+	// writes the text alone.
+	HTML string
 	// Remind: the reminder at login (zimbraPrefOutOfOfficeStatusAlertOnLogin), on unless set to FALSE.
 	Remind bool
 }
@@ -1359,16 +1371,4 @@ func (a Absence) Ends() time.Time {
 // BlocksCalendar: the absence has its appointment, which needs both dates.
 func (a Absence) BlocksCalendar() bool {
 	return a.Active && a.Calendar && !a.From.IsZero() && !a.To.IsZero()
-}
-
-// IsTrusted says whether an address appears in a trusted list, directly or through its domain.
-func IsTrusted(list []string, email string) bool {
-	_, domain, _ := strings.Cut(email, "@")
-	for _, e := range list {
-		e = strings.TrimPrefix(e, "@")
-		if strings.EqualFold(e, email) || (domain != "" && strings.EqualFold(e, domain)) {
-			return true
-		}
-	}
-	return false
 }

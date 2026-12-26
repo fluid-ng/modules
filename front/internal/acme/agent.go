@@ -18,6 +18,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/fluid-ng/modules/front/internal/dialect"
 )
 
 const (
@@ -32,14 +34,14 @@ const (
 // The reasons of a refusal, in its "raison".
 const (
 	ReasonSession = "session" // no token, or Zimbra refuses it: sign in again
-	ReasonRight   = "droit"   // a right is missing, named in "droit"
+	ReasonRight   = "right"   // a right is missing, named in "droit"
 	ReasonZimbra  = "zimbra"  // the rights could not be checked
-	ReasonRequest = "requete" // not a request the agent takes
-	ReasonBusy    = "occupe"  // another action is under way
-	ReasonState   = "etat"    // the agent's state could not be read or written
+	ReasonRequest = "request" // not a request the agent takes
+	ReasonBusy    = "busy"    // another action is under way
+	ReasonState   = "state"   // the agent's state could not be read or written
 	ReasonJournal = "journal" // the journal no longer writes: the agent stops
-	ReasonRead    = "lecture" // the journal could not be read: its events are not shown
-	ReasonStop    = "arret"   // the agent stops: the step under way is cut, and nothing follows
+	ReasonRead    = "read"    // the journal could not be read: its events are not shown
+	ReasonStop    = "stop"    // the agent stops: the step under way is cut, and nothing follows
 )
 
 // The actions, steps and results of the agent's lines.
@@ -50,12 +52,12 @@ const (
 	ActionWindow  = "certificate.window"
 	ActionAccount = "certificate.acme.account"
 
-	StepAsked = "demande"
-	StepDone  = "fin"
+	StepAsked = "request"
+	StepDone  = "end"
 
 	ResultOK      = "ok"
-	ResultRefused = "refuse"
-	ResultError   = "erreur"
+	ResultRefused = "refused"
+	ResultError   = "error"
 )
 
 // errStopped: a line could not be written earlier, and the agent is stopping.
@@ -168,22 +170,38 @@ func (a *Agent) fail(err error) {
 // Handler serves console.sock. A method other than the route's is refused (405) before anything.
 func (a *Agent) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET "+HealthPath, a.health)
-	mux.HandleFunc("GET /etat", a.readState)
-	mux.HandleFunc("PUT /fenetre", a.setWindow)
-	mux.HandleFunc("PUT /mode", a.setMode)
-	mux.HandleFunc("GET /compte", a.readAccount)
-	mux.HandleFunc("POST /compte", a.register)
-	mux.HandleFunc("GET /evenements", a.readEvents)
-	mux.HandleFunc("GET /certificats", a.readCertificates)
-	mux.HandleFunc("POST /controles", a.controls)
-	mux.HandleFunc("POST /obtenir", a.obtain)
-	mux.HandleFunc("POST /essai", a.try)
-	mux.HandleFunc("POST /renouveler", a.renew)
-	mux.HandleFunc("POST /redemarrer", a.restartNow)
-	mux.HandleFunc("POST /recharger", a.reload)
-	mux.HandleFunc("POST /autosigne", a.selfSigned)
-	mux.HandleFunc("POST /retirer", a.withdraw)
+	// Each route has its name and the one it had before: a console that was not restarted since the update
+	// still calls the former ones.
+	for _, rt := range []struct {
+		method, path, former string
+		h                    http.HandlerFunc
+	}{
+		{"GET", HealthPath, "/sante", a.health},
+		{"GET", "/state", "/etat", a.readState},
+		{"PUT", "/window", "/fenetre", a.setWindow},
+		{"PUT", "/mode", "", a.setMode},
+		{"GET", "/account", "/compte", a.readAccount},
+		{"POST", "/account", "/compte", a.register},
+		{"GET", "/events", "/evenements", a.readEvents},
+		{"GET", "/certificates", "/certificats", a.readCertificates},
+		{"POST", "/checks", "/controles", a.controls},
+		{"POST", "/obtain", "/obtenir", a.obtain},
+		{"POST", "/try", "/essai", a.try},
+		{"POST", "/renew", "/renouveler", a.renew},
+		{"POST", "/restart", "/redemarrer", a.restartNow},
+		{"POST", "/reload", "/recharger", a.reload},
+		{"POST", "/self-signed", "/autosigne", a.selfSigned},
+		{"POST", "/withdraw", "/retirer", a.withdraw},
+	} {
+		mux.HandleFunc(rt.method+" "+rt.path, rt.h)
+		if rt.former != "" {
+			// A former route answers in the former names and words, as the console that calls it reads them.
+			h := rt.h
+			mux.HandleFunc(rt.method+" "+rt.former, func(w http.ResponseWriter, r *http.Request) {
+				h(formerWriter{w}, r)
+			})
+		}
+	}
 	return mux
 }
 
@@ -259,17 +277,17 @@ func (a *Agent) readState(w http.ResponseWriter, r *http.Request) {
 }
 
 type stateAnswer struct {
-	Window    Window     `json:"fenetre"`
-	Restart   *Restart   `json:"redemarrage,omitempty"`
-	Renewal   *Renewal   `json:"renouvellement,omitempty"`
+	Window    Window     `json:"window" former:"fenetre"`
+	Restart   *Restart   `json:"restart,omitempty" former:"redemarrage"`
+	Renewal   *Renewal   `json:"renewal,omitempty" former:"renouvellement"`
 	Operation *Operation `json:"operation,omitempty"`
 }
 
 // eventsAnswer is the answer of GET /evenements.
 type eventsAnswer struct {
-	Events []Event `json:"evenements"`
+	Events []Event `json:"events" former:"evenements"`
 	// Unread: the lines read that are not lines of the journal; they are not given.
-	Unread int `json:"illisibles"`
+	Unread int `json:"unreadable" former:"illisibles"`
 }
 
 // readEvents: GET /evenements, the last lines of the journal, the latest first, for the page
@@ -346,33 +364,41 @@ func windowText(w Window) string {
 // readRequest reads one JSON object of known fields, of at most maxRequest bytes.
 func readRequest(w http.ResponseWriter, r *http.Request, v any) error {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequest))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
+	var raw json.RawMessage
+	if err := dec.Decode(&raw); err != nil {
 		return fmt.Errorf("unreadable request: %w", err)
 	}
 	if dec.Decode(&struct{}{}) != io.EOF {
 		return errors.New("unreadable request: a single object expected")
+	}
+	// A console that was not restarted since the update still speaks the former names.
+	if err := dialect.Unmarshal(raw, v, dialect.Both, true); err != nil {
+		return fmt.Errorf("unreadable request: %w", err)
 	}
 	return nil
 }
 
 // refusal is the body of a refusal.
 type refusal struct {
-	Reason  string `json:"raison"`
-	Right   string `json:"droit,omitempty"`
+	Reason  string `json:"reason" former:"raison" vocab:"reason"`
+	Right   string `json:"right,omitempty" former:"droit"`
 	Message string `json:"message"`
 	// Terms: the terms of the moment, when those accepted are no longer them (ReasonTerms).
-	Terms string `json:"conditions,omitempty"`
+	Terms string `json:"terms,omitempty" former:"conditions"`
 }
 
 func refuse(w http.ResponseWriter, code int, reason, right string, err error) {
 	writeJSON(w, code, refusal{Reason: reason, Right: right, Message: err.Error()})
 }
 
+// formerWriter is the answer to a former route: writeJSON gives it the former names.
+type formerWriter struct{ http.ResponseWriter }
+
 func writeJSON(w http.ResponseWriter, code int, v any) {
-	b, err := json.Marshal(v)
+	_, former := w.(formerWriter)
+	b, err := dialect.Marshal(v, former)
 	if err != nil {
-		code, b = http.StatusInternalServerError, []byte(`{"raison":"etat","message":"response impossible"}`)
+		code, b = http.StatusInternalServerError, []byte(`{"reason":"state","message":"response impossible"}`)
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(code)

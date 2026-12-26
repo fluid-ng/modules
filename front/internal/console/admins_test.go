@@ -108,6 +108,13 @@ func TestDelegatedAdminSeesWhatTheServerShows(t *testing.T) {
 	if res, _ := h.get("/ngadmin/roles/support@exemple.test"); res.StatusCode != http.StatusForbidden {
 		t.Errorf("rôle vu par un délégué : %d", res.StatusCode)
 	}
+	// An account outside its domains answers as an account that is not there: same status, same page.
+	res404, body404 := h.get("/ngadmin/administrateurs/n-existe-pas@exemple.test")
+	res403, body403 := h.get("/ngadmin/administrateurs/camille.bernard@exemple.test")
+	if res403.StatusCode != http.StatusNotFound || res404.StatusCode != http.StatusNotFound ||
+		strings.ReplaceAll(body403, "camille.bernard", "x") != strings.ReplaceAll(body404, "n-existe-pas", "x") {
+		t.Errorf("fiche d'administrateur hors de ses domaines : %d, absente : %d", res403.StatusCode, res404.StatusCode)
+	}
 }
 
 // The dedicated test of naming: after five minutes, nothing is written before the password and the

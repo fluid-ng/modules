@@ -52,7 +52,7 @@ func newOrderAgent(t *testing.T) *orderAgent {
 	ta, prod, staging := accountAgent(t, m)
 	ta.Challenges = NewChallenges()
 	oa := &orderAgent{testAgent: ta, ca: staging, prod: prod}
-	if w := ta.do("POST", "/compte", "jeton", registerBody(EnvStaging, acmetest.TermsURL, "")); w.Code != http.StatusOK {
+	if w := ta.do("POST", "/account", "jeton", registerBody(EnvStaging, acmetest.TermsURL, "")); w.Code != http.StatusOK {
 		t.Fatalf("compte : %d %s", w.Code, w.Body)
 	}
 	staging.SetValidator(oa.validate)
@@ -257,7 +257,7 @@ func TestIssueNoAccount(t *testing.T) {
 	ta.Challenges = NewChallenges()
 	csr, _ := csrFor(t, orderNames...)
 	_, err := ta.issue(context.Background(), orderRequest(), obtain, EnvStaging, orderNames, csr)
-	if reasonOf(err) != "409 compte" || !strings.Contains(err.Error(), "the terms must be accepted") {
+	if reasonOf(err) != "409 account" || !strings.Contains(err.Error(), "the terms must be accepted") {
 		t.Fatalf("%s : %v", reasonOf(err), err)
 	}
 	if staging.Requests("/dir")+staging.Requests("/new-order") != 0 {
@@ -273,7 +273,7 @@ func TestIssueNoAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = oa.issue(t, orderNames, csr)
-	if reasonOf(err) != "500 etat" || !strings.Contains(err.Error(), "its key cannot be read") {
+	if reasonOf(err) != "500 state" || !strings.Contains(err.Error(), "its key cannot be read") {
 		t.Fatalf("%s : %v", reasonOf(err), err)
 	}
 	if _, err := os.Stat(filepath.Join(oa.state, keyFile(EnvStaging))); !errors.Is(err, os.ErrNotExist) {
@@ -284,7 +284,7 @@ func TestIssueNoAccount(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(oa.state, stateFile), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = oa.issue(t, orderNames, csr); reasonOf(err) != "500 etat" {
+	if _, err = oa.issue(t, orderNames, csr); reasonOf(err) != "500 state" {
 		t.Errorf("%s : %v", reasonOf(err), err)
 	}
 	if oa.ca.Requests("/new-order") != 0 || len(oa.orderLines(t)) != 0 {
@@ -332,7 +332,7 @@ func TestIssueBadCSR(t *testing.T) {
 	for _, csr := range []string{"", "pas une CSR", other, extra, same + same, csrPEM(withIP), csrPEM(signed),
 		strings.Replace(same, "CERTIFICATE REQUEST", "CERTIFICATE", 2)} {
 		_, err := oa.issue(t, orderNames, csr)
-		if reasonOf(err) != "502 gestes" {
+		if reasonOf(err) != "502 actions" {
 			t.Errorf("%.40q : %s %v", csr, reasonOf(err), err)
 		}
 	}
@@ -503,7 +503,7 @@ func TestIssueCertificateRefused(t *testing.T) {
 		oa.ca.SetLeaf(c.leaf)
 		csr, _ := csrFor(t, orderNames...)
 		_, err := oa.issue(t, orderNames, csr)
-		if reasonOf(err) != "502 chaine" || !strings.Contains(err.Error(), c.want) {
+		if reasonOf(err) != "502 chain" || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %s %v", c.name, reasonOf(err), err)
 			continue
 		}
@@ -518,7 +518,7 @@ func TestIssueCertificateRefused(t *testing.T) {
 	oa.CA.SystemStore = pemFile(t, "vide.pem", nil)
 	csr, _ := csrFor(t, orderNames...)
 	_, err := oa.issue(t, orderNames, csr)
-	if reasonOf(err) != "502 chaine" || !strings.Contains(err.Error(), "No known root") {
+	if reasonOf(err) != "502 chain" || !strings.Contains(err.Error(), "No known root") {
 		t.Fatalf("%s %v", reasonOf(err), err)
 	}
 	lines := oa.orderLines(t)
@@ -527,7 +527,7 @@ func TestIssueCertificateRefused(t *testing.T) {
 	}
 	// The system's store does not read: an error of the state.
 	oa.CA.SystemStore = filepath.Join(t.TempDir(), "absent.pem")
-	if _, err := oa.issue(t, orderNames, csr); reasonOf(err) != "500 etat" || !strings.Contains(err.Error(), "authorities store") {
+	if _, err := oa.issue(t, orderNames, csr); reasonOf(err) != "500 state" || !strings.Contains(err.Error(), "authorities store") {
 		t.Errorf("%s %v", reasonOf(err), err)
 	}
 }
@@ -547,7 +547,7 @@ func TestIssueRoots(t *testing.T) {
 		t.Errorf("chaîne de %d certificats", len(got.Chain))
 	}
 	oa.CA.Dirs.RootsFile = filepath.Join(t.TempDir(), "absent.pem")
-	if _, err := oa.issue(t, orderNames, csr); reasonOf(err) != "500 etat" || !strings.Contains(err.Error(), "extra roots") {
+	if _, err := oa.issue(t, orderNames, csr); reasonOf(err) != "500 state" || !strings.Contains(err.Error(), "extra roots") {
 		t.Errorf("%s %v", reasonOf(err), err)
 	}
 }
@@ -649,7 +649,7 @@ func TestIssueChallengesFull(t *testing.T) {
 	}
 	csr, _ := csrFor(t, orderNames...)
 	_, err := oa.issue(t, orderNames, csr)
-	if reasonOf(err) != "503 defis" || !strings.Contains(err.Error(), "the challenge of autodiscover.example.org cannot be served") {
+	if reasonOf(err) != "503 challenges" || !strings.Contains(err.Error(), "the challenge of autodiscover.example.org cannot be served") {
 		t.Fatalf("%s %v", reasonOf(err), err)
 	}
 	if len(oa.tokens) != 1 || oa.left() != maxChallenges-1 {

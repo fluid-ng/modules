@@ -267,7 +267,7 @@ func TestCommercialOnOwnServerOnly(t *testing.T) {
 		t.Errorf("lien : %s", body)
 	}
 	if res, body := h.get("/ngadmin/certificats/" + archiveServer + "/commercial"); res.StatusCode != http.StatusConflict ||
-		!strings.Contains(body, "que sur le serveur auquel elle parle") {
+		!strings.Contains(body, "ne déploie un certificat que sur "+mainServer+" : Zimbra") {
 		t.Errorf("autre serveur : %d", res.StatusCode)
 	}
 	if res, _ := h.get("/ngadmin/certificats/" + mainServer + "/commercial"); res.StatusCode != http.StatusOK {

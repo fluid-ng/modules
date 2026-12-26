@@ -2,6 +2,136 @@
 
 Les modules et leurs limites sont décrits dans le [README](README.md).
 
+## Console : « Obtenir un certificat » de bout en bout, avec un seul mot de passe
+
+La carte « Obtenir un certificat » s'efface pendant qu'une commande tourne et quand elle a réussi, et le récapitulatif dit en français pourquoi un jeu commercial ne serait pas gardé.
+
+Sur une installation neuve, la page Let's Encrypt de la console ne disait pas comment obtenir un certificat : le bouton principal était « Contrôler », « Obtenir » n'apparaissait qu'au récapitulatif, et il fallait d'abord un compte, caché derrière un bouton secondaire. Tant que le certificat présenté aux navigateurs est auto-signé, la page ouvre maintenant sur une carte « Obtenir un certificat » qui dit ce qui va se passer, et la page des domaines, par laquelle la console s'ouvre, le signale d'une ligne discrète avec le lien.
+
+Le parcours enchaîne les gestes qui existaient : les conditions de Let's Encrypt à accepter si le compte manque, les contrôles, le récapitulatif, la commande. Le mot de passe est demandé une seule fois, au clic de « Continuer », avec un résumé de ce qui va être fait ; le compte, les contrôles puis la commande passent dans la fenêtre de confirmation de 5 minutes, qui ne change pas. Si l'administrateur reste plus longtemps sur le récapitulatif, la commande redemande le mot de passe, et le récapitulatif le dit. Les droits, les règles des noms et le journal d'audit ne changent pas : le compte, les contrôles et la commande écrivent chacun leurs lignes d'intention et de résultat, et l'agent n'a pas bougé.
+
+L'environnement d'essai, la taille de clé, les autres noms et la fenêtre de redémarrage passent dans un repli « Options », sur le premier écran et sur la page. L'adresse de contact du compte est vide par défaut : la console ne propose plus `cert@` suivi du domaine par défaut, qui pouvait ne pas exister ; l'agent et Let's Encrypt acceptent un compte sans contact.
+
+À la fin d'une commande, la page dit ce que les contrôles de l'agent ont vu : les ports qui présentent le nouveau certificat, et ceux qui ne le présentent pas, avec l'erreur ; elle ne l'affirme pas sans port vérifié. Elle dit aussi ce qui ne l'aura qu'au redémarrage (LDAP et mailboxd), et donne les boutons « Redémarrer maintenant » et « Recharger le proxy et le MTA », qui sont les gestes existants. Quand le certificat est en place mais qu'un port présente encore l'ancien, la carte le dit en titre, liste les ports et met « Recharger » en bouton principal. Il en va de même quand le rechargement du proxy ou du MTA échoue après le déploiement : la carte le dit, sans mettre un port en cause.
+
+Les pages n'attendent plus `zmcertmgr`, qui met une vingtaine de secondes à répondre sur une vraie machine : la liste des certificats, la page Let's Encrypt, la ligne « auto-signé » de la page des domaines et le certificat remplacé avant un déploiement s'affichent au plus tard après 700 ms, avec « Lecture des certificats… », et la carte arrive ensuite. Les boutons lents répondent au clic, et pendant « Continuer » et « Contrôler » les étapes que l'agent écrit à son journal s'affichent au fil de l'eau. L'opération en cours, sa réussite ou son échec sont en haut de la page Let's Encrypt, avec ce qu'est devenu le certificat en service.
+
+Le récapitulatif dit que le port 80 doit être ouvert depuis Internet, ce que la sonde, partie du serveur, ne voit pas. Un échec de Let's Encrypt se dit dans la langue de l'administrateur, avec le texte d'origine sous « détails » ; les codes de l'agent sont écrits en mots, et les colonnes de son journal ne coupent plus un mot, une date ou une adresse. Le texte détaillé de l'agent reste en anglais : la console ne le traduit pas et l'agent n'a pas changé.
+
+## Console : changer son propre mot de passe ne passe plus pour une erreur
+
+Un administrateur qui changeait son propre mot de passe y parvenait, mais se retrouvait sur la page de connexion sans un mot, et le journal d'audit notait « erreur ». Zimbra met fin à tous les jetons du compte avec le changement : la console demandait ensuite, avec un jeton mort, de poser « devra le changer à sa prochaine connexion » (case cochée d'office). La fiche de son propre compte n'a plus cette case, le journal dit « réussi », et la page de connexion dit que le mot de passe a changé et qu'il faut se reconnecter. Rien ne change pour le mot de passe d'un autre compte. La démonstration met maintenant fin aux jetons d'un compte dont le mot de passe change, comme Zimbra. *À la main* : changer son propre mot de passe dans la console d'une machine Zimbra, puis lire le journal.
+
+## Console : un point d'état sur chaque serveur
+
+L'étiquette « la console lui parle » disparaît de la liste des serveurs et de leur fiche : elle ne disait pas si le serveur allait bien. À sa place, un point et son libellé disent l'état de ses services, tel que Zimbra les relève : vert, « tout tourne » ; rouge, « 1 arrêté », avec le nom du service au survol et en clair sur la fiche ; orange, « état inconnu », quand le relevé manque ou a plus de 10 minutes.
+
+Les phrases d'aide qui parlaient du « serveur auquel la console parle » (sessions, files d'attente, certificats) ne s'affichent plus quand il n'y a qu'un serveur, et nomment le serveur quand il y en a plusieurs.
+
+## Console et passerelle MCP : le jeton de l'administrateur ne passe plus par la passerelle
+
+Jusqu'ici, la console envoyait à la passerelle MCP le jeton Zimbra de l'administrateur, que la passerelle utilisait pour lire les droits et les comptes : une passerelle compromise pendant une requête tenait un jeton valable pour tout ce que l'administrateur peut faire. Désormais la console juge elle-même les droits de l'administrateur, global ou délégué, avec son jeton qui ne la quitte pas, puis donne à la passerelle un **ordre signé** : un geste, pour un corps de requête précis, valable 30 secondes, une seule fois. La passerelle ne garde que la clé publique, lue dans un répertoire que la console seule peut écrire ; elle ne peut pas fabriquer d'ordre, n'a plus aucun accès au port d'administration de Zimbra, et refuse toute requête qui porte encore un jeton. La console fait une paire de clés neuve à chaque démarrage, dont la clé privée ne quitte pas sa mémoire.
+
+Chaque geste laisse trois lignes au journal de la console (l'intention, l'ordre, le résultat) et des lignes à celui de la passerelle qui portent le même identifiant d'ordre : les deux journaux se recoupent. Un journal qui ne peut pas s'écrire arrête le geste.
+
+**La fermeture d'un domaine ne se refuse jamais.** Le premier ordre ferme le domaine tout de suite, sans rien lire ; la console lit ensuite les comptes renommés dans le domaine et les reprend par des ordres de suite, par lots. Ce qu'elle n'a pas pu lire (compte illisible, délai dépassé, ordre de suite en échec) est annoncé par son nombre, jamais par une liste, et fermer de nouveau le domaine reprend le reste. Un délégué suit le même chemin et ne lit que le nombre.
+
+À la montée, la console et la passerelle vont ensemble : le paquet de la passerelle écrit `order_keys` (le répertoire de la clé de la console) et `order_keys_owner` dans sa configuration, la console reçoit son répertoire d'exécution et l'option `-gateway-keys`. `admin_soap`, que la passerelle utilisait pour joindre le port d'administration, reste accepté dans une configuration d'avant et n'est plus lu. Une configuration d'avant sans `order_keys` démarre : la prise répond « 503, pas de clé » jusqu'à ce que le paquet la donne. *Essai réel* : une machine Zimbra 10.1.21 au certificat à deux noms, la 157 posée d'abord, puis les binaires de cette version : le scénario complet (global : ouvrir un domaine, changer sa politique, fermer et rouvrir un compte, fermer le domaine ; délégué : liste, droits, domaine hors de sa portée) rend la même chose qu'avant, après le redémarrage de la console seule, de la passerelle seule, puis de la machine ; un domaine de 2 507 comptes ne ralentit pas la page du délégué. *À la main* : la fermeture d'un domaine avec un compte renommé dans un autre domaine, par un administrateur global puis par un délégué.
+
+## Console : un refus qui dit sa vraie raison quand l'attribut système d'un compte est illisible
+
+Quand la console n'exige pas le second facteur, un administrateur entre avec son mot de passe, à condition que la console puisse lire l'attribut `zimbraIsSystemAccount` de son propre compte (elle écarte ainsi les comptes techniques). Un administrateur qui n'a pas ce droit, un délégué sans droit par exemple, était refusé avec « La console exige la double authentification… », ce qui n'est pas vrai. Le refus reste, mais il dit désormais que la console ne peut pas lire cet attribut et qu'il faut demander à un administrateur global de lui en donner le droit. Même texte à la confirmation d'une action sensible ; un compte technique reconnu garde le texte des comptes techniques.
+
+## Console, passerelle et agent des certificats : joindre Zimbra avec un certificat à plusieurs noms
+
+Quand le certificat du port d'administration porte plusieurs noms (ou un joker), Jetty compare le nom reçu en SNI et l'en-tête Host, et répond 400 (« Host does not match SNI ») si Host est l'adresse 127.0.0.1. La console ne pouvait alors faire entrer personne, et la passerelle (courrier et authentification) et l'agent des certificats n'atteignaient plus le port. Le transport vers Zimbra pose maintenant Host = le nom donné, avec le port, par `-zimbra-name` (`server_name` pour la passerelle), le même que le SNI. Un certificat d'un seul nom n'était pas touché ; rien ne change pour lui.
+
+## Webmail : une liste d'adresses collée devient un destinataire par adresse
+
+Coller plusieurs adresses d'un coup dans À, Cc ou Cci en faisait un seul texte illisible, et l'envoi répondait « Ajoutez au moins un destinataire ». Le champ coupe maintenant sur la virgule, le point-virgule et le retour à la ligne, et lit « Nom <adresse> » avec son nom ; les listes copiées d'Outlook (« Dupont, Jean <j@example.org>; Martin, Paul <p@example.org> », virgules dans les noms) sont lues aussi. Ce qui n'est pas une adresse reste dans le champ, et il est dit quand d'autres adresses en sont sorties. *Essai réel* : sonde WebKit (liste collée, saisie, sortie du champ). *À la main* : coller une liste de votre carnet dans chacun des trois champs.
+
+## Console : le renouvellement recharge enfin le serveur de courrier
+
+Après un déploiement ou un renouvellement, l'agent des certificats recharge le proxy, puis le serveur de courrier. Le second rechargement passait par `sudo postfix reload`, que le sudoers du produit refuse à zimbra (il ne lui laisse que l'enveloppeur `zmpostfix`) : il échouait, l'agent le disait (« Reloading the MTA failed »), et le serveur de courrier gardait l'ancien certificat en STARTTLS jusqu'à son prochain redémarrage. L'agent lance maintenant `zmpostfix reload` quand l'enveloppeur est là, et `postfix reload` sinon, comme sur un Zimbra d'origine.
+
+## Webmail : comptes externes, ce que la case « deux sens » promet et la limite d'essais
+
+Sur un compte externe IMAP, la case « Synchroniser dans les deux sens » promettait aussi qu'un dossier créé dans le webmail serait créé sur le compte distant. Le webmail ne crée rien chez le compte distant, et l'essai n'y a pas vu le dossier créé : la case ne le promet plus. Elle, comme la ligne du compte une fois créé, ne promet plus que ce qui a été constaté : un message supprimé dans le webmail l'est aussi sur le compte distant, et un message déplacé vers un autre dossier de ce compte l'est là-bas.
+
+La page des réglages dit aussi la limite des essais : tester, « Relever maintenant » et enregistrer avec un mot de passe se connectent au serveur distant, dix fois par quart d'heure au plus, pour tous les comptes externes d'un compte de messagerie ensemble (la documentation ajoute cent par adresse réseau, partagées par tous les comptes derrière la même adresse). Au-delà, la page dit dans combien de temps réessayer. La limite n'a pas changé ; seule sa mention est nouvelle.
+
+**Sur le cœur**, rien : les comptes externes n'y sont pas offerts. Tout ce qui précède vaut sous Zimbra.
+
+## Agent des certificats : les noms internes en anglais
+
+Les gestes que l'agent demande à ses instances, les clés JSON de ses échanges avec la console et de son état enregistré, les mots qu'il écrit (raisons, étapes, résultats, modes, environnements), les routes de `console.sock`, les clés d'`acme.conf`, les sockets, leurs descripteurs et le binaire des gestes passent de leur nom français à leur nom anglais. L'ancien et le nouveau nom sont lus le temps de la mise à jour : la réponse d'un geste est dans la langue de la demande, la console et l'agent lisent les deux, l'agent sert les deux descripteurs du défi et de la santé, et cherche les sockets des gestes d'avant quand ceux d'aujourd'hui ne sont pas là. L'état enregistré passe à la version 3 à son premier enregistrement, et son fichier d'avant est gardé à côté (`etat.json.v1` ou `etat.json.v2`) ; l'agent d'avant refuse la version 3, et il n'y a pas de retour sans l'état d'avant. Le journal signé n'est pas réécrit, le magasin des gestes et le fichier de la clé d'un compte gardent leur nom. Les lignes d'audit portent maintenant les codes anglais (`acme.right`, `acme.account`…) : une règle de supervision posée sur un refus ou une erreur est à reprendre. Voir `docs/admin/noms-internes.md`.
+
+## Webmail sur le cœur : les réglages de lecture et d'écriture
+
+Sur le cœur, la page « Général » ne montre que les réglages que le cœur garde : le format des nouveaux messages (`Preferences`), lu avec le reste à la connexion, et la liste des expéditeurs de confiance. Les cartes que le cœur n'a pas (l'ordre des conversations, le regroupement, la citation, l'après-suppression, l'envoi, les images, le rappel de pièce jointe) ne sont plus montrées, et leur formulaire est refusé ; la carte des accusés de lecture dit que le webmail demande toujours. Un expéditeur de confiance dont le domaine a des accents est reconnu, que la liste le garde en étiquettes ASCII ou non, et la page le montre avec ses accents.
+
+**Sur un serveur Zimbra** (trois changements du lot), presque rien : la page « Général » montre toutes ses cartes, comme avant. Le premier change deux détails de la liste des expéditeurs de confiance : un expéditeur dont le domaine a des accents est reconnu, que la liste le garde avec ses accents ou en `xn--`, et la liste montre chaque domaine comme on le lit, en minuscules et avec ses accents ; l'ajout accepte une valeur sans « @ » (un domaine seul), et refuse deux « @ » ou une tabulation. Le deuxième (les refus du cœur dits en toutes lettres, le format écrit seulement s'il change) : rien. Le troisième (le texte de la carte du format de rédaction) : rien, la phrase sur le rappel de pièce jointe et la version Classic y reste.
+
+## Webmail sur le cœur : les règles de tri
+
+Sur le cœur, les filtres du webmail sont le script Sieve du compte (`SieveScript`, RFC 9661) : le script actif, que la livraison lit avant d'écrire chaque message. Le webmail l'écrit sous une seule forme, une règle par bloc, et le relit ; ce qu'il ne représente pas (un bloc écrit ailleurs, une commande seule, un `if` avec `elsif`) reste dans le script, au caractère près, et se déplace ou se supprime comme une règle. Un script actif écrit ailleurs est repris, jamais éteint ; un script que le webmail ne sait pas découper n'est pas modifié. Une règle nomme son dossier par son nom, jamais par son identifiant, avec `:create` : sur le cœur, supprimer un dossier le met à la Corbeille sans changer son identifiant, et un identifiant y aurait classé le courrier en silence. Renommer ou déplacer un dossier suit dans les règles ; le mettre à la Corbeille, le détruire ou le déplacer sous un dossier de la Corbeille arrête les règles qui y classent, et la page le dit. Les conditions sur de, à, cc, l'objet, un en-tête, le corps, la taille, la liste, l'envoi en masse et l'accusé de lecture sont offertes, avec classer, étiqueter, marquer suivi ou lu, garder, supprimer et arrêter ; ne le sont pas, parce que le cœur n'a rien pour les dire : les règles de départ, la redirection, la date, le carnet d'adresses, les invitations, la pièce jointe, la priorité, et appliquer une règle aux messages déjà là. Le courrier indésirable n'est pas filtré ; la page le dit, et dit la dernière erreur du script quand le cœur la garde.
+
+**Sur un serveur Zimbra** : rien. Les filtres restent les règles de Zimbra, avec les mêmes écrans ; l'écran des règles à script, la lecture de l'état du script et le nom de dossier d'une règle n'existent que sur le cœur.
+
+## Webmail sur le cœur : l'absence (réponse automatique)
+
+Sur le cœur, le réglage « Réponse automatique » lit et écrit la réponse du compte (`VacationResponse/get` et `/set`) : active ou non, un message et des dates. Le cœur répond à chaque expéditeur une fois par période, jamais à un automate ni à une liste. Un jour entier va du premier instant du jour local à celui du lendemain (la fin du cœur est exclusive), y compris dans un fuseau dont un changement d'heure saute minuit ; sans « Toute la journée », ce sont les deux instants. Le webmail n'écrit que le texte : un message mis en forme ailleurs se lit en texte, la page le dit, et l'enregistrement retire la mise en forme. Le sujet posé par un autre client reste. Le cœur n'a ni message distinct pour l'extérieur, ni rappel à enregistrer : ces choix n'apparaissent pas, et le rappel à la connexion, qui suit la période (chaque borne seule), offre de couper la réponse. Le blocage de l'agenda pendant l'absence n'est pas offert sur le cœur. Les jours saisis sont aussi lus par leur premier instant sur Zimbra (`DayStart`), où un minuit sauté plaçait le jour sur la veille.
+
+**Sur un serveur Zimbra** (trois commits : la réponse automatique, l'essai de l'Info, la doc et ce journal), un seul détail : les jours d'une absence se prennent au premier instant du jour du compte, y compris dans un fuseau où le changement d'heure saute minuit, où le premier jour commençait la veille ; sinon rien, la page garde son message pour l'extérieur, son agenda et son rappel. Les deux derniers commits n'ont pas de code.
+
+## Webmail sur le cœur : les identités et leurs signatures
+
+Sur le cœur, les réglages « Personas » et « Signatures » portent les identités du compte (`Identity/get` et `Identity/set`) : une adresse d'envoi (donnée à la création, qui ne change plus), un nom affiché, une adresse de réponse et une signature, que le webmail nettoie, garde en HTML et dont il tire le texte. Les pages n'offrent plus ce que le cœur ne garde pas (nom du persona, choix de signatures, choix automatique par adresse ou par dossier, carte de visite). L'adresse que le cœur interdit, une signature de plus de 64 Kio (dite en octets) et un nom de plus de 256 octets sont refusés avec leur raison ; l'identité du compte ne se supprime pas. À la rédaction, les adresses d'envoi sont celles des identités, et la copie cachée d'une identité se pose sur un message neuf, une réponse ou un transfert (un badge à part, qui part avec l'expéditeur), jamais sur un brouillon rouvert.
+
+**Sur un serveur Zimbra** : rien. Les personas et les signatures gardent leurs écrans, leurs mots et leurs gestes ; la liste des identités, l'adresse qui ne change plus et la copie cachée d'une identité n'existent que sur le cœur.
+
+## Webmail : la page d'une erreur ne dit « supprimé ou déplacé » que pour une page introuvable
+
+La page d'une erreur ajoutait toujours « Il a peut-être été supprimé ou déplacé depuis. », même pour un refus qui donne sa raison (un agenda sans événement à exporter, un fichier qui n'est pas un agenda). Seule une page introuvable le dit maintenant ; les autres disent leur titre seul.
+
+## Webmail sur le cœur : l'import et l'export d'un agenda
+
+Quand le cœur sert `CalendarEvent/parse` et `CalendarEvent/export`, le webmail sur `-core` exporte un agenda à soi en fichier iCalendar et y importe un fichier `.ics` : le fichier est déposé, lu par le cœur, puis ses événements sont créés dans l'agenda choisi, sans inviter personne, autant à la fois que le cœur le permet. Un événement dont l'UID est déjà au compte n'est pas refait : la page le dit à part (« 2 événements importés sur 5 : 2 déjà au compte, 1 non importé »). Un fichier de réponse, d'annulation ou d'une méthode inconnue n'est pas un événement : ses entrées sont comptées non importées ; un fichier qui publie des événements ou qui y invite s'importe. Le cœur juge le fichier entier : plus de 8 Mio, plus de 10 000 événements, aucun événement ou un événement illisible (un événement sans début, par exemple) le refusent d'un bloc, et la page le dit. Un agenda sans événement ne s'exporte pas : la page dit qu'il n'y a rien à exporter. Les pages d'import disent maintenant, pour tous les serveurs, ce que le serveur avait déjà au compte quand il le sait.
+
+**Sur un serveur Zimbra** : rien de visible. L'import et l'export d'un agenda gardent leurs écrans et leurs phrases ; l'adresse de retour de l'import porte deux compteurs de plus (déjà au compte, refusés) ; Zimbra ne renseigne que le second, et la phrase ne change que si le premier n'est pas nul, ce que seul le cœur dit.
+
+## Agenda : un partage où l'on n'écrit que ses propres valeurs s'étiquette
+
+Le cœur donne, par le droit `mayUpdatePrivate` d'un agenda, celui de poser ses propres étiquettes sur un événement qu'on ne peut pas écrire : la fiche offre les étiquettes avec ce droit.
+
+## fluid-ng-gateway 0.6.1, console 0.16.0 et webmail 0.12.0 — GA 154
+
+Le webmail 0.12.0 et la console 0.16.0 reprennent les changements ci-dessous, du plus récent au plus ancien, jusqu'à la GA 152 ; la passerelle 0.6.1 ne change que par ce qu'elle partage avec eux (le rendu de la lecture, rangé dans un paquet à part). convert, spell et eas gardent le binaire de la GA 152.
+
+## Webmail : l'autoconfiguration de Thunderbird est servie
+
+Le nginx du webmail répond aux trois adresses que Thunderbird interroge pour configurer un compte (`/.well-known/client-autoconfig.xml`, `/mail/config-v1.1.xml` et `/.well-known/autoconfig/mail/config-v1.1.xml`) par un fichier fixe : les noms et les ports IMAP et SMTP de `FRONT_CLIENTS` (993 et 587 par défaut), le chiffrement suivant le port. Le domaine est celui du nom demandé (`autoconfig.<domaine>` ou le domaine lui-même), jamais le paramètre `emailaddress`, que rien ne lit. Sans IMAP ou sans SMTP dans `FRONT_CLIENTS` (vide, ou `auto` qui n'a trouvé aucun nom public), le bloc est laissé de côté et rien ne répond à ces adresses. Le nom `autoconfig.<domaine>` doit figurer dans le certificat : la console le propose, voir la section sur le certificat de Let's Encrypt plus bas.
+
+## Console : un compte hors des domaines d'un administrateur délégué répond comme un compte absent
+
+Un administrateur délégué qui demande, par son adresse, un compte hors de ses domaines (sa fiche, celle d'un administrateur, ses appareils, ses sessions, ses accès MCP, ou un formulaire envoyé pour lui) reçoit désormais la même réponse que pour un compte qui n'existe pas : 404, « Introuvable : il a peut-être été supprimé ou renommé. », au lieu d'un 403 qui apprenait que le compte existe. L'administrateur global n'est pas concerné. Le journal d'audit garde le refus du serveur.
+
+## Contacts : une fiche se glisse sur un carnet, les boutons des formulaires restent à l'écran
+
+Une fiche de la liste (ou la sélection dont elle fait partie) se glisse sur un carnet de la colonne et s'y déplace, comme par le menu « Déplacer » ; sur la corbeille, elle y va. Les boutons « Annuler » et « Enregistrer » d'un formulaire de fiche, et ceux d'une tâche, restent au bas de ce qu'on voit : une fiche dépliée par « Plus de champs » est plus haute que la fenêtre.
+
+## Webmail sur le cœur : les points d'accroche des plugins
+
+Quand le cœur sert `GET /api/v1/hooks` et `POST /api/v1/hooks/{plugin}/{hook}` (le relais du contrat 1.0), le webmail sur `-core` les lit : le bouton « Plugins », le panneau et l'entrée du menu « Plus » d'un message ne paraissent que si le cœur liste, pour ce compte, un point `panel` ou un point `message.action` sur un message ; la liste est gardée une minute par session, compte et type. Tant que le cœur ne sert pas ces routes (il répond 404), rien ne paraît. L'appel passe par la prise du webmail avec la session de l'usager, qui ne va pas plus loin : le cœur signe son propre jeton pour le plugin. La réponse est lue en flux (`block`, `text.delta`, `end`, `problem`) ou en blocs d'un coup, avec des bornes posées avant tout décodage ; les liens vers des messages se résolvent dans le compte de l'objet de l'appel, par morceaux de `maxObjectsInGet`. Le minuteur du premier octet court dès l'appel, et une session finie dans le panneau mène à la connexion. Sans plugin inscrit au cœur, rien ne change.
+
+## Console : le certificat de Let's Encrypt porte aussi `autoconfig.<domaine>`
+
+Pour chaque domaine de l'installation, la console propose maintenant `autoconfig.<domaine>`, le nom que Thunderbird interroge d'abord pour configurer un compte de messagerie, à côté de `autodiscover.<domaine>`. La règle est la même : le nom entre dans le certificat quand il pointe sur le serveur, et il est écarté avec sa raison sinon. Il vient après les noms autodiscover et les noms saisis, et ne prend que la place qui reste des 100 noms d'un certificat : un nom que le certificat porte déjà ne sort jamais pour lui faire place. En automatique, un certificat que l'agent a posé en version 2 le reçoit au renouvellement suivant, si le nom pointe sur le serveur ; un certificat repris de l'état de la version 1 le garde décoché, comme tout nom qui pointe depuis la dernière commande, et l'administrateur le coche par une nouvelle commande.
+
+## fluid-ng-gateway 0.6.0, console 0.15.0 et webmail 0.11.0 — GA 152
+
+Le webmail 0.11.0, la console 0.15.0 et la passerelle 0.6.0 reprennent les changements ci-dessous, du plus récent au plus ancien, jusqu'à la GA 150 ; la GA 151 (webmail 0.10.1, console 0.14.1, passerelle 0.5.2) y est comprise, et la GA 153 garde les versions de la 152.
+
 ## Webmail : une partie HTML sans charset se lit dans l'ordre du HTML
 
 Une partie `text/html` sans charset dans son en-tête (ou en US-ASCII) dont les octets sont de l'UTF-8 valide au-dessus de 127 est lue en UTF-8 : un navigateur la prendrait pour du windows-1252 et montrerait « gÃ©rer ». La détection suit l'ordre d'un navigateur : l'en-tête, puis la balise `meta` du premier Kio, puis la détection. Une partie dont le `meta` annonce un charset (windows-1252, par exemple) est lue comme il le dit ; un texte sur 7 bits, ou dont les octets ne sont pas de l'UTF-8, est lu comme avant. La borne de huit Mio porte sur les octets et sur le texte décodé.
@@ -58,9 +188,9 @@ L'accueil de la console 2 a une section « Alertes en cours » : « Aucune alert
 
 Quand la mise en marche de la sauvegarde est refusée parce qu'elle n'est pas à l'arrêt (elle copie déjà, ou elle est en marche), la page dit « La sauvegarde tourne déjà sur une cible : pour la mettre ailleurs, déplacez-la. », et non plus la phrase générale « Cela n'est pas dans un état qui le permet. ». Les autres gestes gardent la phrase générale.
 
-## fluid-ng-gateway 0.5.1, console 0.14.0, webmail 0.10.0 et convert 0.3.1 — GA 150
+## fluid-ng-gateway 0.5.1, console 0.14.0, webmail 0.10.0 et convert 0.3.0 inchangé — GA 150
 
-Le webmail 0.10.0 et la console 0.14.0 reprennent les changements ci-dessous, du plus récent au plus ancien, jusqu'à la GA 149 ; la passerelle 0.5.1 et le convertisseur 0.3.1 ne changent que par ce qu'ils partagent avec eux (les textes et les clients du serveur de courrier), leur comportement reste celui de la 149. La console 2 est de la v2 et n'en fait pas partie.
+Le webmail 0.10.0 et la console 0.14.0 reprennent les changements ci-dessous, du plus récent au plus ancien, jusqu'à la GA 149 ; la passerelle 0.5.1 ne change que par ce qu'elle partage avec eux (les textes et les clients du serveur de courrier), son comportement reste celui de la 149 ; le convertisseur reste le paquet 0.3.0 de la 149. La console 2 est de la v2 et n'en fait pas partie.
 
 ## Webmail : un brouillon programmé se lit avec sa date et se retient
 

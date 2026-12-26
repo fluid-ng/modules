@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // A mail that tries to mark another conversation as read, by every way a body loads something,
@@ -37,8 +39,8 @@ td { background: url(/ng/d/2/m/1) }
 <svg><image href="/ng/d/2/m/1"/></svg>
 <p style="background:url(https://images.exemple.fr/c.png)">distante en ligne</p>
 </body></html>`
-	propre, _ := clean(mail, true)
-	sheet := sheets(mail, true)
+	propre, _ := lecture.Clean(mail, true)
+	sheet := lecture.Sheets(mail, true)
 	for name, got := range map[string]string{"corps": propre, "feuille": sheet} {
 		for _, bad := range []string{target, "m/1", "image-set"} {
 			if strings.Contains(got, bad) {

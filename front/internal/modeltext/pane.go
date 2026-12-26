@@ -11,14 +11,14 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // The reader may read a mail in the webmail's reading pane, which filters it and adds its own
 // stylesheet, or in any other client, which draws the mail as sent by the rules of HTML and CSS. A
 // text hidden in either is hidden: the model does not read it. The extractor reads the mail as
 // sent; first, it reads each rendering of the pane, the very document its iframe receives
-// (web.Pane), and judges there each text: shown, hidden, or undecided. A text of the mail is then
+// (lecture.Pane), and judges there each text: shown, hidden, or undecided. A text of the mail is then
 // written only if each rendering shows it too.
 
 // sight is what a rendering shows of a text, from the best to the worst.
@@ -94,7 +94,7 @@ func (j judged) sight(n *html.Node) sight {
 		p, ok = j.of[n]
 	}
 	if !ok {
-		return unseen // the pane drops it with its element (web.KeepsText)
+		return unseen // the pane drops it with its element (lecture.KeepsText)
 	}
 	for ; p != nil; p = p.Parent {
 		if s, ok := j.view.sights[p]; ok {
@@ -125,7 +125,7 @@ func (x *extractor) paneSight(n *html.Node) sight {
 // readings' last.
 func panes(ctx context.Context, source string, body *html.Node, budget int) []judged {
 	raw := texts(documentOf(body), true)
-	v := web.Pane(source)
+	v := lecture.Pane(source)
 	themes := []string{"light"}
 	if v.Simple || themed(v.Sheet) {
 		themes = append(themes, "dark")
@@ -159,7 +159,7 @@ func themed(sheet string) bool {
 // paneReach: past that, a text is not reached, and so undecided.
 func judge(ctx context.Context, document, sheet, theme string, simple bool, raw []*html.Node, budget int, b *budgets) judged {
 	j := judged{view: &view{sights: map[*html.Node]sight{}}}
-	body, _ := web.BodyOf(document)
+	body, _ := lecture.BodyOf(document)
 	if body == nil || document == "" {
 		j.failed = true
 		return j
@@ -178,7 +178,7 @@ func judge(ctx context.Context, document, sheet, theme string, simple bool, raw 
 		x.theme, x.surface, x.root = schemeLight, []paint{{c: white}}, rootLook(schemeEither, schemeLight)
 	}
 	// A quoted reply is folded as the model reads it: what it holds is judged, not written.
-	x.folds = web.QuoteFolds(ctx, body)
+	x.folds = lecture.QuoteFolds(ctx, body)
 	x.read(body)
 	of, ok := align(raw, texts(body, false))
 	j.of, j.failed, j.covered = of, !ok, x.covered
@@ -191,7 +191,7 @@ func rawDark(ctx context.Context, body *html.Node, budget int, b *budgets) judge
 	j := judged{view: &view{sights: map[*html.Node]sight{}}, same: true}
 	x := newExtractor(ctx, min(budget, math.MaxInt/paneReach)*paneReach, &Result{}, b)
 	x.view, x.root = j.view, rootLook(schemeDark, schemeLight)
-	x.folds = web.QuoteFolds(ctx, body)
+	x.folds = lecture.QuoteFolds(ctx, body)
 	x.read(body)
 	j.covered = x.covered
 	return j
@@ -246,7 +246,7 @@ func texts(root *html.Node, raw bool) []*html.Node {
 		if raw && n.Type == html.ElementNode {
 			k, ok := keeps[n.Data]
 			if !ok {
-				k = web.KeepsText(n.Data)
+				k = lecture.KeepsText(n.Data)
 				keeps[n.Data] = k
 			}
 			if !k {

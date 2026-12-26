@@ -308,13 +308,62 @@
       .catch(function (e) { announce(e.message); });
   }
 
-  // What remains typed becomes a badge, if it is an address. Otherwise, the text stays visible.
-  function validate(field) {
-    var v = field.value.trim().replace(/[,;]$/, '');
-    if (/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v)) {
-      createBadge(field, v, '');
-      field.value = '';
+  // A pasted or typed list: addresses apart by a comma, a semicolon or a line break, outside the quotes of a name and
+  // the angle brackets of an address.
+  // Outlook writes « Dupont, Jean <j@x.fr>; Martin, Paul <p@x.fr> »: with a semicolon in the list, the commas belong to the names.
+  function splitAddresses(text) {
+    var parts = [], cur = '', quote = false, angle = false, semicolon = false, i, c;
+    for (i = 0; i < text.length; i++) {
+      c = text.charAt(i);
+      if (c === '"') quote = !quote;
+      else if (!quote && c === '<') angle = true;
+      else if (!quote && c === '>') angle = false;
+      else if (!quote && !angle && c === ';') semicolon = true;
     }
+    var cut = semicolon ? /[;\r\n]/ : /[,;\r\n]/;
+    quote = false; angle = false;
+    for (i = 0; i < text.length; i++) {
+      c = text.charAt(i);
+      if (c === '"') quote = !quote;
+      else if (!quote && c === '<') angle = true;
+      else if (!quote && c === '>') angle = false;
+      if (!quote && !angle && cut.test(c)) { parts.push(cur); cur = ''; } else cur += c;
+    }
+    parts.push(cur);
+    return parts.map(function (p) { return p.trim(); }).filter(Boolean);
+  }
+  // « address » or « Name <address> » (the name may be in quotes); null when it is neither.
+  function readAddress(part) {
+    // Not « | »: the badge is written « address|name » and the server cuts at the first one.
+    var plain = '[^\\s@<>|]+@[^\\s@<>|]+\\.[^\\s@<>|]+';
+    var bare = part.replace(/^(['"])([^'"]*)\1$/, '$2'); // 'jean@x.fr' copied with its quotes
+    if (new RegExp('^' + plain + '$').test(bare)) return { email: bare, name: '' };
+    var m = new RegExp('^(.*?)\\s*<(' + plain + ')>$').exec(part);
+    // A name with an « @ » is an address that lost its way (« jean@x, Paul <p@x.fr> »): it stays in the field.
+    if (!m) return null;
+    var name = m[1].trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+    // Unless that name is the address itself (« jean@x.fr <jean@x.fr> »): the badge then has no name.
+    if (name.indexOf('@') >= 0) return name.toLowerCase() === m[2].toLowerCase() ? { email: m[2], name: '' } : null;
+    return { email: m[2], name: name };
+  }
+
+  // What is typed or pasted becomes a badge for each address in it. What is not an address stays in the field, visible,
+  // and is said when other addresses came out of the same text.
+  function validate(field, text) {
+    var form = field.closest('form'), champ = field.closest('.fld').dataset.champ, rest = [], added = 0;
+    splitAddresses(text === undefined ? field.value : text).forEach(function (part) {
+      // « a@x.fr, b@x.fr; Name <c@x.fr> »: the semicolon kept the commas, but a piece made only of addresses is theirs.
+      var pieces = part.indexOf(',') < 0 ? [part] : part.split(',').map(function (p) { return p.trim(); });
+      var all = pieces.map(readAddress);
+      if (all.indexOf(null) >= 0) { pieces = [part]; all = [readAddress(part)]; }
+      all.forEach(function (a, i) {
+        if (!a) { rest.push(pieces[i]); return; }
+        if (!badgeOf(form, champ, a.email)) createBadge(field, a.email, a.name);
+        added++;
+      });
+    });
+    field.value = rest.join(', ');
+    if (rest.length && (added || rest.length > 1)) announce(Tf('Not a valid address: %s', rest.join(', ')));
   }
 
   function listOf(field) { return field.closest('.fld').querySelector('.sugs'); }
@@ -1798,6 +1847,18 @@
       if (last && last.classList.contains('rcp')) { last.remove(); reportChange(); }
     }
   });
+  // A list pasted in a recipient field: the field would swallow the line breaks and keep one text, so each address of it is
+  // taken at once. A single address pasted goes in the field as usual.
+  document.addEventListener('paste', function (e) {
+    var field = e.target;
+    if (!field.getAttribute || field.getAttribute('role') !== 'combobox' || !field.closest('#redaction') || !field.closest('.fld[data-champ]')) return;
+    var pasted = e.clipboardData ? e.clipboardData.getData('text') : '';
+    if (!/[,;\r\n]/.test(pasted)) return;
+    e.preventDefault();
+    var v = field.value, from = field.selectionStart === null ? v.length : field.selectionStart, to = field.selectionEnd === null ? v.length : field.selectionEnd;
+    validate(field, v.slice(0, from) + pasted + v.slice(to));
+    closeItList(field);
+  });
   document.addEventListener('focusout', function (e) {
     if (e.target.getAttribute && e.target.getAttribute('role') === 'combobox' && e.target.closest('#redaction')) {
       var field = e.target;
@@ -1962,8 +2023,21 @@
     var quote = v.search(/\n((?:Le|On) .* (?:a écrit|wrote)\s?:|----- (?:Mail transféré|Forwarded message) -----)\n/);
     raw.value = quote >= 0 ? v.slice(0, quote) + '\n' + sig + '\n' + v.slice(quote) : v.replace(/\n*$/, '') + '\n\n' + sig;
   }
+  // The copy an identity brings goes with it: the address of the identity left is taken away, the new one's put in, never twice.
+  // What the writer typed is not touched: only the badges that came with an identity carry data-identite.
+  function applyIdentityBcc(form, option) {
+    var field = fieldOf(form, 'cci');
+    if (!field) return;
+    field.querySelectorAll('.rcp[data-identite]').forEach(function (b) { b.remove(); });
+    (option.dataset.cci || '').split(',').filter(Boolean).forEach(function (a) {
+      if (badgeOf(form, 'a', a) || badgeOf(form, 'cc', a) || badgeOf(form, 'cci', a)) return;
+      createBadge(field.querySelector('input[role="combobox"]'), a, '', false).dataset.identite = '';
+      field.hidden = false;
+    });
+  }
   document.addEventListener('change', function (e) {
     if (e.target.matches && e.target.matches('#r-de')) {
+      applyIdentityBcc(e.target.closest('#redaction'), e.target.selectedOptions[0]);
       applySignature(e.target.closest('#redaction'), e.target.selectedOptions[0].dataset.signature);
       reportChange();
     }

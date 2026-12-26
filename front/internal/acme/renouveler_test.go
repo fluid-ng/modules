@@ -14,14 +14,14 @@ import (
 // for it; the renewal spends it, for itself and for "Obtenir". Nothing is written under "Obtenir".
 func TestRenew(t *testing.T) {
 	ob := newObtainAgent(t, nil)
-	if w, op := ob.start(t, "/essai", tryBody(summaryID, "example.com")); w.Code != http.StatusAccepted || op.Action != ActionTry {
+	if w, op := ob.start(t, "/try", tryBody(summaryID, "example.com")); w.Code != http.StatusAccepted || op.Action != ActionTry {
 		t.Fatalf("essai : %d %s", w.Code, w.Body)
 	}
 	if ob.summary == nil || ob.summary.id != summaryID {
 		t.Fatalf("récapitulatif après l'essai : %+v", ob.summary)
 	}
 	chosenNames := []string{"example.com", "webmail.example.com"}
-	w, op := ob.start(t, "/renouveler", orderBody(summaryID, "webmail.example.com", "example.com"))
+	w, op := ob.start(t, "/renew", orderBody(summaryID, "webmail.example.com", "example.com"))
 	if w.Code != http.StatusAccepted || op.Action != ActionRenew || op.Env != EnvStaging || !slices.Equal(op.Names, chosenNames) ||
 		op.Command != w.Header().Get(CommandHeader) {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -56,7 +56,7 @@ func TestRenew(t *testing.T) {
 			t.Errorf("ligne %d : %+v", i, e)
 		}
 	}
-	if e := lines[0]; e.Detail != `summary "r-essai"; 2 names chosen; mode automatique` {
+	if e := lines[0]; e.Detail != `summary "r-essai"; 2 names chosen; mode automatic` {
 		t.Errorf("demande : %+v", e)
 	}
 	if e := lines[len(lines)-1]; e.Cert != st.Operation.Cert ||
@@ -68,7 +68,7 @@ func TestRenew(t *testing.T) {
 	}
 
 	// The summary is spent: a second renewal, or "Obtenir" after it, is refused with its fin line.
-	for _, c := range []struct{ path, action string }{{"/renouveler", ActionRenew}, {"/obtenir", ActionObtain}} {
+	for _, c := range []struct{ path, action string }{{"/renew", ActionRenew}, {"/obtain", ActionObtain}} {
 		before := len(ob.actionLines(t, c.action))
 		w := ob.do("POST", c.path, "jeton-essai", orderBody(summaryID, "example.com"))
 		ob.Wait()
@@ -100,7 +100,7 @@ func TestRenewProduction(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := time.Now()
-	if w, _ := ob.start(t, "/renouveler", orderBody(summaryID, "webmail.example.com", "example.com")); w.Code != http.StatusAccepted {
+	if w, _ := ob.start(t, "/renew", orderBody(summaryID, "webmail.example.com", "example.com")); w.Code != http.StatusAccepted {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	lines := ob.actionLines(t, ActionRenew)
@@ -124,7 +124,7 @@ func TestRenewProduction(t *testing.T) {
 
 	ob.summary = &summary{id: "r-2", expires: time.Now().Add(time.Minute), env: EnvProduction, keyBits: 2048,
 		names: slices.Clone(summaryNames), servedUntil: servedEnd}
-	w := ob.do("POST", "/renouveler", "jeton-essai", orderBody("r-2", "EXAMPLE.com", "webmail.example.com"))
+	w := ob.do("POST", "/renew", "jeton-essai", orderBody("r-2", "EXAMPLE.com", "webmail.example.com"))
 	ob.Wait()
 	if rf := refusalOf(t, w); w.Code != http.StatusConflict || rf.Reason != ReasonLimit ||
 		!strings.HasPrefix(rf.Message, "Already 4 certificates for these names in 7 days") {
@@ -166,7 +166,7 @@ func TestRenewRefusals(t *testing.T) {
 				c.change(ob)
 			}
 			kept := ob.summary
-			w := ob.do("POST", "/renouveler", "jeton-essai", c.body)
+			w := ob.do("POST", "/renew", "jeton-essai", c.body)
 			ob.Wait()
 			if rf := refusalOf(t, w); w.Code != c.code || rf.Reason != c.reason {
 				t.Errorf("%d %s", w.Code, w.Body)
@@ -188,7 +188,7 @@ func TestRenewRefusals(t *testing.T) {
 		ob := newObtainAgent(t, nil)
 		m := newMailboxd(t, granting(infoOK, map[string]string{RightInstall: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 		ob.Rights = m.rights(t)
-		w := ob.do("POST", "/renouveler", "jeton-essai", orderBody(summaryID, "example.com"))
+		w := ob.do("POST", "/renew", "jeton-essai", orderBody(summaryID, "example.com"))
 		ob.Wait()
 		if rf := refusalOf(t, w); w.Code != http.StatusForbidden || rf.Reason != ReasonRight || rf.Right != RightInstall {
 			t.Errorf("%d %s", w.Code, w.Body)

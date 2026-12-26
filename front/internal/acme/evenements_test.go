@@ -154,16 +154,16 @@ func TestTailRefuses(t *testing.T) {
 // is written, as everywhere.
 func TestReadEvents(t *testing.T) {
 	ta := newTestAgent(t, newMailboxd(t, granting(infoOK, nil)))
-	w := ta.do("GET", "/evenements", "jeton-essai", "")
-	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"evenements":[],"illisibles":0}` {
+	w := ta.do("GET", "/events", "jeton-essai", "")
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"events":[],"unreadable":0}` {
 		t.Fatalf("vide : %d %s", w.Code, w.Body)
 	}
 	ta.traceN(t, 0, 2, "")
 	before := len(ta.lines(t))
-	w = ta.do("GET", "/evenements", "jeton-essai", "")
+	w = ta.do("GET", "/events", "jeton-essai", "")
 	var ans struct {
-		Events []Event `json:"evenements"`
-		Unread *int    `json:"illisibles"`
+		Events []Event `json:"events"`
+		Unread *int    `json:"unreadable"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &ans); err != nil || w.Code != http.StatusOK || ans.Unread == nil || *ans.Unread != 0 ||
 		strings.Join(details(ans.Events), ",") != "1,0" {
@@ -176,15 +176,15 @@ func TestReadEvents(t *testing.T) {
 	ta.traceN(t, 2, 58, "")
 	appendRaw(t, ta.journal, "pas une ligne\n")
 	ans.Events, ans.Unread = nil, nil
-	w = ta.do("GET", "/evenements", "jeton-essai", "")
+	w = ta.do("GET", "/events", "jeton-essai", "")
 	if err := json.Unmarshal(w.Body.Bytes(), &ans); err != nil || len(ans.Events) != MaxEvents || ans.Events[0].Detail != "59" ||
 		ans.Unread == nil || *ans.Unread != 1 {
 		t.Fatalf("soixante : %d %v %v", len(ans.Events), ans.Unread, err)
 	}
-	if w := ta.do("GET", "/evenements", "", ""); w.Code != http.StatusUnauthorized || refusalOf(t, w).Reason != ReasonSession {
+	if w := ta.do("GET", "/events", "", ""); w.Code != http.StatusUnauthorized || refusalOf(t, w).Reason != ReasonSession {
 		t.Errorf("sans jeton : %d %s", w.Code, w.Body)
 	}
-	if w := ta.do("POST", "/evenements", "jeton-essai", ""); w.Code != http.StatusMethodNotAllowed {
+	if w := ta.do("POST", "/events", "jeton-essai", ""); w.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST : %d", w.Code)
 	}
 
@@ -192,7 +192,7 @@ func TestReadEvents(t *testing.T) {
 	if err := os.Remove(ta.journal); err != nil {
 		t.Fatal(err)
 	}
-	w = ta.do("GET", "/evenements", "jeton-essai", "")
+	w = ta.do("GET", "/events", "jeton-essai", "")
 	if rf := refusalOf(t, w); w.Code != http.StatusInternalServerError || rf.Reason != ReasonRead ||
 		!strings.HasPrefix(rf.Message, "the agent's journal cannot be read") || len(ta.stopCalls()) != 0 {
 		t.Errorf("illisible : %d %s", w.Code, w.Body)
@@ -203,7 +203,7 @@ func TestReadEventsRight(t *testing.T) {
 	m := newMailboxd(t, granting(infoOK, map[string]string{RightRead: `{"Body":{"CheckRightResponse":{"allow":false}}}`}))
 	ta := newTestAgent(t, m)
 	ta.traceN(t, 0, 2, "")
-	w := ta.do("GET", "/evenements", "jeton-essai", "")
+	w := ta.do("GET", "/events", "jeton-essai", "")
 	if rf := refusalOf(t, w); w.Code != http.StatusForbidden || rf.Reason != ReasonRight || rf.Right != RightRead {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}

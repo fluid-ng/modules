@@ -175,3 +175,31 @@ func TestEventTagsReadOnlyAndPalette(t *testing.T) {
 		}
 	}
 }
+
+// A share the account may not write, but whose events it may label (the core's right to write one's own values): the card offers the
+// labels, the handler takes them, and the server keeps them.
+func TestEventTagsOwnValuesRight(t *testing.T) {
+	s, h := serverAccount(t)
+	share := shareReceived(t, s, "/Calendar")
+	share.Rights = "r" + mail.TagRight
+	if err := s.Mount(t.Context(), share); err != nil {
+		t.Fatal(err)
+	}
+	calendars, _ := s.Calendars(t.Context())
+	i := slices.IndexFunc(calendars, func(f mail.Folder) bool { return f.Share && f.Name == "Agenda (Direction)" })
+	if i < 0 {
+		t.Fatal("agenda partagé absent")
+	}
+	shared := share.IDOwner + ":700-701"
+	_, body := get(t, h, "/ng/agenda/e/"+url.PathEscape(shared)+"?a="+calendars[i].ID, map[string]string{"HX-Request": "true"})
+	if !strings.Contains(body, "etiqueter-element") || strings.Contains(body, "Modifier") {
+		t.Errorf("le droit d'étiqueter sans écrire : %.2000q", body)
+	}
+	res, _ := sendScript(t, h, "/ng/agenda/e/"+url.PathEscape(shared)+"/etiquette?a="+calendars[i].ID, "/ng/agenda", url.Values{"op": {"tag"}, "cible": {"Finance"}})
+	if res.StatusCode >= 400 {
+		t.Errorf("étiqueter avec ce droit : code %d", res.StatusCode)
+	}
+	if got := namesTagsEvent(t, s, shared, ""); !slices.Contains(got, "Finance") {
+		t.Errorf("étiquettes %v", got)
+	}
+}

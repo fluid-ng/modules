@@ -18,7 +18,7 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/fluid-ng/modules/front/internal/gateway/fakecore"
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 type corpusEntry struct {
@@ -431,7 +431,7 @@ func TestCost(t *testing.T) {
 			// the declarations of the sheets within their budget, and each node's own, a few: its
 			// style attribute, its hints. Past that, a budget does not hold.
 			nodes := 0
-			body, _ := web.BodyOf(mail)
+			body, _ := lecture.BodyOf(mail)
 			for range documentOf(body).Descendants() {
 				nodes++
 			}
@@ -520,7 +520,7 @@ func weightOf(mail string) int {
 	if work > maxWork {
 		return work
 	}
-	body, _ := web.BodyOf(mail)
+	body, _ := lecture.BodyOf(mail)
 	return max(work, weigh(documentOf(body)))
 }
 
@@ -554,12 +554,12 @@ func TestWorkBound(t *testing.T) {
 		flat       bool
 	}{
 		{"elements", "<p>VISIBLE</p>" + strings.Repeat("<i></i>", 19000), 19000 * elementWork, false},
-		{"a sheet", "<style>" + rules.String() + "</style><p>VISIBLE</p>", web.CSSWork(rules.String()), false},
+		{"a sheet", "<style>" + rules.String() + "</style><p>VISIBLE</p>", lecture.CSSWork(rules.String()), false},
 		{"text", "<p>VISIBLE</p><p>" + strings.Repeat("bla ", 400000) + "</p>", 1600000 * textWork, false},
 		{"elements nested deep", "<p>VISIBLE</p>" + strings.Repeat("<div>", 19000), 19000 * elementWork, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if _, flat := web.BodyOf(c.html); flat != c.flat {
+			if _, flat := lecture.BodyOf(c.html); flat != c.flat {
 				t.Fatalf("flattened %v", flat)
 			}
 			work := weightOf(c.html)
@@ -622,8 +622,8 @@ func TestWeighSource(t *testing.T) {
 		flat       bool
 	}{
 		{"tags", deep, 601 * elementWork, true},
-		{"a sheet", deep + "<style>" + rules.String() + "</style>", 602*elementWork + web.CSSWork(rules.String()), true},
-		{"a style attribute", deep + `<b style="` + decls + `">y</b>`, 602*elementWork + web.CSSWork(decls), true},
+		{"a sheet", deep + "<style>" + rules.String() + "</style>", 602*elementWork + lecture.CSSWork(rules.String()), true},
+		{"a style attribute", deep + `<b style="` + decls + `">y</b>`, 602*elementWork + lecture.CSSWork(decls), true},
 		{"body tags", "<p>x</p>" + bodies.String(), 301*elementWork + textWork*300*299/2, false},
 		{"body tags of one attribute", "<p>x</p>" + strings.Repeat("<body b>", 300), 301*elementWork + textWork*300*299/2, false},
 		{"html tags of one attribute", "<p>x</p>" + strings.Repeat("<html h>", 300), 301*elementWork + textWork*300*299/2, false},
@@ -637,7 +637,7 @@ func TestWeighSource(t *testing.T) {
 		{"a tag the source ends within", "<p>x</p><b" + ownNames(300), elementWork + 900*textWork, false},
 		{"an end tag the source ends within", "<p>x</p></b" + ownNames(300), elementWork + 900*textWork, false},
 	} {
-		if _, flat := web.BodyOf(c.html); flat != c.flat {
+		if _, flat := lecture.BodyOf(c.html); flat != c.flat {
 			t.Fatalf("%s: flattened %v", c.name, flat)
 		}
 		if work, text := weighSource(c.html); work < c.least || !text {
@@ -1130,7 +1130,7 @@ func TestReachEmpty(t *testing.T) {
 		{"empty, a box of 90px before a word", before("90px"), true},
 		{"empty, a box of 20px before a word", before("20px"), false},
 	} {
-		body, _ := web.BodyOf(`<p>Bonjour</p><div style="width:100px;overflow:hidden">` + c.html + "</div>")
+		body, _ := lecture.BodyOf(`<p>Bonjour</p><div style="width:100px;overflow:hidden">` + c.html + "</div>")
 		x := newExtractor(context.Background(), MaxChars, &Result{}, newBudgets(1))
 		x.read(body)
 		if x.covered != c.covered {

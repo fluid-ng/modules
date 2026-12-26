@@ -22,7 +22,7 @@ func TestSetWindow(t *testing.T) {
 	f, c, _ := serve(t, nil)
 	ctx := context.Background()
 	want := Window{Hour: 22, Hours: 2}
-	f.set(withCommand(command, replyJSON(t, http.StatusOK, map[string]any{"fenetre": acme.Window{Hour: 22, Hours: 2}})))
+	f.set(withCommand(command, replyJSON(t, http.StatusOK, map[string]any{"window": acme.Window{Hour: 22, Hours: 2}})))
 	got, id, err := c.SetWindow(ctx, caller, want)
 	if err != nil || got != want || id != command {
 		t.Fatalf("%+v, %q, %v", got, id, err)
@@ -34,8 +34,8 @@ func TestSetWindow(t *testing.T) {
 		t.Errorf("%s %s, %s", r.Method, r.URL.Path, f.bodies[0])
 	}
 	for name, answer := range map[string]func(http.ResponseWriter, *http.Request){
-		"202":           replyJSON(t, http.StatusAccepted, map[string]any{"fenetre": acme.Window{Hour: 22, Hours: 2}}),
-		"autre fenêtre": replyJSON(t, http.StatusOK, map[string]any{"fenetre": acme.Window{Hour: 22, Hours: 1}}),
+		"202":           replyJSON(t, http.StatusAccepted, map[string]any{"window": acme.Window{Hour: 22, Hours: 2}}),
+		"autre fenêtre": replyJSON(t, http.StatusOK, map[string]any{"window": acme.Window{Hour: 22, Hours: 1}}),
 		"sans fenêtre":  reply(http.StatusOK, `{}`),
 		"pas un objet":  reply(http.StatusOK, "[]"),
 	} {
@@ -44,7 +44,7 @@ func TestSetWindow(t *testing.T) {
 			t.Errorf("%s : %v", name, err)
 		}
 	}
-	f.set(withCommand(command, replyJSON(t, http.StatusConflict, map[string]string{"raison": "occupe", "message": "occupé"})))
+	f.set(withCommand(command, replyJSON(t, http.StatusConflict, map[string]string{"raison": "busy", "message": "occupé"})))
 	if _, id, err := c.SetWindow(ctx, caller, want); ReasonOf(err) != ReasonBusy || id != command {
 		t.Errorf("occupé : %q, %v", id, err)
 	}
@@ -72,9 +72,9 @@ func TestPut(t *testing.T) {
 		req          PutRequest
 		body         string
 	}{
-		{ActionRestart, "/redemarrer", PutRequest{}, `{}`},
-		{ActionReload, "/recharger", PutRequest{}, `{}`},
-		{ActionSelf, "/autosigne", self, `{"noms":["mail.exemple.test","webmail.exemple.test"],"jours":30,"taille":3072}`},
+		{ActionRestart, "/restart", PutRequest{}, `{}`},
+		{ActionReload, "/reload", PutRequest{}, `{}`},
+		{ActionSelf, "/self-signed", self, `{"names":["mail.exemple.test","webmail.exemple.test"],"days":30,"key_bits":3072}`},
 	} {
 		f.set(withCommand(command, replyJSON(t, http.StatusAccepted, agentOperation(tc.action, self.Names...))))
 		op, id, err := c.Put(ctx, caller, tc.action, tc.req)
@@ -102,7 +102,7 @@ func TestPut(t *testing.T) {
 	if _, _, err := c.Put(ctx, caller, ActionRestart, PutRequest{}); err != nil {
 		t.Errorf("redémarrage sans noms : %v", err)
 	}
-	f.set(withCommand(command, replyJSON(t, http.StatusConflict, map[string]string{"raison": "occupe", "message": "occupé"})))
+	f.set(withCommand(command, replyJSON(t, http.StatusConflict, map[string]string{"raison": "busy", "message": "occupé"})))
 	if _, id, err := c.Put(ctx, caller, ActionReload, PutRequest{}); ReasonOf(err) != ReasonBusy || id != command {
 		t.Errorf("occupé : %q, %v", id, err)
 	}
@@ -138,7 +138,7 @@ func TestPutBound(t *testing.T) {
 	f.set(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(300 * time.Millisecond)
 		if r.Method == http.MethodPut {
-			replyJSON(t, http.StatusOK, map[string]any{"fenetre": acme.Window{Hour: 3, Hours: 1}})(w, r)
+			replyJSON(t, http.StatusOK, map[string]any{"window": acme.Window{Hour: 3, Hours: 1}})(w, r)
 			return
 		}
 		replyJSON(t, http.StatusAccepted, agentOperation(ActionReload))(w, r)
@@ -162,7 +162,7 @@ func TestPutBound(t *testing.T) {
 
 // The body of these actions has the agent's names, and the actions are the agent's.
 func TestSamePutNames(t *testing.T) {
-	if got := jsonNames(reflect.TypeOf(PutRequest{})); !slices.Equal(got, []string{"empreinte", "jours", "noms", "taille", "vers"}) {
+	if got := jsonNames(reflect.TypeOf(PutRequest{})); !slices.Equal(got, []string{"days", "fingerprint", "key_bits", "names", "to"}) {
 		t.Errorf("corps : %v", got)
 	}
 	if a, c := jsonNames(reflect.TypeOf(acme.Window{})), jsonNames(reflect.TypeOf(Window{})); !slices.Equal(a, c) {
@@ -194,8 +194,8 @@ func TestDemoWindow(t *testing.T) {
 	}
 	st, _ := d.State(ctx, caller)
 	ev, _ := d.Events(ctx, caller)
-	if st.Window != w || len(ev.List) < 2 || ev.List[0].Step != "fin" || ev.List[0].Detail != "de 03:00 pour 1 h à 22:00 pour 2 h" ||
-		ev.List[1].Step != "demande" || ev.List[1].Detail != "fenêtre demandée : 22:00 pour 2 h" || ev.List[0].Command != id ||
+	if st.Window != w || len(ev.List) < 2 || ev.List[0].Step != "end" || ev.List[0].Detail != "de 03:00 pour 1 h à 22:00 pour 2 h" ||
+		ev.List[1].Step != "request" || ev.List[1].Detail != "fenêtre demandée : 22:00 pour 2 h" || ev.List[0].Command != id ||
 		ev.List[0].Action != ActionWindow {
 		t.Errorf("état %+v, journal %+v", st.Window, ev.List[:2])
 	}
@@ -260,7 +260,7 @@ func TestDemoPut(t *testing.T) {
 	before := d.deployed
 	op, id, err := d.Put(ctx, caller, ActionSelf, PutRequest{Names: []string{"Webmail.exemple.test", "MAIL.exemple.test"}, Days: 30})
 	if err != nil || op.Action != ActionSelf || !slices.Equal(op.Names, []string{"mail.exemple.test", "webmail.exemple.test"}) ||
-		!op.Ended.IsZero() || op.Step == "fin" {
+		!op.Ended.IsZero() || op.Step == "end" {
 		t.Fatalf("%+v, %v", op, err)
 	}
 	if _, _, err := d.Put(ctx, caller, ActionRestart, PutRequest{}); ReasonOf(err) != ReasonBusy {
@@ -285,12 +285,12 @@ func TestDemoPut(t *testing.T) {
 	for _, e := range slices.Backward(ev.List) {
 		if e.Command == id {
 			steps = append(steps, e.Step)
-			if e.Step == "fin" && e.Cert != o.Cert || e.Step == "etat" && e.Cert != "" {
+			if e.Step == "end" && e.Cert != o.Cert || e.Step == "state" && e.Cert != "" {
 				t.Errorf("ligne %s : certificat %q", e.Step, e.Cert)
 			}
 		}
 	}
-	if !slices.Equal(steps, []string{"demande", "etat", "avant", "autosigne", "attente", "rechargement", "verification", "fin"}) {
+	if !slices.Equal(steps, []string{"request", "state", "before", "self-signed", "pending", "reload", "verification", "end"}) {
 		t.Errorf("lignes : %v", steps)
 	}
 	// The reload leaves the restart waiting, and deploys nothing.
@@ -316,7 +316,7 @@ func TestDemoPut(t *testing.T) {
 	clock = clock.Add(10 * time.Second)
 	ev, _ = d.Events(ctx, caller)
 	for _, e := range ev.List {
-		if e.Command == now && e.Step == "avant" && !strings.Contains(e.Detail, "389 "+before.Fingerprint) {
+		if e.Command == now && e.Step == "before" && !strings.Contains(e.Detail, "389 "+before.Fingerprint) {
 			t.Errorf("avant : %s", e.Detail)
 		}
 	}

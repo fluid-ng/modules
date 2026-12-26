@@ -267,12 +267,12 @@ func (s *Server) importPart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if kind == "agenda" {
-		taken, total, err := s.store.ImportCalendar(ctx, target, []byte(text))
+		res, err := s.store.ImportCalendar(ctx, target, []byte(text))
 		if err != nil {
 			s.failure(w, r, err)
 			return
 		}
-		v.Done = lang(r).Tf("In “%s”: %s", v.Targets[i].Name, importDone(lang(r), taken, total))
+		v.Done = lang(r).Tf("In “%s”: %s", v.Targets[i].Name, importDone(lang(r), res))
 	} else {
 		cards := mail.SplitVCard(text)
 		for _, c := range cards {

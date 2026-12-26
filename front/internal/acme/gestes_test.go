@@ -81,14 +81,14 @@ func TestGesturesRoute(t *testing.T) {
 	if err != nil || len(resp.Domains) != 1 {
 		t.Fatalf("domaines : %+v, %v", resp, err)
 	}
-	if got := <-gestes.got; got != `{"geste":"domaines"}` {
+	if got := <-gestes.got; got != `{"gesture":"domains"}` {
 		t.Errorf("gestes.sock a reçu %s", got)
 	}
 	// The relance reads the gesture's name and nothing else: what else req holds stays behind.
 	if _, err := g.Do(ctx, acmegestes.Request{Gesture: acmegestes.GestureReload, Names: []string{"mail.example.org"}, Days: 3}); err != nil {
 		t.Fatal(err)
 	}
-	if got := <-relance.got; got != `{"geste":"recharger"}` {
+	if got := <-relance.got; got != `{"gesture":"reload"}` {
 		t.Errorf("relance.sock a reçu %s", got)
 	}
 	if _, err := g.Do(ctx, acmegestes.Request{Gesture: "inconnu"}); err == nil || !strings.Contains(err.Error(), "Gesture unknown to the agent") {
@@ -219,7 +219,7 @@ func TestGesturesFault(t *testing.T) {
 	}
 	now = now.Add(time.Hour - time.Second)
 	_, err = g.Do(context.Background(), acmegestes.Request{Gesture: acmegestes.GestureReload})
-	if err == nil || !strings.Contains(err.Error(), "No gesture before 11:00:00 UTC") || !strings.Contains(err.Error(), "\"deployer\"") {
+	if err == nil || !strings.Contains(err.Error(), "No gesture before 11:00:00 UTC") || !strings.Contains(err.Error(), "\"deploy\"") {
 		t.Fatalf("avant le plafond : %v", err)
 	}
 	if n := relance.accepts.Load(); n != 0 {
@@ -275,5 +275,29 @@ func TestGesturesReadNotSentAgain(t *testing.T) {
 func TestRetryLeavesTheMargin(t *testing.T) {
 	if acmegestes.Margin-retryFor < 10*time.Second || firstPause <= 0 || firstPause >= retryFor {
 		t.Errorf("marge %s, reprises %s, première pause %s", acmegestes.Margin, retryFor, firstPause)
+	}
+}
+
+// The sockets of now are used; when only those of the units of before are there, the agent goes to them, and
+// when both are there, it keeps to the ones of now.
+func TestGesturesSocketsOfNowAndOfBefore(t *testing.T) {
+	ctx := context.Background()
+	dir := shortDir(t)
+	now := listenGestures(t, dir, "actions.sock", func(string) string { return `{"ok":true,"domains":["example.org"]}` })
+	renewal := listenGestures(t, dir, "renewal.sock", func(string) string { return answerOK })
+	g := &Gestures{Dir: dir}
+	if resp, err := g.Do(ctx, acmegestes.Request{Gesture: acmegestes.GestureDomains}); err != nil || len(resp.Domains) != 1 {
+		t.Fatalf("actions.sock : %+v %v", resp, err)
+	}
+	if _, err := g.Do(ctx, acmegestes.Request{Gesture: acmegestes.GestureReload}); err != nil {
+		t.Fatalf("renewal.sock : %v", err)
+	}
+	if <-now.got != `{"gesture":"domains"}` || <-renewal.got != `{"gesture":"reload"}` {
+		t.Error("the requests are the ones of now")
+	}
+	// Both: the old ones are not asked.
+	before := listenGestures(t, dir, "gestes.sock", func(string) string { return `{"ok":true,"domaines":["example.net"]}` })
+	if resp, err := g.Do(ctx, acmegestes.Request{Gesture: acmegestes.GestureDomains}); err != nil || resp.Domains[0] != "example.org" || before.accepts.Load() != 0 {
+		t.Errorf("%+v %v, %d", resp, err, before.accepts.Load())
 	}
 }

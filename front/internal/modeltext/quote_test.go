@@ -12,7 +12,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // quoteSentinel is a text written in the open, before the quote.
@@ -97,8 +97,8 @@ func TestQuoteKeepsSignals(t *testing.T) {
 			skipped++
 			continue
 		}
-		if body, _ := web.BodyOf(folded); body == nil || web.QuotedStart(ctx, body) == nil ||
-			web.QuotedStart(ctx, body).DataAtom != atom.Blockquote {
+		if body, _ := lecture.BodyOf(folded); body == nil || lecture.QuotedStart(ctx, body) == nil ||
+			lecture.QuotedStart(ctx, body).DataAtom != atom.Blockquote {
 			// Not folded: a forwarded message, which stays whole.
 			skipped++
 			continue
@@ -139,7 +139,7 @@ func TestQuoteKeepsSignals(t *testing.T) {
 func TestGeneratedBudgets(t *testing.T) {
 	const head = "<style>.p::before{content:'x';color:red}</style>"
 	covers := func(b budgets) bool {
-		body, _ := web.BodyOf(head + `<div class="p">texte</div>`)
+		body, _ := lecture.BodyOf(head + `<div class="p">texte</div>`)
 		x := newExtractor(context.Background(), MaxChars, &Result{}, &b)
 		x.sheets(documentOf(body))
 		return x.generatedCovers(body.FirstChild, defaultLook)
@@ -164,11 +164,11 @@ func TestGeneratedBudgets(t *testing.T) {
 // after the quote, in the mail as sent, may stand over the text read. The model's reader alone:
 // the pane's renderings, which do not fold the quote, see the box too.
 func TestQuotePastItsBudget(t *testing.T) {
-	src := `<p>Bonjour</p><blockquote type="cite">` + strings.Repeat("<img>a", 1_000_000) + "</blockquote>" +
+	src := `<p>Bonjour</p><blockquote type="cite">` + strings.Repeat("<img>a", 60_000) + "</blockquote>" +
 		`<div style="position:absolute;top:0;left:0;width:100%;height:200px;background:#fff"></div>`
-	body, _ := web.BodyOf(src)
+	body, _ := lecture.BodyOf(src)
 	x := newExtractor(context.Background(), MaxChars, &Result{}, newBudgets(1))
-	x.folds = web.QuoteFolds(context.Background(), body)
+	x.folds = lecture.QuoteFolds(context.Background(), body)
 	x.read(body)
 	if len(x.folds) == 0 || !x.covered {
 		t.Fatalf("a box after a quote past its budget is not seen: folded %v, covered %v", len(x.folds) != 0, x.covered)

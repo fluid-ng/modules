@@ -1,0 +1,21 @@
+# fluid-ng-admin-acme-renewal: the restart socket (reload, restart), held by systemd. Only
+# the agent, as fluid-ng-acme, connects to it: the socket belongs to root:fluid-ng-acme in 0660, in the same
+# root-owned directory as the operations socket's. One connection at a time, and each starts an instance of
+# fluid-ng-admin-acme-renewal@.service. Neither enabled nor started by the package: see fluid-ng-admin-config
+# (docs/admin/certificats.md, § 3.3).
+[Unit]
+Description=fluid-ng-admin-acme: socket of the renewal under zimbra
+ConditionPathExists=/etc/fluid-ng-admin/fluid-ng-admin.conf
+
+[Socket]
+ListenStream=/run/fluid-ng-admin-acme-actions/renewal.sock
+Accept=yes
+MaxConnections=1
+SocketUser=root
+SocketGroup=fluid-ng-acme
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

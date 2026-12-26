@@ -449,3 +449,19 @@ func TestListSenderRemove(t *testing.T) {
 		t.Error("le message : la liste rouverte")
 	}
 }
+
+// An address that the server refuses to read as an account is not told apart from an outside address: the console does not
+// guess what it is, and writes no rule (the refusal of the directory stays a refusal where the console decides).
+func TestListSenderAddressRefusedIsNotGuessed(t *testing.T) {
+	h := newHarness(t)
+	h.signIn("admin@exemple.test")
+	h.newList("equipe@exemple.test")
+	h.spy.mu.Lock()
+	h.spy.accountErr = map[string]error{"hors.perimetre@exemple.test": &admin.Refused{Reason: "permission denied"}}
+	h.spy.mu.Unlock()
+	n := h.grantCount()
+	res, body := h.post("/ngadmin/listes/equipe@exemple.test/ecrire", h.senderForm("equipe@exemple.test", "adresse", "hors.perimetre@exemple.test", false))
+	if res.StatusCode == http.StatusSeeOther || h.grantCount() != n || !strings.Contains(body, "La console ne sait pas ce qu’est hors.perimetre@exemple.test : rien n’a été fait.") {
+		t.Errorf("adresse refusée : %d, droits écrits %d", res.StatusCode, h.grantCount()-n)
+	}
+}

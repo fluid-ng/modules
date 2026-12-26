@@ -26,7 +26,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"github.com/fluid-ng/modules/front/internal/web"
+	"github.com/fluid-ng/modules/front/internal/lecture"
 )
 
 // Mail is what a message holds to read: its HTML part and its text part, either may be empty.
@@ -303,7 +303,7 @@ func readHTML(ctx context.Context, source string, budget int, filtered bool) (ea
 	if work, text := weighSource(source); work > maxWork {
 		return withheld(text)
 	}
-	body, flat := web.BodyOf(source)
+	body, flat := lecture.BodyOf(source)
 	if body == nil {
 		r.StylesUnevaluated = true
 		return r, nil
@@ -325,7 +325,7 @@ func readHTML(ctx context.Context, source string, budget int, filtered bool) (ea
 	w := r
 	x := newExtractor(ctx, budget, &r, newBudgets(1+len(ps)))
 	x.panes = ps
-	x.folds = web.QuoteFolds(ctx, body)
+	x.folds = lecture.QuoteFolds(ctx, body)
 	x.read(body)
 	r.Text, r.Truncated = finish(x.out.String(), budget, &r, r.Truncated || x.full)
 	if !covered && !x.covered && !otherTree || !hasText(body) {
@@ -1245,7 +1245,7 @@ func resets(ds []decl) []decl {
 // each all that a later one overrides whole: of a value every property takes (a value filled in
 // elsewhere is none of those keywords), not under a condition, of a weight as high or higher. Each all puts its value on every
 // property it resets: thousands of them on one element would weigh that many times each property
-//.
+// .
 func lastAlls(ds []decl) []decl {
 	covered, n := int64(-1), 0
 	for _, d := range ds {
@@ -2095,9 +2095,9 @@ func (x *extractor) link(n *html.Node, l look) {
 		return // nothing of the link shows
 	}
 	href := strings.TrimSpace(attr(n, "href"))
-	if v := web.MailLink(shown, href); v.Kind != web.NotMail {
+	if v := lecture.MailLink(shown, href); v.Kind != lecture.NotMail {
 		switch v.Kind {
-		case web.MailOther:
+		case lecture.MailOther:
 			// The text shows one address, the mail would go to another: of another site, its
 			// site, as for a web link; of the same, or not plain, another address. Never the
 			// address itself, which the sender writes and the reader does not see.
@@ -2107,19 +2107,19 @@ func (x *extractor) link(n *html.Node, l look) {
 				to = v.Site
 			}
 			x.note(fmt.Sprintf(markMisleading, v.Written, to))
-		case web.MailPlain:
+		case lecture.MailPlain:
 			x.note(fmt.Sprintf(markMailto, v.Site))
-		case web.MailOpaque:
+		case lecture.MailOpaque:
 			x.note(markMailLink)
 		}
 		return
 	}
-	if text, real, ok := web.Misleading(shown, href); ok {
+	if text, real, ok := lecture.Misleading(shown, href); ok {
 		x.result.Misleading++
 		x.note(fmt.Sprintf(markMisleading, text, real))
 		return
 	}
-	if host, ok := web.DeceptiveDestination(href); ok {
+	if host, ok := lecture.DeceptiveDestination(href); ok {
 		x.result.Deceptive++
 		if host == "" {
 			x.note(markDeceptiveNo)
@@ -2128,8 +2128,8 @@ func (x *extractor) link(n *html.Node, l look) {
 		}
 		return
 	}
-	if host, ok := web.Destination(href); ok {
-		x.note(fmt.Sprintf(markLink, web.Site(host)))
+	if host, ok := lecture.Destination(href); ok {
+		x.note(fmt.Sprintf(markLink, lecture.Site(host)))
 	}
 }
 

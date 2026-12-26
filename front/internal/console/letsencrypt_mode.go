@@ -57,7 +57,7 @@ func (v acmeView) RenewalMessage() string {
 		}
 	}
 	for _, e := range v.Events {
-		if acmeadmin.ActionOf(e.Action) == acmeadmin.ActionRenew && e.Step == "fin" {
+		if acmeadmin.ActionOf(e.Action) == acmeadmin.ActionRenew && acmeadmin.WordOf(e.Step) == "end" {
 			if e.Result == "ok" {
 				return ""
 			}
@@ -82,7 +82,7 @@ func (s *Server) letsEncryptMode(w http.ResponseWriter, r *http.Request, se *ses
 		v.ModeProblem, v.Status = pb, status
 		s.showLetsEncrypt(w, r, se, sv, v)
 	}
-	mode := r.PostFormValue("mode")
+	mode := acmeadmin.WordOf(r.PostFormValue("mode"))
 	if mode != acmeadmin.ModeAuto && mode != acmeadmin.ModeManual {
 		refuse(&problem{lg.T("The renewal is automatic or by hand."), ""}, http.StatusBadRequest)
 		return
@@ -128,7 +128,7 @@ func (s *Server) letsEncryptMode(w http.ResponseWriter, r *http.Request, se *ses
 		done = lg.Tf("Automatic renewal, from %s.", dateHour(rec.Due))
 		if !s.now().Before(rec.Due) {
 			text += " " + lg.T("The due date has passed: the renewal starts within the minute.")
-			done = lg.T("Automatic renewal: the due date has passed, it starts within the minute. The last operation, below, will follow it.")
+			done = lg.T("Automatic renewal: the due date has passed, it starts within the minute. The top of this page will follow it.")
 		}
 	} else {
 		text = lg.Tf("Switch the renewal of the certificate %s to by hand. The agent will no longer renew it: an administrator will, through the checks then “Renew”, from %s.", which, dateHour(rec.Due))

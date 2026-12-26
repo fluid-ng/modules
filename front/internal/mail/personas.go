@@ -13,6 +13,9 @@ import (
 type Signature struct {
 	ID, Name string
 	HTML     string
+	// Text is the plain text of the signature, for a message in plain text. A source that keeps
+	// both forms (the core's identities) takes it from the page, which derives it from HTML.
+	Text string
 	// ContactID: a contact of the account whose card (vCard) goes with the signature, as
 	// Classic's « Joindre une carte de visite »; empty, none.
 	ContactID string
@@ -25,8 +28,11 @@ type Persona struct {
 	Default                     bool
 	FromName, FromAddress       string
 	ReplyToName, ReplyToAddress string
-	SignatureID                 string // for new messages
-	ReplySignatureID            string // for replies and forwards
+	// Bcc: the addresses an identity of the core copies each message to, if any. The front does
+	// not write them; it only offers them on a new composition.
+	Bcc              []string
+	SignatureID      string // for new messages
+	ReplySignatureID string // for replies and forwards
 
 	// AutoReply makes this the persona to answer with when a message was sent to AutoAddresses.
 	AutoReply     bool
@@ -72,4 +78,18 @@ type Personas interface {
 	SaveSignature(ctx context.Context, s Signature) error
 	DeleteSignature(ctx context.Context, id string) error
 	SendAddresses(ctx context.Context) (SendAddresses, error)
+}
+
+// IdentityBased is what a source whose personas are the identities of the account says of itself
+// (the core's): an identity is an address with a display name, a reply address and one
+// signature. It has no name of its own, no choice of signatures, no automatic choice by address
+// or by folder, and no card; its address is chosen when it is created and does not change.
+type IdentityBased interface {
+	IdentityBased() bool
+}
+
+// IsIdentityBased says whether this source keeps its personas as identities.
+func IsIdentityBased(store any) bool {
+	i, ok := store.(IdentityBased)
+	return ok && i.IdentityBased()
 }

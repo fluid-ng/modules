@@ -25,7 +25,8 @@ serveur Zimbra qui se connecte au serveur distant, et c'est lui qui garde le mot
   service, que la page affiche, ou « Aucune relève automatique ». « Relever maintenant » relève
   sans attendre.
 - **Des essais bornés** : tests, relèves à la demande et enregistrements qui portent un mot de
-  passe comptent ensemble, dix par quart d'heure et par compte.
+  passe comptent ensemble : dix par quart d'heure et par compte de messagerie, tous comptes externes
+  confondus, et cent par adresse réseau, partagés par tous les comptes derrière la même adresse.
 - **La classe de service** : le front lit `zimbraFeaturePop3DataSourceEnabled` et
   `zimbraFeatureImapDataSourceEnabled` avant d'offrir un compte, et avant chaque écriture. Un
   compte d'un type retiré peut encore être supprimé.

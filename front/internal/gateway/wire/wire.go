@@ -7,8 +7,30 @@ package wire
 
 import "time"
 
-// TokenHeader carries the administrator's Zimbra token.
+// TokenHeader was the administrator's Zimbra token: the socket no longer reads it, and refuses a request that carries one.
 const TokenHeader = "X-Admin-Token"
+
+// OrderHeader carries the console's signed order for the gesture (internal/gateway/order).
+const OrderHeader = "X-Admin-Order"
+
+// OrderAudience is what an order says it is for: this socket.
+const OrderAudience = "fluid-ng-gateway/admin"
+
+// MaxRequest is the most bytes a request of the administration socket may hold: the console cuts what it joins to it before.
+const MaxRequest = 1 << 20
+
+// MaxDirectory is the most accounts a request may carry in its directory.
+const MaxDirectory = 5000
+
+// OutsideName is the name the console gives, in a directory, to an account that is outside the reach of a delegated administrator:
+// the closure of a domain then leaves it alone, as it does an account of another domain.
+const OutsideName = "-"
+
+// DirEntry is an account the console read, with the administrator's token, for the gesture: the gateway holds no way to read one.
+type DirEntry struct {
+	ID   string `json:"id"`
+	Name string `json:"name"` // its primary address
+}
 
 // Failure is an error the console reads: a status, a code it can switch on, and words for the log or an administrator.
 type Failure struct {
@@ -91,6 +113,9 @@ type DoorBody struct {
 	Account string `json:"account"`
 	Shares  *bool  `json:"shares"`
 	MaxDays *int   `json:"max_days"`
+	// Directory is the accounts the gesture reads, by the key it asks them with (an address, or an identifier): the console's
+	// reading of them. A key that is not in it is not read.
+	Directory map[string]DirEntry `json:"directory,omitempty"`
 }
 
 type WireNote struct {
@@ -119,12 +144,15 @@ type WireRevoked struct {
 // DoorAnswer is what a door gesture answers when it is done. AuditErr says its lines could not all be written: the gesture is
 // done all the same.
 type DoorAnswer struct {
-	Early    []WireNote    `json:"early"`
-	Late     []WireNote    `json:"late"`
-	Revoked  []WireRevoked `json:"revoked"`
-	Door     *WireDoor     `json:"door,omitempty"`
-	Unread   string        `json:"unread,omitempty"`
-	AuditErr bool          `json:"audit_error,omitempty"`
+	Early   []WireNote    `json:"early"`
+	Late    []WireNote    `json:"late"`
+	Revoked []WireRevoked `json:"revoked"`
+	Door    *WireDoor     `json:"door,omitempty"`
+	Unread  string        `json:"unread,omitempty"`
+	// Remaining is how many accounts a closure of a domain did not read again, so did not look for among those renamed into it: the
+	// domain is closed all the same, and the console takes them again (a follow-up order, or the closure asked again).
+	Remaining int  `json:"remaining,omitempty"`
+	AuditErr  bool `json:"audit_error,omitempty"`
 }
 
 // RevokeBody is the body of /v1/revoke.
@@ -135,6 +163,8 @@ type RevokeBody struct {
 	// Credential, with Account, keeps the revocation to the grants of that kind (CredentialAppPassword
 	// or CredentialMCP); empty: every grant of the account.
 	Credential string `json:"credential,omitempty"`
+	// Directory is as in DoorBody.
+	Directory map[string]DirEntry `json:"directory,omitempty"`
 }
 
 // RevokeAnswer is what /v1/revoke answers.

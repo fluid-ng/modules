@@ -114,7 +114,7 @@ func (s *Server) clearTwoFactor(w http.ResponseWriter, r *http.Request, se *sess
 	ctx := r.Context()
 	a, err := s.dir.Account(ctx, r.PathValue("compte"))
 	if err != nil {
-		s.notFound(w, r, se, "domaines", err)
+		s.notFound(w, r, se, "domaines", asAbsent(err))
 		return
 	}
 	v := s.accountView(r, se, a)

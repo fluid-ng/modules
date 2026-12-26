@@ -2,16 +2,18 @@
 
 // Package adminapi is the gateway's administration socket: the console asks there for the gestures of the administrator (open
 // or close a domain or an account, change a domain's policy, revoke grants' files, list), which internal/gateway/admin does
-// for the command line too. One POST per gesture, a JSON body read strictly, and the Zimbra token of an administrator, global or
-// delegated, in X-Admin-Token, proved before a byte of the body is decoded. Every gesture writes its lines to the gateway's audit log
+// for the command line too. One POST per gesture, a JSON body read strictly, and a signed order of the console in X-Admin-Order,
+// proved before a byte of the body is decoded (internal/gateway/order): the console judged the administrator's rights, and the
+// order says which gesture, for which body, for a few seconds, once. The gateway holds no credential of Zimbra's administration
+// port, and refuses a request that carries the administrator's token. Every gesture writes its lines to the gateway's audit log
 // as the command line does: the intention before an act that opens, and no act when it cannot be written; the lines of the
-// result, and of each grant revoked, after.
+// result, and of each grant revoked, after. Each line names the order it was done on.
 //
-// The token is never logged, never put in an audit line or an error, never kept: it lives for the time of one request, and the
-// header is removed once it is proved.
+// The accounts a gesture reads are in its body, in a directory the console read for it: the gateway reads none.
 package adminapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,12 +28,16 @@ import (
 	"github.com/fluid-ng/modules/front/internal/gateway/admin"
 	"github.com/fluid-ng/modules/front/internal/gateway/audit"
 	"github.com/fluid-ng/modules/front/internal/gateway/grant"
+	"github.com/fluid-ng/modules/front/internal/gateway/order"
 	"github.com/fluid-ng/modules/front/internal/gateway/wire"
 )
 
 // The wire types live in internal/gateway/wire, which the console imports without the gateway behind it; these names stay here
 // for the handler and the gateway's own code.
-const TokenHeader = wire.TokenHeader
+const (
+	TokenHeader = wire.TokenHeader
+	OrderHeader = wire.OrderHeader
+)
 
 type (
 	Failure      = wire.Failure
@@ -50,40 +56,27 @@ type (
 
 // The bounds of a request. Variables for the tests only.
 var (
-	MaxBody     int64 = 16 << 10
-	MaxToken          = 4096
-	VerifyTime        = 20 * time.Second
+	MaxBody     int64 = wire.MaxRequest // the directory of a closure is in it
 	GestureTime       = 2 * time.Minute
 )
 
-// Identity is the administrator the token proved.
+// Identity is the administrator the order names: the console proved it, the gateway writes it down.
 type Identity struct {
 	ID, Name  string
-	Delegated bool // a delegated administrator: judged object by object (Scope), never as a global one
+	Delegated bool // a delegated administrator: the console judged it object by object
 }
-
-// ErrNotAdmin is what a Verifier answers when the token is neither a global nor a delegated administrator's administration token: a refusal. Any
-// other error is a failure to prove (the administration port does not answer, its certificate, a wrong admin_soap): the socket says
-// 503, and the supervision sees a failure, not a run of refused tokens.
-var ErrNotAdmin = errors.New("adminapi: the token is not a global administrator's")
-
-// Verifier proves that the token is an administrator's administration token, and says whose and of which kind.
-type Verifier func(ctx context.Context, token string) (Identity, error)
 
 // Config is what the handler needs.
 type Config struct {
-	Store  *grant.Store
-	Verify Verifier
-	// Lookup reads an account in the core by an address or an identifier, with the administrator's token, for the time of the
-	// request: the service runs no program, so it asks the administration port. The command line has its own (zmprov).
-	Lookup func(ctx context.Context, token, key string) (admin.Account, error)
-	Audit  *audit.Log
-	Log    *slog.Logger
-	// Alert is told what the supervision must see: a refused token. Nil: nothing.
+	Store *grant.Store
+	// Orders proves the orders. One for the life of the service: its identifiers and its start are what refuse a replay.
+	Orders *order.Verifier
+	// Ready says whether the service holds a key to prove orders with: not yet, the socket answers 503. Nil: always.
+	Ready func() error
+	Audit *audit.Log
+	Log   *slog.Logger
+	// Alert is told what the supervision must see: a refused order. Nil: nothing.
 	Alert func(code, detail string)
-	// Scope reads, with the administrator's token, the rights a delegated administrator holds on one domain or one account. Nil: a
-	// delegated administrator is refused, as before.
-	Scope Scope
 	// Secret says the grants made from now on hold an MCP secret (the list says so to the console).
 	Secret bool
 }
@@ -92,14 +85,18 @@ type Config struct {
 func Handler(c Config) http.Handler {
 	h := &handler{c}
 	mux := http.NewServeMux()
-	for path, f := range map[string]func(*request) (any, *Failure){
-		"/v1/list":        h.list,
-		"/v1/door/open":   func(r *request) (any, *Failure) { return h.door(r, admin.VerbOpen) },
-		"/v1/door/policy": func(r *request) (any, *Failure) { return h.door(r, admin.VerbPolicy) },
-		"/v1/door/close":  func(r *request) (any, *Failure) { return h.door(r, admin.VerbClose) },
-		"/v1/revoke":      h.revoke,
+	for path, g := range map[string]struct {
+		act string
+		f   func(*request) (any, *Failure)
+	}{
+		"/v1/list":        {"list", h.list},
+		"/v1/door/open":   {"door.open", func(r *request) (any, *Failure) { return h.door(r, admin.VerbOpen) }},
+		"/v1/door/policy": {"door.policy", func(r *request) (any, *Failure) { return h.door(r, admin.VerbPolicy) }},
+		"/v1/door/close":  {"door.close", func(r *request) (any, *Failure) { return h.door(r, admin.VerbClose) }},
+		"/v1/door/moved":  {"door.moved", h.moved},
+		"/v1/revoke":      {"revoke", h.revoke},
 	} {
-		mux.HandleFunc(path, h.serve(f))
+		mux.HandleFunc(path, h.serve(g.act, g.f))
 	}
 	// Health answers whether the socket is served, to anyone who reaches it: no token, nothing of the door.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
@@ -108,24 +105,26 @@ func Handler(c Config) http.Handler {
 
 type handler struct{ Config }
 
-// request is a gesture asked by a proved administrator, its body not yet read.
+// request is a gesture the console ordered, its body read and proved.
 type request struct {
 	w     http.ResponseWriter
 	r     *http.Request
 	who   Identity
-	token string // the administrator's, for the time of the gesture: serve clears it when the gesture ends
+	order order.Claims
+	body  []byte
 	ctx   context.Context
 	trail *recorder
-	rc    *reach // a delegate's reach, read once for the request (delegate.go)
 }
 
-// finder is the Finder of the gestures: it reads the account with the administrator's token, in the context of the request.
-func (h *handler) finder(q *request) admin.Finder {
+// finder is the Finder of the gestures: it answers from the directory the console joined to the body, and from nothing else. A key
+// that is not in it is an account that was not read.
+func (h *handler) finder(dir map[string]wire.DirEntry) admin.Finder {
 	return func(key string) (admin.Account, error) {
-		if h.Lookup == nil {
-			return admin.Account{}, errors.New("no way to read an account")
+		e, ok := dir[key]
+		if !ok || e.ID == "" || e.Name == "" {
+			return admin.Account{}, errors.New("the account " + key + " is not in the directory of the request")
 		}
-		return h.Lookup(q.ctx, q.token, key)
+		return admin.Account{ID: e.ID, Name: e.Name}, nil
 	}
 }
 
@@ -133,51 +132,74 @@ func fail(status int, code, detail string) *Failure {
 	return &Failure{Status: status, Code: code, Detail: detail}
 }
 
-// serve is the common path: the method, the token proved, then the body, then the gesture.
-func (h *handler) serve(gesture func(*request) (any, *Failure)) http.HandlerFunc {
+// serve is the common path: the method, no token, the order proved against the body, then the body decoded, then the gesture.
+func (h *handler) serve(act string, gesture func(*request) (any, *Failure)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", http.MethodPost)
 			h.answer(w, nil, fail(http.StatusMethodNotAllowed, "method", "POST only"))
 			return
 		}
-		token := r.Header.Get(TokenHeader)
-		r.Header.Del(TokenHeader)
-		if token == "" || len(token) > MaxToken {
-			h.refuse(w, r, "no_token", "no administration token")
+		// The administrator's token is not this socket's way in, and is not read: a console that still sends it is told.
+		if len(r.Header.Values(TokenHeader)) > 0 {
+			h.refuse(w, "token_refused", "the administrator's token is not accepted here: an order of the console is")
 			return
 		}
-		vctx, cancel := context.WithTimeout(r.Context(), VerifyTime)
-		who, err := h.Verify(vctx, token)
-		cancel()
+		if h.Ready != nil {
+			if err := h.Ready(); err != nil {
+				if h.Alert != nil {
+					h.Alert("admin_no_key", "administration socket: no key of the console to prove its orders with")
+				}
+				h.Log.Warn("admin: no key of the console", "error", err.Error())
+				h.answer(w, nil, fail(http.StatusServiceUnavailable, "no_key", "the socket holds no key of the console yet"))
+				return
+			}
+		}
+		compact := r.Header.Get(OrderHeader)
+		if compact == "" {
+			h.refuse(w, "no_order", "no order of the console")
+			return
+		}
+		body, f := readBody(w, r)
+		if f != nil {
+			h.answer(w, nil, f)
+			return
+		}
+		c, err := h.Orders.Verify(compact, act, body)
 		switch {
-		case errors.Is(err, ErrNotAdmin) || (err == nil && who.ID == ""):
-			// What the server said is not repeated: it could hold anything of the token's life.
-			h.refuse(w, r, "not_global_admin", "the token is not a global administrator's administration token")
+		case errors.Is(err, order.ErrBusy):
+			h.answer(w, nil, fail(http.StatusServiceUnavailable, "busy", "too many orders at once"))
 			return
 		case err != nil:
-			// A failure to prove says nothing of the token: no text of the error, which could hold anything of it.
-			if h.Alert != nil {
-				h.Alert("admin_port_unreachable", "administration socket: the administrator's token could not be proved, the administration port does not answer as expected")
-			}
-			h.answer(w, nil, fail(http.StatusServiceUnavailable, "verify_unavailable", "the token could not be proved"))
-			return
-		}
-		if who.Delegated && h.Scope == nil {
-			h.refuse(w, r, "not_global_admin", "the token is not a global administrator's administration token")
+			// The reason is for the service's log: the answer is the same whatever refused.
+			h.Log.Warn("admin: order refused", "gesture", act, "reason", err.Error())
+			h.refuse(w, "order_refused", "the order is not valid for this request")
 			return
 		}
 		ctx, stop := context.WithTimeout(r.Context(), GestureTime)
 		defer stop()
-		q := &request{w: w, r: r, who: who, token: token, ctx: ctx, trail: &recorder{log: h.Audit, who: who}}
+		who := Identity{ID: c.Adm.ID, Name: c.Adm.Name, Delegated: c.Adm.Delegated}
+		q := &request{w: w, r: r, who: who, order: c, body: body, ctx: ctx, trail: &recorder{log: h.Audit, who: who, order: c}}
 		out, f := gesture(q)
-		q.token, token = "", ""
 		h.answer(w, out, f)
 	}
 }
 
+// readBody reads the request's body, whole, up to MaxBody: the order is proved against its bytes.
+func readBody(w http.ResponseWriter, r *http.Request) ([]byte, *Failure) {
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBody))
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return nil, fail(http.StatusRequestEntityTooLarge, "too_large", "the body is too long")
+		}
+		return nil, fail(http.StatusBadRequest, "bad_request", "the body could not be read")
+	}
+	return b, nil
+}
+
 // refuse answers 401 the same way whatever refused, and tells the supervision.
-func (h *handler) refuse(w http.ResponseWriter, r *http.Request, code, detail string) {
+func (h *handler) refuse(w http.ResponseWriter, code, detail string) {
 	if h.Alert != nil {
 		h.Alert("admin_"+code, "administration socket: "+detail)
 	}
@@ -195,16 +217,11 @@ func (h *handler) answer(w http.ResponseWriter, out any, f *Failure) {
 	json.NewEncoder(w).Encode(out)
 }
 
-// decode reads the body strictly into v: a JSON object, no field unknown, nothing after it, 16 KiB at most.
+// decode reads the body strictly into v: a JSON object, no field unknown, nothing after it (the order bound its bytes).
 func (q *request) decode(v any) *Failure {
-	body := http.MaxBytesReader(q.w, q.r.Body, MaxBody)
-	dec := json.NewDecoder(body)
+	dec := json.NewDecoder(bytes.NewReader(q.body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			return fail(http.StatusRequestEntityTooLarge, "too_large", "the body is too long")
-		}
 		return fail(http.StatusBadRequest, "bad_request", "the body is not the JSON object of this gesture: "+err.Error())
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
@@ -213,16 +230,25 @@ func (q *request) decode(v any) *Failure {
 	return nil
 }
 
+// directory checks the accounts the console joined are within what a request may carry.
+func directory(dir map[string]wire.DirEntry) *Failure {
+	if len(dir) > wire.MaxDirectory {
+		return fail(http.StatusRequestEntityTooLarge, "too_large", "the directory of the request is too long")
+	}
+	return nil
+}
+
 // --- the audit log ---
 
-// recorder writes the lines of a gesture, naming the administrator the token proved.
+// recorder writes the lines of a gesture, naming the administrator the order says, and the order.
 type recorder struct {
-	log *audit.Log
-	who Identity
+	log   *audit.Log
+	who   Identity
+	order order.Claims
 }
 
 func (t *recorder) record(e audit.Event) error {
-	e.Admin = &audit.Admin{ID: t.who.ID, Name: t.who.Name, Delegated: t.who.Delegated}
+	e.Admin = &audit.Admin{ID: t.who.ID, Name: t.who.Name, Delegated: t.who.Delegated, Order: t.order.JTI, Key: t.order.KID}
 	return t.log.Record(e)
 }
 
@@ -318,11 +344,6 @@ func (h *handler) list(q *request) (any, *Failure) {
 	if ls.ListErr != nil {
 		out.Partial = ls.ListErr.Error()
 	}
-	if q.who.Delegated {
-		if f := h.narrow(q, &out); f != nil {
-			return nil, f
-		}
-	}
 	return out, nil
 }
 
@@ -396,13 +417,8 @@ func (h *handler) door(q *request, verb string) (any, *Failure) {
 		}
 		b.Account, target = a, &audit.Target{Type: "account", Name: a}
 	}
-	var delegateFind admin.Finder
-	if q.who.Delegated {
-		var f *Failure
-		if f, delegateFind = h.authorizeDoor(q, verb, b.Domain, b.Account); f != nil {
-			h.refused(q, audit.ActionDoor, target, nil, f)
-			return nil, f
-		}
+	if f := directory(b.Directory); f != nil {
+		return nil, f
 	}
 	req := admin.DoorRequest{Verb: verb, Domain: b.Domain, Account: b.Account, Policy: grant.DefaultPolicy()}
 	if b.Shares != nil {
@@ -421,10 +437,7 @@ func (h *handler) door(q *request, verb string) (any, *Failure) {
 		return p
 	}
 	before, _ := h.Store.DoorFor("")
-	find := h.finder(q)
-	if delegateFind != nil {
-		find = delegateFind
-	}
+	find := h.finder(b.Directory)
 	detail := "closing"
 	var intention *audit.Event
 	switch {
@@ -474,11 +487,7 @@ func (h *handler) door(q *request, verb string) (any, *Failure) {
 		h.Log.Error("admin: audit log", "error", lerr.Error())
 	}
 	if err != nil {
-		f := doorFailure(err, oc)
-		if q.who.Delegated {
-			f = narrowFailure(f)
-		}
-		return nil, f
+		return nil, doorFailure(err, oc)
 	}
 	out := DoorAnswer{Early: notes(oc.Early), Late: notes(oc.Late), Revoked: revoked(oc.Closures), AuditErr: lerr != nil}
 	if oc.DoorRead {
@@ -487,11 +496,61 @@ func (h *handler) door(q *request, verb string) (any, *Failure) {
 	}
 	if oc.Unread != nil {
 		out.Unread = oc.Unread.Error()
+		out.Remaining = remaining(oc.Unread)
 	}
-	if q.who.Delegated {
-		if f := h.narrowDoorAnswer(q, &out); f != nil {
-			return nil, f
-		}
+	return out, nil
+}
+
+// remaining is the number of accounts a closure could not read again, when that is what its error says.
+func remaining(err error) int {
+	var u *admin.UnreadAccountsError
+	if errors.As(err, &u) {
+		return u.N
+	}
+	return 0
+}
+
+// moved takes again, for a domain that is closed, the accounts renamed into it: those the door judged by an address of another domain
+// and the directory of the request says are now in it lose their grants and their activation, as the closure of the domain does for
+// its own. The console sends it after the closure, in as many orders as its readings need: a closure is never held back by them. A
+// domain that is open is refused: nothing is closed by this gesture.
+func (h *handler) moved(q *request) (any, *Failure) {
+	var b DoorBody
+	if f := q.decode(&b); f != nil {
+		return nil, f
+	}
+	if b.Domain == "" || b.Account != "" || b.Shares != nil || b.MaxDays != nil {
+		return nil, fail(http.StatusBadRequest, "bad_request", "a domain, and nothing else but the directory")
+	}
+	if f := directory(b.Directory); f != nil {
+		return nil, f
+	}
+	d, err := grant.NormalizeDomain(b.Domain)
+	if err != nil {
+		return nil, fail(http.StatusBadRequest, "bad_request", err.Error())
+	}
+	door, err := h.Store.Door()
+	if err != nil {
+		return nil, fail(http.StatusServiceUnavailable, "door_unreadable", "the door cannot be read; nothing is done")
+	}
+	if _, open := door.Policy(d); open {
+		return nil, fail(http.StatusConflict, "already_open", "the domain is open: it is closed first")
+	}
+	closures, ns, unread := admin.CloseMoved(h.Store, d, h.finder(b.Directory))
+	r := audit.Event{Action: audit.ActionDoor, Target: &audit.Target{Type: "domain", Name: d}, Detail: "accounts renamed into the closed domain"}
+	lines := append([]audit.Event{result(r, unread)}, admin.RevokedEvents(closures)...)
+	lerr := q.trail.all(lines)
+	if lerr != nil {
+		h.Log.Error("admin: audit log", "error", lerr.Error())
+	}
+	out := DoorAnswer{Early: notes(ns), Late: []WireNote{}, Revoked: revoked(closures), AuditErr: lerr != nil}
+	if cur, err := h.Store.Door(); err == nil {
+		w := h.wireDoor(cur)
+		out.Door = &w
+	}
+	if unread != nil {
+		out.Unread = unread.Error()
+		out.Remaining = remaining(unread)
 	}
 	return out, nil
 }
@@ -563,13 +622,10 @@ func (h *handler) revoke(q *request) (any, *Failure) {
 	if b.Credential != "" && (b.Account == "" || b.Credential != wire.CredentialMCP && b.Credential != wire.CredentialAppPassword) {
 		return nil, fail(http.StatusBadRequest, "bad_request", "credential goes with account, and is mcp or app_password")
 	}
-	if q.who.Delegated {
-		if f := h.authorizeRevoke(q, b); f != nil {
-			h.refused(q, audit.ActionRevoke, nil, &b, f)
-			return nil, f
-		}
+	if f := directory(b.Directory); f != nil {
+		return nil, f
 	}
-	o, err := admin.Revoke(h.Store, admin.RevokeRequest{ID: b.ID, Account: b.Account, Name: b.Name, Credential: b.Credential}, h.finder(q))
+	o, err := admin.Revoke(h.Store, admin.RevokeRequest{ID: b.ID, Account: b.Account, Name: b.Name, Credential: b.Credential}, h.finder(b.Directory))
 	var lines []audit.Event
 	for _, g := range o.Revoked {
 		lines = append(lines, audit.Event{Action: audit.ActionRevoke, Account: &audit.Account{ID: g.Account, Address: g.Address},
@@ -617,11 +673,6 @@ func (h *handler) revoke(q *request) (any, *Failure) {
 		case errors.Is(err, grant.ErrInvalid):
 			f.Status, f.Code = http.StatusBadRequest, "bad_request"
 		}
-		if q.who.Delegated {
-			if f = narrowFailure(f); f.Code == "no_grant" {
-				f = unknown()
-			}
-		}
 		return nil, f
 	}
 	out := RevokeAnswer{Revoked: revoked([]grant.Closure{{Revoked: o.Revoked}}), AuditErr: lerr != nil}
@@ -630,9 +681,6 @@ func (h *handler) revoke(q *request) (any, *Failure) {
 	}
 	for _, p := range o.Problems {
 		out.Left = append(out.Left, p.Error())
-	}
-	if q.who.Delegated {
-		out.Unreadable, out.Left = "", nil
 	}
 	return out, nil
 }

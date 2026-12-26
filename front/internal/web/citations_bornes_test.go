@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fluid-ng/modules/front/internal/lecture"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -49,11 +50,11 @@ func within(t *testing.T, name string, d time.Duration, f func()) {
 // Reading such a body costs a time in proportion to it, and the search a number of nodes too.
 func TestQuoteSearchIsLinear(t *testing.T) {
 	for name, body := range heavyBodies {
-		within(t, name, 3*time.Second, func() { forReading(context.Background(), body, mail.Highlight{}, nil) })
-		parsed := parseBody(body)
-		q := newQuoteSearch(context.Background(), quoteBudget)
-		q.search(parsed)
-		if spent := quoteBudget - q.left; spent > 4*len(body)/7 {
+		within(t, name, 3*time.Second, func() { lecture.ForReading(context.Background(), body, mail.Highlight{}, nil) })
+		parsed := lecture.ParseBody(body)
+		q := lecture.NewQuoteSearch(context.Background(), lecture.QuoteBudget)
+		q.Search(parsed)
+		if spent := lecture.QuoteBudget - q.Left; spent > 4*len(body)/7 {
 			t.Errorf("%s : %d nœuds parcourus pour %d octets", name, spent, len(body))
 		}
 	}
@@ -63,7 +64,8 @@ func TestQuoteSearchIsLinear(t *testing.T) {
 func TestQuoteForReplyIsLinear(t *testing.T) {
 	// The original marks the signatures; the filtered source no longer does (signaturesFound).
 	var marked, unmarked strings.Builder
-	for i := range 60_000 {
+	// Marked, a signature is several units of the bound of the parser: past 50 000 of them it is reached, 40 000 are under it.
+	for i := range 40_000 {
 		fmt.Fprintf(&marked, `<div class="gmail_signature">Signature %d</div>`, i)
 		fmt.Fprintf(&unmarked, `<div>Signature %d</div>`, i)
 	}
@@ -80,7 +82,7 @@ func TestQuoteForReplyIsLinear(t *testing.T) {
 
 // A quote with nothing to read in it, and nothing after it at its level, is still the quote.
 func TestQuoteWithoutText(t *testing.T) {
-	got := forReading(context.Background(), `<p>Ma réponse.</p><div><blockquote><img src="cid:x"></blockquote></div>`, mail.Highlight{}, nil)
+	got := lecture.ForReading(context.Background(), `<p>Ma réponse.</p><div><blockquote><img src="cid:x"></blockquote></div>`, mail.Highlight{}, nil)
 	if !strings.Contains(got, "<details") {
 		t.Errorf("citation sans texte non repliée : %s", got)
 	}
@@ -89,15 +91,15 @@ func TestQuoteWithoutText(t *testing.T) {
 // Beyond the budget, or once the reader is gone, nothing is folded.
 func TestQuoteSearchStops(t *testing.T) {
 	body := "<p>Ma réponse.</p>" + strings.Repeat("<p></p>", 10_000) + "<blockquote><p>La question.</p></blockquote>"
-	if quotedStartWithin(context.Background(), parseBody(body), quoteBudget) == nil {
+	if lecture.QuotedStartWithin(context.Background(), lecture.ParseBody(body), lecture.QuoteBudget) == nil {
 		t.Fatal("citation non trouvée")
 	}
-	if quotedStartWithin(context.Background(), parseBody(body), 100) != nil {
+	if lecture.QuotedStartWithin(context.Background(), lecture.ParseBody(body), 100) != nil {
 		t.Error("budget dépassé, citation trouvée quand même")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if got := forReading(ctx, body, mail.Highlight{}, nil); strings.Contains(got, "<details") {
+	if got := lecture.ForReading(ctx, body, mail.Highlight{}, nil); strings.Contains(got, "<details") {
 		t.Error("lecteur parti, citation repliée quand même")
 	}
 }

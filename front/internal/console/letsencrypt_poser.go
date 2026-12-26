@@ -86,9 +86,9 @@ func windowWordsIn(l *i18n.Lang, w acmeadmin.Window) string {
 // putDone: the message once the agent took the action.
 var putDone = map[string]string{
 	acmeadmin.ActionRestart:  i18n.Mark("Restart of LDAP and mailboxd started. The console does not answer for about a minute: reload this page afterwards, which will tell the end."),
-	acmeadmin.ActionReload:   i18n.Mark("Reload of the proxy and the MTA started. The last operation, below, says where it stands."),
-	acmeadmin.ActionSelf:     i18n.Mark("Self-signed certificate started. The last operation, below, says where it stands."),
-	acmeadmin.ActionWithdraw: i18n.Mark("Withdrawal started. The agent first reads what is in service, and decides: the last operation, below, says where it stands, or why it refused."),
+	acmeadmin.ActionReload:   i18n.Mark("Reload of the proxy and the MTA started. The top of this page says where it stands."),
+	acmeadmin.ActionSelf:     i18n.Mark("Self-signed certificate started. The top of this page says where it stands."),
+	acmeadmin.ActionWithdraw: i18n.Mark("Withdrawal started. The agent first reads what is in service, and decides: the top of this page says where it stands, or why it refused."),
 }
 
 // letsEncryptWindow: POST …/letsencrypt/fenetre.
@@ -211,7 +211,7 @@ func (s *Server) letsEncryptPut(action string) func(http.ResponseWriter, *http.R
 			s.showLetsEncrypt(w, r, se, sv, v)
 			return
 		}
-		if !s.secondConfirmation(w, r, se, confirmable{Section: "certificats", Back: s.letsEncryptURL(sv), Fields: fields}, text) {
+		if !s.secondConfirmation(w, r, se, confirmable{Section: "certificats", Back: s.letsEncryptURL(sv), Fields: fields, Wait: lang(r).T(putWait[action])}, text) {
 			return
 		}
 		act, err := s.begin(r, se, action, nil, serverTarget(sv), before)
@@ -221,6 +221,7 @@ func (s *Server) letsEncryptPut(action string) func(http.ResponseWriter, *http.R
 		}
 		_, command, err := s.acme.Put(r.Context(), s.acmeCaller(se), action, req)
 		act.End(err, commandAfter(command, nil))
+		s.dropCertReadings(sv.ID)
 		if err != nil {
 			if s.acmeWhole(w, r, se, sv, err) {
 				return

@@ -4,7 +4,9 @@ package gwadmin
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -12,16 +14,20 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/fluid-ng/modules/front/internal/gateway/admin"
 	"github.com/fluid-ng/modules/front/internal/gateway/adminapi"
 	"github.com/fluid-ng/modules/front/internal/gateway/audit"
 	"github.com/fluid-ng/modules/front/internal/gateway/grant"
+	"github.com/fluid-ng/modules/front/internal/gateway/order"
+	"github.com/fluid-ng/modules/front/internal/gateway/wire"
 )
 
 const token = "0_administration-token-of-the-test"
+
+var root = order.Admin{ID: "root", Name: "root@example.org"}
 
 // serveGateway serves the real handler of the gateway's administration socket on a Unix socket, and returns a client of it.
 func serveGateway(t *testing.T) (*Client, string) {
@@ -39,16 +45,20 @@ func serveGateway(t *testing.T) (*Client, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := adminapi.Handler(adminapi.Config{Store: store, Log: lg, Audit: trail,
-		Verify: func(ctx context.Context, tok string) (adminapi.Identity, error) {
-			if tok != token {
-				return adminapi.Identity{}, adminapi.ErrNotAdmin
-			}
-			return adminapi.Identity{ID: "root", Name: "root@example.org"}, nil
-		},
-		Lookup: func(ctx context.Context, tok, key string) (admin.Account, error) {
-			return admin.Account{ID: "a1", Name: "a1@example.org"}, nil
-		}})
+	// The service has run a full second when the orders are made: the clock is the test's.
+	now := time.Unix(1_800_000_000, 0)
+	prev := order.Now
+	order.Now = func() time.Time { return now }
+	t.Cleanup(func() { order.Now = prev })
+	signer, err := order.NewSigner(wire.OrderAudience)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verifier := order.NewVerifier(wire.OrderAudience, func(kid string) (ed25519.PublicKey, bool) {
+		return signer.Public(), kid == signer.KID()
+	})
+	now = now.Add(2 * time.Second)
+	h := adminapi.Handler(adminapi.Config{Store: store, Log: lg, Audit: trail, Orders: verifier})
 	sock, err := os.MkdirTemp("", "gwa") // a socket's path is short on macOS
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +72,9 @@ func serveGateway(t *testing.T) (*Client, string) {
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second}
 	go srv.Serve(l)
 	t.Cleanup(func() { srv.Close() })
-	return New(path), path
+	c := New(path, signer)
+	c.retry = time.Millisecond
+	return c, path
 }
 
 func TestClientAgainstTheGatewayHandler(t *testing.T) {
@@ -71,10 +83,22 @@ func TestClientAgainstTheGatewayHandler(t *testing.T) {
 	if !c.Available() || c.Health(ctx) != nil {
 		t.Fatalf("available %v, health %v", c.Available(), c.Health(ctx))
 	}
-	me := Caller{Token: token}
-	// A token the gateway does not vouch for: refused, by its code.
-	if _, err := c.List(ctx, Caller{Token: "0_someone"}); CodeOf(err) != CodeNotGlobal {
-		t.Fatalf("a wrong token: %v", err)
+	me := Caller{Token: token, Admin: root}
+	// An order the gateway does not know the key of: refused, by its code, after the one new try.
+	stranger, err := order.NewSigner(wire.OrderAudience)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := &Client{socket: c.socket, http: c.http, signer: stranger, retry: time.Millisecond}
+	if _, err := other.List(ctx, me); CodeOf(err) != CodeOrderRefused {
+		t.Fatalf("an order of another key: %v", err)
+	}
+	// A caller the console did not prove, or a delegated one the console has no way to judge: nothing is sent.
+	if _, err := c.List(ctx, Caller{Token: token}); CodeOf(err) != CodeNotGlobal {
+		t.Fatalf("no administrator: %v", err)
+	}
+	if _, err := c.List(ctx, Caller{Token: token, Admin: order.Admin{ID: "d", Name: "d@example.org", Delegated: true}}); CodeOf(err) != CodeScopeDown {
+		t.Fatalf("a delegated administrator: %v", err)
 	}
 	if _, err := c.Door(ctx, me, VerbPolicy, adminapi.DoorBody{Domain: "example.org", Shares: ptr(true)}); CodeOf(err) != CodeNotOpen {
 		t.Fatalf("policy of a closed domain: %v", err)
@@ -110,3 +134,53 @@ func TestClientAgainstTheGatewayHandler(t *testing.T) {
 func containsToken(err error) bool { return err != nil && strings.Contains(err.Error(), token) }
 
 func ptr[T any](v T) *T { return &v }
+
+// The administrator's token never leaves the console: a gateway that records what it receives sees an order, never the token, in
+// a header or anywhere else of the request.
+func TestTokenIsNeverSent(t *testing.T) {
+	sock, err := os.MkdirTemp("", "gwa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(sock) })
+	path := filepath.Join(sock, "a")
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var seen []string
+	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		seen = append(seen, r.URL.String()+"\n"+fmt.Sprint(r.Header)+"\n"+string(b))
+		mu.Unlock()
+		if r.Header.Get(wire.OrderHeader) == "" || r.Header.Get(wire.TokenHeader) != "" {
+			t.Errorf("headers: %v", r.Header)
+		}
+		w.Write([]byte(`{}`))
+	})}
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+	signer, err := order.NewSigner(wire.OrderAudience)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := New(path, signer)
+	if _, err := c.List(context.Background(), Caller{Token: token, Admin: root}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Door(context.Background(), Caller{Token: token, Admin: root}, VerbOpen, wire.DoorBody{Domain: "example.org"}); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 2 {
+		t.Fatalf("%d requests", len(seen))
+	}
+	for _, s := range seen {
+		if strings.Contains(s, token) {
+			t.Errorf("the token is in a request: %s", s)
+		}
+	}
+}

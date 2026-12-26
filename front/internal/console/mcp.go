@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/fluid-ng/modules/front/internal/admin"
+	"github.com/fluid-ng/modules/front/internal/gateway/order"
 	"github.com/fluid-ng/modules/front/internal/gateway/wire"
 	"github.com/fluid-ng/modules/front/internal/gwadmin"
 	"github.com/fluid-ng/modules/front/internal/i18n"
@@ -34,7 +35,20 @@ func (s *Server) UseGateway(g gwadmin.Service) { s.gw = g }
 
 func (s *Server) gwThere() bool { return s.gw != nil && s.gw.Available() }
 
-func (s *Server) gwCaller(se *session) gwadmin.Caller { return gwadmin.Caller{Token: se.token} }
+// gwCaller is the administrator the gateway is asked for. Each order of a gesture is written to the console's audit log before it is
+// sent, under the request's identifier, with the identifier the gateway writes to its own lines: the two journals meet there. The
+// orders that only read (the list) are not written.
+func (s *Server) gwCaller(ctx context.Context, se *session) gwadmin.Caller {
+	who := &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}
+	id, hash := admin.RequestID(ctx), sessionHash(se.id)
+	return gwadmin.Caller{Token: se.token, Admin: order.Admin{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated},
+		OnOrder: func(act, jti string) error {
+			if act == "list" {
+				return nil
+			}
+			return s.audit.Order(Event{ID: id, Admin: who, Session: hash, Action: "mcp.order", Detail: act + " " + jti})
+		}}
+}
 
 // mcpDurations are the longest grants a domain may allow, in days: never « no end ».
 var mcpDurations = []int{30, 60, 90, 365}
@@ -64,6 +78,10 @@ func gwProblem(lg *i18n.Lang, err error) (int, *problem) {
 		return http.StatusForbidden, &problem{lg.T("The gateway did not recognise your administration token: only a global administrator can act on the MCP door. Sign in again."), ""}
 	case gwadmin.CodeVerify:
 		return http.StatusServiceUnavailable, &problem{lg.T("The gateway could not check your token with Zimbra (administration port): your token is not at fault. Tell the operator."), ""}
+	case gwadmin.CodeOrderRefused:
+		return http.StatusBadGateway, &problem{lg.T("The gateway did not accept the console's order: nothing was changed. Try again, and tell the operator if it lasts."), ""}
+	case gwadmin.CodeNoKey:
+		return http.StatusServiceUnavailable, &problem{lg.T("The gateway does not hold the console's key yet: nothing was changed. Tell the operator."), ""}
 	case gwadmin.CodeNotOpen:
 		return http.StatusConflict, &problem{lg.T("This domain is not open to MCP."), ""}
 	case gwadmin.CodeAlreadyOpen:
@@ -73,7 +91,7 @@ func gwProblem(lg *i18n.Lang, err error) (int, *problem) {
 	case gwadmin.CodeNoGrant:
 		return http.StatusNotFound, &problem{lg.T("This access no longer exists: it may have been removed meanwhile."), ""}
 	case gwadmin.CodeAudit:
-		return http.StatusServiceUnavailable, &problem{lg.T("The gateway cannot write its audit log: it does not act without a trace, nothing was done. Tell the operator."), ""}
+		return http.StatusServiceUnavailable, &problem{lg.T("An audit log cannot be written (the console's or the gateway's): nothing acts without a trace, and nothing was done. Tell the operator."), ""}
 	case gwadmin.CodeTooLarge:
 		return http.StatusConflict, &problem{lg.T("The door is too large to close one more account one by one: close by domain."), ""}
 	case codeCountChanged:
@@ -193,7 +211,7 @@ func (s *Server) renderMCP(w http.ResponseWriter, r *http.Request, se *session, 
 	v.Answers = s.gw.Health(hctx) == nil
 	stop()
 	lctx, stopList := context.WithTimeout(r.Context(), mcpListTime)
-	l, err := s.gw.List(lctx, s.gwCaller(se))
+	l, err := s.gw.List(lctx, s.gwCaller(lctx, se))
 	stopList()
 	t := &Target{Type: "mcp", Name: "door"}
 	if err != nil {
@@ -319,7 +337,7 @@ func (s *Server) mcpOpenDomain(w http.ResponseWriter, r *http.Request, se *sessi
 		s.auditDown(w, r, se, "mcp", err)
 		return
 	}
-	_, err = s.gw.Door(ctx, s.gwCaller(se), gwadmin.VerbOpen, wire.DoorBody{Domain: d.Name, Shares: &shares, MaxDays: &days})
+	_, err = s.gw.Door(ctx, s.gwCaller(ctx, se), gwadmin.VerbOpen, wire.DoorBody{Domain: d.Name, Shares: &shares, MaxDays: &days})
 	var after map[string]any
 	if err == nil {
 		after = map[string]any{"shares": shares, "max_days": days}
@@ -346,7 +364,7 @@ func (s *Server) mcpSetPolicy(w http.ResponseWriter, r *http.Request, se *sessio
 		return
 	}
 	shares := r.PostFormValue("shares") == "yes"
-	l, err := s.gw.List(ctx, s.gwCaller(se))
+	l, err := s.gw.List(ctx, s.gwCaller(ctx, se))
 	if err != nil {
 		st, pb := gwProblemOf(lg, se, err)
 		s.renderMCP(w, r, se, st, pb)
@@ -392,7 +410,7 @@ func (s *Server) mcpSetPolicy(w http.ResponseWriter, r *http.Request, se *sessio
 		s.auditDown(w, r, se, "mcp", err)
 		return
 	}
-	ans, err := s.gw.Door(ctx, s.gwCaller(se), gwadmin.VerbPolicy, wire.DoorBody{Domain: name, Shares: &shares, MaxDays: &days})
+	ans, err := s.gw.Door(ctx, s.gwCaller(ctx, se), gwadmin.VerbPolicy, wire.DoorBody{Domain: name, Shares: &shares, MaxDays: &days})
 	var after map[string]any
 	if err == nil {
 		after = map[string]any{"shares": shares, "max_days": days, "accesses_removed": len(ans.Revoked)}
@@ -424,7 +442,7 @@ func (s *Server) mcpCloseDomain(w http.ResponseWriter, r *http.Request, se *sess
 	}
 	ctx, lg := r.Context(), lang(r)
 	name := r.PathValue("domain")
-	l, err := s.gw.List(ctx, s.gwCaller(se))
+	l, err := s.gw.List(ctx, s.gwCaller(ctx, se))
 	if err != nil {
 		st, pb := gwProblemOf(lg, se, err)
 		s.renderMCP(w, r, se, st, pb)
@@ -448,7 +466,7 @@ func (s *Server) mcpCloseDomain(w http.ResponseWriter, r *http.Request, se *sess
 		s.auditDown(w, r, se, "mcp", err)
 		return
 	}
-	ans, err := s.gw.Door(ctx, s.gwCaller(se), gwadmin.VerbClose, wire.DoorBody{Domain: name})
+	ans, err := s.gw.Door(ctx, s.gwCaller(ctx, se), gwadmin.VerbClose, wire.DoorBody{Domain: name})
 	var after map[string]any
 	if err == nil {
 		after = map[string]any{"accesses_removed": len(ans.Revoked)}
@@ -468,6 +486,11 @@ func (s *Server) mcpCloseDomain(w http.ResponseWriter, r *http.Request, se *sess
 		}
 	}
 	msg += " " + lg.T("Opening the domain again gives no access back: each user turns MCP on again and creates theirs again.")
+	if n := ans.Remaining; n > 0 {
+		// The domain is closed; what the console could not read of the accounts renamed into it is told by its number, never a list.
+		msg += " " + lg.Nf(n, "%d account that may have been renamed into this domain was not read: it may keep its access. Close the domain again, or ask a global administrator to, to take it.",
+			"%d accounts that may have been renamed into this domain were not read: they may keep their accesses. Close the domain again, or ask a global administrator to, to take them.")
+	}
 	s.done(w, r, se, msg, s.prefix+"/mcp")
 }
 
@@ -525,13 +548,13 @@ func (s *Server) renderMCPAccount(w http.ResponseWriter, r *http.Request, se *se
 		if !errors.Is(err, admin.ErrSession) {
 			s.refusedReading(r, se, "account.mcp.read", &Target{Type: "account", Name: name}, err)
 		}
-		s.notFound(w, r, se, sectionDomains, err)
+		s.notFound(w, r, se, sectionDomains, asAbsent(err))
 		return
 	}
 	v := mcpAccountView{Account: a, Domain: domainPart(a.Name)}
 	t := &Target{Type: "account", ID: a.ID, Name: a.Name}
 	lctx, stopList := context.WithTimeout(ctx, mcpListTime)
-	l, err := s.gw.List(lctx, s.gwCaller(se))
+	l, err := s.gw.List(lctx, s.gwCaller(lctx, se))
 	stopList()
 	if err != nil {
 		st, p := gwProblemOf(lg, se, err)
@@ -571,7 +594,7 @@ func (s *Server) mcpAccountGesture(w http.ResponseWriter, r *http.Request, se *s
 	ctx, lg := r.Context(), lang(r)
 	a, err := s.dir.Account(ctx, r.PathValue("account"))
 	if err != nil {
-		s.notFound(w, r, se, sectionDomains, err)
+		s.notFound(w, r, se, sectionDomains, asAbsent(err))
 		return
 	}
 	act, err := s.audit.Begin(Event{ID: admin.RequestID(ctx), Admin: &Who{ID: se.who.ID, Name: se.who.Name, Delegated: se.who.Delegated}, Session: sessionHash(se.id),
@@ -596,7 +619,7 @@ func (s *Server) mcpAccountGesture(w http.ResponseWriter, r *http.Request, se *s
 // mcpCloseAccount closes an account to the MCP, whatever its domain: its grants are removed at once and it is deactivated.
 func (s *Server) mcpCloseAccount(w http.ResponseWriter, r *http.Request, se *session) {
 	s.mcpAccountGesture(w, r, se, "mcp.account.close", nil, func(ctx context.Context, lg *i18n.Lang, a *admin.Account) (map[string]any, string, error) {
-		ans, err := s.gw.Door(ctx, s.gwCaller(se), gwadmin.VerbClose, wire.DoorBody{Account: a.Name})
+		ans, err := s.gw.Door(ctx, s.gwCaller(ctx, se), gwadmin.VerbClose, wire.DoorBody{Account: a.Name})
 		if err != nil {
 			return nil, "", err
 		}
@@ -611,7 +634,7 @@ func (s *Server) mcpCloseAccount(w http.ResponseWriter, r *http.Request, se *ses
 // mcpReopenAccount lifts the closure of an account. It does not turn MCP on: the user does, in the webmail.
 func (s *Server) mcpReopenAccount(w http.ResponseWriter, r *http.Request, se *session) {
 	s.mcpAccountGesture(w, r, se, "mcp.account.reopen", nil, func(ctx context.Context, lg *i18n.Lang, a *admin.Account) (map[string]any, string, error) {
-		if _, err := s.gw.Door(ctx, s.gwCaller(se), gwadmin.VerbOpen, wire.DoorBody{Account: a.Name}); err != nil {
+		if _, err := s.gw.Door(ctx, s.gwCaller(ctx, se), gwadmin.VerbOpen, wire.DoorBody{Account: a.Name}); err != nil {
 			return nil, "", err
 		}
 		return map[string]any{"closure": "lifted"}, lg.Tf("The closure of %s is lifted. MCP does not turn on for all that: the user turns it on in their webmail, "+
@@ -624,7 +647,7 @@ func (s *Server) mcpRevoke(w http.ResponseWriter, r *http.Request, se *session) 
 	id, expected := r.PostFormValue("access"), r.PostFormValue("expected")
 	s.mcpAccountGesture(w, r, se, "mcp.access.revoke", map[string]any{"access": id}, func(ctx context.Context, lg *i18n.Lang, a *admin.Account) (map[string]any, string, error) {
 		body := wire.RevokeBody{ID: id}
-		l, err := s.gw.List(ctx, s.gwCaller(se))
+		l, err := s.gw.List(ctx, s.gwCaller(ctx, se))
 		if err != nil {
 			return nil, "", err
 		}
@@ -645,7 +668,7 @@ func (s *Server) mcpRevoke(w http.ResponseWriter, r *http.Request, se *session) 
 			}
 			body = wire.RevokeBody{Account: a.Name}
 		}
-		ans, err := s.gw.Revoke(ctx, s.gwCaller(se), body)
+		ans, err := s.gw.Revoke(ctx, s.gwCaller(ctx, se), body)
 		if err != nil {
 			return nil, "", err
 		}
@@ -662,7 +685,7 @@ func (s *Server) mcpKind(r *http.Request, se *session) string {
 	}
 	ctx, stop := context.WithTimeout(r.Context(), mcpCountTime)
 	defer stop()
-	l, err := s.gw.List(ctx, s.gwCaller(se))
+	l, err := s.gw.List(ctx, s.gwCaller(ctx, se))
 	if err != nil {
 		return ""
 	}

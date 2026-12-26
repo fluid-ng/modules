@@ -86,6 +86,15 @@ def sha256(chemin):
     return h.hexdigest()
 
 
+def garder_place(dossier):
+    """Refuses, before anything is written, when the disk of dossier has less than 25 Go free (GARDE_PLACE_MIN_GB):
+    runs outils/garde-place.sh, which says the free space and the three biggest directories (#159)."""
+    r = subprocess.run(["sh", os.path.join(os.path.dirname(os.path.abspath(__file__)), "garde-place.sh"), str(dossier)],
+                       capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(r.stderr.strip() or "garde-place : refus")
+
+
 def assembler(sortie, control_tar_xz, data_tar_zst, mtime):
     """Writes the .deb from the two archives already compressed, in the dpkg-deb format."""
 

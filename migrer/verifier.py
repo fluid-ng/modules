@@ -12,6 +12,7 @@ Checks:
 - the script: #!/bin/sh, its SPDX line, no carriage return; sh -n and dash -n, if those tools are present.
 """
 import hashlib
+import re
 import shutil
 import subprocess
 import sys
@@ -24,8 +25,9 @@ sys.path.insert(0, str(HERE.parent / "outils"))
 import deb  # noqa: E402
 
 SCRIPT = "usr/lib/fluid-ng/fluid-ng-migrer"
+TABLE = "usr/lib/fluid-ng/noms-internes.tsv"
 COPYRIGHT = "usr/share/doc/fluid-ng-migrer/copyright"
-MODES = {SCRIPT: 0o755, COPYRIGHT: 0o644}
+MODES = {SCRIPT: 0o755, TABLE: 0o644, COPYRIGHT: 0o644}
 DIRS = {".", "usr", "usr/lib", "usr/lib/fluid-ng", "usr/share", "usr/share/doc", "usr/share/doc/fluid-ng-migrer"}
 RELATIONS = ("Depends", "Pre-Depends", "Recommends", "Suggests", "Enhances", "Breaks", "Conflicts", "Replaces",
              "Provides")
@@ -71,7 +73,7 @@ def main():
     declared = {l[34:]: l[:32] for l in ctl["md5sums"][0].splitlines() if l}
 
     name_d, raw_d = deb.lire_membre(path, "data.tar")
-    seen, dirs, text, licence = {}, set(), "", ""
+    seen, dirs, text, licence, table = {}, set(), "", "", ""
     with tarfile.open(fileobj=deb.decompresseur(name_d, raw_d), mode="r|") as t:
         for m in t:
             n = m.name.removeprefix("./").rstrip("/") or "."
@@ -94,10 +96,12 @@ def main():
             seen[n] = hashlib.md5(content).hexdigest()
             if n == SCRIPT:
                 text = content.decode("utf-8", "replace")
+            elif n == TABLE:
+                table = content.decode("utf-8", "replace")
             elif n == COPYRIGHT:
                 licence = content.decode("utf-8", "replace")
     if sorted(seen) != sorted(MODES) or dirs != DIRS:
-        errors.append(f"content: only {SCRIPT}, {COPYRIGHT} and their parents expected; "
+        errors.append(f"content: only {SCRIPT}, {TABLE}, {COPYRIGHT} and their parents expected; "
                       f"seen {sorted(dirs | set(seen))}")
     if "License: AGPL-3.0-or-later" not in licence or "GNU AFFERO GENERAL PUBLIC LICENSE" not in licence:
         errors.append(f"{COPYRIGHT}: the AGPL-3.0-or-later license and its text expected")
@@ -109,6 +113,23 @@ def main():
     if "\r" in text:
         errors.append(f"{SCRIPT}: carriage return")
     check_syntax(text, errors, notes)
+    # The table of the internal renames: "kind<TAB>old<TAB>new", comments after #; a unit pairs a name with another
+    # of the same kind (service, socket, template), a binary a name with a name, and none renames itself.
+    if "\r" in table or not table.endswith("\n"):
+        errors.append(f"{TABLE}: carriage return, or no final newline")
+    for k, ligne in enumerate(table.splitlines(), 1):
+        if not ligne or ligne.startswith("#"):
+            continue
+        champs = ligne.split("\t")
+        if len(champs) != 3 or not all(champs):
+            errors.append(f"{TABLE}:{k}: three fields expected")
+        elif champs[0] == "unité":
+            ancien, nouveau = champs[1], champs[2]
+            genre = lambda u: ("template" if u.endswith("@.service") else u.rsplit(".", 1)[-1])
+            if ancien == nouveau or genre(ancien) != genre(nouveau) or not re.fullmatch(r"fluid-ng-[A-Za-z0-9@._-]+", nouveau):
+                errors.append(f"{TABLE}:{k}: unit {ancien} to {nouveau} refused")
+        elif champs[0] == "binaire" and (champs[1] == champs[2] or "/" in champs[1] + champs[2]):
+            errors.append(f"{TABLE}:{k}: binary {champs[1]} to {champs[2]} refused")
 
     print("control:\n  " + ctl["control"][0].strip().replace("\n", "\n  "))
     print(f"\nfiles: {len(seen)}")

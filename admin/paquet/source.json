@@ -1,23 +1,23 @@
 {
   "paquet": "fluid-ng-admin",
-  "version": "0.14.1",
+  "version": "0.18.0",
   "revision": "fluidng1",
   "date_vide": 1797198024,
   "depot": "https://github.com/fluid-ng/modules",
-  "commit": "2d8d2d1cd65aacb1d4d8eb36c2f623e3d9abd9c4",
-  "source_date_epoch": 1797820021,
+  "commit": "1d6eaa8f21b10c49f9efb0e7934f5b68e84e871f",
+  "source_date_epoch": 1798302942,
   "go": "go1.27.5",
-  "sha256_binaire": "d0b36d398e2a4ea032b4a897c32901a0368cbd34d2f1412a4e21b4e1ad354108",
-  "sha256_acme": "8eec77d77985366d2b6f0dbaddebf9df6892d40082e7c54982075ef294ddd6b3",
-  "sha256_acme_gestes": "cee1311e110618cae4eabcd12b9f5a19628798d75bc501c07c600cdd56d34dfb",
+  "sha256_binaire": "9643a673967ca572c338313533d63feabcb9f133d446397ecd54138cfef13844",
+  "sha256_acme": "ac453fc1138743d5e0ade4a62a28dbd427cf4bc8f462cb95eff04bd16544aaaf",
+  "sha256_acme_actions": "4a504f6b868c1786977799f648db35772b5b6e1fbd80afe5e9316120e87a50fd",
   "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
   "veille": {
-    "modules": "vendor/modules.txt de l'arbre : la console lie golang.org/x/text, et golang.org/x/net (html, html/atom, html/charset) par la lecture des corps ; l'agent ACME golang.org/x/crypto (acme) et golang.org/x/net (dns/dnsmessage), ses gestes rien ; voir THIRD_PARTY.md",
+    "modules": "vendor/modules.txt de l'arbre : la console lie golang.org/x/text, et golang.org/x/net (html, html/atom, html/charset par la lecture des corps, idna par celle des liens et des expéditeurs de confiance) ; l'agent ACME golang.org/x/crypto (acme) et golang.org/x/net (dns/dnsmessage), ses gestes rien ; voir THIRD_PARTY.md",
     "api": [
       "Zimbra SOAP urn:zimbraAdmin (zm-mailbox, AdminService)",
       "droits délégués : ACLAccessManager, zimbraACE",
       "zcs-ng-eas, interface de la console (/zcs-ng-eas/appareils, /zcs-ng-eas/domaine, /healthz sans jeton ; eas-zcsng16 e0fdcb03, droit refusé à un administrateur délégué : 403 « droit » avec le droit nommé ; identifiant d'appareil de 1 à 128 caractères [A-Za-z0-9._:-])",
-      "zcs-ng-front, socket de santé du webmail pour l'état des modules (zcs-ng-front-sante.socket, unix:/run/zcs-ng-front/sante.sock : GET /healthz et /healthz/zimbra, option -webmail de la console)",
+      "zcs-ng-front, socket de santé du webmail pour l'état des modules (fluid-ng-front-health.socket, unix:/run/fluid-ng-front/health.sock : GET /healthz et /healthz/zimbra, option -webmail de la console)",
       "ACME RFC 8555 (Let's Encrypt, défi http-01), client golang.org/x/crypto/acme"
     ],
     "tiers": [

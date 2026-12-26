@@ -86,8 +86,11 @@ func TestDemoHooksOffered(t *testing.T) {
 	if _, err := s.Hooks(ctx, "Email", "nope"); !errors.Is(err, mail.ErrNotFound) {
 		t.Errorf("a message that is not there: %v", err)
 	}
-	if _, err := s.Hooks(ctx, "Email", ""); !errors.Is(err, mail.ErrNotFound) {
-		t.Errorf("a type without an id: %v", err)
+	if l, err := s.Hooks(ctx, "Email", ""); err != nil || len(l) <= len(alone) {
+		t.Errorf("a type without an id is what the type is offered, whichever message: %v %v", l, err)
+	}
+	if _, err := s.Hooks(ctx, "", "31"); !errors.Is(err, mail.ErrNotFound) {
+		t.Errorf("an id without a type: %v", err)
 	}
 	if l, err := s.Hooks(ctx, "Thread", "t1"); err != nil || len(l) != 0 {
 		t.Errorf("a type the demo has no point for has none, and is not refused: %v %v", l, err)
@@ -105,7 +108,7 @@ func TestDemoHooksRefuse(t *testing.T) {
 	}{
 		"a plugin that is not":  {mail.HookCall{Plugin: "evil", Hook: "x", AccountID: AccountID}, 404, mail.HookUnknown},
 		"a hook that is not":    {mail.HookCall{Plugin: "kanban", Hook: "x", AccountID: AccountID}, 404, mail.HookUnknown},
-		"another account":       {mail.HookCall{Plugin: "kanban", Hook: "create-task", AccountID: "A2", Type: "Email", ID: "31"}, 403, mail.HookBadRequest},
+		"another account":       {mail.HookCall{Plugin: "kanban", Hook: "create-task", AccountID: "A2", Type: "Email", ID: "31"}, 403, mail.HookNoAccount},
 		"no message":            {mail.HookCall{Plugin: "kanban", Hook: "create-task", AccountID: AccountID}, 400, mail.HookBadRequest},
 		"an id without a type":  {mail.HookCall{Plugin: "kanban", Hook: "board", AccountID: AccountID, ID: "31"}, 400, mail.HookBadRequest},
 		"a type that is not":    {mail.HookCall{Plugin: "kanban", Hook: "board", AccountID: AccountID, Type: "Thread", ID: "t"}, 400, mail.HookBadRequest},
