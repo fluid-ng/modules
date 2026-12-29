@@ -4,10 +4,10 @@
   "revision": "fluidng1",
   "date_vide": 1797004348,
   "depot": "https://github.com/fluid-ng/modules",
-  "commit": "d0fbadcdeddaec39e16ef972dcb5ada1457d5835",
-  "source_date_epoch": 1798302942,
+  "commit": "cb4dfb4cfc3b19d0c28a96c804fe4adc34b064f6",
+  "source_date_epoch": 1798560014,
   "go": "go1.27.5",
-  "sha256_binaire": "7512333116ed8067f58a3df84cc16d61e1ea4af53d1bc39dc154d633c5827f5b",
+  "sha256_binaire": "27e0151cddfdebddb60c6c1bb3f67b8499d9b9386fa5414571f5506b1594859e",
   "mainteneur": "Christophe BAILLON <cb@eyona.com>",
   "veille": {
     "remplace": [

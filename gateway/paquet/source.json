@@ -4,10 +4,10 @@
   "revision": "fluidng1",
   "date_vide": 1797198024,
   "depot": "https://github.com/fluid-ng/modules",
-  "commit": "d0fbadcdeddaec39e16ef972dcb5ada1457d5835",
-  "source_date_epoch": 1798302942,
+  "commit": "cb4dfb4cfc3b19d0c28a96c804fe4adc34b064f6",
+  "source_date_epoch": 1798560014,
   "go": "go1.27.5",
-  "sha256_binaire": "43d51d4638547d4e9b5b06c7dddee41e4318c6de484c3cd479bcb5e9220c0b1b",
+  "sha256_binaire": "b4cf548adf6d3902a70ccc8287d683a59653a0e4f01b3575a0eedcb6483295a4",
   "mainteneur": "Christophe BAILLON <cb@eyona.com>",
   "veille": {
     "modules": "vendor/modules.txt de l'arbre, ceux que le binaire lie (bluemonday, goldmark, x/net, x/text, douceur, gorilla/css, rsc.io/qr), voir THIRD_PARTY.md",
