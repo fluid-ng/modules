@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Christophe BAILLON <cb@eyona.com> and <dev@fluid-ng.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 package eas
@@ -6,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -77,15 +77,46 @@ func (z *Zimbra) CreateAppointment(ctx context.Context, calendar string, a *Appo
 	return string(rep.CalItemID), nil
 }
 
-// ChangeAppointment rewrites the series only if something differs: a rewrite bumps its sequence,
-// and a device often sends the whole series to change one occurrence.
+// ChangeAppointment rewrites the series only if the device changed something: a rewrite bumps its
+// sequence, and a device often sends the whole series to change one occurrence. Every invitation to
+// be rewritten is read whole before the first write.
 func (z *Zimbra) ChangeAppointment(ctx context.Context, id string, a *Appointment) error {
 	x, cur, err := z.readAppointment(ctx, id)
 	if err != nil {
 		return err
 	}
-	if a.Notes != cur.Notes || !reflect.DeepEqual(a.comp(), cur.comp()) {
-		err := z.call(ctx, "ModifyAppointment", map[string]any{"_jsns": nsMail, "id": x.series().inviteID(id), "comp": 0, "m": a.message()}, nil)
+	series := changed(cur, a)
+	var sources []string
+	if series {
+		sources = append(sources, x.series().inviteID(id))
+	}
+	for _, w := range a.Exceptions {
+		p, err := planException(id, x, cur, w)
+		if err != nil {
+			return err
+		}
+		if p.source != "" {
+			sources = append(sources, p.source)
+		}
+	}
+	read := map[string]*inviteZ{}
+	for _, inv := range sources {
+		if read[inv] != nil {
+			continue
+		}
+		if read[inv], err = z.readInvite(ctx, inv); err != nil {
+			return err
+		}
+	}
+	if series && cur.Recurrence != nil {
+		if err := read[x.series().inviteID(id)].keepsDates(x, cur, a); err != nil {
+			return err
+		}
+	}
+	if series {
+		source := x.series().inviteID(id)
+		err := z.call(ctx, "ModifyAppointment", map[string]any{"_jsns": nsMail, "id": source, "comp": x.series().number(),
+			"m": read[source].rewrite(cur, a, true)}, nil)
 		if err := writeError(err); err != nil {
 			return err
 		}
@@ -94,17 +125,26 @@ func (z *Zimbra) ChangeAppointment(ctx context.Context, id string, a *Appointmen
 		}
 	}
 	for _, w := range a.Exceptions {
-		if err := z.applyException(ctx, id, x, cur, a, w); err != nil {
+		if err := z.applyException(ctx, id, x, cur, w); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (z *Zimbra) applyException(ctx context.Context, id string, x *apptZ, cur, a *Appointment, w Exception) error {
-	rid := easTime(w.Original)
-	if a.AllDay {
-		rid = w.Original.In(a.Zone).Format("20060102")
+// exceptionPlan is how to write one date of a series.
+type exceptionPlan struct {
+	request, rid   string // no request: nothing to write
+	target, source string // the invitation written to, and the one read to write it, if one is
+	comp           int    // the component of the target
+	old            *Appointment
+	ownDates       bool
+}
+
+func planException(id string, x *apptZ, cur *Appointment, w Exception) (exceptionPlan, error) {
+	p := exceptionPlan{rid: easTime(w.Original)}
+	if cur.AllDay {
+		p.rid = w.Original.In(cur.Zone).Format("20060102")
 	}
 	var have *Exception
 	for i := range cur.Exceptions {
@@ -114,26 +154,62 @@ func (z *Zimbra) applyException(ctx context.Context, id string, x *apptZ, cur, a
 	}
 	series := x.series().inviteID(id)
 	switch {
-	case w.Deleted && have != nil && have.Deleted:
-		return nil
 	case w.Deleted:
-		return writeError(z.call(ctx, "CancelAppointment", map[string]any{"_jsns": nsMail, "id": series, "comp": 0, "inst": map[string]any{"d": rid}}, nil))
-	case w.Override == nil:
-		return nil
-	case have != nil && have.Override != nil && have.Override.Notes == w.Override.Notes && reflect.DeepEqual(have.Override.comp(), w.Override.comp()):
-		return nil
-	}
-	m := w.Override.message()
-	m["inv"].(map[string]any)["comp"].([]any)[0].(map[string]any)["exceptId"] = map[string]any{"d": rid}
-	req, source := "CreateAppointmentException", series
-	if have != nil {
-		for i := range x.Inv {
-			if x.Inv[i].RecurID == rid {
-				req, source = "ModifyAppointment", x.Inv[i].inviteID(id)
-			}
+		if have == nil || !have.Deleted {
+			p.request, p.target, p.comp = "CancelAppointment", series, x.series().number()
 		}
+		return p, nil
+	case w.Override == nil:
+		return p, nil
+	case have != nil && have.Override != nil && !changed(have.Override, w.Override):
+		return p, nil
 	}
-	return writeError(z.call(ctx, req, map[string]any{"_jsns": nsMail, "id": source, "comp": 0, "m": m}, nil))
+	// The date as the series gives it: what a new exception starts from.
+	of := *cur
+	of.Recurrence, of.Exceptions = nil, nil
+	of.Start, of.End = w.Original, w.Original.Add(cur.End.Sub(cur.Start))
+	p.request, p.target, p.source, p.old = "CreateAppointmentException", series, series, &of
+	p.comp = x.series().number()
+	if have == nil {
+		return p, nil
+	}
+	for i := range x.Inv {
+		inv := &x.Inv[i]
+		if len(inv.Comp) == 0 || !bool(inv.Comp[0].Ex) {
+			continue
+		}
+		if at, err := inv.original(cur.Zone); err != nil || !at.Equal(w.Original) {
+			continue
+		}
+		p.request, p.target = "ModifyAppointment", inv.inviteID(id)
+		p.comp = inv.number()
+		if have.Override != nil {
+			p.source, p.old, p.ownDates = p.target, have.Override, true
+		}
+		return p, nil
+	}
+	return p, fmt.Errorf("%w (%s: the modified date %s has no invitation)", ErrMessage, id, p.rid)
+}
+
+func (z *Zimbra) applyException(ctx context.Context, id string, x *apptZ, cur *Appointment, w Exception) error {
+	p, err := planException(id, x, cur, w)
+	if err != nil || p.request == "" {
+		return err
+	}
+	if w.Deleted {
+		return writeError(z.call(ctx, p.request, map[string]any{"_jsns": nsMail, "id": p.target, "comp": p.comp, "inst": map[string]any{"d": p.rid}}, nil))
+	}
+	v, err := z.readInvite(ctx, p.source)
+	if err != nil {
+		return err
+	}
+	m := v.rewrite(p.old, w.Override, p.ownDates)
+	c := m["inv"].(map[string]any)["comp"].([]any)[0].(map[string]any)
+	delete(c, "recur") // a date does not repeat
+	if !p.ownDates || c["exceptId"] == nil {
+		c["exceptId"] = map[string]any{"d": p.rid}
+	}
+	return writeError(z.call(ctx, p.request, map[string]any{"_jsns": nsMail, "id": p.target, "comp": p.comp, "m": m}, nil))
 }
 
 func (z *Zimbra) itemAction(ctx context.Context, action map[string]any) error {
@@ -198,8 +274,8 @@ func (a *Appointment) message() map[string]any {
 		"mp": []any{map[string]any{"ct": "text/plain", "content": map[string]any{"_content": a.Notes}}}}
 }
 
-// comp writes the fields of an item. ModifyAppointment replaces everything, so an answer already
-// received goes back with its attendee.
+// comp writes the fields a device shows of an item. An answer already received goes back with its
+// attendee.
 func (a *Appointment) comp() map[string]any {
 	fb := a.Busy
 	if fb == "" {
@@ -316,17 +392,20 @@ type invZ struct {
 func (i *invZ) inviteID(item string) string { return item + "-" + string(i.ID) }
 
 type compZ struct {
-	Name   string `json:"name"`
-	Loc    string `json:"loc"`
-	Class  string `json:"class"`
-	FB     string `json:"fb"`
-	FBA    string `json:"fba"`
-	Status string `json:"status"`
-	D      int64  `json:"d"`
-	Ex     truth  `json:"ex"`
-	IsOrg  truth  `json:"isOrg"`
-	Rsvp   truth  `json:"rsvp"`
-	AllDay truth  `json:"allDay"`
+	// CompNum names the component in its invitation: not always the first one.
+	CompNum int    `json:"compNum"`
+	RidZ    string `json:"ridZ"` // the recurrence id in UTC
+	Name    string `json:"name"`
+	Loc     string `json:"loc"`
+	Class   string `json:"class"`
+	FB      string `json:"fb"`
+	FBA     string `json:"fba"`
+	Status  string `json:"status"`
+	D       int64  `json:"d"`
+	Ex      truth  `json:"ex"`
+	IsOrg   truth  `json:"isOrg"`
+	Rsvp    truth  `json:"rsvp"`
+	AllDay  truth  `json:"allDay"`
 
 	S   oneOrMany[dateZ] `json:"s"`
 	E   oneOrMany[dateZ] `json:"e"`
@@ -424,6 +503,23 @@ func (t *truth) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// number is what a request calls the component of an invite, beside the invite itself.
+func (i *invZ) number() int {
+	if len(i.Comp) == 0 {
+		return 0
+	}
+	return i.Comp[0].CompNum
+}
+
+// original is the date of the series that an exception stands for. Zimbra gives it in UTC beside
+// the recurrence id, whose zone may have a name this system does not know.
+func (i *invZ) original(zone *time.Location) (time.Time, error) {
+	if len(i.Comp) > 0 && i.Comp[0].RidZ != "" && !bool(i.Comp[0].AllDay) {
+		return parseDate(i.Comp[0].RidZ, zone)
+	}
+	return parseDate(i.RecurID, zone)
+}
+
 // series gives the invite of the series. An account invited to a single occurrence has only that
 // one, which then stands alone.
 func (x *apptZ) series() *invZ {
@@ -457,7 +553,7 @@ func (x *apptZ) appointment(accountZone func() *time.Location) (*Appointment, er
 			continue
 		}
 		c := &inv.Comp[0]
-		original, err := parseDate(inv.RecurID, a.Zone)
+		original, err := inv.original(a.Zone)
 		if err != nil {
 			return nil, err
 		}
@@ -537,8 +633,20 @@ func (d dateZ) instant(zone *time.Location) (time.Time, error) {
 	return parseDate(d.D, zone)
 }
 
-// parseDate reads a date as iCalendar writes it: in UTC, or as a day in the zone.
+// parseDate reads a date as iCalendar writes it: in UTC, or as a day in the zone. Zimbra may name
+// the zone before the date, as in the recurrence id of a modified date: TZID=Europe/Paris:…, or for an
+// all-day series VALUE=DATE:….
 func parseDate(s string, zone *time.Location) (time.Time, error) {
+	s = strings.TrimPrefix(s, "VALUE=DATE:")
+	// The last colon: the name of a zone may hold one.
+	if rest, ok := strings.CutPrefix(s, "TZID="); ok {
+		if i := strings.LastIndexByte(rest, ':'); i >= 0 {
+			if loc, err := time.LoadLocation(strings.Trim(rest[:i], `"`)); err == nil {
+				zone = loc
+			}
+			s = rest[i+1:]
+		}
+	}
 	for _, f := range []struct {
 		layout string
 		loc    *time.Location

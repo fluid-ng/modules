@@ -1,14 +1,14 @@
 {
   "paquet": "fluid-ng-eas",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "revision": "fluidng1",
   "date_vide": 1797016751,
   "depot": "https://github.com/fluid-ng/modules",
-  "commit": "2d8d2d1cd65aacb1d4d8eb36c2f623e3d9abd9c4",
-  "source_date_epoch": 1797820021,
+  "commit": "b374e36df8bc4a3c470db39e3a7f8b28b050f41b",
+  "source_date_epoch": 1798560014,
   "go": "go1.27.5",
-  "sha256_binaire": "bb533e684566d90b0fda8706bb81768957710c193b86ac448a5fd76809176919",
-  "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
+  "sha256_binaire": "ba0cdf42db2e2844f065a52c1f265b12bcf664df50cb881459eb8a195e50dc38",
+  "mainteneur": "Christophe BAILLON <cb@eyona.com>",
   "veille": {
     "amont_d_inspiration": ["https://github.com/Alinto/sogo (ActiveSync/)", "https://github.com/hstern/go-activesync (wbxml)"],
     "protocole": ["MS-ASCMD", "MS-ASWBXML", "MS-ASCAL", "MS-ASEMAIL"]

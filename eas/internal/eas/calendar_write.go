@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Christophe BAILLON <cb@eyona.com> and <dev@fluid-ng.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 package eas
@@ -55,7 +56,9 @@ func nearestMidnight(t time.Time, zone *time.Location) time.Time {
 // and the account's zone keeps a series on the same hour across a change of time.
 func appointmentFrom(data *wbxml.Element, base *Appointment, zone *time.Location, account string) (*Appointment, error) {
 	a := &Appointment{Busy: "B", Class: "PUB", Reminder: -1, Own: true, Stamp: time.Now(), Zone: zone}
+	var exceptions []Exception // those of the item as read
 	if base != nil {
+		exceptions = base.Exceptions
 		c := *base
 		a = &c
 		a.Exceptions = nil
@@ -132,7 +135,7 @@ func appointmentFrom(data *wbxml.Element, base *Appointment, zone *time.Location
 	}
 	if l := child(data, "Exceptions"); l != nil {
 		for _, n := range l.FindAll("Exception") {
-			x, err := exceptionFrom(n, a, account)
+			x, err := exceptionFrom(n, a, exceptions, account)
 			if err != nil {
 				return nil, err
 			}
@@ -149,6 +152,9 @@ func attendeesFrom(l *wbxml.Element, known []Attendee) []Attendee {
 		p := Attendee{Name: text(n, "Name"), Email: text(n, "Email"), Optional: text(n, "AttendeeType") == "2", Resource: text(n, "AttendeeType") == "3"}
 		if i := slices.IndexFunc(known, func(k Attendee) bool { return k.Email == p.Email }); i >= 0 {
 			p.Status = known[i].Status
+			if p.Name == p.Email && known[i].Name == "" {
+				p.Name = "" // the address stood in for the name on the way to the device
+			}
 		}
 		out = append(out, p)
 	}
@@ -226,8 +232,9 @@ func recurrenceFrom(el *wbxml.Element, start time.Time) (*Recurrence, error) {
 }
 
 // exceptionFrom reads an occurrence. iOS may write ExceptionStartTime with a wrong hour (SOGo saw
-// 04:00Z for 06:00Z): an occurrence starts at the time of the series, so only its day counts.
-func exceptionFrom(el *wbxml.Element, series *Appointment, account string) (Exception, error) {
+// 04:00Z for 06:00Z): an occurrence starts at the time of the series, so only its day counts. A field
+// left out of a date already modified stays as that date has it, not as the series has it.
+func exceptionFrom(el *wbxml.Element, series *Appointment, known []Exception, account string) (Exception, error) {
 	v, _ := field(el, "ExceptionStartTime")
 	t, err := parseEASTime(v)
 	if err != nil {
@@ -242,6 +249,11 @@ func exceptionFrom(el *wbxml.Element, series *Appointment, account string) (Exce
 	base := *series
 	base.Recurrence, base.Exceptions = nil, nil
 	base.Start, base.End = x.Original, x.Original.Add(series.End.Sub(series.Start))
+	for _, k := range known {
+		if k.Original.Equal(x.Original) && k.Override != nil {
+			base = *k.Override
+		}
+	}
 	o, err := appointmentFrom(el, &base, series.Zone, account)
 	if err != nil {
 		return Exception{}, err
@@ -325,6 +337,7 @@ func (s *Server) calendarChange(ctx context.Context, c *Collection, el *wbxml.El
 	if err != nil {
 		return refuse(err)
 	}
+	wholeNotes(a, base, c.Options.Truncation)
 	err = s.src.ChangeAppointment(ctx, id, a)
 	switch {
 	case errors.Is(err, mail.ErrNotFound):
@@ -338,6 +351,29 @@ func (s *Server) calendarChange(ctx context.Context, c *Collection, el *wbxml.El
 		return nil, err
 	}
 	return status("1")
+}
+
+// wholeNotes gives back their end to notes that the device received cut and sends back unchanged.
+func wholeNotes(a, base *Appointment, limit int) {
+	restore := func(to *Appointment, from string) {
+		full := crlf(clean(from))
+		if limit > 0 && len(full) > limit && crlf(to.Notes) == truncate(full, limit) {
+			to.Notes = from
+		}
+	}
+	restore(a, base.Notes)
+	for _, x := range a.Exceptions {
+		if x.Override == nil {
+			continue
+		}
+		from := base.Notes
+		for _, k := range base.Exceptions {
+			if k.Original.Equal(x.Original) && k.Override != nil {
+				from = k.Override.Notes
+			}
+		}
+		restore(x.Override, from)
+	}
 }
 
 func (s *Server) calendarDelete(ctx context.Context, c *Collection, id string) (*wbxml.Element, error) {

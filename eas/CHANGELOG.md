@@ -32,6 +32,23 @@ Les modules et leurs limites sont décrits dans le [README](README.md).
 
 ### Corrigé
 
+- ActiveSync : un rendez-vous avec un fichier joint dont la note n'a pas de version HTML, ou reçu
+  par courriel avec sa version HTML, n'est plus refusé à chaque changement depuis le téléphone. La
+  description en HTML repart telle qu'elle a été écrite, avec ses images, et non telle que Zimbra
+  la nettoie pour l'affichage ; les images incluses gardent leur `Content-ID`, et un second texte
+  (le pied d'une liste) devient un fichier joint. Une série sur des journées entières avec une date
+  modifiée ou retirée arrive sur le téléphone. Une série avec une date retirée ne change plus de
+  jour depuis le téléphone : la date reviendrait.
+- ActiveSync : changer un rendez-vous depuis un téléphone garde ce que le téléphone ne montre pas —
+  fichiers joints, description en HTML, catégories, lien, propriétés `X-`, autres rappels, réponses
+  et rôles des participants —, pour la série comme pour une date seule. Une note changée sur le
+  téléphone remplace aussi la description en HTML. Un rendez-vous qui ne peut pas être relu en
+  entier n'est pas écrit : le téléphone reprend la version du serveur.
+- ActiveSync : l'heure ou le rythme d'une série qui a des dates modifiées ne se change plus depuis
+  un téléphone, parce que ces dates et leurs fichiers seraient perdus ; le téléphone reprend la
+  version du serveur. Changer le rythme garde les dates exclues.
+- ActiveSync : une série dont une date modifiée est donnée dans un fuseau horaire arrive sur le
+  téléphone ; elle n'y apparaissait pas. Une telle date, importée avec sa série, se change aussi.
 - L'agenda, les contacts et les tâches suivent ce qui change ailleurs, sur un téléphone par
   exemple. Il fallait quitter la page et y revenir.
 - Une réponse rapide part de l'adresse du persona dont elle porte la signature. Elle partait de
