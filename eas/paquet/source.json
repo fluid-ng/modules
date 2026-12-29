@@ -4,10 +4,10 @@
   "revision": "fluidng1",
   "date_vide": 1797016751,
   "depot": "https://github.com/fluid-ng/modules",
-  "commit": "b374e36df8bc4a3c470db39e3a7f8b28b050f41b",
+  "commit": "391a23196ad49e39c4101845f9522187a6e01545",
   "source_date_epoch": 1798560014,
   "go": "go1.27.5",
-  "sha256_binaire": "ba0cdf42db2e2844f065a52c1f265b12bcf664df50cb881459eb8a195e50dc38",
+  "sha256_binaire": "d3e95bd813080ee6d686c89cb0a4faa41c20b0c3b2d6bf2e9965e23ed172176e",
   "mainteneur": "Christophe BAILLON <cb@eyona.com>",
   "veille": {
     "amont_d_inspiration": ["https://github.com/Alinto/sogo (ActiveSync/)", "https://github.com/hstern/go-activesync (wbxml)"],
