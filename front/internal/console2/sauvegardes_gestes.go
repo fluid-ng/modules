@@ -172,9 +172,9 @@ func (s *Server) startPage(w http.ResponseWriter, r *http.Request, se *session) 
 		return
 	}
 	l := lang(r)
-	s.render(w, r, se, http.StatusOK, tplConfirm, view{Title: l.Tf("Put the backup on %s", id), Section: "reglages", Data: confirmView{
+	show(s, w, r, se, http.StatusOK, tplConfirm, confirmView{
 		Intro: l.Tf(msgStarting, id), Action: s.prefix + pageBackups + "/mise-en-marche", Label: l.T("Put the backup on this target"),
-		Back: s.prefix + pageBackups, Plain: true, Fields: []kv{{Key: "cible", Value: id}}}})
+		Back: s.prefix + pageBackups, Plain: true, Fields: []kv{{Key: "cible", Value: id}}}, opts{Title: l.Tf("Put the backup on %s", id), Section: "reglages"})
 }
 
 // errBackupRunning is what the console says to a start that the core refuses for the state: the backup is not off.
@@ -211,9 +211,9 @@ func (s *Server) movePage(w http.ResponseWriter, r *http.Request, se *session) {
 		return
 	}
 	l := lang(r)
-	s.render(w, r, se, http.StatusOK, tplConfirm, view{Title: l.Tf("Move the backup to %s", id), Section: "reglages", Data: confirmView{
+	show(s, w, r, se, http.StatusOK, tplConfirm, confirmView{
 		Intro: l.Tf(msgMoving, id), Action: s.prefix + pageBackups + "/deplacer", Label: l.T("Move the backup to this target"),
-		Back: s.prefix + pageBackups, Plain: true, Fields: []kv{{Key: "cible", Value: id}}}})
+		Back: s.prefix + pageBackups, Plain: true, Fields: []kv{{Key: "cible", Value: id}}}, opts{Title: l.Tf("Move the backup to %s", id), Section: "reglages"})
 }
 
 // moveFollow is the move that this session asked, kept to follow it: the target, the id of the request (which the journal
@@ -314,5 +314,5 @@ func (s *Server) followMove(w http.ResponseWriter, r *http.Request, se *session)
 			}
 		}
 	}
-	s.render(w, r, se, http.StatusOK, "deplacement", view{Title: i18n.Mark("Move of the backup"), Section: "reglages", Refresh: v.Refresh, Data: v})
+	show(s, w, r, se, http.StatusOK, pgMove, v, opts{Title: i18n.Mark("Move of the backup"), Section: "reglages", Refresh: v.Refresh})
 }

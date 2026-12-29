@@ -113,7 +113,7 @@ var statesOwned = among("est:repondu", "est:nonrepondu", "est:transfere", "est:n
 
 // folderSearchID is the identifier of a folder that can narrow a search: a mail folder of the
 // account or of a share, not a label nor the followed.
-var folderSearchID = regexp.MustCompile(`^(?:[0-9a-f-]+:)?\d+$`)
+var folderSearchID = regexp.MustCompile(`^(?:[0-9a-f-]+:)?(?:\d+|[0-9a-f-]{36})$`)
 
 // searchFilters prepares the filter bar of a query, its dates counted from now, in the language l: its
 // labels, and the terms it adds to the query, in the front's French syntax or in Zimbra's words.
@@ -181,7 +181,7 @@ func (s *Server) searchFilters(l *i18n.Lang, q string, folders []mail.Folder, no
 				tag = "tag:"
 			}
 			withTags = append(withTags, filterChoice{f.Name, tag + quoteTerm(f.Name), ""})
-		case f.View == "" && folderSearchID.MatchString(f.ID):
+		case f.View == "" && folderSearchID.MatchString(f.ID) && (!f.Share || s.offers(mail.UnofferedSharedSearch)): // a source that searches its account alone has no use for a share's folder
 			inFolders = append(inFolders, filterChoice{f.Name, "inid:" + f.ID, ""})
 		}
 	}

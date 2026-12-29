@@ -1,0 +1,29 @@
+{{/* How the mail of a domain is received (mailcheck.go): a card of the domain's page, loaded after it. */}}
+{{define "mail-check"}}{{$v := .Data}}<div class="carte" id="mail-check">
+  <h2>{{t "Is the mail of this domain well received?"}}</h2>
+  <p class="aide">{{t "The large providers look at four things. These are advice: nothing here stops the mail."}}</p>
+  {{with $v.Problem}}<div class="message avert" role="status">{{.Message}}{{with .Detail}}<details><summary>{{t "details"}}</summary>{{.}}</details>{{end}}</div>{{end}}
+  {{range $v.Rows}}<div class="check">
+    <h3>{{.Title}} {{template "point" .Point}}</h3>
+    <p>{{.Says}}</p>
+    {{with .Do}}<p><strong>{{t "To do:"}}</strong> {{.}}</p>{{end}}
+    {{with .Record}}<label>{{t "Name of the TXT record"}}<input type="text" value="{{.Name}}" readonly spellcheck="false"></label>
+    <label>{{t "Value, on a single line"}}<textarea rows="{{if gt (len .Value) 80}}6{{else}}1{{end}}" readonly spellcheck="false">{{.Value}}</textarea></label>{{end}}
+    {{if .Found}}<details><summary>{{t "What the DNS gives"}}</summary>{{range .Found}}<p><code>{{.}}</code></p>{{end}}</details>{{end}}
+    {{if .Internal}}<p class="aide">{{t "Seen by this server's own DNS only: the public DNS did not answer it. From outside, it may differ."}}</p>{{end}}
+    {{if .Make}}<form method="post" action="{{p "/domaines/"}}{{seg $v.Domain}}/dkim" class="champs" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <span class="aide">{{t "The server signs as soon as the key is made, before you publish it. Until then, the signature cannot be checked by those who receive the mail: publish the record at once."}}</span>
+      {{template "wait-line" (t "Creating the key… Wait for the agent's answer.")}}
+      <div class="boutons"><button type="submit" class="principal-btn">{{t "Create the DKIM key…"}}</button></div>
+    </form>{{end}}
+  </div>{{end}}
+  {{if $v.Rows}}<p class="aide">{{t "A change of DNS takes from a few minutes to a few hours to be seen."}} <a href="{{p "/domaines/"}}{{seg $v.Domain}}#mail-check" hx-get="{{p "/domaines/"}}{{seg $v.Domain}}/mail-check" hx-target="#mail-check" hx-swap="outerHTML">{{t "Check again"}}</a></p>{{end}}
+</div>{{end}}
+
+{{define "mail-check-page"}}{{template "debut" .}}
+<div class="fil"><a href="{{p "/domaines"}}">{{t "Domains"}}</a> / <a href="{{p "/domaines/"}}{{seg .Data.Domain}}">{{.Data.Domain}}</a></div>
+{{template "mail-check" .}}
+{{template "fin" .}}{{end}}
+
+{{define "mail-check-link"}}<p><a href="{{p "/domaines/"}}{{seg .}}/mail-check">{{t "Do the checks"}}</a></p>{{end}}

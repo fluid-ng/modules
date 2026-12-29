@@ -63,6 +63,7 @@ func main() {
 	exporterAddr := flag.String("exporter", "127.0.0.1:10062", "local address of fluid-ng-exporter for the modules' state; empty: not probed")
 	spellAddr := flag.String("spell", "127.0.0.1:7780", "local address of fluid-ng-spell for the modules' state; empty: not probed")
 	webmailSocket := flag.String("webmail", webmailDefault, "health socket of the webmail (fluid-ng-front-health.socket) for the modules' state; empty: not probed")
+	languageDrafts := flag.Bool("language-drafts", false, "offers the global administrators, for their own session, the languages no native speaker has reviewed yet; off in service")
 	proxies := flag.String("proxy", "", `trusted proxies, separated by commas (127.0.0.1, 10.0.0.0/8, or "unix" for whoever reaches the socket); required behind Zimbra's nginx`)
 	// Former option names, French, read as aliases of the English ones: an exemption written and dated,
 	// as the plan asks. They go once the units and scripts (the packages of lot 4) name the new options and a GA has gone
@@ -149,6 +150,9 @@ func main() {
 	if err != nil {
 		log.Error("gabarits", "err", err)
 		os.Exit(1)
+	}
+	if *languageDrafts {
+		srv.OfferDrafts()
 	}
 	srv.RequireSecondFactor(*requireSecond)
 	if *modeDemo {

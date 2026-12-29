@@ -100,7 +100,7 @@ func matches(e map[string]any, c map[string]any) bool {
 		}
 		return strings.Contains(strings.ToLower(text), strings.ToLower(word))
 	}
-	for k, fields := range map[string][]string{"from": {"from"}, "to": {"to"}, "cc": {"cc"}, "bcc": {"bcc"}, "subject": {"subject"}, "text": {"subject", "from", "to", "preview"}} {
+	for k, fields := range map[string][]string{"from": {"from"}, "to": {"to"}, "cc": {"cc"}, "bcc": {"bcc"}, "subject": {"subject"}, "text": {"subject", "from", "to", "preview"}, "body": {"preview"}} {
 		if w, ok := c[k].(string); ok {
 			found := false
 			for _, f := range fields {
@@ -208,6 +208,7 @@ func (f *fakeCore) mailMethod(name string, args map[string]any) (any, bool) {
 		return map[string]any{"accountId": args["accountId"], "queryState": "q", "ids": ids, "position": int(pos), "total": len(hit)}, true
 	case "Email/get":
 		props := strs(args["properties"])
+		f.GetProps = append(f.GetProps, props)
 		var list []map[string]any
 		notFound := []string{}
 		for _, id := range strs(args["ids"]) {
@@ -222,23 +223,36 @@ func (f *fakeCore) mailMethod(name string, args map[string]any) (any, bool) {
 					out[p] = v
 				}
 			}
-			// The bodies are those asked for, cut at maxBodyValueBytes as the core cuts them.
-			if bv, ok := out["bodyValues"].(map[string]any); ok {
-				cut := map[string]any{}
-				max, _ := args["maxBodyValueBytes"].(float64)
-				for k, v := range bv {
-					val := v.(map[string]any)
-					text, _ := val["value"].(string)
-					if max > 0 && len(text) > int(max) {
-						val = map[string]any{"value": text[:int(max)], "isTruncated": true}
-					}
-					cut[k] = val
-				}
-				out["bodyValues"] = cut
+			if _, ok := out["bodyValues"]; ok {
+				out["bodyValues"] = bodyValuesAsked(f.Emails[i], args)
 			}
 			list = append(list, out)
 		}
 		return map[string]any{"accountId": args["accountId"], "state": "s", "list": list, "notFound": notFound}, true
+	case "Email/parse":
+		parsed, notFound, notParsable := map[string]any{}, []string{}, []string{}
+		props := strs(args["properties"])
+		for _, b := range strs(args["blobIds"]) {
+			e, ok := f.Parsed[b]
+			switch {
+			case f.NotParsable[b]:
+				notParsable = append(notParsable, b)
+			case !ok:
+				notFound = append(notFound, b)
+			default:
+				out := map[string]any{}
+				for _, p := range props {
+					if v, ok := e[p]; ok {
+						out[p] = v
+					}
+				}
+				if _, ok := out["bodyValues"]; ok {
+					out["bodyValues"] = bodyValuesAsked(e, args)
+				}
+				parsed[b] = out
+			}
+		}
+		return map[string]any{"accountId": args["accountId"], "parsed": parsed, "notParsable": notParsable, "notFound": notFound}, true
 	case "Email/set":
 		return f.emailSet(args), true
 	case "Thread/get":
@@ -281,9 +295,11 @@ func (f *fakeCore) maxGet() int {
 // The properties the core knows (zcs-ng-core, jmapmail: emailProperties and emailBodyProperties, mailboxProperties,
 // identityProperties).
 var coreProperties = map[string][]string{
+	"Email/parse": {"messageId", "inReplyTo", "references", "sender", "from", "to", "cc", "bcc", "replyTo", "subject", "sentAt", "hasAttachment",
+		"preview", "bodyStructure", "bodyValues", "textBody", "htmlBody", "attachments", "headers", "blobId", "size"},
 	"Email/get": {"id", "blobId", "threadId", "mailboxIds", "keywords", "size", "receivedAt", "messageId", "inReplyTo", "references",
 		"sender", "from", "to", "cc", "bcc", "replyTo", "subject", "sentAt", "hasAttachment", "preview",
-		"bodyStructure", "bodyValues", "textBody", "htmlBody", "attachments", "headers"},
+		"bodyStructure", "bodyValues", "textBody", "htmlBody", "attachments", "headers", "invitationNotApplied"},
 	"Mailbox/get": {"id", "name", "parentId", "role", "sortOrder", "totalEmails", "unreadEmails", "totalThreads", "unreadThreads",
 		"myRights", "isSubscribed", "shareWith", "shareWithDomain"},
 	"AddressBook/get": {"id", "name", "description", "sortOrder", "isDefault", "isSubscribed", "shareWith", "shareWithDomain", "myRights"},
@@ -296,14 +312,35 @@ var coreProperties = map[string][]string{
 
 // refuses plays what the core answers with an error for a get it will not make.
 func (f *fakeCore) refuses(name string, args map[string]any) (typ, text string) {
+	// What the scheduling capability asks (the core's, fluid-ng.com/ns/jmap/scheduling): its Email property and its method need it in using,
+	// the method also needs the calendars, and a zone of the date of a series is no date.
+	if name == "Email/get" && slices.Contains(strs(args["properties"]), "invitationNotApplied") && (f.Sched == nil || !f.usingCap(capScheduling)) {
+		return "invalidArguments", "invitationNotApplied needs the scheduling capability in using"
+	}
+	if name == "CalendarEvent/answerOffered" {
+		if f.Sched == nil || !f.usingCap(capScheduling) || !f.usingCap(capCalendars) {
+			return "unknownMethod", "answerOffered needs the scheduling capability and the calendars in using"
+		}
+		if _, zone := args["recurrenceIdTimeZone"]; zone && args["recurrenceId"] == nil {
+			return "invalidArguments", "recurrenceIdTimeZone without recurrenceId"
+		}
+		if f.AnswerRefusal != "" {
+			return f.AnswerRefusal, "the core refuses the answer"
+		}
+	}
 	if f.Calendars != nil {
 		if typ, text := f.calendarRefuses(name, args); typ != "" {
 			return typ, text
 		}
 	}
+	// A call that asks for the importance reads a file when the row is missing: one it cannot read fails the whole call (f.KeptFails: serverFail, or
+	// serverUnavailable when the room of the raw messages is taken).
+	if name == "Email/get" && f.KeptFails != "" && slices.ContainsFunc(strs(args["properties"]), func(p string) bool { return slices.Contains(markProperties, p) }) {
+		return f.KeptFails, "a file the core cannot read"
+	}
 	if known, ok := coreProperties[name]; ok {
 		for _, p := range strs(args["properties"]) {
-			if !slices.Contains(known, p) {
+			if !slices.Contains(known, p) && !(name == "Email/get" && slices.Contains(markProperties, p)) { // the core gives these two header fields from its row
 				return "invalidArguments", "unknown property " + p
 			}
 		}
@@ -478,3 +515,60 @@ func (f *fakeCore) maxCalls() int {
 	}
 	return 64
 }
+
+// bodyValuesAsked gives the bodyValues of an Email as the core gives them (RFC 8621, 4.2; for Email/parse, 4.9): only the values of the
+// parts that are asked for (fetchTextBodyValues: those of textBody; fetchHTMLBodyValues: those of htmlBody; fetchAllBodyValues: all), each
+// cut at maxBodyValueBytes and said so (isTruncated). With none asked, none is given.
+func bodyValuesAsked(e map[string]any, args map[string]any) map[string]any {
+	all, _ := e["bodyValues"].(map[string]any)
+	want := map[string]bool{}
+	pick := func(key string) {
+		switch parts := e[key].(type) {
+		case []map[string]any:
+			for _, p := range parts {
+				if id, _ := p["partId"].(string); id != "" {
+					want[id] = true
+				}
+			}
+		case []any:
+			for _, x := range parts {
+				if p, ok := x.(map[string]any); ok {
+					if id, _ := p["partId"].(string); id != "" {
+						want[id] = true
+					}
+				}
+			}
+		}
+	}
+	if b, _ := args["fetchTextBodyValues"].(bool); b {
+		pick("textBody")
+	}
+	if b, _ := args["fetchHTMLBodyValues"].(bool); b {
+		pick("htmlBody")
+	}
+	if b, _ := args["fetchAllBodyValues"].(bool); b {
+		for k := range all {
+			want[k] = true
+		}
+	}
+	max, _ := args["maxBodyValueBytes"].(float64)
+	if m, ok := args["maxBodyValueBytes"].(int); ok {
+		max = float64(m)
+	}
+	out := map[string]any{}
+	for k, v := range all {
+		if !want[k] {
+			continue
+		}
+		val, _ := v.(map[string]any)
+		text, _ := val["value"].(string)
+		if max > 0 && len(text) > int(max) {
+			val = map[string]any{"value": text[:int(max)], "isTruncated": true}
+		}
+		out[k] = val
+	}
+	return out
+}
+
+// usingCap says whether the request in hand names a capability in using (RFC 8620, 3.3).
+func (f *fakeCore) usingCap(c string) bool { return slices.Contains(f.using, c) }

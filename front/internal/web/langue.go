@@ -63,10 +63,6 @@ func lang(r *http.Request) *i18n.Lang {
 	return languageOf("", r.Header.Get("Accept-Language"))
 }
 
-// languageNames is each language's name in itself, as the setting lists them: a name is never
-// translated, a reader who cannot read the page finds their own.
-var languageNames = map[string]string{"en": "English", "fr": "Français"}
-
 // languageCodes is the languages the catalogue has, English first.
 func languageCodes() []string { return i18n.Available() }
 
@@ -86,7 +82,7 @@ func languageChoices(l *i18n.Lang, pref string) []LanguageChoice {
 	}
 	var out []LanguageChoice
 	for _, c := range languageCodes() {
-		out = append(out, LanguageChoice{Code: c, Label: languageNames[c], Selected: known && have.Code() == c})
+		out = append(out, LanguageChoice{Code: c, Label: i18n.Name(c), Selected: known && have.Code() == c})
 	}
 	if !known {
 		out = append(out, LanguageChoice{Code: pref, Label: l.Tf("%s (not in this interface)", pref), Selected: true})

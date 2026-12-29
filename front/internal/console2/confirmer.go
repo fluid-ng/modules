@@ -12,8 +12,6 @@ import (
 // The page that comes before the closing of an account and of a domain: it says what the gesture does, and the button that
 // does it is on that page alone. The gesture itself, and its fresh proof, are the ones of the first tranche.
 
-const tplConfirm = "confirmer"
-
 func (s *Server) routesConfirm(mux *http.ServeMux) {
 	p := s.prefix
 	mux.HandleFunc("GET "+p+"/comptes/{id}/fermer", s.require(s.accountClosePage))
@@ -56,9 +54,9 @@ func (s *Server) accountClosePage(w http.ResponseWriter, r *http.Request, se *se
 	if name == "" {
 		name = a.ID
 	}
-	s.render(w, r, se, http.StatusOK, tplConfirm, view{Title: l.Tf("Close %s", name), Section: secDomains, Data: confirmView{
+	show(s, w, r, se, http.StatusOK, tplConfirm, confirmView{
 		Intro: l.Tf(msgAccountClosing, name), Action: s.prefix + "/comptes/" + url.PathEscape(id) + "/fermer",
-		Label: l.T("Close the account"), Back: s.accountBack(id)}})
+		Label: l.T("Close the account"), Back: s.accountBack(id)}, opts{Title: l.Tf("Close %s", name), Section: secDomains})
 }
 
 func (s *Server) domainClosePage(w http.ResponseWriter, r *http.Request, se *session) {
@@ -77,7 +75,7 @@ func (s *Server) domainClosePage(w http.ResponseWriter, r *http.Request, se *ses
 		return
 	}
 	l := lang(r)
-	s.render(w, r, se, http.StatusOK, tplConfirm, view{Title: l.Tf("Close %s", d.Domain), Section: secDomains, Data: confirmView{
+	show(s, w, r, se, http.StatusOK, tplConfirm, confirmView{
 		Intro: l.Tf(msgDomainClosing, d.Domain), Action: s.prefix + "/domaines/" + url.PathEscape(id) + "/fermer",
-		Label: l.T("Close the domain"), Back: s.domainBack(id)}})
+		Label: l.T("Close the domain"), Back: s.domainBack(id)}, opts{Title: l.Tf("Close %s", d.Domain), Section: secDomains})
 }

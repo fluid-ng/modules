@@ -26,8 +26,9 @@ const (
 )
 
 var (
+	errRulesChanged    = mail.ErrRulesChanged
 	errRulesBroken     = mail.Say(i18n.New("The sorting script of this account is written in a way this page cannot read: its rules go on applying, but they cannot be changed here."))
-	errRulesChanged    = mail.Say(i18n.New("The rules were changed elsewhere meanwhile: reload the page."))
+	errRulesBusy       = mail.Say(i18n.New("The rules could not be saved: the account kept changing meanwhile. Try again."))
 	errRulesInvalid    = mail.Say(i18n.New("The server refused these rules: one of them says what its sorting script cannot."))
 	errRulesTooLarge   = mail.Say(i18n.New("The rules are too long: the server keeps 64 KiB of script at most."))
 	errRulesFull       = mail.Say(i18n.New("The account has as many scripts as it can have."))
@@ -59,18 +60,31 @@ func (j *jmapSession) sieveUsing() []string {
 	return []string{capCore, capSieve}
 }
 
-func (s *Store) sieveScripts(ctx context.Context, j *jmapSession) ([]sieveObject, error) {
+// sieveScripts reads the account's scripts, and the state they are in (RFC 8620, 5.1).
+func (s *Store) sieveScripts(ctx context.Context, j *jmapSession) ([]sieveObject, string, error) {
 	_, rs, err := s.api(ctx, j.sieveUsing(), call("SieveScript/get", map[string]any{"accountId": j.mailAccount()}, "g"))
 	if err != nil {
-		return nil, notOffered(err)
+		return nil, "", notOffered(err)
 	}
 	var got struct {
-		List []sieveObject `json:"list"`
+		State string        `json:"state"`
+		List  []sieveObject `json:"list"`
 	}
 	if err := decode(rs[0], "SieveScript/get", &got); err != nil {
-		return nil, notOffered(err)
+		return nil, "", notOffered(err)
 	}
-	return got.List, nil
+	return got.List, got.State, nil
+}
+
+// rulePrint is the print of a block of the script: its name (the one it has, or the one the page gave it) and its text, with its comments. A
+// page hands it back with a gesture, so that the gesture lands on the block the page showed and not on the one that bears its name now: the
+// name of a block that has none is its rank, and an insertion elsewhere changes it.
+func rulePrint(it sieverules.Item) string {
+	text := it.Source
+	if it.Rule == nil {
+		text = it.Raw
+	}
+	return mail.RulePrint(append([]string{it.Name, text}, it.Comments...)...)
 }
 
 // rulesState is the account's script as the page changes it: the script that runs (or the webmail's own, not yet running), its text and
@@ -84,6 +98,18 @@ type rulesState struct {
 	status mail.RuleStatus
 }
 
+// rulesScript is the script the rules are: the one that runs; else the webmail's, by its name; else none (the first rule makes one). The
+// writing makes the same choice again on what it reads, and writes only if it comes to the same script.
+func rulesScript(scripts []sieveObject) *sieveObject {
+	if i := slices.IndexFunc(scripts, func(o sieveObject) bool { return o.IsActive }); i >= 0 {
+		return &scripts[i]
+	}
+	if i := slices.IndexFunc(scripts, func(o sieveObject) bool { return o.Name == rulesScriptName }); i >= 0 {
+		return &scripts[i]
+	}
+	return nil
+}
+
 // loadRules reads the script the rules are: the one that runs; else the webmail's, by its name; else none (the first rule makes one).
 func (s *Store) loadRules(ctx context.Context) (*rulesState, error) {
 	j, t, err := s.jmapSession(ctx)
@@ -93,25 +119,11 @@ func (s *Store) loadRules(ctx context.Context) (*rulesState, error) {
 	if !j.offers(capSieve) {
 		return nil, mail.ErrNotOffered
 	}
-	scripts, err := s.sieveScripts(ctx, j)
+	scripts, _, err := s.sieveScripts(ctx, j)
 	if err != nil {
 		return nil, err
 	}
-	st := &rulesState{j: j, token: t}
-	for i := range scripts {
-		if scripts[i].IsActive {
-			st.script = &scripts[i]
-			break
-		}
-	}
-	if st.script == nil {
-		for i := range scripts {
-			if scripts[i].Name == rulesScriptName {
-				st.script = &scripts[i]
-				break
-			}
-		}
-	}
+	st := &rulesState{j: j, token: t, script: rulesScript(scripts)}
 	if st.script == nil {
 		return st, nil
 	}
@@ -193,6 +205,16 @@ func (s *Store) tagNames(ctx context.Context) (byName, byKeyword map[string]stri
 	return byName, byKeyword
 }
 
+// rereadTags reads the labels again, the cache of the folders and labels emptied: a label another client has just made (a rule written
+// elsewhere, a mail filed) is not in what this connection kept for folderTTL, and a name or a keyword missing from it is not yet a label
+// that does not exist.
+func (s *Store) rereadTags(ctx context.Context) (byName, byKeyword map[string]string) {
+	if j, _, err := s.jmapSession(ctx); err == nil {
+		j.staleFolders()
+	}
+	return s.tagNames(ctx)
+}
+
 // Rules lists the rules of the script, in the order they run. The rules of sent mail do not exist here.
 func (s *Store) Rules(ctx context.Context, set mail.FilterSet) ([]mail.Rule, error) {
 	if set != mail.Incoming {
@@ -203,15 +225,22 @@ func (s *Store) Rules(ctx context.Context, set mail.FilterSet) ([]mail.Rule, err
 		return nil, err
 	}
 	_, byKeyword := s.tagNames(ctx)
+	// A rule written elsewhere may wear a label made a moment ago, that this connection's folders do not hold yet: read them once more.
+	for _, it := range st.sc.Items {
+		if it.Rule != nil && it.Rule.Tag != "" && byKeyword[it.Rule.Tag] == "" {
+			_, byKeyword = s.rereadTags(ctx)
+			break
+		}
+	}
 	out := make([]mail.Rule, 0, len(st.sc.Items))
 	for _, it := range st.sc.Items {
 		if it.Rule == nil {
-			out = append(out, mail.Rule{Name: it.Name, Active: true, Advanced: true, Unknown: []string{mail.UnknownBlock}})
+			out = append(out, mail.Rule{Name: it.Name, Active: true, Advanced: true, Unknown: []string{mail.UnknownBlock}, Print: rulePrint(it)})
 			continue
 		}
 		r := *it.Rule
 		r.Folder = inboxFirst(r.Folder)
-		r.Name = it.Name
+		r.Name, r.Print = it.Name, rulePrint(it)
 		if r.Tag != "" {
 			if name, ok := byKeyword[r.Tag]; ok {
 				r.Tag = name
@@ -222,12 +251,28 @@ func (s *Store) Rules(ctx context.Context, set mail.FilterSet) ([]mail.Rule, err
 	return out, nil
 }
 
+// seenRule refuses a gesture on a rule that is no longer the one the page showed: the page hands back the print of the block it read, and a
+// block that bears the name now but is another (one inserted elsewhere, a rule changed meanwhile) is not touched.
+func seenRule(ctx context.Context, sc *sieverules.Script, i int) error {
+	if p := mail.RulesSeenIn(ctx).Print; p != "" && p != rulePrint(sc.Items[i]) {
+		return errRulesChanged
+	}
+	return nil
+}
+
 func rankOf(sc *sieverules.Script, name string) int {
 	return slices.IndexFunc(sc.Items, func(it sieverules.Item) bool { return strings.EqualFold(it.Name, name) })
 }
 
-// writeScript writes the script, and makes it the one that runs. The script is read again just before: one that is not the one the change
-// was made on is not overwritten.
+// writeTries bounds how many times a write is made again when the core says its state moved (stateMismatch).
+const writeTries = 4
+
+// writeScript writes the script, and makes it the one that runs. The content goes up first; the scripts are then read, and the writing holds to
+// the state of that reading (ifInState, RFC 8620, 5.3), so that nothing slips in between: one that is not the one the change was made on is not
+// overwritten. The state the core gives for SieveScript is the account's own counter, which moves with every message, its sorting, a folder, a
+// label, a contact: a stateMismatch is therefore not a change of the script. The scripts are read again, and if the one the change was made on
+// is the same (same identifier, same content), the writing is made again with the new state, a few times at most; else the rules changed
+// elsewhere. The page does not hand back this state, for the same reason: what it hands back is the print of the rule (Rule.Print).
 func (s *Store) writeScript(ctx context.Context, st *rulesState) error {
 	out, err := sieverules.Write(st.sc)
 	if err != nil {
@@ -236,59 +281,65 @@ func (s *Store) writeScript(ctx context.Context, st *rulesState) error {
 	if len(out) > maxScriptSize {
 		return errRulesTooLarge
 	}
-	scripts, err := s.sieveScripts(ctx, st.j)
-	if err != nil {
-		return err
-	}
-	if st.script != nil {
-		i := slices.IndexFunc(scripts, func(o sieveObject) bool { return o.ID == st.script.ID })
-		if i < 0 || scripts[i].BlobID != st.script.BlobID {
-			return errRulesChanged
-		}
-	}
 	blob, err := s.putBlob(ctx, st.j, st.token, "application/sieve", strings.NewReader(out))
 	if err != nil {
 		return err
 	}
-	args := map[string]any{"accountId": st.j.mailAccount()}
-	key := "n"
-	if st.script == nil {
-		args["create"] = map[string]any{key: map[string]any{"name": rulesScriptName, "blobId": blob}}
-		args["onSuccessActivateScript"] = "#" + key
-	} else {
-		key = st.script.ID
-		args["update"] = map[string]any{key: map[string]any{"blobId": blob}}
-		if !st.script.IsActive {
-			args["onSuccessActivateScript"] = key
+	for range writeTries {
+		scripts, state, err := s.sieveScripts(ctx, st.j)
+		if err != nil {
+			return err
 		}
-	}
-	_, rs, err := s.api(ctx, st.j.sieveUsing(), call("SieveScript/set", args, "s"))
-	if err != nil {
-		return notOffered(err)
-	}
-	var got struct {
-		NotCreated map[string]setRefusal `json:"notCreated"`
-		NotUpdated map[string]setRefusal `json:"notUpdated"`
-	}
-	if err := decode(rs[0], "SieveScript/set", &got); err != nil {
-		return setError(err)
-	}
-	for _, list := range []map[string]setRefusal{got.NotCreated, got.NotUpdated} {
-		if r, bad := list[key]; bad {
-			switch r.Type {
-			case "invalidSieve":
-				return errRulesInvalid
-			case "tooLarge":
-				return errRulesTooLarge
-			case "overQuota":
-				return errRulesFull
-			case "alreadyExists":
-				return errRulesChanged
+		// The same choice as the reading made: the one that runs, else the webmail's, else none. Another client may have turned another script on
+		// meanwhile (we would write in the one that no longer runs and say it went), or made and turned on the account's first script (ours would
+		// be turned on in its place).
+		if now := rulesScript(scripts); !sameScript(now, st.script) {
+			return errRulesChanged
+		}
+		args := map[string]any{"accountId": st.j.mailAccount(), "ifInState": state}
+		key := "n"
+		if st.script == nil {
+			args["create"] = map[string]any{key: map[string]any{"name": rulesScriptName, "blobId": blob}}
+			args["onSuccessActivateScript"] = "#" + key
+		} else {
+			key = st.script.ID
+			args["update"] = map[string]any{key: map[string]any{"blobId": blob}}
+			if !st.script.IsActive {
+				args["onSuccessActivateScript"] = key
 			}
-			return r.err()
 		}
+		_, rs, err := s.api(ctx, st.j.sieveUsing(), call("SieveScript/set", args, "s"))
+		if err != nil {
+			return notOffered(err)
+		}
+		var got struct {
+			NotCreated map[string]setRefusal `json:"notCreated"`
+			NotUpdated map[string]setRefusal `json:"notUpdated"`
+		}
+		if err := decode(rs[0], "SieveScript/set", &got); err != nil {
+			if me := new(MethodError); errors.As(err, &me) && me.Type == "stateMismatch" {
+				continue // the account moved since the reading: read again, and judge the script itself
+			}
+			return setError(err)
+		}
+		for _, list := range []map[string]setRefusal{got.NotCreated, got.NotUpdated} {
+			if r, bad := list[key]; bad {
+				switch r.Type {
+				case "invalidSieve":
+					return errRulesInvalid
+				case "tooLarge":
+					return errRulesTooLarge
+				case "overQuota":
+					return errRulesFull
+				case "alreadyExists":
+					return errRulesChanged
+				}
+				return r.err()
+			}
+		}
+		return nil
 	}
-	return nil
+	return errRulesBusy
 }
 
 // forbidden says whether a folder is one a rule does not file into, by the name the script would give it.
@@ -312,6 +363,9 @@ func (s *Store) forbiddenTarget(ctx context.Context, path string) bool {
 func (s *Store) ruleForScript(ctx context.Context, r mail.Rule) (mail.Rule, error) {
 	if r.Tag != "" {
 		byName, _ := s.tagNames(ctx)
+		if _, ok := byName[r.Tag]; !ok {
+			byName, _ = s.rereadTags(ctx)
+		}
 		kw, ok := byName[r.Tag]
 		if !ok {
 			return r, errRuleNoTag
@@ -359,6 +413,9 @@ func (s *Store) SaveRule(ctx context.Context, set mail.FilterSet, old string, r 
 		if i < 0 {
 			return mail.ErrNotFound
 		}
+		if err := seenRule(ctx, &st.sc, i); err != nil {
+			return err
+		}
 		if st.sc.Items[i].Rule == nil {
 			return errRuleAdvanced // a block written elsewhere is not replaced by a rule
 		}
@@ -386,6 +443,9 @@ func (s *Store) ActivateRule(ctx context.Context, set mail.FilterSet, name strin
 	i := rankOf(&st.sc, name)
 	if i < 0 {
 		return mail.ErrNotFound
+	}
+	if err := seenRule(ctx, &st.sc, i); err != nil {
+		return err
 	}
 	if st.sc.Items[i].Rule == nil {
 		return errRuleAdvanced
@@ -415,6 +475,9 @@ func (s *Store) MoveRule(ctx context.Context, set mail.FilterSet, name string, d
 	if i < 0 {
 		return mail.ErrNotFound
 	}
+	if err := seenRule(ctx, &st.sc, i); err != nil {
+		return err
+	}
 	to := i + direction
 	if direction == 0 || to < 0 || to >= len(st.sc.Items) {
 		return nil
@@ -435,6 +498,9 @@ func (s *Store) DeleteRule(ctx context.Context, set mail.FilterSet, name string)
 	i := rankOf(&st.sc, name)
 	if i < 0 {
 		return mail.ErrNotFound
+	}
+	if err := seenRule(ctx, &st.sc, i); err != nil {
+		return err
 	}
 	st.sc.Items = slices.Delete(st.sc.Items, i, i+1)
 	return s.writeScript(ctx, st)
@@ -559,4 +625,12 @@ func inboxFirst(p string) string {
 		return "INBOX"
 	}
 	return "INBOX/" + rest
+}
+
+// sameScript says whether two readings are of the same script, as it runs and as it is written.
+func sameScript(a, b *sieveObject) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.ID == b.ID && a.IsActive == b.IsActive && a.BlobID == b.BlobID
 }

@@ -110,7 +110,11 @@ func (s *Store) Absence(ctx context.Context) (mail.Absence, error) {
 	if err != nil {
 		return mail.Absence{}, notOffered(err)
 	}
-	return absenceOf(v, s.Timezone(ctx)), nil
+	a := absenceOf(v, s.Timezone(ctx))
+	if p, ok, e := s.prefsFor(ctx); e == nil && ok && p.VacationReminder != nil {
+		a.Remind = *p.VacationReminder // the reminder the account chose (vacationReminder)
+	}
+	return a, nil
 }
 
 // lines is a text of the form with its line ends as the core keeps text: the browser sends CRLF.
@@ -258,13 +262,10 @@ func sameDate(a, b *time.Time) bool {
 	return a.UTC().Truncate(time.Microsecond).Equal(b.UTC().Truncate(time.Microsecond))
 }
 
-// WriteAbsenceReminder: the core keeps no choice of reminder.
-func (s *Store) WriteAbsenceReminder(context.Context, bool) error { return mail.ErrNotOffered }
-
 // absenceInfo puts the automatic reply in the Info of the login, for the reminder: on, and its dates as the core has them (the end is
 // exclusive, as the reminder reads it). Nothing keeps the reminder off: it is always wanted.
 func absenceInfo(info *mail.Info, v vacationRow) {
-	info.AbsenceOn, info.AbsenceRemind, info.AbsenceOffered = v.IsEnabled, true, true
+	info.AbsenceOn, info.AbsenceRemind, info.AbsenceOffered = v.IsEnabled, true, true // prefsInfo then reads vacationReminder
 	if v.FromDate == nil && v.ToDate == nil {
 		return
 	}

@@ -12,17 +12,17 @@ Icônes : tracés dessinés pour le projet (`internal/web/icones.go`).
 
 ## Modules Go
 
-Versions publiées depuis plus de 8 jours au moment de l'ajout ou de la montée (du 2026-11-04 au 2026-12-08), sauf
-x/net v0.64.0 et x/crypto v0.60.0, pris avant 8 jours pour corriger des failles publiées
+Versions publiées depuis plus de 8 jours au moment de l'ajout ou de la montée (du 2026-11-04 au 2026-12-09), sauf
+x/net v0.64.0, et x/crypto v0.60.0 avant sa montée en v0.61.0, pris avant 8 jours pour corriger des failles publiées
 (GO-2026-7037 à 7052), par exception décidée et consignée ; empreintes dans `go.sum`. Leur code est dans `vendor/`, pour construire sans réseau : qui ajoute ou
 monte une dépendance relance `go mod vendor`.
 
 | Module | Version | Licence | Usage |
 |---|---|---|---|
 | github.com/microcosm-cc/bluemonday | v1.0.27 (2024-07-04) | BSD-3-Clause | nettoyage du HTML des messages (liste blanche) |
-| golang.org/x/text | v0.44.0 (2026-11-09) | BSD-3-Clause | jeux de caractères du HTML d'origine des messages (par `x/net/html/charset`) ; lecture des CSV de contacts importés (`encoding/charmap`, `encoding/unicode`) et surlignage de la recherche, accents pliés (`unicode/norm`), aussi liés dans la console |
+| golang.org/x/text | v0.45.0 (2026-12-09) | BSD-3-Clause | jeux de caractères du HTML d'origine des messages (par `x/net/html/charset`) ; lecture des CSV de contacts importés (`encoding/charmap`, `encoding/unicode`) et surlignage de la recherche, accents pliés (`unicode/norm`), aussi liés dans la console |
 | golang.org/x/net | v0.64.0 (2026-12-08), avec un écart (`vendor/golang.org/x/net/html/PATCH-FLUID-NG`) | BSD-3-Clause | analyseur HTML : repérage des `<style>` et du texte cité ; jeu de caractères d'un corps HTML lu tel qu'envoyé (`html/charset`, avec `html` et `html/atom` qu'il importe), par `internal/zimbra`, aussi liés dans la console ; domaines enregistrables, pour les liens qui mènent ailleurs que ce qu'ils affichent ; `x/net/idna` (RFC 5891), pour lire les domaines accentués des liens et des expéditeurs de confiance, aussi lié dans la console ; messages DNS (`x/net/dns/dnsmessage`), pour le client DNS de l'agent Let's Encrypt |
-| golang.org/x/crypto | v0.60.0 (2026-12-04) | BSD-3-Clause | client ACME de l'agent Let's Encrypt (`acme` seul, qui ne lie que la bibliothèque standard) ; aucun autre binaire ne le lie |
+| golang.org/x/crypto | v0.61.0 (2026-12-09) | BSD-3-Clause | client ACME de l'agent Let's Encrypt (`acme` seul, qui ne lie que la bibliothèque standard) ; aucun autre binaire ne le lie |
 | github.com/aymerick/douceur | v0.2.0 | MIT | analyseur CSS : relecture des `<style>` des messages |
 | github.com/gorilla/css | v1.0.1 | BSD-3-Clause | analyseur CSS, pour douceur |
 | github.com/yuin/goldmark | v1.8.7 (2026-10-30) | MIT | aperçu des fichiers .md, passé ensuite par bluemonday |

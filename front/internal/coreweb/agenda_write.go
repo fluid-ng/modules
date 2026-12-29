@@ -12,17 +12,43 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
 // The events are written as CalendarEvent/set (draft-ietf-jmap-calendars-36, 5.9) writes them. An event that is changed is read first, and
 // only what the person changed is sent, as a patch (RFC 8620, 5.3): the rest of the event, the properties the screen does not show, is not
 // touched. An occurrence is changed by its synthetic id, which the core writes as an override of its series; a series' recurrence, its
-// privacy, its organizer, are not changed that way (5.9: occurrenceFixed). The core sends no invitation yet (its C2): sendSchedulingMessages
-// is never asked, and the pages say, before the gesture, that the participants are not told (InvitationsUnsent).
+// privacy, its organizer, are not changed that way (5.9: occurrenceFixed).
+//
+// The core sends the scheduling messages of 5.9.2 when sendSchedulingMessages is true (iTIP, RFC 5546, in mail, RFC 6047): what goes is its
+// to judge (messageDue), and each gesture says here whether it asks:
+//   - creating an event with participants: a REQUEST to each of them; without participants, nothing goes;
+//   - changing one: a REQUEST again for a change that concerns them (time, place, participants), nothing for what concerns only the person
+//     (a reminder, a label, a color); a change of the calendar alone sends nothing, and the front does not ask (false);
+//   - deleting one, or a date of a series: a CANCEL to all of them, from the organizer; from a participant who had answered, a message to the
+//     organizer (the participant's answer is withdrawn);
+//   - answering an invitation: a REPLY to the organizer, unless the person asks not to notify (InviteReply.Silent);
+//   - putting a label on an event: false; copying an event to another account, importing a file: false (the copy would invite again, and an
+//     import writes what a file says without telling anyone).
+// The core refuses a sending when someone invited has no calendar address (noSupportedScheduleMethods): the page says so, and the front does
+// not write the event again without sending, in silence.
 
-// InvitationsUnsent says that the participants of an event written here are not told: the core sends no invitation yet.
-func (s *Store) InvitationsUnsent() bool { return true }
+// InvitationsUnsent says that the participants of an event written here are not told: the core tells them.
+func (s *Store) InvitationsUnsent() bool { return false }
+
+// NoAnswerNote says that a word to the organizer cannot go with an answer: the core's REPLY (5.9.2.3) carries none.
+func (s *Store) NoAnswerNote() bool { return true }
+
+// What the core says of a sending it refuses (noSupportedScheduleMethods): a server that sends none (before the core sent them), or someone
+// invited whom it cannot send to. The two are told apart by the core's own words, and each has its own.
+var (
+	errUnreachable = mail.Say(i18n.New("The invitations of this event cannot be sent: someone invited has no calendar address the server can send to. Nothing was changed."))
+	errNoSchedule  = mail.Say(i18n.New("This server does not send invitations or answers yet. Nothing was changed."))
+)
+
+// noSchedule is the description the core gives when the server sends no scheduling message (jmapcalendars, eventset.go).
+const noSchedule = "sends no scheduling message"
 
 // NoAway says that « away » is not offered: JSCalendar has no word for it.
 func (s *Store) NoAway() bool { return true }
@@ -62,9 +88,10 @@ func (s *Store) CreateCalendar(ctx context.Context, name, color string) error {
 }
 
 // eventSet sends one CalendarEvent/set to an account, with what it asks of one event; it says what the core refused of it.
-func (s *Store) eventSet(ctx context.Context, acct string, args map[string]any, id string) error {
+// send asks the core to send the scheduling messages of the change (see above).
+func (s *Store) eventSet(ctx context.Context, acct string, args map[string]any, id string, send bool) error {
 	args["accountId"] = acct
-	args["sendSchedulingMessages"] = false
+	args["sendSchedulingMessages"] = send
 	_, rs, err := s.api(ctx, []string{capCore, capCalendars}, call("CalendarEvent/set", args, "s"))
 	if err != nil {
 		return setError(err)
@@ -79,6 +106,12 @@ func (s *Store) eventSet(ctx context.Context, acct string, args map[string]any, 
 	}
 	for _, list := range []map[string]setRefusal{got.NotCreated, got.NotUpdated, got.NotDestroyed} {
 		if r, bad := list[id]; bad {
+			if r.Type == "noSupportedScheduleMethods" {
+				if strings.Contains(r.Description, noSchedule) {
+					return errNoSchedule
+				}
+				return errUnreachable
+			}
 			return r.created()
 		}
 	}
@@ -216,7 +249,7 @@ func availabilityOf(letter string, cur *coreEvent) (map[string]any, error) {
 // letterOf is the letter of the screen for what an event says.
 func (e coreEvent) letter() string {
 	switch {
-	case e.FreeBusyStatus == "free":
+	case e.Status == "cancelled" || e.FreeBusyStatus == "free": // a cancelled meeting is free, as the screen reads it (frontEvent)
 		return "F"
 	case e.Status == "tentative":
 		return "T"
@@ -437,7 +470,7 @@ func (s *Store) CreateEvent(ctx context.Context, e mail.Event) error {
 		return err
 	}
 	p["calendarIds"] = map[string]any{cal.ID: true}
-	return s.eventSet(ctx, cal.acct, map[string]any{"create": map[string]any{"c": p}}, "c")
+	return s.eventSet(ctx, cal.acct, map[string]any{"create": map[string]any{"c": p}}, "c", true)
 }
 
 // EditEvent writes what was changed of an event, or of its whole series.
@@ -490,7 +523,8 @@ func (s *Store) edit(ctx context.Context, e mail.Event, occurrence string) error
 		}
 	}
 	if len(p) > 0 {
-		if err := s.eventSet(ctx, acct, map[string]any{"update": map[string]any{id: p}}, id); err != nil {
+		// A change of the calendar alone sends nothing: the front does not ask.
+		if err := s.eventSet(ctx, acct, map[string]any{"update": map[string]any{id: p}}, id, len(p) > 1 || p["calendarIds"] == nil); err != nil {
 			return err
 		}
 	}
@@ -541,19 +575,29 @@ func (s *Store) DeleteEvent(ctx context.Context, id, occurrence string) error {
 		}
 		target = raw + "_" + occurrence
 	}
-	return s.eventSet(ctx, acct, map[string]any{"destroy": []string{target}}, target)
+	// A guest who removes a cancelled meeting says nothing: the cancellation came in, and removing it does not answer it. The organizer does not know that the
+	// cancellation went out (another client may have written the status without sending): the removal keeps its sending.
+	send := true
+	if ev, err := s.Event(ctx, id, occurrence); err == nil && ev.Cancelled && !ev.Organizer {
+		send = false
+	}
+	return s.eventSet(ctx, acct, map[string]any{"destroy": []string{target}}, target, send)
 }
 
 // statusOfVerb is the participationStatus a reply says.
 var statusOfVerb = map[string]string{"ACCEPT": "accepted", "TENTATIVE": "tentative", "DECLINE": "declined"}
 
 // RespondInvitation answers an invitation of an event that is in the account's calendar: the answer of the account's own participant, for the
-// whole event or one date (mayRSVP is all a shared calendar asks). It is kept in the event and sent to no one: the core sends no answer yet,
-// and the word and the silence of the reply have nowhere to go; the page says so. An identifier of a message is not an event's.
+// whole event or one date (mayRSVP is all a shared calendar asks). The core sends the REPLY to the organizer (5.9.2.3), unless the person asks
+// not to notify (InviteReply.Silent: the answer is only written). A word with the answer has no place in that REPLY: it is not offered, and
+// asked all the same it is refused, not dropped. An identifier of a message is not an event's.
 func (s *Store) RespondInvitation(ctx context.Context, id, occurrence, verb string, reply mail.InviteReply) error {
 	status, ok := statusOfVerb[verb]
 	if !ok {
 		return mail.ErrRefused
+	}
+	if reply.Note != "" && !reply.Silent {
+		return mail.ErrNotOffered
 	}
 	j, _, err := s.jmapSession(ctx)
 	if err != nil {
@@ -601,5 +645,5 @@ func (s *Store) RespondInvitation(ctx context.Context, id, occurrence, verb stri
 		}
 		return mail.ErrRefused // the account is not invited to it
 	}
-	return s.eventSet(ctx, acct, map[string]any{"update": map[string]any{target: patch}}, target)
+	return s.eventSet(ctx, acct, map[string]any{"update": map[string]any{target: patch}}, target, !reply.Silent)
 }

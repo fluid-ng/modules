@@ -17,11 +17,12 @@ const (
 	CardSending   = "envoi"     // the copy of what is sent, the copies to oneself
 	CardImages    = "images"    // always show the remote images
 	CardReceipts  = "accuses"   // the answer to a read receipt
+	CardCalendar  = "agenda"    // the calendar: the opening view, the first day, the working hours, the length of a new event, what the views show
 )
 
 // Cards lists them all.
 var Cards = []string{CardCompose, CardReminder, CardList, CardReading, CardArchiving, CardQuoting, CardAfterDel, CardOrder,
-	CardSending, CardImages, CardReceipts}
+	CardSending, CardImages, CardReceipts, CardCalendar}
 
 // SettingsOffered is implemented by a source that keeps only some of the settings the pages know: SettingOffered says whether a card
 // of the Cards is one it keeps. A source that does not implement it keeps all of them. A card that is not offered is not shown, and

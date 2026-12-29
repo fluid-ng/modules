@@ -415,6 +415,15 @@
   // --- Brouillon ---
 
   function state(t) { var e = document.getElementById('r-etat'); if (e) e.textContent = t; }
+  // A draft that could not be written (the mail server is cut for a few minutes, an update) is tried again by itself, 10 s
+  // then 20, 40, 60 apart, until it is: the person who waits finds it saved, and a keystroke replaces it with the usual save, 3 s after.
+  var RETRY_FIRST = 10000;
+  var retryDelay = RETRY_FIRST;
+  function retrySoon() {
+    clearTimeout(timerDraft);
+    timerDraft = setTimeout(function () { save(false); }, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 60000);
+  }
   function reportChange() {
     modified = true;
     clearTimeout(timerDraft);
@@ -444,14 +453,33 @@
     if (!withAttachments) { data.delete('pj'); data.delete('image'); }
     modified = false;
     return post(prefix + '/redaction/brouillon', data).then(function (r) {
-      if (!r.ok) { modified = true; state(T('Draft not saved')); keepCopy(form); return false; }
+      // The sign-in ended: the server answers 401, or sends to the sign-in page. The text stays on screen and in the copy; no new try.
+      if (r.status === 401 || r.redirected) {
+        modified = true; state(T('Draft not saved')); keepCopy(form);
+        announce(T('Your session has expired: sign in again.'));
+        return false;
+      }
+      if (!r.ok) {
+        modified = true; state(T('Draft not saved')); keepCopy(form);
+        // A refusal that says why (a file the server no longer has) is said and not tried again; a server that does not answer is.
+        if (r.status >= 500) retrySoon();
+        else if (r.status === 422) r.text().then(function (t) { if (t) announce(t); });
+        return false;
+      }
       return r.json().then(function (j) {
         form.querySelector('[name="id"]').value = j.id;
-        state(Tf('Draft saved at %s', j.heure));
+        state(!withAttachments && hasUnjoined(form) ? Tf('Draft saved at %s; the attachments are not saved yet', j.heure) : Tf('Draft saved at %s', j.heure));
+        retryDelay = RETRY_FIRST;
         clearCopy();
         return true;
       });
-    }).catch(function () { modified = true; state(T('Draft not saved')); keepCopy(form); return false; });
+    }).catch(function (err) {
+      modified = true; state(T('Draft not saved')); keepCopy(form);
+      // No answer at all (the network, the server cut): tried again. An answer that is not the draft's (the sign-in page) is not.
+      if (err instanceof TypeError) retrySoon();
+      else announce(T('Your session has expired: sign in again.'));
+      return false;
+    });
   }
   // « Cancel the scheduled sending »: the draft is saved again at once, with no sending time, which
   // is what takes it off the server's schedule; the message then stays open, as a draft.
@@ -486,17 +514,23 @@
     if (z) z.textContent = '';
     refresh();
   }
+  // Files and pasted images that an automatic save leaves out: they join the draft only when the panel is closed or
+  // saved by hand, so a panel that is not modified may still hold some.
+  function hasUnjoined(form) {
+    return !!form.querySelector('[name="pj"]') || !!inert(htmlOf(form)).content.querySelector('img[data-depot]');
+  }
   function closeIt() {
     var form = panel();
     if (!form) return;
     var frame = frameOf(form);
     if (frame && frame.look) frame.look();
-    if (!hasContent(form) || !modified) {
+    if (!hasContent(form) || (!modified && !hasUnjoined(form))) {
       var z = document.getElementById('redaction-zone');
       clearTimeout(timerDraft);
       if (z) z.textContent = '';
       return;
     }
+    modified = true; // an automatic save may have cleared it, with files still to join
     save(true).then(function (ok) {
       if (ok) { removePanel(); announce(T('Draft saved.')); }
       else announce(T('Draft not saved: the message stays open.'));
@@ -678,6 +712,15 @@
     data.delete('image');
     data.set('csrf', csrf());
     navigator.sendBeacon(prefix + '/redaction/brouillon', data);
+  });
+
+  // Leaving the page (closing the tab, reloading, going back) loses the files still going up and cannot upload
+  // the ones not yet joined: the browser asks first.
+  window.addEventListener('beforeunload', function (e) {
+    var form = panel();
+    if (sendingPending || !form || !(hasUnjoined(form) || sendsInProgress > 0)) return;
+    e.preventDefault();
+    e.returnValue = '';
   });
 
   function schedule(form, value, reminded) {

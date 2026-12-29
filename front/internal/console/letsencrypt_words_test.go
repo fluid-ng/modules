@@ -63,7 +63,7 @@ func TestLetsEncryptAgentInWords(t *testing.T) {
 	if !strings.Contains(part, "n&#39;a pas pu joindre ce serveur sur le port 80") || !regexp.MustCompile(`<details><summary>détails</summary>`+regexp.QuoteMeta(why)).MatchString(part) {
 		t.Errorf("échec de validation : %s", part)
 	}
-	for _, want := range []string{"Let&#39;s Encrypt a refusé", "une commande a échoué sur le serveur", "Une commande que l&#39;agent lance sur le serveur a échoué.",
+	for _, want := range []string{"Let&#39;s Encrypt a refusé", "Une commande que l&#39;agent lance sur le serveur a échoué.",
 		`<table class="droits empile journal">`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("manque %q", want)
@@ -73,7 +73,7 @@ func TestLetsEncryptAgentInWords(t *testing.T) {
 		t.Error("un code ou un renvoi à l'écran")
 	}
 	css, err := os.ReadFile("static/console.css")
-	if err != nil || !strings.Contains(string(css), "table.droits.journal td:nth-child(-n+5) { overflow-wrap: normal; white-space: nowrap; }") {
+	if err != nil || !strings.Contains(string(css), "table.droits.journal td:nth-child(-n+4) { overflow-wrap: normal; white-space: nowrap; }") {
 		t.Error("les colonnes du journal")
 	}
 	_, body = h.post(leControls, url.Values{"csrf": {h.csrf(lePage)}, "environnement": {"production"}, "taille": {"2048"}})

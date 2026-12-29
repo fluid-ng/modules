@@ -171,9 +171,43 @@ func TestMoveAndArchiveAreWhatTheConversationHasLive(t *testing.T) {
 	}
 	f.Mailboxes = slices.DeleteFunc(f.Mailboxes, func(b map[string]any) bool { return b["role"] == "archive" })
 	stale(t, s, ctx)
-	if err := s.Act(ctx, "t2", mail.Archive, ""); !errors.Is(err, errNoArchive) {
-		t.Errorf("archive without a folder: %v", err)
+	// The account has no archive folder: the first archiving makes it (and only once), with the role.
+	if err := s.Act(ctx, "t2", mail.Archive, ""); err != nil {
+		t.Fatalf("archive without a folder: %v", err)
 	}
+	made := slices.IndexFunc(f.Mailboxes, func(b map[string]any) bool { return b["role"] == "archive" })
+	if made < 0 || f.Mailboxes[made]["name"] != "Archive" {
+		t.Fatalf("no folder with the archive role was made: %v", f.Mailboxes)
+	}
+	if err := s.Act(ctx, "t1", mail.Archive, ""); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, b := range f.Mailboxes {
+		if b["role"] == "archive" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%d folders with the archive role after two archivings", n)
+	}
+}
+
+func TestTheArchiveFolderTakesAnotherNameWhenOneHasItAlready(t *testing.T) {
+	s, f, ctx := loggedIn(t)
+	gestesWorld(f)
+	f.Mailboxes = slices.DeleteFunc(f.Mailboxes, func(b map[string]any) bool { return b["role"] == "archive" })
+	f.Mailboxes = append(f.Mailboxes, box("u-mine", "Archive", nil, "", 20, 0, 0))
+	stale(t, s, ctx)
+	if err := s.Act(ctx, "t2", mail.Archive, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range f.Mailboxes {
+		if b["role"] == "archive" && b["name"] == "Archives" {
+			return
+		}
+	}
+	t.Errorf("no « Archives » folder with the role: %v", f.Mailboxes)
 }
 
 func TestSpamTeachesTheFilterAndNotSpamPutsBackInTheInbox(t *testing.T) {
@@ -189,13 +223,78 @@ func TestSpamTeachesTheFilterAndNotSpamPutsBackInTheInbox(t *testing.T) {
 	same(t, "not spam", f.where("m6"), map[string]string{"m6": "u-inbox $notjunk"})
 }
 
-func TestRestoreBringsBackWhatIsInTheTrashOnly(t *testing.T) {
+// Put back is Zimbra's: the conversation but its drafts and its sent mail goes to the folder, from the trash, from where it was archived
+// or moved. (It once moved only what was in the trash or in junk, and the undo of an archiving said nothing and did nothing.)
+func TestRestoreBringsBackTheConversationButItsDraftsAndSentMail(t *testing.T) {
 	s, f, ctx := loggedIn(t)
 	gestesWorld(f)
 	if err := s.Act(ctx, "t1", mail.Restore, "u-work"); err != nil {
 		t.Fatal(err)
 	}
-	same(t, "restore", f.where("m1", "m5"), map[string]string{"m1": "u-inbox $seen", "m5": "u-work $seen"})
+	same(t, "restore", f.where("m1", "m2", "m3", "m4", "m5"), map[string]string{"m1": "u-work $seen", "m2": "u-work ", "m3": "u-sent $seen",
+		"m4": "u-drafts $draft,$seen", "m5": "u-work $seen"})
+}
+
+// The undo of each gesture puts the conversation back in the folder it came from, from the inbox and from a folder that has the core's UUID, and
+// from a search, one folder after the other.
+func TestTheUndoPutsBackWhatTheGestureMoved(t *testing.T) {
+	const uuid = "82294651-7bb1-4501-831e-c0dfa80760ef"
+	s, f, ctx := loggedIn(t)
+	gestesWorld(f)
+	f.Mailboxes = append(f.Mailboxes, box(uuid, "Perso", nil, "", 8, 1, 0))
+	f.Emails = append(f.Emails, email("m7", "t3", uuid, "2026-12-07T10:00:00Z", "$seen"))
+	stale(t, s, ctx)
+	for _, c := range []struct {
+		do   mail.Action
+		from string // the folder the gesture started from, by the front's identifier
+		conv string
+		msg  string
+		want string
+	}{
+		{mail.Archive, "2", "t2", "m6", "u-inbox "}, {mail.Move, "2", "t2", "m6", "u-inbox "}, {mail.Trash, "2", "t2", "m6", "u-inbox "},
+		{mail.Archive, uuid, "t3", "m7", uuid + " $seen"}, {mail.Move, uuid, "t3", "m7", uuid + " $seen"}, {mail.Trash, uuid, "t3", "m7", uuid + " $seen"},
+	} {
+		target := ""
+		if c.do == mail.Move {
+			target = "u-work"
+		}
+		if err := s.Act(ctx, c.conv, c.do, target); err != nil {
+			t.Fatalf("%s: %v", c.do, err)
+		}
+		if got := f.where(c.msg)[c.msg]; got == c.want {
+			t.Fatalf("%s did not move %s: %q", c.do, c.msg, got)
+		}
+		if err := s.Act(ctx, c.conv, mail.Restore, c.from); err != nil {
+			t.Fatalf("undo %s: %v", c.do, err)
+		}
+		same(t, "undo of "+string(c.do)+" from "+c.from, f.where(c.msg), map[string]string{c.msg: c.want})
+	}
+	// From a search of two folders: each conversation goes back to the folder its row gave.
+	for _, conv := range []string{"t2", "t3"} {
+		if err := s.Act(ctx, conv, mail.Archive, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for conv, from := range map[string]string{"t2": "2", "t3": uuid} {
+		if err := s.Act(ctx, conv, mail.Restore, from); err != nil {
+			t.Fatal(err)
+		}
+	}
+	same(t, "search", f.where("m6", "m7"), map[string]string{"m6": "u-inbox ", "m7": uuid + " $seen"})
+}
+
+// What the undo takes out of junk is no longer marked as junk, as it was before it was put there.
+func TestTheUndoOfJunkTakesTheMarkAway(t *testing.T) {
+	s, f, ctx := loggedIn(t)
+	gestesWorld(f)
+	if err := s.Act(ctx, "t2", mail.Spam, ""); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "spam", f.where("m6"), map[string]string{"m6": "u-junk $junk"})
+	if err := s.Act(ctx, "t2", mail.Restore, "2"); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "undo", f.where("m6"), map[string]string{"m6": "u-inbox "})
 }
 
 // A destruction reaches only the trash, whatever the conversation or the browser says.
@@ -310,4 +409,73 @@ func TestTheSetGoesInPiecesOfWhatTheCoreTakes(t *testing.T) {
 		t.Errorf("Email/set called %d times for 5 messages at 2 a time", n)
 	}
 	same(t, "read", f.where("m2", "m5"), map[string]string{"m2": "u-inbox $seen", "m5": "u-trash $seen"})
+}
+
+// Another call made the folder between the front reading the folders and the archiving: the core refuses the role, and the mail goes
+// to the folder that is there, which is not made twice.
+func TestTheArchiveFolderMadeInTheMeantimeIsTheOneUsed(t *testing.T) {
+	s, f, ctx := loggedIn(t)
+	gestesWorld(f)
+	f.Mailboxes = slices.DeleteFunc(f.Mailboxes, func(b map[string]any) bool { return b["role"] == "archive" })
+	stale(t, s, ctx)
+	if _, _, err := s.mailboxes(ctx); err != nil { // the front has read the folders: none has the role
+		t.Fatal(err)
+	}
+	f.Mailboxes = append(f.Mailboxes, box("u-late", "Archive", nil, "archive", 20, 0, 0))
+	if err := s.Act(ctx, "t2", mail.Archive, ""); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "archive", f.where("m6"), map[string]string{"m6": "u-late "})
+	if slices.ContainsFunc(f.Mailboxes, func(b map[string]any) bool { return b["name"] == "Archives" }) {
+		t.Errorf("a second folder was made: %v", f.Mailboxes)
+	}
+}
+
+// The mail of a shared account is archived in its owner's archive folder or not at all: no folder is made in it.
+func TestNoArchiveFolderIsMadeInASharedAccount(t *testing.T) {
+	s, f, ctx := loggedIn(t)
+	gestesWorld(f)
+	shared := email("x1", "tx", "sb", "2026-12-08T10:00:00Z")
+	sharedBoxes := []map[string]any{box("sb", "Inbox", nil, "inbox", 1, 1, 0)}
+	f.Shared = map[string]*fakeShare{"S1": {Name: "team@example.org", Mailboxes: sharedBoxes, Emails: []map[string]any{shared}}}
+	stale(t, s, ctx)
+	own := len(f.Mailboxes)
+	if err := s.Act(ctx, "S1:tx", mail.Archive, ""); !errors.Is(err, errNoArchive) {
+		t.Errorf("archive in a shared account without the folder: %v", err)
+	}
+	if len(f.Shared["S1"].Mailboxes) != 1 || len(f.Mailboxes) != own {
+		t.Errorf("a folder was made: shared %d, own %d (was %d)", len(f.Shared["S1"].Mailboxes), len(f.Mailboxes), own)
+	}
+}
+
+// And the undo of « not junk » puts it back in junk, marked as junk and no longer as not junk.
+func TestTheUndoOfNotJunkMarksItAsJunkAgain(t *testing.T) {
+	s, f, ctx := loggedIn(t)
+	gestesWorld(f)
+	if err := s.Act(ctx, "t2", mail.Spam, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Act(ctx, "t2", mail.NotSpam, ""); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "not junk", f.where("m6"), map[string]string{"m6": "u-inbox $notjunk"})
+	if err := s.Act(ctx, "t2", mail.Restore, "4"); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "undo", f.where("m6"), map[string]string{"m6": "u-junk $junk"})
+}
+
+// What the filter put in junk without the mark, thrown away from there and put back, is not marked as junk by the undo.
+func TestTheUndoOfAThrowFromJunkAddsNoMark(t *testing.T) {
+	s, f, ctx := loggedIn(t)
+	gestesWorld(f)
+	f.Emails = append(f.Emails, email("m8", "t8", "u-junk", "2026-12-08T10:00:00Z"))
+	if err := s.Act(ctx, "t8", mail.Trash, ""); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "thrown", f.where("m8"), map[string]string{"m8": "u-trash "})
+	if err := s.Act(ctx, "t8", mail.Restore, "4"); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "undo", f.where("m8"), map[string]string{"m8": "u-junk "})
 }

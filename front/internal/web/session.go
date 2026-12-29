@@ -525,7 +525,8 @@ func (s *Server) serverUnreachable(w http.ResponseWriter, r *http.Request, addr 
 	s.releaseIfUnsent(r, addr, v.Account, err)
 	s.log.Warn("sign-in failed", "account", v.Account, "err", err)
 	v.Error = lang(r).T("The mail server does not answer. Try again in a moment.")
-	w.WriteHeader(http.StatusBadGateway)
+	w.Header().Set("Retry-After", "5")
+	w.WriteHeader(http.StatusServiceUnavailable) // RFC 9110, 15.6.4: the server is not there, which a 502 (a bad answer from upstream) does not say
 	s.render(w, r, "connexion", *v)
 }
 

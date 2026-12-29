@@ -24,11 +24,15 @@ const undoDelay = 10 * time.Second
 // allows (maxDelayedSend, RFC 8621, 1.3.2). Zero where the core holds none: the sending is then not held, and the front's own
 // delay, in the browser, applies.
 func (s *Store) UndoWindow(ctx context.Context) time.Duration {
+	if !s.keepsCopy(ctx) {
+		return 0 // no copy is kept in Sent: the message is destroyed once submitted, so the core does not hold it; the browser does
+	}
 	j, _, err := s.jmapSession(ctx)
 	if err != nil {
 		return 0
 	}
-	c, _ := j.Capabilities[capSubmission].(map[string]any)
+	// The limits are the account's (RFC 8621, 1.3.2): the capability is listed empty for the whole core.
+	c, _ := j.Accounts[j.mailAccount()].Capabilities[capSubmission].(map[string]any)
 	max, _ := c["maxDelayedSend"].(float64)
 	// HOLDFOR is the extension FUTURERELEASE (RFC 4865): the core says it takes it, and for how long at most (RFC 8621, 1.3.2).
 	ext, _ := c["submissionExtensions"].(map[string]any)

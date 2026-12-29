@@ -51,10 +51,6 @@ func (unoffered) ArchiveRights(_ context.Context) (mail.ArchiveRights, error) {
 	return mail.ArchiveRights{}, mail.ErrNotOffered
 }
 
-func (unoffered) AttachedMessage(_ context.Context, _ string, _ string) (*mail.Message, error) {
-	return nil, mail.ErrNotOffered
-}
-
 func (unoffered) AttachmentBlob(_ context.Context, _ string, _ string) (*mail.AttachmentBlob, error) {
 	return nil, mail.ErrNotOffered
 }
@@ -535,10 +531,6 @@ func (unoffered) SearchFiles(_ context.Context, _ string, _ int) ([]mail.File, e
 	return nil, mail.ErrNotOffered
 }
 
-func (unoffered) SearchPrefs(_ context.Context) (mail.SearchPrefs, error) {
-	return mail.SearchPrefs{}, mail.ErrNotOffered
-}
-
 func (unoffered) SearchResources(_ context.Context, _ mail.ResourceSearch) ([]mail.Resource, bool, error) {
 	return nil, false, mail.ErrNotOffered
 }
@@ -687,19 +679,11 @@ func (unoffered) WriteAfterDelete(_ context.Context, _ string) error {
 	return mail.ErrNotOffered
 }
 
-func (unoffered) WriteArchiving(_ context.Context, _ string, _ bool) error {
-	return mail.ErrNotOffered
-}
-
 func (unoffered) WriteAttachmentReminder(_ context.Context, _ bool) error {
 	return mail.ErrNotOffered
 }
 
 func (unoffered) WriteByMessage(_ context.Context, _ bool) error {
-	return mail.ErrNotOffered
-}
-
-func (unoffered) WriteCalendarPrefs(_ context.Context, _ mail.CalendarPrefs) error {
 	return mail.ErrNotOffered
 }
 
@@ -751,10 +735,6 @@ func (unoffered) WriteKeys(_ context.Context, _ bool) error {
 	return mail.ErrNotOffered
 }
 
-func (unoffered) WriteMiniCalendar(_ context.Context, _ bool) error {
-	return mail.ErrNotOffered
-}
-
 func (unoffered) WriteNewestFirst(_ context.Context, _ bool) error {
 	return mail.ErrNotOffered
 }
@@ -780,10 +760,6 @@ func (unoffered) WriteReceiptPolicy(_ context.Context, _ mail.ReceiptPolicy) err
 }
 
 func (unoffered) WriteRights(_ context.Context, _ []mail.ACE, _ []mail.ACE) error {
-	return mail.ErrNotOffered
-}
-
-func (unoffered) WriteSearchPrefs(_ context.Context, _ mail.SearchPrefs) error {
 	return mail.ErrNotOffered
 }
 

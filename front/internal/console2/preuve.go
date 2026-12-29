@@ -148,7 +148,7 @@ func (s *Server) proofPage(w http.ResponseWriter, r *http.Request, se *session) 
 		http.Redirect(w, r, s.prefix+"/", http.StatusSeeOther)
 		return
 	}
-	s.render(w, r, se, http.StatusOK, "preuve", view{Title: i18n.Mark("Proof again"), Data: proofView{Label: proofWords(lang(r), p.label, se.factor), Code: se.factor}})
+	show(s, w, r, se, http.StatusOK, pgProof, proofView{Label: proofWords(lang(r), p.label, se.factor), Code: se.factor}, opts{Title: i18n.Mark("Proof again")})
 }
 
 // takeProof takes the waiting gesture out of the session, with the token and the address the proof is for, all at once
@@ -189,7 +189,7 @@ func (s *Server) proof(w http.ResponseWriter, r *http.Request, se *session) {
 	if wait := s.logins.Reserve(addr, address); wait > 0 {
 		s.giveBack(se, p)
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		s.render(w, r, se, http.StatusTooManyRequests, "preuve", view{Title: i18n.Mark("Proof again"), Error: lang(r).Tf(msgTooMany, int(wait.Minutes())+1), Data: proofView{Label: proofWords(lang(r), p.label, factor), Code: factor}})
+		show(s, w, r, se, http.StatusTooManyRequests, pgProof, proofView{Label: proofWords(lang(r), p.label, factor), Code: factor}, opts{Title: i18n.Mark("Proof again"), Error: lang(r).Tf(msgTooMany, int(wait.Minutes())+1)})
 		return
 	}
 	code := ""
@@ -206,7 +206,7 @@ func (s *Server) proof(w http.ResponseWriter, r *http.Request, se *session) {
 			s.logins.Release(addr, address)
 		}
 		s.giveBack(se, p)
-		s.render(w, r, se, statusOf(err), "preuve", view{Title: i18n.Mark("Proof again"), Error: proofSentence(lang(r), err, factor), Data: proofView{Label: proofWords(lang(r), p.label, factor), Code: factor}})
+		show(s, w, r, se, statusOf(err), pgProof, proofView{Label: proofWords(lang(r), p.label, factor), Code: factor}, opts{Title: i18n.Mark("Proof again"), Error: proofSentence(lang(r), err, factor)})
 		return
 	}
 	s.logins.Succeeded(addr, address)

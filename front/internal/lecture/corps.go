@@ -18,7 +18,7 @@ import (
 
 var (
 	nameCSS     = regexp.MustCompile(`^[\w\- ]*$`)
-	linkSafe    = regexp.MustCompile(`^(?i)(https?://|mailto:)`)
+	linkSafe    = regexp.MustCompile(`^(?i)(https?://|mailto:|` + telForm + `)`)
 	imageLocal  = regexp.MustCompile(`^(?i)(data:image/(png|gif|jpe?g|webp);base64,|cid:)`)
 	imageRemote = regexp.MustCompile(`^(?i)(https?://|data:image/(png|gif|jpe?g|webp);base64,|cid:)`)
 )
@@ -110,7 +110,7 @@ func basePolicy(imagesRemote bool, styles []string) *bluemonday.Policy {
 	p.AllowAttrs("hspace", "vspace").OnElements("img")
 	p.AllowAttrs("color", "face", "size").OnElements("font")
 	p.AllowStyles(styles...).MatchingHandler(styleValueAllowed(imagesRemote)).Globally()
-	p.AllowURLSchemes("http", "https", "mailto", "cid", "data")
+	p.AllowURLSchemes("http", "https", "mailto", "tel", "cid", "data")
 	p.AllowAttrs("href").Matching(linkSafe).OnElements("a")
 	p.RequireNoReferrerOnLinks(true)
 	p.RequireNoFollowOnLinks(true)

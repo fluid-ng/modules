@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/fluid-ng/modules/front/internal/demo"
+	"github.com/fluid-ng/modules/front/internal/i18n"
 )
 
 func localeOf(t *testing.T, s *demo.Store) string {
@@ -56,14 +57,14 @@ func TestLanguageSetting(t *testing.T) {
 // account chooses another.
 func TestLanguageSetElsewhereIsKept(t *testing.T) {
 	s, h, _ := tasksAtTime(t, nil)
-	if err := s.WriteLocale(t.Context(), "de"); err != nil {
+	if err := s.WriteLocale(t.Context(), "ja"); err != nil {
 		t.Fatal(err)
 	}
 	_, page := get(t, h, "/ng/reglages/general", nil)
-	if !strings.Contains(page, `<option value="de" selected>de (absente de cette interface)</option>`) {
+	if !strings.Contains(page, `<option value="ja" selected>ja (absente de cette interface)</option>`) {
 		t.Errorf("la langue posée ailleurs n'est pas montrée :\n%s", page)
 	}
-	if res, _ := settingsPost(t, h, "langue", url.Values{"langue": {"de"}}); res.StatusCode != http.StatusSeeOther || localeOf(t, s) != "de" {
+	if res, _ := settingsPost(t, h, "langue", url.Values{"langue": {"ja"}}); res.StatusCode != http.StatusSeeOther || localeOf(t, s) != "ja" {
 		t.Errorf("enregistrer sans changer : %d, %q", res.StatusCode, localeOf(t, s))
 	}
 	if res, _ := settingsPost(t, h, "langue", url.Values{"langue": {"fr"}}); res.StatusCode != http.StatusSeeOther || localeOf(t, s) != "fr" {
@@ -91,7 +92,7 @@ func TestLanguageOfARegionIsKept(t *testing.T) {
 
 func TestEveryLanguageHasItsName(t *testing.T) {
 	for _, c := range languageCodes() {
-		if languageNames[c] == "" {
+		if i18n.Name(c) == c {
 			t.Errorf("no name for the language %q", c)
 		}
 	}
@@ -100,7 +101,7 @@ func TestEveryLanguageHasItsName(t *testing.T) {
 // Nothing is not a language: an empty value is refused, whether the account has one or not.
 func TestLanguageEmptyIsRefused(t *testing.T) {
 	s, h, _ := tasksAtTime(t, nil)
-	for _, before := range []string{"", "de", "en"} {
+	for _, before := range []string{"", "ja", "en"} {
 		if err := s.WriteLocale(t.Context(), before); err != nil {
 			t.Fatal(err)
 		}

@@ -43,6 +43,7 @@ type Server struct {
 	step        int // conversations loaded at a time
 	store       mail.Store
 	undoer      mail.UndoSender        // the source, when it holds what it sends for the writer to take back
+	reorder     mail.FolderReorderer   // the source, when it keeps an order of its own for the folders
 	vcardFile   mail.VCardFile         // the source, when it imports a whole vCard file at once
 	csvFile     mail.CSVFile           // the source, when it says what became of the records of a CSV file
 	hooks       mail.Hooks             // the source, when plugins have points in the client (plugins.go)
@@ -51,7 +52,9 @@ type Server struct {
 	hookStreams *holds                 // the answers of plugins open at once, by account and in all
 	hookTimes   hookTimes              // the delays of a call (plugins.go)
 	unsent      mail.InvitationsUnsent // the source, when the attendees of the events it writes are not told
-	noAway      any                    // the source, for mail.NoAway
+	noAway      any                    // the source, for mail.NoAway, and for mail.NoAnswerNote
+	invitedBy   mail.InvitationEvent   // the source when its messages are not events (the core): which event of the calendar an invitation is
+	answerer    mail.InvitationReplier // the source when it answers an invitation its calendar does not hold (the core): see the card of a message
 	identities  mail.IdentityBased     // the source when its personas are identities (the core's)
 	plain       mail.PlainAbsence      // the source when its automatic reply is a message and dates (the core's)
 	sieve       mail.SieveRules        // the source when its sorting rules are a Sieve script (the core's)
@@ -122,6 +125,7 @@ func New(store mail.Store, prefix string, log *slog.Logger) (*Server, error) {
 	s := &Server{step: 100, eventPace: eventPace, importMax: defaultImportMax, store: zonedStore{store}, prefix: strings.TrimRight(prefix, "/"), now: time.Now, log: slog.New(quiet{log.Handler()})}
 	s.auth, _ = store.(mail.Auth)
 	s.undoer, _ = store.(mail.UndoSender)
+	s.reorder, _ = store.(mail.FolderReorderer)
 	s.photoSetter, _ = store.(mail.ContactImages)
 	s.terms, _ = store.(mail.ShareTerms)
 	s.vcardFile, _ = store.(mail.VCardFile)
@@ -129,6 +133,8 @@ func New(store mail.Store, prefix string, log *slog.Logger) (*Server, error) {
 	s.hooks, _ = store.(mail.Hooks)
 	s.unsent, _ = store.(mail.InvitationsUnsent)
 	s.noAway = store
+	s.invitedBy, _ = store.(mail.InvitationEvent)
+	s.answerer, _ = store.(mail.InvitationReplier)
 	s.identities, _ = store.(mail.IdentityBased)
 	s.plain, _ = store.(mail.PlainAbsence)
 	s.sieve, _ = store.(mail.SieveRules)
@@ -221,6 +227,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("GET "+s.prefix+"/d/{dossier}/m/{id}/msg/{msg}/corps", s.require(s.body))
 	mux.HandleFunc("GET "+s.prefix+"/d/{dossier}/m/{id}/msg/{msg}/joint/{part}/corps", s.require(s.attachedBody))
 	mux.HandleFunc("POST "+s.prefix+"/d/{dossier}/m/{id}/msg/{msg}/invitation", s.require(s.respondFromMessage))
+	mux.HandleFunc("POST "+s.prefix+"/d/{dossier}/m/{id}/msg/{msg}/invitation/repondre", s.require(s.answerFromMessage))
 	mux.HandleFunc("GET "+s.prefix+"/d/{dossier}/m/{id}/msg/{msg}/invitation", s.require(s.invitationCard))
 	mux.HandleFunc("GET "+s.prefix+"/d/{dossier}/m/{id}/msg/{msg}/invitation/proposer", s.require(s.proposalFormMessage))
 	mux.HandleFunc("POST "+s.prefix+"/d/{dossier}/m/{id}/msg/{msg}/invitation/proposer", s.require(s.proposeFromMessage))
@@ -311,6 +318,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST "+s.prefix+"/dossiers/{id}/renommer", s.require(s.renameFolder))
 	mux.HandleFunc("POST "+s.prefix+"/dossiers/{id}/action", s.require(s.actFolder))
 	mux.HandleFunc("POST "+s.prefix+"/dossiers/{id}/deplacer", s.require(s.moveFolder))
+	mux.HandleFunc("POST "+s.prefix+"/dossiers/{id}/ordre", s.require(s.reorderFolder))
 	mux.HandleFunc("POST "+s.prefix+"/dossiers/{id}/replier", s.require(s.foldFolder))
 	mux.HandleFunc("POST "+s.prefix+"/couleur/{id}", s.require(s.colorFolder))
 	mux.HandleFunc("GET "+s.prefix+"/contacts", s.require(s.contactsHome))
@@ -449,6 +457,7 @@ type View struct {
 	Searches        []mail.SavedSearch // kept under a name, in the column
 	Saved           *mail.SavedSearch  // the saved search shown, if the results are one
 	SearchFilters   *SearchFiltersView // the filters of a search's results (recherche_filtres.go)
+	SearchRefused   string             // what the search page says when the source cannot make the search (a word it has no filter for)
 	Folders         []mail.Folder
 	Folder          mail.Folder
 	List            []mail.Conversation
@@ -966,6 +975,15 @@ func (s *Server) failure(w http.ResponseWriter, r *http.Request, err error) {
 	} else if errors.As(err, &kept) && kept.Said {
 		// What the person asked is refused, with a reason of the front's own words: not a failure.
 		code, title = http.StatusUnprocessableEntity, i18n.In(lang(r), kept.Err)
+	} else if errors.Is(err, mail.ErrAddressSuspended) {
+		// The filter of failed sign-ins of the mail server refuses this address for a while (minutes): not « a moment », and no advice to retry soon.
+		s.log.Warn("request", "path", r.URL.Path, "code", http.StatusServiceUnavailable, "err", err)
+		code, title = http.StatusServiceUnavailable, lang(r).T(addressSuspended)
+	} else if errors.Is(err, mail.ErrUnreached) {
+		// The mail server is cut (an update, a restart): not a fault of this page, and it comes back by itself.
+		w.Header().Set("Retry-After", "5")
+		s.log.Warn("request", "path", r.URL.Path, "code", http.StatusServiceUnavailable, "err", err) // the only trace of the cause (a failed TLS handshake counts here too)
+		code, title = http.StatusServiceUnavailable, lang(r).T("The mail server does not answer. Try again in a moment.")
 	} else if errors.Is(err, mail.ErrNotFound) {
 		code, title = http.StatusNotFound, lang(r).T("This page no longer exists")
 	} else if errors.Is(err, mail.ErrRefused) {
@@ -1212,6 +1230,7 @@ func (s *Server) formLimits() map[string]int64 {
 		"/agenda/e/{id}/proposer":                           formText,
 		"/d/{dossier}/m/{id}/msg/{msg}/invitation/proposer": formText,
 		"/d/{dossier}/m/{id}/msg/{msg}/invitation":          formText,
+		"/d/{dossier}/m/{id}/msg/{msg}/invitation/repondre": formText,
 		"/taches/l/{liste}":                                 formText,
 		"/taches/l/{liste}/t/{id}":                          formText,
 		"/nouveau":                                          formText, // a selection's recipients
@@ -1338,13 +1357,17 @@ func (s *Server) funcMap(l *i18n.Lang) template.FuncMap {
 		// blocde gives the template of a block the message the call was about.
 		"blocde": blocde,
 		"noaway": func() bool { u, ok := s.noAway.(mail.NoAway); return ok && u.NoAway() },
-		// hascalendar says that a message carries a calendar file (an invitation): its type, or its name.
-		"hascalendar": func(as []mail.Attachment) bool {
-			return slices.ContainsFunc(as, func(a mail.Attachment) bool {
-				return strings.HasPrefix(strings.ToLower(a.Type), "text/calendar") || strings.EqualFold(a.Ext, "ICS")
-			})
-		},
-		"unsent": func() bool { return s.unsent != nil && s.unsent.InvitationsUnsent() },
+		// noproposal says that proposing another time is not offered (mail.NoProposal).
+		"noproposal": func() bool { u, ok := s.noAway.(mail.NoProposal); return ok && u.NoProposal() },
+		// noanswernote says that an answer to an invitation cannot carry a word (mail.NoAnswerNote).
+		"noanswernote": func() bool { u, ok := s.noAway.(mail.NoAnswerNote); return ok && u.NoAnswerNote() },
+		// nodedupe says that the copy sent to oneself is no choice (mail.NoDedupe); noreceiptalways, that « always send a read receipt » is not offered (mail.NoReceiptAlways).
+		"nodedupe":  func() bool { u, ok := s.noAway.(mail.NoDedupe); return ok && u.NoDedupe() },
+		"noclassic": func() bool { u, ok := s.noAway.(mail.NoClassic); return ok && u.NoClassic() },
+		// offered says that a module or a section of the settings is in the menus: a source that does not hold it yet leaves it out (mail.Unoffering).
+		"offered":         s.offeredKey,
+		"noreceiptalways": func() bool { u, ok := s.noAway.(mail.NoReceiptAlways); return ok && u.NoReceiptAlways() },
+		"unsent":          func() bool { return s.unsent != nil && s.unsent.InvitationsUnsent() },
 		// dav says that the profiles of the Apple devices also carry the calendar and the contacts, by CalDAV and CardDAV (-clients dav=).
 		"dav": func() bool { return s.clients != nil && s.clients.DAV.Host != "" },
 		// lang is the code of the language of the page, for the lang attribute of its html element.
@@ -1437,6 +1460,7 @@ func (s *Server) funcMap(l *i18n.Lang) template.FuncMap {
 		"navfichiers":    viewNavFiles,
 		"octets":         func(n int64) string { return mail.SizeIn(l, n) },
 		"boutonsreponse": buttonsResponse,
+		"unapplied":      func(code, method string) string { return unappliedText(l, code, method) },
 		"repondu":        repliedTo,
 		"dispo": func(d string) string {
 			return l.T(map[string]string{"F": i18n.Mark("Free"), "T": i18n.Mark("Tentative"), "O": i18n.Mark("Away")}[d])
@@ -1531,4 +1555,19 @@ func (s *Server) funcMap(l *i18n.Lang) template.FuncMap {
 			return im
 		},
 	}
+}
+
+// offers says whether the menus, the palette, the help and the shortcuts list a module or a section of the settings (mail.Unoffered…): a source that does not hold it yet says so
+// (mail.Unoffering); without that word, everything is offered.
+func (s *Server) offers(key string) bool {
+	u, ok := s.noAway.(mail.Unoffering)
+	return !ok || !u.Unoffered(key)
+}
+
+// offeredKey is the template function « offered »: a key misspelt in a template would be offered without a word, so it is refused.
+func (s *Server) offeredKey(key string) (bool, error) {
+	if !slices.Contains(mail.UnofferedKeys, key) {
+		return false, fmt.Errorf("offered: %q is not a key of mail.Unoffering", key)
+	}
+	return s.offers(key), nil
 }

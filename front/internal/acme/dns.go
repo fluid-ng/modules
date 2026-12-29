@@ -79,13 +79,44 @@ func (d *DNS) LookupNetIP(ctx context.Context, network, host string) ([]netip.Ad
 	}
 	var out []netip.Addr
 	for i, qt := range types {
-		addrs, err := d.lookup(ctx, host, qt)
+		found, err := d.lookup(ctx, host, qt)
 		if err != nil && (i == 0 || !errors.Is(err, errAbsent)) {
 			return nil, lookupErr(host, err)
 		}
-		out = append(out, addrs...)
+		out = append(out, addrsOf(found)...)
 	}
 	return out, nil
+}
+
+// Records returns the records of one type of name, after its CNAMEs, for the checks of the mail
+// (docs/admin/courrier-recu.md). A name without such a record is an empty list; a name that does not
+// exist is IsNotFound.
+func (d *DNS) Records(ctx context.Context, name string, qt dnsmessage.Type) ([]dnsmessage.ResourceBody, error) {
+	if len(d.Servers) == 0 {
+		return nil, ErrNoServer
+	}
+	if name = dnsName(name); name == "" {
+		return nil, errors.New("empty name")
+	}
+	found, err := d.lookup(ctx, name, qt)
+	if err != nil {
+		return nil, lookupErr(name, err)
+	}
+	return found, nil
+}
+
+// addrsOf gives the addresses of A and AAAA records.
+func addrsOf(records []dnsmessage.ResourceBody) []netip.Addr {
+	var out []netip.Addr
+	for _, r := range records {
+		switch b := r.(type) {
+		case *dnsmessage.AResource:
+			out = append(out, netip.AddrFrom4(b.A))
+		case *dnsmessage.AAAAResource:
+			out = append(out, netip.AddrFrom16(b.AAAA))
+		}
+	}
+	return out
 }
 
 // lookupErr is the error of LookupNetIP for host: IsNotFound alone when host does not exist,
@@ -117,9 +148,9 @@ func dnsName(s string) string {
 }
 
 // lookup follows the aliases of name for one type. A recursive server usually gives the whole chain
-// in one answer; when the chain stops on an alias without its addresses, the alias is asked in turn.
+// in one answer; when the chain stops on an alias without its records, the alias is asked in turn.
 // Its error is errAbsent when name itself does not exist.
-func (d *DNS) lookup(ctx context.Context, name string, qt dnsmessage.Type) ([]netip.Addr, error) {
+func (d *DNS) lookup(ctx context.Context, name string, qt dnsmessage.Type) ([]dnsmessage.ResourceBody, error) {
 	seen := map[string]bool{name: true}
 	hops := 0
 	for {
@@ -127,7 +158,7 @@ func (d *DNS) lookup(ctx context.Context, name string, qt dnsmessage.Type) ([]ne
 		if err != nil {
 			return nil, err
 		}
-		addrs, end, n, err := follow(m, name, qt, seen)
+		found, end, n, err := follow(m, name, qt, seen)
 		if err != nil {
 			return nil, err
 		}
@@ -142,34 +173,27 @@ func (d *DNS) lookup(ctx context.Context, name string, qt dnsmessage.Type) ([]ne
 			}
 			return nil, nil
 		}
-		if len(addrs) > 0 || end == name {
-			return addrs, nil
+		if len(found) > 0 || end == name {
+			return found, nil
 		}
 		name = end
 	}
 }
 
-// follow walks the answer from name through its aliases and returns the addresses of the last name,
+// follow walks the answer from name through its aliases and returns the records of type qt of the last name,
 // that name, and the number of aliases crossed. Records for any other name are ignored.
-func follow(m *dnsmessage.Message, name string, qt dnsmessage.Type, seen map[string]bool) ([]netip.Addr, string, int, error) {
+func follow(m *dnsmessage.Message, name string, qt dnsmessage.Type, seen map[string]bool) ([]dnsmessage.ResourceBody, string, int, error) {
 	alias := map[string]string{}
-	addrs := map[string][]netip.Addr{}
+	found := map[string][]dnsmessage.ResourceBody{}
 	for _, rr := range m.Answers {
 		if rr.Header.Class != dnsmessage.ClassINET {
 			continue
 		}
 		owner := dnsName(rr.Header.Name.String())
-		switch b := rr.Body.(type) {
-		case *dnsmessage.CNAMEResource:
+		if b, ok := rr.Body.(*dnsmessage.CNAMEResource); ok {
 			alias[owner] = dnsName(b.CNAME.String())
-		case *dnsmessage.AResource:
-			if qt == dnsmessage.TypeA {
-				addrs[owner] = append(addrs[owner], netip.AddrFrom4(b.A))
-			}
-		case *dnsmessage.AAAAResource:
-			if qt == dnsmessage.TypeAAAA {
-				addrs[owner] = append(addrs[owner], netip.AddrFrom16(b.AAAA))
-			}
+		} else if rr.Header.Type == qt {
+			found[owner] = append(found[owner], rr.Body)
 		}
 	}
 	n := 0
@@ -185,7 +209,7 @@ func follow(m *dnsmessage.Message, name string, qt dnsmessage.Type, seen map[str
 		name = next
 		n++
 	}
-	return addrs[name], name, n, nil
+	return found[name], name, n, nil
 }
 
 // ask puts the question to the servers in order, dnsAttempts rounds, and returns the first good

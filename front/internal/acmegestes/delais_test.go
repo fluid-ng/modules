@@ -22,6 +22,7 @@ func TestWait(t *testing.T) {
 		{GestureState, SetGestures, 25 * time.Second},
 		{GestureSelf, SetGestures, 615 * time.Second},
 		{GestureDomains, SetGestures, 45 * time.Second},
+		{GestureDKIM, SetGestures, 135 * time.Second},
 		{GestureReload, SetRelance, 75 * time.Second},
 		{GestureRestart, SetRelance, 645 * time.Second},
 	} {
@@ -37,7 +38,7 @@ func TestWait(t *testing.T) {
 	for _, gestures := range bounds {
 		n += len(gestures)
 	}
-	if n != 8 {
+	if n != 9 {
 		t.Errorf("%d gestes dans bounds : la table de TestWait les compte tous", n)
 	}
 }

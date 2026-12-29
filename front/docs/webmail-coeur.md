@@ -35,11 +35,13 @@ front -core /run/fluid-ng/web.sock
 ### La recherche
 
 `de:`, `à:`, `cc:`, `bcc:`, `objet:`, `dans:` (un dossier par son nom, son chemin ou son rôle), `avant:`, `après:`,
-`taille:`, `a:pj`, `est:…` (lu, non lu, suivi, répondu, transféré, brouillon), les mots simples (texte), `NOT` et le
+`taille:`, `tag:` (ou `étiquette:`), `a:pj`, `est:…` (lu, non lu, suivi, répondu, transféré, brouillon), les mots simples (texte), `NOT` et le
 moins. La corbeille et les indésirables ne sont cherchés que si la ligne nomme un dossier.
 
+**Une étiquette se cherche par son nom** (`tag:Planning`, `-tag:Planning`) : la ligne devient la condition `hasKeyword` du mot-clé de l'étiquette (RFC 8621, 4.4.1), et `notKeyword` quand elle l'exclut. Le nom se prend tel qu'il est écrit, à la casse près, comme le cœur compare les noms (« Ete » et « Été » y sont deux étiquettes) ; s'il manque, le même nom sans ses accents, si une seule étiquette l'a ; si deux l'ont, la ligne est refusée comme ambiguë, et aucune n'est prise. Une étiquette que le compte n'a pas se dit (« L'étiquette « x » n'existe pas »), comme Zimbra la refuse, et non en silence ; une étiquette que le cœur ne liste pas n'a pas de nom pour le webmail. Sans les étiquettes du cœur (une capacité que tous les cœurs n'annoncent pas), le mot reste « pas offert ».
+
 Ce que le webmail ne traduit pas encore en condition du cœur, il le dit (« pas offert à ce compte ») au lieu de l'oublier :
-une étiquette (le cœur a des étiquettes, `Tag/*`, que le front ne lit pas encore), un genre de pièce jointe (`pj:`),
+un genre de pièce jointe (`pj:`),
 `est:invitation`, `est:envoye`, `est:recu`, les opérateurs de Zimbra (`is:`, `has:`…), `OR` en capitales et les
 parenthèses hors des guillemets. Une ligne que le cœur refuse (plus de 32 mots, un texte de plus de
 1024 octets) se dit « trop longue ou non comprise ».
@@ -55,9 +57,29 @@ entiers.
   de plus de 64 Mio est une erreur dite, jamais une réponse tronquée.
 - Le cœur garde huit flux d'événements ouverts au plus par compte, et le front douze par compte : au-delà, un onglet se
   passe des nouvelles en direct, sans erreur.
-- Le front ne lit pas encore, et ces champs restent vides : l'importance d'un message, ses étiquettes (le cœur offre
-  `Tag/get` et les mots-clés ; l'importance se lit dans les en-têtes qu'il donne), les messages joints, l'invitation et le
+- Le front ne lit pas encore, et ces champs restent vides : l'invitation et le
   partage reçus. Un message d'invitation s'affiche comme un message ordinaire.
+- **Un message joint** (une pièce `message/rfc822`, un transfert en pièce jointe) se lit : le front demande au cœur de le lire, `Email/parse` (RFC 8621,
+  4.9), à partir du blob de la pièce, sans l'importer. Le bloc dit qui l'a écrit, à qui, quand il a été envoyé (la date du message, pas
+  celle d'une réception qu'il n'a pas eue), son objet et son corps, texte ou HTML, lus comme ceux de tout message. **Ses fichiers ne sont pas
+  offerts** : les numéros de ses parties sont ceux du message joint, pas ceux du message qui le porte, et la page sert une partie depuis
+  l'adresse du message porteur : donner un de ces numéros ferait ouvrir un autre fichier. Le bloc dit donc le nombre de fichiers qu'il porte, et
+  renvoie à son `.eml` (une vraie pièce du message porteur), qui les donne ; un message joint à un message joint est l'un de ces fichiers :
+  un seul niveau se lit. Un message que le cœur ne peut pas lire (`notParsable`, `notFound`) se dit illisible, sans faire échouer la page.
+- **L'importance d'un message** s'écrit et se lit dans ses en-têtes (RFC 8621 n'a pas de propriété pour elle). La rédaction offre
+  « haute » et « basse », comme Classic ; le message part avec `X-Priority` (1 ou 5) et `Importance` (`high` ou `low`), d'accord entre eux, et
+  « normale » n'écrit rien. À l'ouverture d'un message et d'un brouillon, le front la lit : `X-Priority` quand son premier mot est un chiffre de 1
+  à 5 (1 et 2 haute, 4 et 5 basse, 3 normale ; ce qui suit, comme « (Highest) », n'est pas lu), sinon `Importance` (`high`, `low`, sans la casse) ;
+  si les deux se contredisent, `X-Priority` l'emporte. **La liste la montre** (la marque « ! » ou « ↓ » d'une ligne, et d'une
+  conversation : la plus haute de ses messages, sinon la plus basse) : le cœur garde `X-Priority` et `Importance` dès l'arrivée du message, dans
+  une ligne à part, et les rend avec les autres propriétés de la liste (`header:X-Priority:asText` et `header:Importance:asText`, RFC 8621,
+  4.1.3), sans ouvrir le fichier, tant que l'appel ne demande aucun autre en-tête ni aucune propriété du corps : le front les met donc dans les
+  appels de la liste, sans appel à part ni attente. Un message qui n'a pas encore sa ligne (celle des messages d'avant se pose en arrière-plan),
+  ou un champ plus long que la ligne, se lit dans le fichier : la page est alors plus lente, pas fausse ; et un fichier que le cœur ne peut pas
+  lire fait échouer l'appel entier (`serverFail` ; `serverUnavailable` quand la salle des messages bruts est prise ; `requestTooLarge` quand un message aussi grand que la salle vient après un autre qui n'a pas sa ligne ; `invalidArguments` d'un cœur d'avant qui ne donne pas `header:` dans une liste, dit une fois par connexion au journal) : le front relit alors la
+  page sans ces deux propriétés, entière, sans marque et sans erreur. Un cœur qui ne les garde pas encore les sert en lisant chaque fichier : même
+  repli, sans marque. Le cœur n'a pas non plus de tri par en-tête (JMAP ne trie pas sur un en-tête) : le webmail trie
+  par priorité sous Zimbra, pas sur le cœur.
 
 ### L'agenda
 
@@ -73,16 +95,21 @@ de 360 jours et par page.
   anglais des États-Unis.
 - **L'écriture** n'envoie que ce que la personne a changé (un patch de l'évènement) ; une date d'une série se change ou se retire par
   son identifiant propre, et le cœur la pose en exception de la série. Le déplacement vers l'agenda d'un autre compte copie l'évènement
-  là et détruit l'original. **Le cœur n'envoie pas encore les invitations** : les participants sont gardés dans l'évènement, sans en être
-  prévenus, et les pages le disent avant le geste (le formulaire, la confirmation d'une suppression).
+  là et détruit l'original. **Le cœur envoie les invitations** (`sendSchedulingMessages`, cœur du 20 décembre 2026 ou plus récent) : créer, déplacer, modifier ou supprimer un évènement qui a des participants les prévient (invitation, mise à jour, annulation). Un simple changement d'agenda, une étiquette, une copie ou un import n'envoient rien. Si le cœur ne sait rien envoyer, ou si un participant n'a pas d'adresse d'agenda où il écrive, il refuse et la page le dit : rien n'est changé.
 - **Répondre** à une invitation d'un évènement qui est dans l'agenda change la réponse du participant du compte, pour l'évènement ou pour une date ;
-  elle n'est envoyée à personne, et la page le dit (pas de mot ni de silence offerts). Un message qui porte un fichier d'agenda garde son fichier, avec
-  une ligne qui dit que répondre à l'invitation depuis le webmail n'est pas encore offert.
+  elle part à l'organisateur, sauf avec « Ne pas notifier » ; le cœur n'offre pas de mot joint à la réponse, et la page ne propose que cette case.
+- **L'invitation d'un message** : le cœur applique l'invitation reçue à l'agenda à la livraison, quand il en répond (l'expéditeur de l'extérieur est vérifié). La carte du message est donc celle de l'évènement **de l'agenda** (même UID, même organisateur) : ses réponses agissent sur cet évènement, à sa date pour un fichier qui n'en porte qu'une. Ce que le fichier dit et que l'agenda ne porte pas (une annulation, une version plus récente, la réponse d'un participant) est donné comme la parole de l'expéditeur, nommé, et ne change pas la carte : un fichier forgé ne fait pas dire « annulé » à une vraie réunion. Un fichier que l'agenda ne tient pas (expéditeur refusé, publication, contre-proposition, évènement retiré) se lit seul, « tiré du message, pas de votre agenda », avec l'expéditeur à côté de l'organisateur du fichier quand ils diffèrent, et sans réponse. L'évènement que le compte organise lui-même ne s'y répond pas. Un message d'une boîte partagée se lit de la même façon, seul : l'agenda de la personne n'est pas celui de la boîte. Un fichier que le cœur ne lit pas, ou sans la capacité de lecture, garde son fichier et une ligne qui dit que répondre n'est pas offert.
 - **Partager un agenda** donne à un compte ou à une liste, ou à tout le domaine, la lecture (libre/occupé et évènements) ou l'écriture ;
   le droit de gérer n'est jamais donné.
+- **Les réglages de l'agenda** (Réglages › Agenda) sont des propriétés des préférences du cœur : `calendarInitialView`, `calendarFirstDayOfWeek`,
+  `calendarWorkingHours`, `calendarDefaultDurationMinutes`, `calendarShowDeclined` et `calendarWeekNumbers`. Le cœur les garde sans en appliquer
+  aucune ; les vues du webmail les lisent. Le premier jour est celui de la langue tant que le compte n'en a pas choisi un (null) : le webmail
+  écrit null quand le choix est celui de la langue. Les heures de travail vont par quarts d'heure, de 00:00 à 23:45, début avant fin ; la durée,
+  de 15 à 1440 minutes par quarts d'heure. Le rappel et l'agenda d'un nouvel évènement ne sont pas gardés par le cœur : la carte ne les demande
+  pas. Un cœur qui ne donne pas ces propriétés n'offre pas la carte, et les vues gardent la semaine du premier jour de la langue, de 8 h à 17 h en semaine.
 - Le rappel d'un évènement s'écrit et se lit (une alerte), mais il n'est pas délivré : la fenêtre des rappels n'est pas offerte.
-- Pas offerts, dits comme tels : les invitations reçues par courrier (y répondre depuis le message) et leur envoi, les disponibilités, les ressources, les
-  abonnements, les tâches, les heures de travail, les pièces jointes d'un évènement, les étiquettes d'un évènement, « hors du bureau »
+- Pas offerts, dits comme tels : proposer une autre heure, renvoyer l'invitation, répondre à une invitation que l'agenda ne tient pas, les disponibilités, les ressources, les
+  abonnements, les tâches, les pièces jointes d'un évènement, les étiquettes d'un évènement, « hors du bureau »
   (JSCalendar n'a pas ce mot).
 
 ### Les contacts émis
@@ -90,8 +117,10 @@ de 360 jours et par page.
 Le cœur ajoute lui-même, à chaque envoi, une carte par adresse nouvelle écrite par le compte, au carnet que nomment ses préférences (`autoAddEmailed` et
 `emailedAddressBookId`) ; le webmail ne fait que lire et écrire l'option. Ce carnet est le « 13 » de Classic, sauf s'il est le carnet par défaut, qui reste
 le « 7 ». L'option se lit active seulement si son carnet existe : le cœur l'oublie quand la personne le détruit, et rien ne s'ajoute plus. L'activer nomme
-le carnet des préférences, ou en crée un au nom de sa langue ; la désactiver garde le carnet et ce qu'il contient. Les complétions de l'annuaire et des
-partages ne sont pas offertes.
+le carnet des préférences, ou en crée un au nom de sa langue ; la désactiver garde le carnet et ce qu'il contient. Le choix de compléter par l'annuaire et par les
+partages n'est pas offert : la complétion lit toujours les deux.
+
+**La complétion des destinataires** : en écrivant, le début d'un nom ou d'une adresse propose huit adresses au plus, prises dans les contacts de la personne, puis dans ceux qu'on partage avec elle, puis dans l'annuaire (les personnes et les listes : l'adresse d'une liste se propose, ses membres ne se déplient pas). Le cœur cherche une sous-chaîne (et, pour le texte libre, jusque dans les notes et les téléphones) ; le webmail en demande une cinquantaine par source et ne garde que ce dont chaque mot tapé commence un mot du nom, d'un surnom ou de l'adresse, majuscules et accents repliés (« dupont je » trouve « Jean Dupont »), ceux dont le nom, un surnom ou l'adresse commence par le texte d'abord. Pour les contacts, le cœur cherche les mots dans le nom, dans le surnom ou dans l'adresse, chaque mot dans l'un des trois ; pour l'annuaire, il cherche le texte d'un bloc (« jean dupont » le trouve, « dupont jean » non). Une adresse n'est proposée qu'une fois et seulement si elle peut recevoir du courrier. Une source qui répond mal (un partage retiré, l'annuaire) ne vide pas les autres ; si toutes échouent, l'erreur est rendue. L'annuaire ne replie pas les accents : un début sans accent ne trouve pas un nom accentué.
 
 ### Les contacts en CSV
 
@@ -164,7 +193,7 @@ if allof (header :contains "subject" "facture", address :domain :is "from" "banq
 - **Ce qui est écrit ailleurs reste intact** : le lecteur découpe le script en blocs du premier niveau. Un bloc que l'écran ne représente pas (une commande seule, un `if` avec `elsif` ou `else`, une condition que le modèle n'a pas) devient une règle « avancée » : elle se déplace et se supprime, **son texte reste, au caractère près**, avec ses commentaires. Un bloc sans nom, ou dont le nom est déjà pris (comparé sans casse), reçoit « Règle N » dans la langue de la session, écrit à la première écriture. **Les commentaires placés dans le bloc d'une règle reconnue se gardent tant que la règle n'est pas changée** ; une règle changée par la page est réécrite sous la forme de l'écran, sans eux. Un script que le lecteur ne sait pas découper n'est pas modifié : la page le dit, ses règles continuent de s'appliquer. Un script actif écrit ailleurs est **repris** (marqueur posé à la première écriture) ; sans script actif, le webmail fait le sien, « fluid-ng », et l'active.
 - **Les dossiers** : une règle nomme son dossier **par son nom** (`Parent/Enfant`, la boîte de réception `INBOX`) avec `:create`, jamais par son identifiant. *Pourquoi* : sur le cœur, supprimer un dossier le met à la Corbeille **sans changer son identifiant** ; un `:mailboxid` y classerait en silence, et le vidage de la Corbeille détruirait le courrier. Un nom ne désigne pas un dossier de la Corbeille ni du courrier indésirable : un dossier qui y est a un autre parent, le nom n'est plus trouvé, et `:create` en fait un neuf, hors de la Corbeille. Un dossier **absent**, sans `:create`, mettrait tout le script en erreur : un script en erreur n'est appliqué **du tout** (le message va en boîte de réception, sans drapeau). Le webmail écrit donc toujours `:create`.
 - **Les gestes du webmail suivent les règles** : renommer ou déplacer un dossier réécrit son nom (et celui de ses sous-dossiers) dans les règles ; le mettre à la Corbeille, le détruire ou le déplacer sous un dossier de la Corbeille ou du courrier indésirable **arrête** les règles qui y classent, et la page le dit ; le restaurer ne les remet pas en marche. Un renommage fait par un autre client laisse la règle sur l'ancien nom, que la règle recréera : la page montre « ce dossier n'est pas l'un des vôtres, ou il est à la corbeille ». Si le geste réussit mais que les règles n'ont pas pu être mises à jour, la page le dit.
-- **Écrire** : le contenu d'un script est un blob (téléversé, puis `SieveScript/set` avec son `blobId` et, au besoin, `onSuccessActivateScript`) ; le script est relu juste avant l'écriture, et refusé si un autre l'a changé entre-temps. **La fenêtre entre la lecture de la page et l'envoi du formulaire reste ouverte** : un geste fait sur une page restée ouverte s'applique sur le script tel qu'il est à ce moment-là, par le nom de la règle. Les bornes (64 Kio, 16 scripts) sont dites avant l'appel. **Aucune annonce** n'est faite au geste d'un dossier : la page des règles montre la règle éteinte, avec la ligne « dossier absent ».
+- **Écrire** : le contenu d'un script est un blob (téléversé, puis `SieveScript/set` avec son `blobId` et, au besoin, `onSuccessActivateScript`) ; le script est relu juste avant l'écriture, et refusé si un autre l'a changé entre-temps. **Un geste tombe sur la règle que la page montrait, pas sur celle qui porte son nom** : le nom d'un bloc sans nom est son rang (« Règle 3 »), et un bloc inséré ailleurs le déplace. Chaque page garde donc ce qu'elle a lu, l'empreinte du bloc (son nom, son texte, ses commentaires), et la rend avec le geste. L'empreinte vaut pour toutes les règles, nommées ou non : deux blocs peuvent porter le même nom, et une règle nommée peut avoir été changée ailleurs. Une empreinte qui n'est plus la bonne rend « les règles ont été changées ailleurs : rechargez la page », sans rien écrire, et le formulaire d'une règle modifiée garde ce qui a été saisi. **La page ne rend pas l'état du cœur** : celui de `SieveScript` est le compteur de tout le compte, qui avance avec chaque message, son classement, un dossier, une étiquette, un contact ; un message arrivé entre la page et le geste ne change pas le script. Pour la course entre la lecture et l'écriture, l'écriture téléverse le contenu, relit les scripts et tient à l'état de cette seconde lecture (`ifInState` du `SieveScript/set`, RFC 8620, 5.3). Sur `stateMismatch`, elle relit : si le script de la règle est le même (même identifiant, même contenu), elle écrit de nouveau avec l'état neuf, quatre fois au plus ; si le script a changé, « changées ailleurs » ; si le compte bouge sans cesse, un message à part (« réessayez »). Une page qui ne rend pas d'empreinte (un appel sans formulaire) agit comme avant, par le nom. Les bornes (64 Kio, 16 scripts) sont dites avant l'appel. **Aucune annonce** n'est faite au geste d'un dossier : la page des règles montre la règle éteinte, avec la ligne « dossier absent ».
 - **`lastError`** (le cœur le garde sur un script en erreur, sous sa propre capacité `sieveerrors`) n'est demandé que si la session l'offre ; la page le dit en tête de la liste.
 
 ## Les réglages de lecture et d'écriture
@@ -191,10 +220,22 @@ Le tableau du début dit ce que le webmail **lit**. Il écrit aussi, sur le cœu
 pièces jointes du message, les accusés de lecture, l'envoi retenu que le cœur tient (`HOLDFOR`) et qu'on reprend, la marque
 « répondu » ou « transféré », les étiquettes (lues, posées, créées, gérées), les contacts (lecture, écriture, vCard, CSV,
 carnets, annuaire), l'agenda (section suivante) et les partages donnés (carnets et dossiers, avec leurs droits, sans courrier).
-Tout ce qui reste (les réglages autres que ceux de la sécurité et ceux dits ci-dessus, les messages joints, l'invitation reçue,
-les fichiers de Zimbra) répond « pas offert à ce compte » : la source dit non, la
-page le dit, ce n'est pas une panne et rien n'est journalisé comme telle, sauf les lignes qui disent qu'un accès reste ouvert dans le compte (une application connectée qu'on n'a pas pu retirer). Ouvrir un message ne le marque pas lu : le cœur n'offre pas encore ce geste, le message reste non lu. Les partages auxquels le compte est abonné se lisent,
-comme ses propres dossiers (section suivante).
+Tout ce qui reste répond « pas offert à ce compte » : la source dit non, la page le dit, ce n'est pas une panne et rien n'est journalisé
+comme telle, sauf les lignes qui disent qu'un accès reste ouvert dans le compte (une application connectée qu'on n'a pas pu retirer).
+Ouvrir un message le marque lu, comme sur Zimbra. Les partages auxquels le compte est abonné se lisent, comme ses propres dossiers (section suivante).
+
+**Les réglages du webmail** vivent dans les `Preferences` du compte, au cœur : ils suivent le compte d'un poste à l'autre. Le front lit toutes les propriétés d'un coup (sans nommer celles qu'un cœur plus ancien ne connaît pas : il refuserait toute la lecture) et écrit chacune seule, par un patch de sa propriété ; le cœur borne chaque valeur (hors liste : refus, jamais une coupe) et le front la refuse avant l'appel. Ce que le cœur ne donne pas garde le défaut du webmail et sa carte n'est pas offerte. Offerts, à ces noms : `remoteImages` (bloquées par défaut), `groupBy`, `afterRemoval`, `newestFirst`, `markReadAfterSeconds` (−1, 0, 1 à 3600), `saveSent`, `signatureBelow`, `replyQuoting`, `forwardQuoting`, `quotePrefix`, `attachmentReminder`, `quickReply`, `singleKeyShortcuts`, `accentColor`, `receiptReply` (demander ou jamais), `requestReceipts`, `vacationReminder`. Sans copie dans Envoyés, le message passe d'abord dans Envoyés (un second envoi de la même rédaction le trouve), puis il est détruit par un appel à part une fois la réponse du cœur lue, et le front retient dix minutes qu'elle est partie ; le navigateur, non le cœur, la retient pendant l'attente ; la copie qui revient quand on s'écrit est le fait de la livraison du cœur, sans choix ici ; « toujours envoyer un accusé » n'est pas offert tant que le cœur ne donne pas l'expéditeur de l'enveloppe (RFC 8098, 2.1). Pas encore offerts, parce qu'ils n'agissent pas sur le cœur : le dossier d'archive et « Envoyer et archiver », le mini calendrier, les dossiers qu'une recherche regarde en plus, les notifications d'arrivée.
+
+Ce qui reste, dans l'ordre où cela gêne le plus une personne qui essaie le webmail sur le cœur :
+
+1. **Les tâches** et **les fichiers** : leurs onglets disent « pas offert ».
+2. **Les réglages qui n'agissent pas encore sur le cœur** : le dossier d'archive, la recherche dans les dossiers partagés (la recherche du webmail lit le courrier du compte seul), les notifications d'arrivée (le cœur ne dit pas encore au webmail qu'un message est arrivé), « toujours envoyer un accusé », et les réglages du calendrier (partie B). La recherche dans les indésirables et la corbeille, le mini calendrier et le bouton « Envoyer et archiver » agissent, et leurs cartes s'affichent.
+3. **Les recherches enregistrées**, **rediriger** un message, **retirer** ses pièces jointes, **enregistrer** une pièce dans les fichiers, **appliquer une règle** au courrier déjà reçu, **la photo** d'un contact.
+4. **Les rappels de l'agenda** (une alerte s'écrit et se lit, elle n'est pas délivrée), **les disponibilités** et **les ressources**, **les abonnements** à un agenda, **renvoyer** une invitation, **proposer** une autre heure et **transférer** un évènement.
+5. **Le transfert automatique**, **les expéditeurs sûrs ou bloqués**, **les délégations** d'envoi, **les listes de distribution**, **le mot de passe oublié**, **les appareils de confiance** et **les secrets d'application**.
+6. **La couleur et les droits des dossiers**, **les archives** (export et import), **les comptes externes**, **les notifications** du courrier, **refuser** un partage reçu, **partager** à l'extérieur ou en public.
+
+**L'ordre des dossiers personnels** se règle par « Monter ce dossier » et « Descendre ce dossier », dans le menu du dossier : il change de place parmi les dossiers de son parent, selon le `sortOrder` que le cœur sert et écrit (les dossiers du système ont les leurs, plus bas : la boîte de réception 1, les brouillons 2…, et un dossier neuf 10). Deux voisins qui portent le même numéro (le défaut) ne changeraient pas de place par un échange : les dossiers du parent sont renumérotés 10, 11, 12… (au-dessus de tout dossier du système : aucun ne passe devant la boîte de réception) dans l'ordre où on les voit, par un seul `Mailbox/set` qui ne vaut que si les dossiers n'ont pas changé depuis leur lecture (`ifInState`) ; s'ils ont changé, ils sont relus une fois, et un second changement est dit, non caché. Un dossier créé ensuite, quand un voisin a dépassé 10, prend le numéro qui suit le plus grand : il vient en dernier. Le webmail dit la nouvelle place (« Clients » est maintenant le dossier 2 sur 3) quand la page est revenue. Une source qui trie ses dossiers par nom (Zimbra) n'offre rien.
 
 ## Les dossiers partagés
 

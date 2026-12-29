@@ -2,7 +2,10 @@
 
 package web
 
-import "github.com/fluid-ng/modules/front/internal/i18n"
+import (
+	"github.com/fluid-ng/modules/front/internal/i18n"
+	"github.com/fluid-ng/modules/front/internal/mail"
+)
 
 // HelpKey is one of the keys of a line of the help, or one of the words between them.
 type HelpKey struct {
@@ -12,8 +15,9 @@ type HelpKey struct {
 
 // HelpRow is a line of the help.
 type HelpRow struct {
-	Keys []HelpKey
-	What string
+	Keys  []HelpKey
+	What  string
+	Needs string // a mail.Unoffered… key: the line is left out for a source that does not hold it
 }
 
 // HelpGroup gathers the keys of one part of the interface.
@@ -82,8 +86,12 @@ func keyName(l *i18n.Lang, name string) string {
 
 // helpOf is the help in the language of the page: the keys' names and words, the texts, and the criteria
 // as that language writes them.
-func helpOf(l *i18n.Lang) (palette []HelpRow, operators []HelpOperator, groups []HelpGroup) {
+func (s *Server) helpOf(l *i18n.Lang) (palette []HelpRow, operators []HelpOperator, groups []HelpGroup) {
+	modules := s.offers(mail.UnofferedFiles) || s.offers(mail.UnofferedTasks) // otherwise « G then 1 to 5 » is « 1 to 3 »
 	row := func(r HelpRow) HelpRow {
+		if !modules && r.What == goModules {
+			r = keys(i18n.Mark("Go to mail, calendar or contacts, in the order of the bar"), "G", i18n.Mark("then"), "1", i18n.Mark("to"), "3")
+		}
 		out := HelpRow{What: l.T(r.What), Keys: make([]HelpKey, len(r.Keys))}
 		for i, k := range r.Keys {
 			out.Keys[i] = HelpKey{Text: keyName(l, k.Text), Word: k.Word}
@@ -91,9 +99,11 @@ func helpOf(l *i18n.Lang) (palette []HelpRow, operators []HelpOperator, groups [
 		return out
 	}
 	rows := func(in []HelpRow) []HelpRow {
-		out := make([]HelpRow, len(in))
-		for i, r := range in {
-			out[i] = row(r)
+		out := make([]HelpRow, 0, len(in))
+		for _, r := range in {
+			if r.Needs == "" || s.offers(r.Needs) {
+				out = append(out, row(r))
+			}
 		}
 		return out
 	}
@@ -118,7 +128,7 @@ var helpGroups = []HelpGroup{
 	{Title: i18n.Mark("Everywhere"), Note: i18n.Mark("The keys of a single letter, digit or sign work unless they are turned off in the settings, under Keyboard shortcuts; the combinations with Ctrl, ⌘ or Alt stay."), Rows: []HelpRow{
 		keys(i18n.Mark("Create what the module shows: message, event, contact, task, or drop files"), "C"),
 		keys(i18n.Mark("Close what is open, or cancel a form"), "Esc"),
-		keys(i18n.Mark("Go to mail, calendar, contacts, files or tasks, in the order of the bar"), "G", i18n.Mark("then"), "1", i18n.Mark("to"), "5"),
+		keys(goModules, "G", i18n.Mark("then"), "1", i18n.Mark("to"), "5"),
 		keys(i18n.Mark("Open the settings"), "G", i18n.Mark("then"), "R"),
 		keys(i18n.Mark("Open this help"), "?"),
 	}},
@@ -157,7 +167,7 @@ var helpGroups = []HelpGroup{
 		keys(i18n.Mark("Move to the trash, or delete for good from the trash"), "#", i18n.Mark("or"), "Del"),
 		keys(i18n.Mark("Mark as junk, or take it out of the junk"), "!"),
 		keys(i18n.Mark("Print the open conversation, with its headers"), "⌘", "P"),
-		keys(i18n.Mark("Create a task"), "T"),
+		need(mail.UnofferedTasks, keys(i18n.Mark("Create a task"), "T")),
 		keys(i18n.Mark("Tick the current line, Shift + click for a range, Esc to untick everything"), "X"),
 	}},
 	{Title: i18n.Mark("Write"), Rows: []HelpRow{
@@ -186,4 +196,13 @@ var helpGroups = []HelpGroup{
 	{Title: i18n.Mark("Files"), Rows: []HelpRow{
 		keys(i18n.Mark("Move to the trash"), "#"),
 	}},
+}
+
+// goModules is the line of the help for the keys that go to a module: « 1 to 5 » when the source holds the files and the tasks.
+var goModules = i18n.Mark("Go to mail, calendar, contacts, files or tasks, in the order of the bar")
+
+// need says that a line of the help is for a source that holds what the key names (mail.Unoffered…).
+func need(key string, r HelpRow) HelpRow {
+	r.Needs = key
+	return r
 }

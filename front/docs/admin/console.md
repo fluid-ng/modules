@@ -638,6 +638,13 @@ limites, Double authentification.
 - **Les mots de passe** : la FOSS n'a pas de politique de mot de passe dans la configuration globale ; elle est dans
   la classe de service (« Classes de service ») et le compte.
 
+## Le courrier d'un domaine est-il bien reçu ?
+
+La page d'un domaine vérifie, après son chargement, la signature DKIM, SPF, DMARC et le nom inverse du serveur. Chaque
+point dit son état et le geste à faire, sans rien bloquer. Elle crée aussi la clé DKIM et montre l'enregistrement à
+publier. Il faut l'agent des certificats, et ses droits sur le serveur ; créer la clé demande en plus le droit de
+modifier le domaine. Détail : [courrier-recu.md](courrier-recu.md).
+
 ## Certificats
 
 « Certificats » dans le menu : pour chaque serveur, le certificat en service de `ldap`, `mailboxd`,

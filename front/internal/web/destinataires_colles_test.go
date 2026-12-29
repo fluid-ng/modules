@@ -33,7 +33,7 @@ func TestAPastedListOfAddressesBecomesOneBadgeEach(t *testing.T) {
 	if strings.Contains(js, "createBadge(field, v, '')") {
 		t.Error("validate() still takes the whole field for one address")
 	}
-	for _, loc := range []string{"fr"} {
+	for _, loc := range []string{"de", "it", "es", "fr"} {
 		l, err := os.ReadFile("../i18n/locales/" + loc + ".json")
 		if err != nil {
 			t.Fatal(err)

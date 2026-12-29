@@ -95,7 +95,17 @@ func (s *Store) Act(ctx context.Context, id string, a mail.Action, target string
 	if !a.Valid() {
 		return mail.ErrNotOffered
 	}
-	j, m, err := s.mailboxes(ctx)
+	j, m, err := s.mailboxesHaving(ctx, func(m *folderMap) bool {
+		switch a {
+		case mail.ApplyTag, mail.RemoveTag:
+			_, ok := m.tagByName(target)
+			return ok
+		case mail.Move, mail.Restore:
+			_, ok := m.core(target)
+			return ok
+		}
+		return true
+	})
 	if err != nil {
 		return err
 	}
@@ -115,6 +125,11 @@ func (s *Store) Act(ctx context.Context, id string, a mail.Action, target string
 		es, err := s.conversation(ctx, j, acct, raw)
 		if err != nil {
 			return err
+		}
+		if a == mail.Archive && acct == "" { // the account's own mail: its Archive folder is made at the first archiving, if it has none
+			if m, err = s.archiveFolder(ctx, j, m); err != nil {
+				return err
+			}
 		}
 		update, destroy, err := plan(ctx, m, j.coreAccount(acct), es, a, target)
 		if err != nil {
@@ -222,8 +237,23 @@ func plan(ctx context.Context, m *folderMap, account string, es []coreMessage, a
 		}
 		if a == mail.Move {
 			moveTo(b, func(e coreMessage) bool { return stays(e) || in(e, "trash") }, nil)
-		} else { // from the trash, or from junk: what is there goes back, the rest of the conversation stays
-			moveTo(b, func(e coreMessage) bool { return !in(e, "trash") && !in(e, "junk") }, nil)
+		} else {
+			// Put back, as Zimbra does (« -ds »): the whole conversation but its drafts and its sent mail, from where the gesture
+			// left it (the trash, junk, the archive, another folder), the trash not left out since it is from there that one comes
+			// back. What leaves junk loses the mark the gesture put on it.
+			for _, e := range es {
+				if stays(e) || (len(e.MailboxIDs) == 1 && e.MailboxIDs[b.ID]) {
+					continue
+				}
+				p := map[string]any{"mailboxIds": map[string]bool{b.ID: true}}
+				switch {
+				case roleOf[b.ID] == "junk" && e.Keywords[kwNotJunk]: // back into junk, as « not junk » took it out: marked again, and no longer marked as not junk
+					p["keywords/"+kwJunk], p["keywords/"+kwNotJunk] = true, nil
+				case in(e, "junk"):
+					p["keywords/"+kwJunk] = nil
+				}
+				set(e, p)
+			}
 		}
 	case mail.Destroy:
 		update = nil

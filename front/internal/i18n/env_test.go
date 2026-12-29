@@ -20,7 +20,7 @@ func TestFromEnv(t *testing.T) {
 		"nothing":                 {nil, "en"},
 		"French asked":            {map[string]string{EnvVar: "fr"}, "fr"},
 		"French, written another": {map[string]string{EnvVar: "FR_ca"}, "fr"},
-		"a language we lack":      {map[string]string{EnvVar: "de"}, "en"},
+		"a language we lack":      {map[string]string{EnvVar: "ja"}, "en"},
 		"not a locale name":       {map[string]string{EnvVar: "../fr"}, "en"},
 		"empty":                   {map[string]string{EnvVar: ""}, "en"},
 		"English asked":           {map[string]string{EnvVar: "en_US"}, "en"},

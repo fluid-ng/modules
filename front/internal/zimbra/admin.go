@@ -728,7 +728,7 @@ func domainOf(o adminObject) (*admin.Domain, error) {
 	if o.ID == "" {
 		return nil, errors.New("zimbra: domain without an identifier in the response")
 	}
-	return &admin.Domain{ID: o.ID, Name: o.Name, Attrs: o.attrs()}, nil
+	return &admin.Domain{ID: o.ID, Name: o.Name, Attrs: o.attrs(), Denied: o.denied()}, nil
 }
 
 // --- Accounts ---
@@ -1087,7 +1087,7 @@ type adminObject struct {
 
 // secretAttrs: the attributes that sign, decrypt or authenticate (zimbra-attrs.xml): the key that signs
 // every token, the private keys of the certificate authority and of the certificates, the
-// preauthentication key, bind passwords, recovery codes. The console never needs them: they are
+// preauthentication key, bind passwords, recovery codes, and the DKIM key of a domain. The console never needs them: they are
 // dropped as they are read, never kept, shown nor written.
 var secretAttrs = map[string]bool{}
 
@@ -1098,7 +1098,8 @@ func init() {
 		"zimbraAPNSCertificatePassword", "zimbraMobileConfigSigningKey", "zimbraCommunityAPIClientSecret",
 		"zimbraGalLdapBindPassword", "zimbraAuthLdapSearchBindPassword", "zimbraGalSyncLdapBindPassword",
 		"zimbraSMIMELdapBindPassword", "zimbraAutoProvLdapAdminBindPassword", "zimbraShareNotificationMtaAuthPassword",
-		"zimbraDataSourceSmtpAuthPassword", "zimbraResetPasswordRecoveryCode", "zimbraPasswordHistory", "zimbraAuthTokens"} {
+		"zimbraDataSourceSmtpAuthPassword", "zimbraResetPasswordRecoveryCode", "zimbraPasswordHistory", "zimbraAuthTokens",
+		"DKIMKey"} {
 		secretAttrs[strings.ToLower(n)] = true
 	}
 }

@@ -3,6 +3,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"os"
@@ -763,6 +764,45 @@ type unsentDemo struct{ *demo.Store }
 func (unsentDemo) InvitationsUnsent() bool { return true }
 func (unsentDemo) NoAway() bool            { return true }
 
+// coreDemo is a source as the core now is: it tells the attendees, its answer has no word, and a calendar file it cannot read as an invitation is flagged.
+type coreDemo struct{ *demo.Store }
+
+func (coreDemo) InvitationsUnsent() bool            { return false }
+func (coreDemo) NoAway() bool                       { return true }
+func (coreDemo) NoAnswerNote() bool                 { return true }
+func (coreDemo) NoProposal() bool                   { return true }
+func (coreDemo) ResendOffered(context.Context) bool { return true }
+
+// A message's calendar file that this source does not read as an invitation is flagged, as the core's store flags the one it cannot read.
+func flagCalendarFile(m *mail.Message) {
+	if m.Invitation != nil {
+		return
+	}
+	for _, a := range m.Attachments {
+		if strings.HasPrefix(strings.ToLower(a.Type), "text/calendar") {
+			m.CalendarFile = true
+		}
+	}
+}
+
+func (c coreDemo) Message(ctx context.Context, id string) (*mail.Message, error) {
+	m, err := c.Store.Message(ctx, id)
+	if m != nil {
+		flagCalendarFile(m)
+	}
+	return m, err
+}
+
+func (c coreDemo) Thread(ctx context.Context, id, folder string) (*mail.Thread, error) {
+	t, err := c.Store.Thread(ctx, id, folder)
+	if t != nil {
+		for i := range t.Messages {
+			flagCalendarFile(&t.Messages[i])
+		}
+	}
+	return t, err
+}
+
 // Before the gesture, the page says that the attendees are not told: in the form, and in the confirmation of a deletion. A source that sends
 // them says what it said before.
 func TestPagesSayTheAttendeesAreNotTold(t *testing.T) {
@@ -801,14 +841,19 @@ func TestPagesSayTheAttendeesAreNotTold(t *testing.T) {
 	}
 }
 
-// Where the answers are not sent, the page of an invitation says so instead of offering a word and a silence; a message that carries a calendar
-// file says that answering it from here is not offered, and the file stays.
-func TestPagesSayTheAnswersAreNotSent(t *testing.T) {
+// What the page of an invitation offers depends on the source: one that sends no answer says so instead of offering a word and a silence (the
+// old core); one that sends it, with no place for a word in it (the core now), offers the silence alone; Zimbra, both. A message that carries a
+// calendar file says that answering it from the message is not offered, and the file stays, for a source that does not read its invitation.
+func TestPagesSayWhatTheAnswerDoes(t *testing.T) {
 	for _, c := range []struct {
-		name   string
-		store  func(*demo.Store) mail.Store
-		unsent bool
-	}{{"core", func(d *demo.Store) mail.Store { return unsentDemo{d} }, true}, {"zimbra", nil, false}} {
+		name                                          string
+		store                                         func(*demo.Store) mail.Store
+		said, silence, word, fileSay, propose, resend bool
+	}{
+		{"a source that sends nothing", func(d *demo.Store) mail.Store { return unsentDemo{d} }, true, false, false, false, false, false},
+		{"the core", func(d *demo.Store) mail.Store { return coreDemo{d} }, false, true, false, true, false, true},
+		{"zimbra", nil, false, true, true, false, true, true},
+	} {
 		s, h, _ := tasksAtTime(t, c.store)
 		htmx := map[string]string{"HX-Request": "true"}
 		var invited mail.Event
@@ -826,15 +871,129 @@ func TestPagesSayTheAnswersAreNotSent(t *testing.T) {
 		link := "/ng/agenda/e/" + invited.ID + "?a=10&o=" + invited.Occurrence + "&s=" + strconv.FormatInt(invited.Start.UnixMilli(), 10) + "&f=" + strconv.FormatInt(invited.End.UnixMilli(), 10)
 		_, card := get(t, h, link, htmx)
 		said := strings.Contains(card, "Votre réponse est gardée dans votre agenda")
-		offered := strings.Contains(card, `name="silence"`)
-		if c.unsent && (!said || offered) || !c.unsent && (said || !offered) {
-			t.Errorf("%s: said %v, word and silence offered %v", c.name, said, offered)
+		silence := strings.Contains(card, `name="silence"`)
+		word := strings.Contains(card, `name="mot"`)
+		if said != c.said || silence != c.silence || word != c.word {
+			t.Errorf("%s: said %v, silence offered %v, word offered %v", c.name, said, silence, word)
+		}
+		// Proposing another time is a COUNTER, which the core does not write: only Zimbra offers it.
+		if got := strings.Contains(card, "Proposer un autre horaire"); got != c.propose {
+			t.Errorf("%s: « propose another time » offered %v, want %v", c.name, got, c.propose)
+		}
+		// Sending an invitation again: the core offers it when the account has it (coreDemo says it has), a source that sends nothing does not.
+		organized := false
+		for _, e := range l {
+			if e.Organizer && len(e.Participants) > 0 && !e.Cancelled {
+				mine := "/ng/agenda/e/" + e.ID + "?a=10&o=" + e.Occurrence + "&s=" + strconv.FormatInt(e.Start.UnixMilli(), 10) + "&f=" + strconv.FormatInt(e.End.UnixMilli(), 10)
+				_, own := get(t, h, mine, htmx)
+				if got := strings.Contains(own, "Renvoyer l’invitation"); got != c.resend {
+					t.Errorf("%s: « send the invitation again » offered %v, want %v", c.name, got, c.resend)
+				}
+				organized = true
+				break
+			}
+		}
+		if !organized {
+			t.Errorf("%s: the demo has no event the account organizes with guests: « send the invitation again » is not tried", c.name)
 		}
 		// A message that carries a calendar file: the line, and the file.
 		_, msg := get(t, h, "/ng/d/2/m/1/msg/1", htmx)
 		line := strings.Contains(msg, "Ce message porte un fichier d’agenda")
-		if line != c.unsent || !strings.Contains(msg, "permanences-s46.ics") {
+		if line != c.fileSay || !strings.Contains(msg, "permanences-s46.ics") {
 			t.Errorf("%s: the line on a calendar file: %v, the file shown: %v", c.name, line, strings.Contains(msg, "permanences-s46.ics"))
 		}
+	}
+}
+
+// cancelledEight is an account whose invitation "8" (from someone else) has been cancelled by its organizer.
+type cancelledEight struct {
+	*demo.Store
+	ids    []string // the dates cancelled
+	series []string // the series cancelled too
+}
+
+func (c cancelledEight) Event(ctx context.Context, id, occurrence string) (*mail.Event, error) {
+	e, err := c.Store.Event(ctx, id, occurrence)
+	if e != nil && slices.Contains(c.ids, e.ID) {
+		e.Cancelled, e.SeriesCancelled = true, slices.Contains(c.series, e.ID)
+	}
+	return e, err
+}
+
+func (c cancelledEight) Events(ctx context.Context, calendars []mail.Folder, start, end time.Time) ([]mail.Event, error) {
+	l, err := c.Store.Events(ctx, calendars, start, end)
+	for i := range l {
+		if slices.Contains(c.ids, l[i].ID) {
+			l[i].Cancelled = true
+		}
+	}
+	return l, err
+}
+
+// A cancelled meeting is seen as cancelled in the grid and the list, whatever the answer was, and its card no longer offers the answers: it offers to
+// take it out of the calendar.
+func TestACancelledMeetingIsSeenAndNotAnswered(t *testing.T) {
+	account, _ := serverAccount(t)
+	h := serverWith(t, cancelledEight{account, []string{"8"}, nil})
+	hx := map[string]string{"HX-Request": "true"}
+	// The meeting of the demo is in the week of 2 November 2026.
+	for _, view := range []string{"semaine", "mois", "liste"} {
+		_, body := get(t, h, "/ng/agenda?vue="+view+"&d=2026-11-02", nil)
+		i := strings.Index(body, "/agenda/e/8?")
+		if i < 0 || !strings.Contains(body[max(0, i-400):i+400], "ev-annule") {
+			t.Errorf("%s : la réunion annulée n'est pas marquée", view)
+		}
+	}
+	_, card := get(t, h, "/ng/agenda/e/8?a=10", hx)
+	if !strings.Contains(card, "annulé") && !strings.Contains(card, "cancelled") {
+		t.Errorf("la fiche ne dit pas l'annulation : %.300s", card)
+	}
+	if strings.Contains(card, `class="ev-reponses"`) || strings.Contains(card, "Accepter") {
+		t.Error("la fiche d'une réunion annulée offre encore de répondre")
+	}
+	if !strings.Contains(card, "Retirer de l’agenda") || !strings.Contains(card, `data-url="/ng/agenda/e/8/supprimer"`) {
+		t.Errorf("la fiche n'offre pas de la retirer de l'agenda : %.400s", card)
+	}
+	// A meeting that is not cancelled still offers the answers and not the removal.
+	_, card = get(t, h, "/ng/agenda/e/11?a=10", hx)
+	if !strings.Contains(card, `class="ev-reponses"`) || strings.Contains(card, "Retirer de l’agenda") {
+		t.Errorf("une réunion qui tient : %.300s", card)
+	}
+}
+
+// The hidden word « (annulé) » says the cancellation in the grid and the list for the ones who do not see the style; the list no longer says « To answer »
+// of a cancelled meeting; the card of a date of a cancelled series offers to take out the date or the series.
+func TestACancelledMeetingIsSaidAndItsSeriesRemovable(t *testing.T) {
+	account, _ := serverAccount(t)
+	h := serverWith(t, cancelledEight{account, []string{"8", "11"}, []string{"11"}})
+	for _, view := range []string{"semaine", "mois", "liste"} {
+		_, body := get(t, h, "/ng/agenda?vue="+view+"&d=2026-11-02", nil)
+		i := strings.Index(body, "/agenda/e/8?")
+		if i < 0 || !strings.Contains(body[i:min(len(body), i+900)], `<span class="masque"> (annulé)</span>`) {
+			t.Errorf("%s : l'annulation n'est dite que par le style", view)
+		}
+		if view == "liste" && strings.Contains(body[i:min(len(body), i+900)], "À répondre") {
+			t.Error("la liste dit « À répondre » d'une réunion annulée")
+		}
+	}
+	_, week := get(t, h, "/ng/agenda?vue=semaine&d=2026-11-02", nil)
+	m := regexp.MustCompile(`hx-get="(/ng/agenda/e/11\?[^"]*)"`).FindStringSubmatch(week)
+	if m == nil {
+		t.Fatal("la série du point d'équipe n'est pas dans la semaine")
+	}
+	_, card := get(t, h, strings.ReplaceAll(m[1], "&amp;", "&"), map[string]string{"HX-Request": "true"})
+	if !strings.Contains(card, "Retirer cette date de l’agenda") || !strings.Contains(card, "Retirer la série de l’agenda") || !strings.Contains(card, `data-o="`) {
+		t.Errorf("la fiche d'une date d'une série annulée : %.500s", card)
+	}
+	// Deux boutons : celui de la date porte data-o, celui de la série non.
+	if strings.Count(card, `data-action="ev-supprimer"`) != 2 {
+		t.Errorf("deux boutons attendus : %d", strings.Count(card, `data-action="ev-supprimer"`))
+	}
+	// Une seule date annulée, la série tient : la fiche n'offre que la date (retirer la série retirerait tout, et préviendrait l'organisateur de chaque
+	// date déjà répondue).
+	h = serverWith(t, cancelledEight{account, []string{"8", "11"}, nil})
+	_, card = get(t, h, strings.ReplaceAll(m[1], "&amp;", "&"), map[string]string{"HX-Request": "true"})
+	if !strings.Contains(card, "Retirer cette date de l’agenda") || strings.Contains(card, "Retirer la série de l’agenda") || strings.Count(card, `data-action="ev-supprimer"`) != 1 {
+		t.Errorf("une date annulée d'une série qui tient : %d bouton(s) : %.500s", strings.Count(card, `data-action="ev-supprimer"`), card)
 	}
 }

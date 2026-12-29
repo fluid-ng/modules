@@ -118,7 +118,7 @@ func TestLetsEncryptStartScreen(t *testing.T) {
 }
 
 // The whole path with one password: « Continue » asks for it, then the account, the checks and the
-// summary follow, and the order does not ask again. Each gesture has its audit lines.
+// summary follow, and the order needs no new password. Each gesture has its audit lines.
 func TestLetsEncryptStartPath(t *testing.T) {
 	h, a := startAtRecap(t)
 	// The account, with no contact, then the checks, each asked once, with the administrator's own access.

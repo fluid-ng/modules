@@ -44,7 +44,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
 .cote { background: var(--surface); border-right: 1px solid var(--border); padding: 16px 12px; display: flex; flex-direction: column; gap: 4px;
   position: sticky; top: 0; height: 100vh; overflow-y: auto; }
-.marque { display: flex; align-items: center; gap: 10px; font-weight: 700; padding: 4px 8px 16px; }
+.marque { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-weight: 700; padding: 4px 8px 16px; }
 .administration { font-weight: 500; font-size: 13px; color: var(--text2); }
 .logo { width: 28px; height: 28px; flex: none; display: block; }
 .logo svg { width: 100%; height: 100%; display: block; }
@@ -59,7 +59,7 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; }
 .qui strong { color: var(--text); word-break: break-all; }
 .principal { padding: 24px 32px 48px; max-width: 1120px; width: 100%; }
 .entete { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 20px; }
-.entete .actions { margin-left: auto; display: flex; gap: 8px; }
+.entete .actions { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .fil { font-size: 13px; color: var(--text3); margin-bottom: 6px; }
 .fil a { color: var(--text2); }
 
@@ -89,9 +89,13 @@ table.droits td { overflow-wrap: anywhere; }
 table.droits td.mot { overflow-wrap: normal; }
 /* The agent's journal: neither a word, a date nor an address is cut; the detail takes the rest.
    On a narrow screen, each row is a block (table.empile). */
-table.journal .code-mots { white-space: normal; }
+/* The lines of an operation, unfolded in its Detail. */
+table.journal td { vertical-align: top; }
+table.journal td p { margin: 0 0 4px; }
+table.journal td form { margin: 6px 0; }
+table.journal ol.lignes { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
 @media (min-width: 761px) {
-  table.droits.journal td:nth-child(-n+5) { overflow-wrap: normal; white-space: nowrap; }
+  table.droits.journal td:nth-child(-n+4) { overflow-wrap: normal; white-space: nowrap; }
   table.droits.journal td:last-child { width: 100%; min-width: 16em; }
   table.droits.etapes-en-cours td:nth-child(-n+2) { overflow-wrap: normal; white-space: nowrap; }
   table.droits.etapes-en-cours td:last-child { width: 100%; }
@@ -116,6 +120,11 @@ td .etat { margin-left: 4px; }
 .point.up { border-radius: 50%; background: var(--ok); }
 .point.unknown { border-radius: 50%; border: 3px solid var(--warn); }
 .point.down { background: var(--bad); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+/* How the mail of a domain is received: one part per check */
+.check { padding: 12px 0; border-top: 1px solid var(--border); display: grid; gap: 8px; }
+.check h3, .check p { margin: 0; }
+.check h3 .etat { margin-left: 8px; font-weight: 400; }
+.check code { overflow-wrap: anywhere; }
 .etiquette.fait { background: var(--ok-soft); color: var(--ok); }
 .etiquette.refuse, .etiquette.erreur { background: var(--bad-soft); color: var(--bad); }
 
@@ -177,11 +186,13 @@ ul.roles { margin: 0; padding-left: 18px; display: grid; gap: 4px; overflow-wrap
 .demo { font-size: 12.5px; color: var(--text2); background: var(--hover); border-radius: var(--rayon); padding: 8px 10px; margin-top: 16px; }
 
 @media (max-width: 760px) {
-  .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .cote { flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--border); padding: 10px 12px;
     position: static; height: auto; }
   .marque { padding: 0 8px 0 0; }
-  .nav { display: flex; gap: 4px; }
+  .nav { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
+  /* A table wider than the screen scrolls in its card, not the page. */
+  .carte:has(table) { overflow-x: auto; }
   .qui { margin: 0 0 0 auto; border-top: 0; padding: 0; flex-direction: row; align-items: center; }
   .qui .ident { display: none; }
   .principal { padding: 16px; }

@@ -1,6 +1,6 @@
 {
   "paquet": "fluid-ng-admin",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "revision": "fluidng1",
   "date_vide": 1797198024,
   "depot": "https://github.com/fluid-ng/modules",
@@ -10,7 +10,7 @@
   "sha256_binaire": "9643a673967ca572c338313533d63feabcb9f133d446397ecd54138cfef13844",
   "sha256_acme": "ac453fc1138743d5e0ade4a62a28dbd427cf4bc8f462cb95eff04bd16544aaaf",
   "sha256_acme_actions": "4a504f6b868c1786977799f648db35772b5b6e1fbd80afe5e9316120e87a50fd",
-  "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
+  "mainteneur": "Christophe BAILLON <cb@eyona.com>",
   "veille": {
     "modules": "vendor/modules.txt de l'arbre : la console lie golang.org/x/text, et golang.org/x/net (html, html/atom, html/charset par la lecture des corps, idna par celle des liens et des expéditeurs de confiance) ; l'agent ACME golang.org/x/crypto (acme) et golang.org/x/net (dns/dnsmessage), ses gestes rien ; voir THIRD_PARTY.md",
     "api": [

@@ -227,7 +227,7 @@ func checkServeSecrets(t *testing.T, d *mailboxd, texts []string, tokens ...stri
 	}
 	for _, text := range texts {
 		for _, s := range secrets {
-			if strings.Contains(text, s) {
+			if leaked(text, s) {
 				t.Errorf("a secret (%.4s…) in %.200q", s, text)
 			}
 		}

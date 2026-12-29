@@ -10,6 +10,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf16"
@@ -310,14 +311,17 @@ type Folder struct {
 	// CanShare: the source can share it, whatever its identifier is (the core's are not numbers). The front shares folders with a
 	// number as an identifier otherwise.
 	CanShare bool
-	Name     string
-	Icon     string // inbox, flag, draft, sent, archive, junk, trash, folder, tag
-	Color    string // palette name (ColorsClassic), never a CSS value; for a free color, the closest one
-	RGB      string // a free color, #rrggbb, read from the server: shown as is, never set by the front
-	Unread   int
-	Count    int // mail: the messages it holds, subfolders apart
-	IsTag    bool
-	Depth    int // personal folders: 0 at the root, 1 for a subfolder...
+	// CanMoveUp and CanMoveDown: the source keeps an order of its own for the folders (FolderReorderer), and this one has a neighbour
+	// before it, or after it, under the same parent.
+	CanMoveUp, CanMoveDown bool
+	Name                   string
+	Icon                   string // inbox, flag, draft, sent, archive, junk, trash, folder, tag
+	Color                  string // palette name (ColorsClassic), never a CSS value; for a free color, the closest one
+	RGB                    string // a free color, #rrggbb, read from the server: shown as is, never set by the front
+	Unread                 int
+	Count                  int // mail: the messages it holds, subfolders apart
+	IsTag                  bool
+	Depth                  int // personal folders: 0 at the root, 1 for a subfolder...
 
 	Short string // personal folders: the name alone, without the displayed path
 	Path  string // path as the server knows it, for a sorting rule
@@ -791,8 +795,12 @@ type Message struct {
 	ReceiptDone                   bool           // the receipt went, or was declined: the server will not be asked again (\Notified)
 	Receipt                       string         // what the reading pane does about it: see the web package
 	Invitation                    *Event         // this message is an invitation
+	CalendarFile                  bool           // it carries a calendar file the source could not read as an invitation: the file stays, and it says so
 	Share                         *ShareReceived // this message announces a share that the server confirms
 	Attachments                   []Attachment
+	// UnofferedFiles counts the files of a message that is itself attached (Attached), which the core does not name by a number of
+	// the carrying message: they are neither listed nor downloaded here. Only the core sets it; a message of Zimbra never has it.
+	UnofferedFiles int
 	// Attached are the messages attached to this one, as the reading shows them: the reading loads them
 	// (AttachedMessage), never Message.
 	Attached []Attached
@@ -1371,4 +1379,21 @@ func (a Absence) Ends() time.Time {
 // BlocksCalendar: the absence has its appointment, which needs both dates.
 func (a Absence) BlocksCalendar() bool {
 	return a.Active && a.Calendar && !a.From.IsZero() && !a.To.IsZero()
+}
+
+type freshFoldersKey struct{}
+
+// WithFreshFolders asks the source to read its folders again for the first call of this context that lists them, whatever it kept of an earlier
+// read: a page that is rare, and that people open just after making a folder elsewhere (the form of a rule), has them whole. A source that keeps
+// no such cache ignores it. Only the first listing reads again: the others of the request take what it read.
+func WithFreshFolders(ctx context.Context) context.Context {
+	on := new(atomic.Bool)
+	on.Store(true)
+	return context.WithValue(ctx, freshFoldersKey{}, on)
+}
+
+// FreshFolders says, once, whether the context asked for a fresh read of the folders.
+func FreshFolders(ctx context.Context) bool {
+	on, _ := ctx.Value(freshFoldersKey{}).(*atomic.Bool)
+	return on != nil && on.Swap(false)
 }

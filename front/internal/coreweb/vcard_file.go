@@ -83,7 +83,7 @@ func (s *Store) ExportAddressBook(ctx context.Context, addressBook string) (*mai
 		if errors.As(err, &me) {
 			switch me.Type {
 			case "overQuota":
-				return nil, errUploadFull
+				return nil, errExportTooBig
 			case "requestTooLarge":
 				return nil, errExportTooLong
 			case "invalidArguments":
@@ -215,7 +215,7 @@ func (s *Store) parseCards(ctx context.Context, j *jmapSession, book coreBook, t
 		return nil, setError(err)
 	}
 	if len(got.NotFound) > 0 {
-		return nil, ErrBadAnswer // the blob the front has just uploaded
+		return nil, errImportGone // the core dropped the file between the upload and the reading
 	}
 	return got.Parsed[blob], nil
 }

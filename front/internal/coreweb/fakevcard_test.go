@@ -90,6 +90,9 @@ func fakeCardOfVCard(text string) (map[string]any, bool) {
 
 // cardParse plays ContactCard/parse.
 func (f *fakeCore) cardParse(args map[string]any) map[string]any {
+	if f.DropAtParse {
+		f.Uploads = map[string]fakeUpload{}
+	}
 	parsed, notParsable, notFound := map[string]any{}, []string{}, []string{}
 	for _, id := range strs(args["blobIds"]) {
 		u, ok := f.Uploads[id]

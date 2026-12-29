@@ -4,6 +4,9 @@ package mail
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"time"
 
 	"github.com/fluid-ng/modules/front/internal/i18n"
@@ -99,6 +102,10 @@ type Rule struct {
 	Delete       bool // discard without keeping
 	Stop         bool // do not apply the following rules
 
+	// Print is what a source that guards its rules says of the rule when it is read: the print of its block. A page hands it back with the
+	// gesture (RulesSeen); empty when the source does not guard.
+	Print string
+
 	Advanced bool
 	Unknown  []string // keys of the names (UnknownReply…), which the page translates
 }
@@ -128,4 +135,35 @@ type RuleStatus struct {
 	// of the script is applied: the messages go to the inbox.
 	Error   string
 	ErrorAt time.Time
+}
+
+// RulesSeen is what a page read of the rules when it was built, handed back with a gesture on one of them: the print of the rule (Rule.Print).
+// A source that guards its rules refuses the gesture when the rule is no longer what the page showed, instead of acting on whichever rule
+// bears that name now. An empty print guards nothing.
+type RulesSeen struct{ Print string }
+
+type rulesSeenKey struct{}
+
+// WithRulesSeen carries what the page read to the gesture.
+func WithRulesSeen(ctx context.Context, s RulesSeen) context.Context {
+	return context.WithValue(ctx, rulesSeenKey{}, s)
+}
+
+// RulesSeenIn is what the page read, if it said.
+func RulesSeenIn(ctx context.Context) RulesSeen {
+	s, _ := ctx.Value(rulesSeenKey{}).(RulesSeen)
+	return s
+}
+
+// ErrRulesChanged is what a gesture on a rule says when the rule is no longer what the page showed.
+var ErrRulesChanged = Say(i18n.New("The rules were changed elsewhere meanwhile: reload the page."))
+
+// RulePrint is the print of a rule: what a page hands back with a gesture (RulesSeen), made of the parts of the rule (its name, its text), each
+// with its length so that two cuts of the same text are two prints.
+func RulePrint(parts ...string) string {
+	h := sha256.New()
+	for _, p := range parts {
+		fmt.Fprintf(h, "%d:%s", len(p), p)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:24]
 }

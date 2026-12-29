@@ -3,6 +3,7 @@
 package zimbra
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -471,5 +472,114 @@ func TestAdvancedRuleDiscards(t *testing.T) {
 		if got := readRule(fromJSON(t, raw)); !got.Advanced || got.Delete != want {
 			t.Errorf("%s : %+v", raw, got)
 		}
+	}
+}
+
+// pageRules lit les règles comme une page, et rend le contexte d'un geste sur celle de rang i : ce que la page a lu en est l'empreinte.
+func pageRules(t *testing.T, s *Store, i int) (mail.Rule, context.Context) {
+	t.Helper()
+	rules, err := s.Rules(ctxSession, mail.Incoming)
+	if err != nil || len(rules) <= i || rules[i].Print == "" {
+		t.Fatalf("règles lues : %+v, %v", rules, err)
+	}
+	return rules[i], mail.WithRulesSeen(ctxSession, mail.RulesSeen{Print: rules[i].Print})
+}
+
+func ruleNamed2(name, word string) map[string]any {
+	var z map[string]any
+	if err := json.Unmarshal([]byte(`{"name":"`+name+`","active":true,"filterTests":[{"condition":"allof","headerTest":[{"header":"subject","stringComparison":"contains","value":"`+word+`","index":0}]}],"filterActions":[{"actionStop":[{"index":0}]}]}`), &z); err != nil {
+		panic(err)
+	}
+	return z
+}
+
+// Zimbra garde deux règles de même nom : le geste vise celle que la page montrait, pas la première qui porte ce nom.
+func TestAGestureLandsOnTheRuleShownNotOnItsName(t *testing.T) {
+	gestures := map[string]func(s *Store, ctx context.Context) error{
+		"supprimer": func(s *Store, ctx context.Context) error { return s.DeleteRule(ctx, mail.Incoming, "Doublon") },
+		"éteindre":  func(s *Store, ctx context.Context) error { return s.ActivateRule(ctx, mail.Incoming, "Doublon", false) },
+		"monter":    func(s *Store, ctx context.Context) error { return s.MoveRule(ctx, mail.Incoming, "Doublon", -1) },
+		"modifier": func(s *Store, ctx context.Context) error {
+			return s.SaveRule(ctx, mail.Incoming, "Doublon", mail.Rule{Name: "Doublon", Active: true, Read: true,
+				Conditions: []mail.Condition{{Field: mail.FieldSubject, Comparison: mail.CompContains, Value: "trois"}}})
+		},
+	}
+	for name, do := range gestures {
+		t.Run(name, func(t *testing.T) {
+			first, second := ruleNamed2("Doublon", "un"), ruleNamed2("Doublon", "deux")
+			s, f := mount(t, map[string]func(map[string]any) any{
+				"GetFilterRules":    fixed(listRules(first, second)),
+				"ModifyFilterRules": fixed(map[string]any{}),
+			})
+			_, ctx := pageRules(t, s, 1) // la page montrait la seconde
+			if err := do(s, ctx); err != nil {
+				t.Fatal(err)
+			}
+			l := written(f)
+			value := func(r any) string {
+				return r.(map[string]any)["filterTests"].([]any)[0].(map[string]any)["headerTest"].([]any)[0].(map[string]any)["value"].(string)
+			}
+			switch name {
+			case "supprimer":
+				if len(l) != 1 || value(l[0]) != "un" {
+					t.Errorf("la première reste, seule la seconde part : %v", l)
+				}
+			case "éteindre":
+				if l[0].(map[string]any)["active"] != true || l[1].(map[string]any)["active"] != false {
+					t.Errorf("seule la seconde est éteinte : %v", l)
+				}
+			case "monter":
+				if value(l[0]) != "deux" || value(l[1]) != "un" {
+					t.Errorf("la seconde monte : %v", l)
+				}
+			case "modifier":
+				if value(l[0]) != "un" || value(l[1]) != "trois" {
+					t.Errorf("la seconde est remplacée, la première non : %v", l)
+				}
+			}
+		})
+	}
+}
+
+// Une règle changée ailleurs depuis la page n'est plus celle que la page montrait : le geste est refusé, rien n'est écrit.
+func TestAGestureOnARuleChangedElsewhereIsRefused(t *testing.T) {
+	for name, do := range map[string]func(s *Store, ctx context.Context) error{
+		"supprimer": func(s *Store, ctx context.Context) error { return s.DeleteRule(ctx, mail.Incoming, "Compta") },
+		"éteindre":  func(s *Store, ctx context.Context) error { return s.ActivateRule(ctx, mail.Incoming, "Compta", false) },
+		"monter":    func(s *Store, ctx context.Context) error { return s.MoveRule(ctx, mail.Incoming, "Compta", -1) },
+		"modifier": func(s *Store, ctx context.Context) error {
+			return s.SaveRule(ctx, mail.Incoming, "Compta", mail.Rule{Name: "Compta", Active: true, Read: true,
+				Conditions: []mail.Condition{{Field: mail.FieldSubject, Comparison: mail.CompContains, Value: "x"}}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			current := listRules(ruleNamed2("Autre", "z"), ruleNamed2("Compta", "avant"))
+			s, f := mount(t, map[string]func(map[string]any) any{
+				"GetFilterRules":    func(map[string]any) any { return current },
+				"ModifyFilterRules": fixed(map[string]any{}),
+			})
+			_, ctx := pageRules(t, s, 1)
+			current = listRules(ruleNamed2("Autre", "z"), ruleNamed2("Compta", "apres")) // un autre client l'a changée
+			if err := do(s, ctx); !errors.Is(err, mail.ErrRulesChanged) {
+				t.Errorf("geste : %v, attendu ErrRulesChanged", err)
+			}
+			if slices.Contains(f.names(), "ModifyFilterRules") {
+				t.Error("une écriture est partie")
+			}
+		})
+	}
+}
+
+// Sans empreinte (un appel sans page), le geste vise la première qui porte le nom, et elle seule.
+func TestWithoutAPrintTheFirstOfTheNameGoesAlone(t *testing.T) {
+	s, f := mount(t, map[string]func(map[string]any) any{
+		"GetFilterRules":    fixed(listRules(ruleNamed2("Doublon", "un"), ruleNamed2("Doublon", "deux"))),
+		"ModifyFilterRules": fixed(map[string]any{}),
+	})
+	if err := s.DeleteRule(ctxSession, mail.Incoming, "Doublon"); err != nil {
+		t.Fatal(err)
+	}
+	if l := written(f); len(l) != 1 || l[0].(map[string]any)["filterTests"].([]any)[0].(map[string]any)["headerTest"].([]any)[0].(map[string]any)["value"] != "deux" {
+		t.Errorf("seule la première part : %v", l)
 	}
 }

@@ -123,13 +123,69 @@ func TestLinkDetectedHTML(t *testing.T) {
 	}
 }
 
-// A calling link written by the mail: the sanitizing keeps its text and drops the link, whatever
-// its scheme; a number there is then called through tel: alone.
+// A calling link written by the mail is kept in its strict form; in any other, its text stays
+// without a link, and a number there is then called through the tel: of the detection.
 func TestMailCallLinks(t *testing.T) {
-	propre, _ := lecture.Clean(`<p><a href="tel:+33187654321">Rappel</a> · <a href="callto:0612345678">06 12 34 56 78</a> · <a href="sip:x@exemple.fr">sip</a></p>`, false)
+	for href, kept := range map[string]bool{
+		"tel:+33187654321": true, "TEL:+33-1.87(65)43-21": true, "tel:3949": true,
+		"tel:*21*0612345678#": false, "tel:%2A31%23": false, "tel:0612345678;ext=1": false, "tel:3949;phone-context=+33": false,
+		"tel:+33 1 87 65 43 21": false, "tel:": false, "tel:+": false, "tel:()": false, "tel:33+1": false, "tel:0612345678,123": false,
+		"callto:0612345678": false, "skype:x?call": false, "sip:x@exemple.fr": false,
+	} {
+		propre, _ := lecture.Clean(`<p><a href="`+href+`">Rappel</a></p>`, false)
+		if got := strings.Contains(propre, "<a href="); got != kept {
+			t.Errorf("%s : lien gardé %v, attendu %v (%s)", href, got, kept, propre)
+		}
+		if !kept && propre != `<p>Rappel</p>` {
+			t.Errorf("%s : le texte seul, reçu %s", href, propre)
+		}
+	}
+	propre, _ := lecture.Clean(`<p><a href="callto:0612345678">06 12 34 56 78</a></p>`, false)
 	got := lecture.ForReading(inFrench(), propre, mail.Highlight{}, detectionAt(time.Now()))
-	if want := `<p>Rappel · <a href="tel:0612345678" data-tel="" title="Appeler ce numéro">06 12 34 56 78</a> · sip</p>`; got != want {
+	if want := `<p><a href="tel:0612345678" data-tel="" title="Appeler ce numéro">06 12 34 56 78</a></p>`; got != want {
 		t.Errorf("%s\nattendu %s", got, want)
+	}
+	// The reply's quote keeps them too.
+	if got := sanitize(lecture.PolicyCompose, `<a href="tel:+33187654321">Rappel</a>`); !strings.Contains(got, `href="tel:+33187654321"`) {
+		t.Errorf("citation : %s", got)
+	}
+}
+
+// A calling link that shows one number and dials another says so.
+func TestPhoneMisleading(t *testing.T) {
+	for _, c := range []struct{ text, href, shown string }{
+		{"06 12 34 56 78", "tel:0899000000", "06 12 34 56 78"},
+		{"Appelez le 01 23 45 67 89", "tel:+33899000000", "01 23 45 67 89"},
+		{"+33 1 23 45 67 89", "tel:+44123456789", "+33 1 23 45 67 89"},
+		{"3949", "tel:0899000000", "3949"},
+		{"０６ １２ ３４ ５６ ７８", "tel:0899000000", "06 12 34 56 78"},
+		{"06​ 12 34 56 78", "tel:0899000000", "06 12 34 56 78"},
+		{"06 12 34 56 78", "tel:0612345679", "06 12 34 56 78"},
+		// Honest.
+		{"06 12 34 56 78", "tel:0612345678", ""},
+		{"06 12 34 56 78", "tel:+33612345678", ""},
+		{"06.12.34.56.78", "tel:0033612345678", ""},
+		{"+33 (0)1 23 45 67 89", "tel:+33123456789", ""},
+		{"+33 1 23 45 67 89", "tel:0123456789", ""},
+		{"00 33 1 23 45 67 89", "tel:+33123456789", ""},
+		{"(555) 123-4567", "tel:+1-555-123-4567", ""},
+		{"Standard 01 23 45 67 89 ou 06 12 34 56 78", "tel:0612345678", ""},
+		{"Appelez-nous", "tel:0899000000", ""},
+		{"Ouvert en 2026, appelez", "tel:0899000000", ""},
+		{"Le 12/11/2026 par téléphone", "tel:0899000000", ""},
+		{"06 12 34 56 78", "https://exemple.fr", ""},
+	} {
+		shown, _, ok := lecture.PhoneMisleading(c.text, c.href)
+		if ok != (c.shown != "") || shown != c.shown {
+			t.Errorf("%q vers %s : %v %q, attendu %q", c.text, c.href, ok, shown, c.shown)
+		}
+	}
+	propre, _ := lecture.Clean(`<p><a href="tel:+33899000000">01 23 45 67 89</a></p>`, false)
+	got := lecture.ForReading(inFrench(), propre, mail.Highlight{}, detectionAt(time.Now()))
+	for _, want := range []string{`data-ailleurs="+33899000000"`, `title="Ce lien appelle le +33899000000, et non le 01 23 45 67 89."`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("manque %q dans %s", want, got)
+		}
 	}
 }
 

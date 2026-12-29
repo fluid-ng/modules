@@ -217,3 +217,53 @@ func TestSearchFiltersInEnglish(t *testing.T) {
 		t.Errorf("label: %+v", c)
 	}
 }
+
+// A source that searches its account alone (the core's) does not offer the folder of a share to narrow a search, nor to refine one in the
+// palette: the answer would be empty.
+func TestAShareFolderDoesNotNarrowTheSearchOfAnAccountAlone(t *testing.T) {
+	now := time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
+	folders := []mail.Folder{{ID: "2", Name: "Boîte de réception"}, {ID: "abcd-ef01:12", Name: "Partagé", Share: true}}
+	names := func(s *Server) []string {
+		var out []string
+		for _, c := range menuNamed(s.searchFilters(french, "facture", folders, now), "Dossier").Choices {
+			out = append(out, c.Label)
+		}
+		return out
+	}
+	if got := names(&Server{prefix: "/ng"}); !slices.Equal(got, []string{"Boîte de réception", "Partagé"}) {
+		t.Errorf("a source that searches the shares: %q", got)
+	}
+	if got := names(&Server{prefix: "/ng", noAway: menuCore{}}); !slices.Equal(got, []string{"Boîte de réception"}) {
+		t.Errorf("a source that searches its account alone: %q", got)
+	}
+}
+
+// ⇥ on a folder of the palette writes what narrows the search to it: its identifier, a label's name, the state of the followed (which is
+// no folder), nothing for a book or a calendar, nor for a share's folder when the source searches its account alone.
+func TestWhatTabWritesOnAFolderOfThePalette(t *testing.T) {
+	const uuid = "82294651-7bb1-4501-831e-c0dfa80760ef"
+	folders := map[string]mail.Folder{
+		"inbox": {ID: "2"}, "personal": {ID: uuid}, "share": {ID: "abcd-ef01:12", Share: true}, "followed": {ID: "flag"},
+		"label": {ID: "t-1", Name: "RH", IsTag: true}, "book": {ID: "7", View: "contact"}, "other": {ID: "x y"},
+	}
+	for name, withShares := range map[string]*Server{"a source that searches the shares": {prefix: "/ng"}, "the core": {prefix: "/ng", noAway: menuCore{}}} {
+		want := map[string]string{"inbox": "inid:2 ", "personal": "inid:" + uuid + " ", "share": "inid:abcd-ef01:12 ", "followed": "est:suivi ",
+			"label": "étiquette:RH ", "book": "", "other": ""}
+		if withShares.noAway != nil {
+			want["share"] = ""
+		}
+		for k, d := range folders {
+			if got := withShares.folderRefine(d); got != want[k] {
+				t.Errorf("%s, %s: %q, want %q", name, k, got, want[k])
+			}
+		}
+	}
+}
+
+// A label with a space is one term of the search, between quotes: « Mon projet » is not « Mon » and a word.
+func TestTabOnALabelWithASpaceQuotesIt(t *testing.T) {
+	s := &Server{prefix: "/ng"}
+	if got := s.folderRefine(mail.Folder{ID: "t-2", Name: "Mon projet", IsTag: true}); got != `étiquette:"Mon projet" ` {
+		t.Errorf("%q", got)
+	}
+}

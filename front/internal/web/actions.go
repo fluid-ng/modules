@@ -258,7 +258,7 @@ const searchList = "recherche"
 
 // searchedFolder is a folder a search's row names: the account's, or, in a share, after its owner's
 // account.
-var searchedFolder = regexp.MustCompile(`^(?:[0-9a-fA-F-]{36}:)?[0-9]{1,10}$`)
+var searchedFolder = regexp.MustCompile(`^(?:[0-9a-fA-F-]{36}:)?(?:[0-9]{1,10}|[0-9a-fA-F-]{36})$`)
 
 // actionGroup is what an action is done on at once: identifiers of one folder.
 type actionGroup struct {
@@ -340,7 +340,7 @@ func (s *Server) refusal(ctx context.Context, folderID string, ids []string, a m
 // (spread, as the browser gave them). Nothing for a list that is not a folder, nor for a share's
 // items found by a search: their row may give the owner's folder as if it were ours.
 func undoOf(folderID string, groups []actionGroup, folders string) (undo, spread string) {
-	numeric := func(f string) bool { _, err := strconv.Atoi(f); return err == nil }
+	numeric := isFolderNumber
 	if folderID != searchList {
 		if numeric(folderID) {
 			return folderID, ""
@@ -489,4 +489,14 @@ func next(list []mail.Conversation, id string) string {
 		return list[0].ID
 	}
 	return ""
+}
+
+// coreFolderUUID is the identifier the core gives its own folders that have no number (the archive, the personal folders).
+var coreFolderUUID = regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
+
+// isFolderNumber says whether a folder identifier is one of the account's own folders: a number (Zimbra's, and the five folders of the
+// system on the core), or the core's UUID. A share's folder, after its owner's account, and a label or the followed are not.
+func isFolderNumber(f string) bool {
+	_, err := strconv.Atoi(f)
+	return err == nil || coreFolderUUID.MatchString(f)
 }

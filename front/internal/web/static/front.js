@@ -830,7 +830,7 @@
     var list = document.querySelector('.liste');
     if (!conv || !list) return;
     var q = new URLSearchParams({ fil: list.dataset.dossier || '', conv: conv });
-    if (e.shiftKey) {
+    if (e.shiftKey && d.closest('.mini-courrier').dataset.tache) { // no task where the source holds none: Shift is an appointment too
       q.set('echeance', d.dataset.jour);
       location.href = d.closest('.mini-courrier').dataset.tache + '?' + q;
       return;
@@ -1916,6 +1916,8 @@
       if (palette && palette.open) palette.close();
       if (dos.dataset.action === 'dossier-partager') openItShare(dos.dataset.id);
       else if (dos.dataset.action === 'dossier-deplacer') openItPalette('', 'dossier-vers', dos.dataset.id);
+      else if (dos.dataset.action === 'folder-up') moveFolder(dos.dataset.id, 'haut');
+      else if (dos.dataset.action === 'folder-down') moveFolder(dos.dataset.id, 'bas');
       else if (dos.dataset.action === 'dossier-couleur') openItPalette('', 'couleur', dos.dataset.id);
       else dialogFolder(dos.dataset.action, dos.dataset.id || '', dos.dataset.nom || '', '', Number(dos.dataset.nombre) || 0);
       return;
@@ -2038,7 +2040,7 @@
     return out;
   }
   // lbParts cuts the address of a link into what precedes the host, the host as the browser resolves it (URL.hostname:
-  // punycode, never as written), and what follows; null for anything but http(s) and mailto.
+  // punycode, never as written), and what follows; null for anything but http(s), mailto and tel.
   function lbParts(href) {
     var u;
     try { u = new URL(href); } catch (e) { return null; }
@@ -2059,6 +2061,8 @@
       // A plain local part is shown; any other is written in bytes, never raw.
       return { pre: 'mailto:' + lbShown(u.pathname.slice(0, at), true) + '@', host: lbShown(host), rest: lbCut(lbShown(u.search)) };
     }
+    // A calling link says the number it dials.
+    if (u.protocol === 'tel:') return { pre: 'tel:', host: lbShown(u.pathname), rest: '' };
     return null;
   }
   function lbCut(s) { return s.length > lbRest ? s.slice(0, lbRest) + '\u2026' : s; }
@@ -2249,6 +2253,27 @@
     d.showModal();
     window.htmx.ajax('GET', prefix + '/partage/' + encodeURIComponent(id), { target: '#partage-contenu', swap: 'innerHTML', source: document.body });
   }
+  // « Move this folder up / down »: the server moves it and says where it stands now. The page is read again to show the order, and
+  // the place is announced once it is back (a page read again keeps nothing of the live region).
+  function moveFolder(id, direction) {
+    fetch(prefix + '/dossiers/' + encodeURIComponent(id) + '/ordre', { method: 'POST', body: new URLSearchParams({ sens: direction }),
+      headers: { 'X-CSRF-Token': document.body.dataset.csrf, 'HX-Request': 'true' } }).then(function (r) {
+      return r.text().then(function (t) {
+        if (r.ok) {
+          history.replaceState({ annonce: t }, '', location.pathname + location.search + location.hash); // the state of the page survives its reading again
+          location.reload();
+          return;
+        }
+        announce(r.status === 422 ? t : T('The server could not answer. Try again in a moment.'));
+      });
+    }).catch(function () { announce(T('Cannot connect. Check the network, then try again.')); });
+  }
+  (function () {
+    var said = history.state && history.state.annonce;
+    if (!said) return;
+    history.replaceState(null, '', location.pathname + location.search + location.hash);
+    announce(said);
+  })();
   function dialogFolder(action, id, displayName, address, count) {
     var d = document.getElementById('nouveau-dossier');
     if (!d) return;
@@ -2548,6 +2573,8 @@
       waitingG = false;
       // The settings have no bar: the addresses, not its links.
       var place = { 1: '/', 2: '/agenda', 3: '/contacts', 4: '/fichiers', 5: '/taches', r: '/reglages' }[e.key.toLowerCase()];
+      // A module the source does not hold has no shortcut either: the page says which on its body (the settings have no bar to read).
+      if (place && (document.body.dataset.sansModule || '').split(' ').indexOf(e.key) >= 0) place = '';
       if (place) { e.preventDefault(); location.href = prefix + place; return; }
       var target = { i: 'inbox', s: 'flag', b: 'draft', e: 'sent', a: 'archive', j: 'junk', c: 'trash' }[e.key.toLowerCase()];
       if (e.key.toLowerCase() === 'l') { e.preventDefault(); openItPalette('', 'etiquettes'); return; }

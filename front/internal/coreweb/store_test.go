@@ -121,9 +121,13 @@ func TestTheCoreUnreached(t *testing.T) {
 }
 
 func TestWhatTheCoreDoesNotOfferIsSaid(t *testing.T) {
-	s, _ := newStore(t)
-	if err := s.WriteDisplayImages(context.Background(), true); !errors.Is(err, mail.ErrNotOffered) {
+	s, f, ctx := withWrites(t)
+	f.Prefs = map[string]any{"id": "singleton"} // Preferences without the settings of the contract: a core that does not give them
+	if err := s.WriteDisplayImages(ctx, true); !errors.Is(err, mail.ErrNotOffered) {
 		t.Fatalf("WriteDisplayImages = %v", err)
+	}
+	if s.SettingOffered(ctx, mail.CardImages) {
+		t.Error("the card of the images is offered by a core that does not give remoteImages")
 	}
 }
 

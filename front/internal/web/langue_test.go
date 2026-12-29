@@ -27,8 +27,8 @@ func TestLanguageOf(t *testing.T) {
 	}{
 		{"the account's first", "fr_FR", "en-US,en;q=0.9", "fr"},
 		{"no preference: the browser's", "", "fr-CH, fr;q=0.9, en;q=0.8", "fr"},
-		{"a preference of a language we lack: the browser's", "de_DE", "fr;q=0.5", "fr"},
-		{"nothing we have: English", "de_DE", "de, es;q=0.9", "en"},
+		{"a preference of a language we lack: the browser's", "ja_JP", "fr;q=0.5", "fr"},
+		{"nothing we have: English", "ja_JP", "ja, ko;q=0.9", "en"},
 		{"nothing at all: English", "", "", "en"},
 		{"a malformed header: English", "", "*;q=0, ;;", "en"},
 	} {

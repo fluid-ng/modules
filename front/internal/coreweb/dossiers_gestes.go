@@ -104,7 +104,7 @@ func (s *Store) writeFolders(ctx context.Context, j *jmapSession, account string
 
 // folderOf finds a folder by the front's identifier.
 func (s *Store) folderOf(ctx context.Context, id string) (*jmapSession, *folderMap, coreMailbox, error) {
-	j, m, err := s.mailboxes(ctx)
+	j, m, err := s.mailboxesHaving(ctx, func(m *folderMap) bool { _, ok := m.core(id); return ok })
 	if err != nil {
 		return nil, nil, coreMailbox{}, err
 	}
@@ -156,7 +156,18 @@ func (s *Store) CreateFolder(ctx context.Context, name, parent, _ string) error 
 	if m.taken(account, up, name, "") {
 		return mail.ErrExistsAlready
 	}
-	return s.writeFolders(ctx, j, account, map[string]any{"new": map[string]any{"name": name, "parentId": up}}, nil, nil)
+	obj := map[string]any{"name": name, "parentId": up}
+	if account == j.mailAccount() {
+		// Where its neighbours have been put in an order, the new folder comes last, not at the default number they have gone beyond.
+		key := ""
+		if p, ok := m.core(parent); ok && p.Role == nil {
+			key = p.ID
+		}
+		if n := orderAfter(m.boxes, key); n > 0 {
+			obj["sortOrder"] = n
+		}
+	}
+	return s.writeFolders(ctx, j, account, map[string]any{"new": obj}, nil, nil)
 }
 
 // RenameFolder changes the name of a folder.

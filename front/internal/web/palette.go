@@ -251,8 +251,14 @@ func (s *Server) palette(w http.ResponseWriter, r *http.Request) {
 		Result{Title: []Segment{{Text: l.T("Open mail")}}, Link: s.prefix + "/", Icon: "inbox", Keys: []string{"G", "1"}},
 		Result{Title: []Segment{{Text: l.T("Open the calendar")}}, Link: s.prefix + "/agenda", Icon: "cal", Keys: []string{"G", "2"}},
 		Result{Title: []Segment{{Text: l.T("Open contacts")}}, Link: s.prefix + "/contacts", Icon: "user", Keys: []string{"G", "3"}},
-		Result{Title: []Segment{{Text: l.T("Open files")}}, Link: s.prefix + "/fichiers", Icon: "fichiers", Keys: []string{"G", "4"}},
-		Result{Title: []Segment{{Text: l.T("Open tasks")}}, Link: s.prefix + "/taches", Icon: "tache", Keys: []string{"G", "5"}})
+	)
+	// What the source holds only: no line that leads to « not offered ».
+	if s.offers(mail.UnofferedFiles) {
+		actions = append(actions, Result{Title: []Segment{{Text: l.T("Open files")}}, Link: s.prefix + "/fichiers", Icon: "fichiers", Keys: []string{"G", "4"}})
+	}
+	if s.offers(mail.UnofferedTasks) {
+		actions = append(actions, Result{Title: []Segment{{Text: l.T("Open tasks")}}, Link: s.prefix + "/taches", Icon: "tache", Keys: []string{"G", "5"}})
+	}
 	if module == "" {
 		// Grouping is the account's setting: the palette offers the other one.
 		title, by := i18n.Mark("Show one message per line"), "message"
@@ -262,7 +268,7 @@ func (s *Server) palette(w http.ResponseWriter, r *http.Request) {
 		vals, _ := json.Marshal(map[string]string{"par": by, "dossier": cmp.Or(folderCurrent, "2")})
 		actions = append(actions, Result{Title: []Segment{{Text: l.T(title)}}, Icon: "inbox", Post: s.prefix + "/reglages/liste", Vals: string(vals), WithoutTarget: true})
 	}
-	if _, err := strconv.Atoi(folderCurrent); (err == nil || strings.HasPrefix(folderCurrent, "t-")) && module == "" {
+	if (isFolderNumber(folderCurrent) || strings.HasPrefix(folderCurrent, "t-")) && module == "" {
 		actions = append(actions, Result{Title: []Segment{{Text: l.T("Mark everything as read")}}, Icon: "inbox", Post: s.prefix + "/d/" + folderCurrent + "/lu", Vals: "{}", WithoutTarget: true, Announcement: l.T("Folder marked as read.")})
 	}
 	for _, d := range folders {
@@ -292,9 +298,9 @@ func (s *Server) palette(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, d := range folders {
 		if q == "" || strings.Contains(mail.Fold(d.Name), mail.Fold(q)) {
-			ic, keys, refine := d.Icon, keysFolder(d), "inid:"+d.ID+" "
+			ic, keys, refine := d.Icon, keysFolder(d), s.folderRefine(d)
 			if d.IsTag {
-				ic, refine = "tagicon", "étiquette:"+d.Name+" "
+				ic = "tagicon"
 			}
 			name := d.Name
 			if d.IsTag {
@@ -329,9 +335,9 @@ func (s *Server) showConversation(w http.ResponseWriter, r *http.Request) {
 	s.goTo(w, r, s.prefix+"/recherche?q="+url.QueryEscape("conv:"+m.ConvID))
 }
 
-// convID is a conversation's identifier as Zimbra gives it: a number, negative for a mail alone, in a
+// convID is a conversation's identifier as the sources give it: a number (Zimbra: negative for a mail alone) or a UUID (the core), in a
 // share after its owner's account.
-var convID = regexp.MustCompile(`^(?:[0-9a-fA-F-]{36}:)?-?[0-9]{1,10}$`)
+var convID = regexp.MustCompile(`^(?:[0-9a-fA-F-]{36}:)?(?:-?[0-9]{1,10}|[0-9a-fA-F-]{36})$`)
 
 // actionsConversation lists what can be done with a conversation, beyond the toolbar buttons: ⋯,
 // right click on a row, or ⌘K when it is open. unread gives its state.
@@ -389,8 +395,11 @@ func (s *Server) actionsConversation(ctx context.Context, folder, conv string, l
 			actions = append(actions, Result{Title: []Segment{{Text: l.T("Show the conversation")}}, Icon: "inbox",
 				Link: s.prefix + "/d/" + url.PathEscape(folder) + "/m/" + url.PathEscape(conv) + "/conversation"})
 		}
-		actions = append(actions, Result{Title: []Segment{{Text: l.T("Create a task")}}, Icon: "tache",
-			Link: s.taskFromMailLink(folder, conv), Keys: []string{"T"}},
+		if s.offers(mail.UnofferedTasks) {
+			actions = append(actions, Result{Title: []Segment{{Text: l.T("Create a task")}}, Icon: "tache",
+				Link: s.taskFromMailLink(folder, conv), Keys: []string{"T"}})
+		}
+		actions = append(actions,
 			Result{Title: []Segment{{Text: l.T("Create an appointment")}}, Icon: "cal", Link: s.eventFromMailLink(folder, conv)},
 			Result{Title: []Segment{{Text: l.T("Create a filter")}}, Icon: "list", Link: s.ruleFromMailLink(folder, conv)})
 	}
@@ -453,6 +462,13 @@ func actionsFolderIn(l *i18n.Lang, f mail.Folder) []Result {
 		item(i18n.Mark("Create a subfolder"), "dossier-sous", "folder")}
 	if movable(f) {
 		actions = append(actions, item(i18n.Mark("Move this folder…"), "dossier-deplacer", "folder"))
+		// A source that keeps an order for its folders says where this one can go (Folder.CanMoveUp and CanMoveDown).
+		if f.CanMoveUp {
+			actions = append(actions, item(i18n.Mark("Move this folder up"), "folder-up", "folder"))
+		}
+		if f.CanMoveDown {
+			actions = append(actions, item(i18n.Mark("Move this folder down"), "folder-down", "folder"))
+		}
 	}
 	actions = append(actions, item(i18n.Mark("Share this folder…"), "dossier-partager", "user"))
 	if emptiable(f) {
@@ -467,8 +483,8 @@ func actionsFolderIn(l *i18n.Lang, f mail.Folder) []Result {
 // in the trash, nor a share, whose owner's mail would go for good (section 4 of iso-classic). The
 // trash and Indésirables have their own.
 func emptiable(f mail.Folder) bool {
-	_, err := strconv.Atoi(f.ID)
-	return (f.Icon == "folder" || f.Icon == "archive") && f.View == "" && !f.IsTag && !f.Trash && !f.Share && f.Count > 0 && err == nil
+	own := isFolderNumber(f.ID)
+	return (f.Icon == "folder" || f.Icon == "archive") && f.View == "" && !f.IsTag && !f.Trash && !f.Share && f.Count > 0 && own
 }
 
 // emptying carries the folder's count to the confirmation.
@@ -484,7 +500,8 @@ var namesColors = map[string]string{"": i18n.Mark("None"), "bleu": i18n.Mark("Bl
 // colorable says whether a folder takes a color here: a label, a folder of the account, the mount
 // point of a share, all with a number for identifier. Not what the server keeps as no folder
 // (Suivis, the directory, Archives before it exists), nor a shared folder's subfolder, its owner's
-// (« zid:id »), nor the trash, the junk, or what lies in the trash.
+// (« zid:id »), nor the trash, the junk, or what lies in the trash. The core keeps a colour for a label and none for a folder, and its
+// folders that have no number (the archive, the personal ones) are not offered it.
 func colorable(f mail.Folder) bool {
 	if f.IsTag {
 		return true
@@ -1059,8 +1076,12 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if v.List, err = s.store.Search(ctx, q, 100); err != nil {
-		s.failure(w, r, err)
-		return
+		if !errors.Is(err, mail.ErrNotOffered) {
+			s.failure(w, r, err)
+			return
+		}
+		// A word the source has no filter for: the page of the search says so, with the query kept in its field, and not a page of its own.
+		v.List, v.SearchRefused = nil, lang(r).T("This search cannot be made here: one of its words has no filter on this account. Write it as plain text, or leave it out.")
 	}
 	if q != "" && !conversationQuery(q) {
 		v.SearchFilters = s.searchFilters(lang(r), q, v.Folders, s.now().In(s.store.Timezone(ctx)))
@@ -1091,4 +1112,21 @@ func (s *Server) actionsFile(ctx context.Context, folder, id string) []Result {
 		{Title: []Segment{{Text: l.T("Rename this file")}}, Icon: "pen", Action: "file-rename", FolderID: f.ID, FolderName: f.Name, URL: base + "/renommer"},
 		{Title: []Segment{{Text: l.T("Duplicate this file")}}, Icon: "clip", Post: base + "/action", Vals: `{"op":"copy"}`},
 	}
+}
+
+// folderRefine is what ⇥ writes in the field on a folder of the palette: the folder itself, the label, the followed (a state and not a
+// folder), or nothing for what a search cannot be narrowed to (a book, a calendar, a share's folder for a source that searches its account
+// alone).
+func (s *Server) folderRefine(d mail.Folder) string {
+	switch {
+	case d.IsTag:
+		return "étiquette:" + quoteTerm(d.Name) + " "
+	case d.ID == "flag":
+		return "est:suivi "
+	case d.View != "" || !folderSearchID.MatchString(d.ID):
+		return ""
+	case d.Share && !s.offers(mail.UnofferedSharedSearch):
+		return ""
+	}
+	return "inid:" + d.ID + " "
 }

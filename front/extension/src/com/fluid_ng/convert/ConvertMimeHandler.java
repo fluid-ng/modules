@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
-// Copyright (C) Eyona. Part of zcs-ng.
+// Copyright (C) 2026 Christophe BAILLON <cb@eyona.com> and <dev@fluid-ng.com>
+// SPDX-License-Identifier: GPL-2.0-only OR AGPL-3.0-or-later
 package com.fluid_ng.convert;
 
 import java.io.IOException;

@@ -19,12 +19,9 @@ var proofDeleteList = i18n.Mark("To delete this list, give your password and a c
 
 const maxMembersAtOnce = 100 // what the contract takes in one gesture
 
-// The names of the sections and of the templates of these screens, identifiers that are never shown.
+// The name of the section of these screens, an identifier that is never shown (their templates are the handles of pages.go).
 const (
-	secDomains    = "domaines"
-	tplLists      = "listes"
-	tplList       = "liste"
-	tplListDelete = "liste-supprimer"
+	secDomains = "domaines"
 )
 
 func (s *Server) routesLists(mux *http.ServeMux) {
@@ -95,14 +92,14 @@ func (s *Server) listsPage(w http.ResponseWriter, r *http.Request, se *session) 
 			return
 		}
 		// The domain is shown, its lists say why they are not.
-		s.render(w, r, se, http.StatusOK, tplLists, view{Title: title, Section: secDomains, Error: sentence(lang(r), err), Data: v})
+		show(s, w, r, se, http.StatusOK, tplLists, v, opts{Title: title, Section: secDomains, Error: sentence(lang(r), err)})
 		return
 	}
 	v.Lists = lists.Lists
 	if lists.Next != nil {
 		v.Next = *lists.Next
 	}
-	s.render(w, r, se, http.StatusOK, tplLists, view{Title: title, Section: secDomains, Data: v})
+	show(s, w, r, se, http.StatusOK, tplLists, v, opts{Title: title, Section: secDomains})
 }
 
 func (s *Server) listCreate(w http.ResponseWriter, r *http.Request, se *session) {
@@ -173,14 +170,14 @@ func (s *Server) listPage(w http.ResponseWriter, r *http.Request, se *session) {
 			s.expired(w, r, se)
 			return
 		}
-		s.render(w, r, se, http.StatusOK, tplList, view{Title: title, Section: secDomains, Error: sentence(lang(r), err), Data: v})
+		show(s, w, r, se, http.StatusOK, tplList, v, opts{Title: title, Section: secDomains, Error: sentence(lang(r), err)})
 		return
 	}
 	v.Members = members.Members
 	if members.Next != nil {
 		v.Next = *members.Next
 	}
-	s.render(w, r, se, http.StatusOK, tplList, view{Title: title, Section: secDomains, Data: v})
+	show(s, w, r, se, http.StatusOK, tplList, v, opts{Title: title, Section: secDomains})
 }
 
 // listGesture runs a gesture of a list that answers with the list: its message names the list's address, or the one the
@@ -304,7 +301,7 @@ func (s *Server) listDeletePage(w http.ResponseWriter, r *http.Request, se *sess
 	if title == "" {
 		title = l.ID
 	}
-	s.render(w, r, se, http.StatusOK, tplListDelete, view{Title: title, Section: secDomains, Data: listDeleteView{L: l}})
+	show(s, w, r, se, http.StatusOK, tplListDelete, listDeleteView{L: l}, opts{Title: title, Section: secDomains})
 }
 
 func (s *Server) listDelete(w http.ResponseWriter, r *http.Request, se *session) {

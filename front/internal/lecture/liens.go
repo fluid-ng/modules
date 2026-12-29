@@ -108,8 +108,11 @@ func MarkMisleading(l *i18n.Lang, body *html.Node) bool {
 		if n.Type == html.ElementNode && n.DataAtom == atom.A {
 			if shown, real, ok := misleadingLink(l, TextOf(n), Attr(n, "href")); ok {
 				n.Attr = slices.DeleteFunc(n.Attr, func(a html.Attribute) bool { return a.Key == "title" || a.Key == ailleurs })
-				n.Attr = append(n.Attr, html.Attribute{Key: ailleurs, Val: real},
-					html.Attribute{Key: "title", Val: l.Tf("This link leads to %s, not to %s.", real, shown)})
+				title := l.Tf("This link leads to %s, not to %s.", real, shown)
+				if _, _, phone := PhoneMisleading(TextOf(n), Attr(n, "href")); phone {
+					title = l.Tf("This link calls %s, not %s.", real, shown)
+				}
+				n.Attr = append(n.Attr, html.Attribute{Key: ailleurs, Val: real}, html.Attribute{Key: "title", Val: title})
 				marked = true
 			} else if host, ok := DeceptiveDestination(Attr(n, "href")); ok {
 				// The name itself is in punycode, never as the sender wrote it; when it cannot be
@@ -149,6 +152,9 @@ func misleadingLink(l *i18n.Lang, text, href string) (shown, real string, ok boo
 			real = l.T("another address")
 		}
 		return v.Written, real, true
+	}
+	if shown, real, ok := PhoneMisleading(text, href); ok {
+		return shown, real, true
 	}
 	return Misleading(text, href)
 }

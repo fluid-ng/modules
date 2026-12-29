@@ -74,8 +74,9 @@ func composeMessageID(token, email string) string {
 // sendLocks keeps one sending of a composition at a time, for the time of the call: a double click waits for the first sending
 // and then finds it made. It keeps nothing after: the proof is in the core.
 type sendLocks struct {
-	mu sync.Mutex
-	m  map[string]*sendLock
+	mu   sync.Mutex
+	m    map[string]*sendLock
+	done map[string]time.Time // the compositions sent with no copy kept (remember)
 }
 
 type sendLock struct {
@@ -110,6 +111,9 @@ func (l *sendLocks) lock(key string) (unlock func()) {
 // sentAlready says whether a message with this Message-ID was submitted and not canceled, and gives the Email. The query is
 // a LIKE in the core (RFC 8621, 4.4.1): the identifier is compared exactly here.
 func (s *Store) sentAlready(ctx context.Context, j *jmapSession, mid string) (string, bool, error) {
+	if s.send.recent(mid) {
+		return "", true, nil // sent, and its copy destroyed: the account holds no proof, the memory does
+	}
 	found, err := s.byMessageID(ctx, j, mid)
 	if err != nil {
 		return "", false, err
@@ -250,14 +254,19 @@ func (s *Store) sendMessage(ctx context.Context, r *mail.Compose, hold time.Dura
 	if mid != "" {
 		d["messageId"] = []string{mid}
 	}
+	// The copy in Sent is the account's choice (saveSent). The message is moved to Sent as ever, then destroyed by a call of its own once
+	// the answer is read: while it is in the account, a second sending of the same composition finds it (sentAlready). A message held by
+	// the core is taken back from its copy: it is held only when the copy is kept (UndoWindow gives none otherwise, and the browser
+	// holds the message).
+	keep := s.keepsCopy(ctx)
+	if !keep {
+		hold = 0
+	}
+	submit := map[string]any{"accountId": j.mailAccount(), "create": map[string]any{"s": submission(identity, from.Email, r, hold)},
+		"onSuccessUpdateEmail": map[string]any{"#s": map[string]any{"mailboxIds": map[string]bool{sent.ID: true}, "keywords/" + kwDraft: nil}}}
 	_, rs, err := s.api(ctx, []string{capCore, capMail, capSubmission},
 		call("Email/set", map[string]any{"accountId": j.mailAccount(), "create": map[string]any{"d": d}}, "c"),
-		call("EmailSubmission/set", map[string]any{
-			"accountId": j.mailAccount(),
-			"create":    map[string]any{"s": submission(identity, from.Email, r, hold)},
-			"onSuccessUpdateEmail": map[string]any{"#s": map[string]any{
-				"mailboxIds": map[string]bool{sent.ID: true}, "keywords/" + kwDraft: nil}},
-		}, "s"))
+		call("EmailSubmission/set", submit, "s"))
 	if err != nil {
 		return "", err
 	}
@@ -290,6 +299,14 @@ func (s *Store) sendMessage(ctx context.Context, r *mail.Compose, hold time.Dura
 	if !moved(rs, id) {
 		if err := s.setEmails(ctx, j, "", map[string]map[string]any{id: {"mailboxIds": map[string]bool{sent.ID: true}, "keywords/" + kwDraft: nil}}, nil); err != nil {
 			slog.Warn("send: the message left, its copy stayed in the drafts", "id", id)
+		}
+	}
+	// No copy kept: the message is destroyed, after it has been seen in Sent, and the composition is remembered as sent for a while, as
+	// the account no longer holds the proof. A destruction the core refuses leaves the message in Sent, said in the log: the sending is made.
+	if !keep {
+		s.send.remember(mid)
+		if err := s.setEmails(ctx, j, "", nil, []string{id}); err != nil {
+			slog.Warn("send: the copy could not be destroyed, it stays in Sent", "id", id)
 		}
 	}
 	s.dropOld(ctx, j, r.ID, id)
@@ -371,4 +388,52 @@ func moved(rs []response, id string) bool {
 	}
 	_, ok := got.Updated[id]
 	return ok
+}
+
+// keepsCopy says whether the account keeps a copy of what it sends in Sent (saveSent): yes unless the core says it does not.
+func (s *Store) keepsCopy(ctx context.Context) bool {
+	p, offered, err := s.prefsFor(ctx)
+	return err != nil || !offered || p.SaveSent == nil || *p.SaveSent
+}
+
+// sentMemory is how long a composition sent with no copy in Sent is remembered, and how many are: the account no longer holds the message,
+// so a second sending of the same composition (a double click that waited for the first, an answer that was lost) would send it again.
+const (
+	sentMemory    = 10 * time.Minute
+	sentMemoryMax = 4096
+)
+
+// remember notes that the composition with this Message-ID was sent and its copy destroyed.
+func (l *sendLocks) remember(mid string) {
+	if mid == "" {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.done == nil {
+		l.done = map[string]time.Time{}
+	}
+	now := time.Now()
+	if len(l.done) >= sentMemoryMax {
+		for k, t := range l.done {
+			if now.Sub(t) > sentMemory {
+				delete(l.done, k)
+			}
+		}
+		for k := range l.done { // still full, all of them recent: some go, in the order the map gives (not by age)
+			if len(l.done) < sentMemoryMax {
+				break
+			}
+			delete(l.done, k)
+		}
+	}
+	l.done[mid] = now
+}
+
+// recent says whether the composition was sent, its copy destroyed, a short time ago.
+func (l *sendLocks) recent(mid string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t, ok := l.done[mid]
+	return ok && time.Since(t) < sentMemory
 }

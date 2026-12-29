@@ -21,7 +21,10 @@ import (
 )
 
 var (
-	errUploadFull    = mail.Say(i18n.New("The server cannot keep more files waiting for a message: send or discard some first."))
+	// A file bigger, on its own, than what the account may keep waiting (overQuota) or than the server takes is refused alike: the core
+	// no longer refuses for « full », it drops the oldest unused files itself (a message then says that a file is gone: errFileGone).
+	errExportTooBig  = mail.Say(i18n.New("The file is too big for the server."))
+	errImportGone    = mail.Say(i18n.New("The file is no longer on the server: send it again."))
 	errUploadBusy    = mail.Say(i18n.New("The server cannot take the file just now: try again in a moment."))
 	errTooManyFiles  = mail.Say(i18n.New("The message has more files than the server takes."))
 	errFileGone      = mail.Say(i18n.New("A file of the message is no longer there: attach it again."))
@@ -90,8 +93,6 @@ func (s *Store) putBlob(ctx context.Context, j *jmapSession, t, typ string, body
 			case u.Status == http.StatusUnauthorized:
 				s.forget(t)
 				return "", mail.ErrSession
-			case u.Status == http.StatusRequestEntityTooLarge && strings.HasSuffix(u.Type, "/overQuota"):
-				return "", errUploadFull
 			case u.Status == http.StatusRequestEntityTooLarge:
 				return "", mail.ErrTooLarge
 			case u.Status == http.StatusServiceUnavailable || u.Status == http.StatusTooManyRequests:

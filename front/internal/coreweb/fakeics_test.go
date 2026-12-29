@@ -5,6 +5,7 @@ package coreweb
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -51,6 +52,48 @@ func fakeEventsOfICS(data string) (method string, events []map[string]any, ok bo
 			if cur != nil {
 				cur["uid"] = strings.TrimSpace(value)
 			}
+		case "SEQUENCE":
+			if n, err := strconv.Atoi(strings.TrimSpace(value)); err == nil && cur != nil {
+				cur["sequence"] = n
+			}
+		case "RECURRENCE-ID":
+			if v := strings.TrimSpace(value); cur != nil && len(v) >= 15 {
+				cur["recurrenceId"] = v[:4] + "-" + v[4:6] + "-" + v[6:8] + "T" + v[9:11] + ":" + v[11:13] + ":" + v[13:15]
+				if _, zone, ok := strings.Cut(params, "TZID="); ok {
+					cur["recurrenceIdTimeZone"] = strings.Trim(zone, `"`)
+				}
+				if strings.HasSuffix(v, "Z") {
+					cur["recurrenceIdTimeZone"] = "Etc/UTC"
+				}
+			}
+		case "ORGANIZER":
+			if cur != nil {
+				cur["organizerCalendarAddress"] = strings.TrimSpace(value)
+			}
+		case "ATTENDEE":
+			if cur != nil {
+				ps, _ := cur["participants"].(map[string]any)
+				if ps == nil {
+					ps = map[string]any{}
+					cur["participants"] = ps
+				}
+				p := map[string]any{"@type": "Participant", "calendarAddress": strings.TrimSpace(value), "email": strings.TrimPrefix(strings.TrimSpace(value), "mailto:"),
+					"participationStatus": "needs-action", "roles": map[string]any{"attendee": true}}
+				for _, param := range strings.Split(params, ";") {
+					k, v, _ := strings.Cut(param, "=")
+					switch strings.ToUpper(k) {
+					case "PARTSTAT":
+						p["participationStatus"] = strings.ToLower(strings.TrimSpace(v))
+					case "CN":
+						p["name"] = strings.Trim(v, `"`)
+					}
+				}
+				ps["p"+strconv.Itoa(len(ps)+1)] = p
+			}
+		case "STATUS":
+			if cur != nil {
+				cur["status"] = strings.ToLower(strings.TrimSpace(value))
+			}
 		case "SUMMARY":
 			if cur != nil {
 				cur["title"] = strings.TrimSpace(value)
@@ -79,12 +122,20 @@ func fakeEventsOfICS(data string) (method string, events []map[string]any, ok bo
 
 // eventParse plays CalendarEvent/parse.
 func (f *fakeCore) eventParse(args map[string]any) map[string]any {
+	if f.DropAtParse {
+		f.Uploads = map[string]fakeUpload{}
+	}
 	parsed, notParsable, notFound := map[string]any{}, []string{}, []string{}
 	for _, id := range strs(args["blobIds"]) {
 		u, ok := f.Uploads[id]
 		if !ok {
-			notFound = append(notFound, id)
-			continue
+			// A part of a message of the account is a blob the parse reads too (zcs-ng-core: Mail.Blob gives an upload, or a message or a part).
+			data, held := f.Blobs[id]
+			if !held {
+				notFound = append(notFound, id)
+				continue
+			}
+			u.Data = data
 		}
 		method, events, ok := fakeEventsOfICS(u.Data)
 		if !ok || len(u.Data) > fakeMaxParseOctets || len(events) > fakeMaxParseEvents {

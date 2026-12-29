@@ -4,6 +4,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -324,6 +325,47 @@ func TestResendable(t *testing.T) {
 	} {
 		if got := resendable(c.f, c.known, c.e); got != c.want {
 			t.Errorf("%s : %v", name, got)
+		}
+	}
+}
+
+// resendCore is a source as the core is for sending again: the server says whether the account has it, and the source says whom it told.
+type resendCore struct {
+	*demo.Store
+	offered bool
+	told    int
+	calls   int
+}
+
+func (c *resendCore) ResendOffered(context.Context) bool { return c.offered }
+func (c *resendCore) ResendInvitationCounted(_ context.Context, _, _ string) (int, error) {
+	c.calls++
+	return c.told, nil
+}
+
+// The button is shown, and the request answered, by what the source says for the account, and both say the same; the answer says whom it told
+// and the button keeps itself from a second click and says that a series goes whole.
+func TestResendIsOfferedByTheAccountAndSaysWhomItTold(t *testing.T) {
+	htmx := map[string]string{"HX-Request": "true"}
+	for _, offered := range []bool{false, true} {
+		c := &resendCore{offered: offered, told: 2}
+		_, h, _ := tasksAtTime(t, func(d *demo.Store) mail.Store { c.Store = d; return c })
+		_, card := get(t, h, "/ng/agenda/e/ev1?a=10&o=20261109T080000Z", htmx)
+		res, _ := sendScript(t, h, "/ng/agenda/e/ev1/renvoyer?a=10&o=20261109T080000Z", "/ng/agenda", nil)
+		if offered {
+			if !strings.Contains(card, "/renvoyer") || !strings.Contains(card, "toute la série") || !strings.Contains(card, "hx-disabled-elt=\"this\" title=") {
+				t.Errorf("the account has it, the page does not offer it, or does not say that a series goes whole:\n%s", card)
+			}
+			var trigger map[string]string
+			_ = json.Unmarshal([]byte(res.Header.Get("HX-Trigger")), &trigger)
+			say := trigger["annoncer"]
+			if res.StatusCode != http.StatusNoContent || c.calls != 1 || !strings.Contains(say, "renvoyée à 2 participants") {
+				t.Errorf("sent again: %d %q, %d calls", res.StatusCode, say, c.calls)
+			}
+			continue
+		}
+		if strings.Contains(card, "/renvoyer") || res.StatusCode != http.StatusForbidden || c.calls != 0 {
+			t.Errorf("the account has not got it: card %v, request %d, %d calls", strings.Contains(card, "/renvoyer"), res.StatusCode, c.calls)
 		}
 	}
 }

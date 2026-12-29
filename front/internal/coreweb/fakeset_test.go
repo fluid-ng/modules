@@ -141,7 +141,7 @@ func (f *fakeCore) emailSet(args map[string]any) any {
 		switch {
 		case e == nil:
 			refused(notDestroyed, id, "notFound")
-		case !mayRemove(e):
+		case !mayRemove(e) || f.NoDestroy:
 			refused(notDestroyed, id, "forbidden")
 		default:
 			f.Emails = slices.DeleteFunc(f.Emails, func(x map[string]any) bool { return x["id"] == id })
@@ -343,6 +343,10 @@ func (f *fakeCore) mailboxSet(args map[string]any) any {
 		}
 		return false
 	}
+	roleTaken := func(r any) bool {
+		role, _ := r.(string)
+		return role != "" && slices.ContainsFunc(f.Mailboxes, func(b map[string]any) bool { return b["role"] == role })
+	}
 	validName := func(n string) bool { return n != "" && !strings.ContainsAny(n, "/\x00") && len(n) <= 255 }
 	for _, cid := range sortedKeys(mapOf(args["create"])) {
 		obj := mapOf(args["create"])[cid].(map[string]any)
@@ -355,9 +359,16 @@ func (f *fakeCore) mailboxSet(args map[string]any) any {
 			refused(notCreated, cid, "invalidProperties", "no such folder", "parentId")
 		case taken(name, parent, ""):
 			refused(notCreated, cid, "invalidProperties", "a folder of that name is there already", "name")
+		case roleTaken(obj["role"]):
+			refused(notCreated, cid, "invalidProperties", "a folder has that role already", "role")
 		default:
 			id := "u-new" + strconv.Itoa(len(f.Mailboxes))
-			b := box(id, name, nil, "", 100, 0, 0)
+			order := 10 // the core gives a new folder 10, above those of the system (1 to 7)
+			if n, ok := obj["sortOrder"].(float64); ok {
+				order = int(n)
+			}
+			role, _ := obj["role"].(string)
+			b := box(id, name, nil, role, order, 0, 0)
 			b["parentId"] = parent
 			f.Mailboxes = append(f.Mailboxes, b)
 			created[cid] = map[string]any{"id": id}

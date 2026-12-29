@@ -217,7 +217,7 @@ func TestLoginUnreachedServerIsNotHeldAgainstAnyone(t *testing.T) {
 	h := testServer(t, st, "").Handler()
 	csrf := map[string]string{cookieCSRF: tokenCSRFTest}
 	for range 3 * loginRules.Pair.Limit {
-		if res, _ := submit(t, h, http.MethodPost, "/ng/connexion", csrf, loginForm("x"), nil); res.StatusCode != http.StatusBadGateway {
+		if res, _ := submit(t, h, http.MethodPost, "/ng/connexion", csrf, loginForm("x"), nil); res.StatusCode != http.StatusServiceUnavailable {
 			t.Fatalf("%d", res.StatusCode)
 		}
 	}

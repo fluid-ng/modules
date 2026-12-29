@@ -372,14 +372,16 @@
   <h2>{{t "The agent's journal"}}</h2>
   {{with $v.EventsError}}<p class="vide">{{.Message}}</p>{{with .Detail}}<p class="aide">{{.}}</p>{{end}}{{else}}{{if $v.Events}}
   <table class="droits empile journal">
-    <thead><tr><th>{{t "Time"}}</th><th>{{t "Action"}}</th><th>{{t "Step"}}</th><th>{{t "Result"}}</th><th class="masquable">{{t "By"}}</th><th>{{t "Detail"}}</th></tr></thead>
-    <tbody>{{range $v.Events}}<tr>
-      <td>{{heure .T}}</td>
-      <td>{{motACME .Action}}{{with .Env}}<br><span class="sous">{{motACME .}}</span>{{end}}</td>
-      <td>{{motACME .Step}}</td>
-      <td>{{with .Result}}<span class="etiquette {{if eq . "ok"}}actif{{else if eq . "refuse"}}locked{{else}}closed{{end}}">{{motACME .}}</span>{{end}}{{with .Code}}<br><span class="sous code-mots">{{reasonWords .}}</span>{{end}}</td>
-      <td class="masquable sous">{{with .Admin}}{{.Name}}{{end}}</td>
-      <td>{{$words := failureWords .Code .Detail}}{{if $words}}{{t $words}}<details><summary>{{t "details"}}</summary>{{agentDetail .Detail}}</details>{{else}}{{agentDetail .Detail}}{{end}}{{with .Names}}<br><span class="sous">{{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</span>{{end}}{{with .Cert}}<br><code class="empreinte" title="{{.}}">{{empreinte .}}</code>{{end}}</td>
+    <thead><tr><th>{{t "Time"}}</th><th>{{t "Action"}}</th><th>{{t "Result"}}</th><th class="masquable">{{t "By"}}</th><th>{{t "Detail"}}</th></tr></thead>
+    <tbody>{{range $v.Journal}}<tr>
+      <td>{{heure .First.T}}</td>
+      <td>{{motACME .First.Action}}{{with .First.Env}}<br><span class="sous">{{motACME .}}</span>{{end}}</td>
+      <td>{{if .Running}}<span class="etiquette">{{t "under way"}}</span>{{else if .Cut}}<span class="etiquette">{{t "stopped, result unknown"}}</span>{{else}}{{with .Result}}<span class="etiquette {{if eq . "ok"}}actif{{else if eq . "refused"}}locked{{else}}closed{{end}}">{{motACME .}}</span>{{end}}{{end}}</td>
+      <td class="masquable sous">{{with .First.Admin}}{{.Name}}{{end}}</td>
+      <td>{{if .Placed}}<p>{{t .Placed}}</p>{{end}}{{if .Code}}{{$words := failureWords .Code .Detail}}<p>{{if $words}}{{t $words}}{{else}}{{reasonWords .Code}}{{end}}</p>{{end}}{{if .Retry}}<form method="post" action="{{p "/certificats/"}}{{seg $v.Server}}/letsencrypt/recharger" hx-disabled-elt="find button"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit">{{t "Reload the proxy and the MTA"}}</button></form>{{end}}
+        <details{{if .Running}} open{{end}}><summary>{{tf "Steps: %d" (len .Steps)}}</summary>{{if .Partial}}<p class="sous">{{t "The beginning of this operation is not shown."}}</p>{{end}}<ol class="lignes">{{range .Steps}}
+          <li><span class="sous">{{heure .T}}</span> {{motACME .Step}}{{with .Result}} : {{motACME .}}{{end}}{{if and .Code (ne .Step "end")}}{{$words := failureWords .Code .Detail}}<br>{{if $words}}{{t $words}}{{else}}{{reasonWords .Code}}{{end}}{{end}}{{with .Detail}}<details><summary>{{t "details"}}</summary><p>{{agentDetail .}}</p></details>{{end}}</li>{{end}}
+        </ol>{{with .Names}}<p class="sous">{{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}{{with .Cert}}<p><code class="empreinte" title="{{.}}">{{empreinte .}}</code></p>{{end}}</details></td>
     </tr>{{end}}</tbody>
   </table>
   {{else}}<p class="vide">{{t "The agent's journal is empty."}}</p>{{end}}

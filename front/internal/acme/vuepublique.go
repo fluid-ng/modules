@@ -125,23 +125,36 @@ func (it *Iterative) LookupNetIP(ctx context.Context, network, host string) ([]n
 	w := &walk{pending: map[string]bool{}}
 	var out []netip.Addr
 	for i, qt := range types {
-		addrs, err := it.resolve(ctx, host, qt, w)
+		found, err := it.resolve(ctx, host, qt, w)
 		if err != nil && (i == 0 || !errors.Is(err, errAbsent)) {
 			return nil, lookupErr(host, err)
 		}
-		out = append(out, addrs...)
+		out = append(out, addrsOf(found)...)
 	}
 	return out, nil
 }
 
+// Records returns the records of one type of name in the public view, after its CNAMEs, as
+// DNS.Records does.
+func (it *Iterative) Records(ctx context.Context, name string, qt dnsmessage.Type) ([]dnsmessage.ResourceBody, error) {
+	if name = dnsName(name); name == "" {
+		return nil, errors.New("empty name")
+	}
+	found, err := it.resolve(ctx, name, qt, &walk{pending: map[string]bool{}})
+	if err != nil {
+		return nil, lookupErr(name, err)
+	}
+	return found, nil
+}
+
 // resolve follows name through its aliases. An alias that leaves the zone that gave it is resolved
 // afresh, from the closest zone known. Its error is errAbsent when name itself does not exist; an
-// alias towards a name that does not exist is no address.
-func (it *Iterative) resolve(ctx context.Context, name string, qt dnsmessage.Type, w *walk) ([]netip.Addr, error) {
+// alias towards a name that does not exist is no record.
+func (it *Iterative) resolve(ctx context.Context, name string, qt dnsmessage.Type, w *walk) ([]dnsmessage.ResourceBody, error) {
 	seen := map[string]bool{name: true}
 	aliases := 0
 	for {
-		addrs, end, n, err := it.chase(ctx, name, qt, w, seen)
+		found, end, n, err := it.chase(ctx, name, qt, w, seen)
 		aliases += n
 		switch {
 		case errors.Is(err, errAbsent) && aliases > 0:
@@ -151,8 +164,8 @@ func (it *Iterative) resolve(ctx context.Context, name string, qt dnsmessage.Typ
 		case aliases > maxCNAME:
 			return nil, errCNAME
 		}
-		if len(addrs) > 0 || end == name {
-			return addrs, nil
+		if len(found) > 0 || end == name {
+			return found, nil
 		}
 		name = end
 	}
@@ -161,7 +174,7 @@ func (it *Iterative) resolve(ctx context.Context, name string, qt dnsmessage.Typ
 // chase walks down the delegations to the zone of name and returns its answer, as follow does. Its
 // error is errAbsent when the zone says the end of the chain does not exist, with the aliases that
 // led there counted.
-func (it *Iterative) chase(ctx context.Context, name string, qt dnsmessage.Type, w *walk, seen map[string]bool) ([]netip.Addr, string, int, error) {
+func (it *Iterative) chase(ctx context.Context, name string, qt dnsmessage.Type, w *walk, seen map[string]bool) ([]dnsmessage.ResourceBody, string, int, error) {
 	z := it.closest(name)
 	for {
 		r, err := it.askZone(ctx, z, name, qt, w)
@@ -265,7 +278,7 @@ func (it *Iterative) serverAddrs(ctx context.Context, ns string, w *walk) ([]net
 	var out []netip.Addr
 	var last error
 	for _, qt := range []dnsmessage.Type{dnsmessage.TypeA, dnsmessage.TypeAAAA} {
-		addrs, err := it.resolve(ctx, ns, qt, w)
+		found, err := it.resolve(ctx, ns, qt, w)
 		if errors.Is(err, errBudget) || ctx.Err() != nil {
 			return nil, err
 		}
@@ -275,7 +288,7 @@ func (it *Iterative) serverAddrs(ctx context.Context, ns string, w *walk) ([]net
 		if errors.Is(err, errAbsent) {
 			break
 		}
-		out = append(out, addrs...)
+		out = append(out, addrsOf(found)...)
 	}
 	if len(out) == 0 {
 		return nil, last

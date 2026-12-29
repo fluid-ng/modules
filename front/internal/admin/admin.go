@@ -48,9 +48,10 @@ func (a Attrs) Clone() Attrs {
 
 // Domain is a Zimbra domain.
 type Domain struct {
-	ID    string
-	Name  string
-	Attrs Attrs
+	ID     string
+	Name   string
+	Attrs  Attrs
+	Denied []string // the attributes the server did not show
 }
 
 // Account is a Zimbra account.

@@ -227,6 +227,7 @@ func (a *Agent) launch(w http.ResponseWriter, p *put, detail string) {
 	}
 	a.orders.Add(1)
 	handed = true
+	accepted := a.lastOperation() // before the order runs on: the answer says it as it was accepted
 	go func() {
 		defer a.orders.Done()
 		defer a.act.Unlock()
@@ -235,7 +236,7 @@ func (a *Agent) launch(w http.ResponseWriter, p *put, detail string) {
 		done.Names, done.Cert, done.Detail = p.names, p.cert, p.detail
 		a.finish(done, p.start, ie)
 	}()
-	writeJSON(w, http.StatusAccepted, a.lastOperation())
+	writeJSON(w, http.StatusAccepted, accepted)
 }
 
 // putSteps are the steps of p. Each waits for the line of the one before.

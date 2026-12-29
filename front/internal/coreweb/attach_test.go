@@ -61,7 +61,7 @@ func TestAnUploadTheCoreRefusesIsSaidInWords(t *testing.T) {
 		want   error
 	}{
 		{"over the size", http.StatusRequestEntityTooLarge, "urn:ietf:params:jmap:error:limit", mail.ErrTooLarge},
-		{"over what waits for a message", http.StatusRequestEntityTooLarge, "https://eyona.com/ns/jmap/errors/overQuota", errUploadFull},
+		{"over what an account keeps waiting, alone", http.StatusRequestEntityTooLarge, "https://eyona.com/ns/jmap/errors/overQuota", mail.ErrTooLarge},
 		{"unavailable", http.StatusServiceUnavailable, "about:blank", errUploadBusy},
 		{"too many at once", http.StatusTooManyRequests, "urn:ietf:params:jmap:error:limit", errUploadBusy},
 	} {
@@ -331,5 +331,21 @@ func TestTheBoundOfFilesIsCountedBeforeAnyRead(t *testing.T) {
 	}
 	if f.Called["Email/get"] != gets {
 		t.Error("messages were read before the bound was counted")
+	}
+}
+
+// A file the core dropped between the upload and the reading (it drops the oldest unused ones when a new one does not fit) is said to
+// be gone, never read as an empty file or taken for an answer the core got wrong: the person is told to send it again.
+func TestAFileTheCoreDroppedBeforeItIsReadIsSaidToBeGone(t *testing.T) {
+	s, f, ctx := withICal(t)
+	f.DropAtParse = true
+	ics := "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20270101T100000Z\r\nSUMMARY:x\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	if _, err := s.ImportCalendar(ctx, mail.PrimaryCalendar, []byte(ics)); !errors.Is(err, errImportGone) {
+		t.Errorf("a calendar file: %v", err)
+	}
+	s, f, ctx = withVCard(t)
+	f.DropAtParse = true
+	if _, err := s.ImportVCards(ctx, mail.AddressBookContacts, vcfs(0, 3)); !errors.Is(err, errImportGone) {
+		t.Errorf("a vCard file: %v", err)
 	}
 }

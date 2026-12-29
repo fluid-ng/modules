@@ -34,6 +34,7 @@ import (
 	"github.com/fluid-ng/modules/front/internal/cli"
 	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/journald"
+	"github.com/fluid-ng/modules/front/internal/maildns"
 	"github.com/fluid-ng/modules/front/internal/sdsocket"
 )
 
@@ -282,6 +283,7 @@ func build(base context.Context, o options, journal *acme.Journal, log *slog.Log
 		Challenges: challenges,
 		Gestures:   &acme.Gestures{},
 		Names:      views.Rule,
+		Mail:       func() *maildns.Checker { return views.Mail(o.server) },
 		Ports:      &acme.Prober{ServerName: o.server},
 		Base:       base,
 		Stop:       stop,

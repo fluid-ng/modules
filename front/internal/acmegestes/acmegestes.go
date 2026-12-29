@@ -33,7 +33,8 @@ import (
 type Set string
 
 const (
-	// SetGestures: the key, the deployment, the self-signed certificate, the domains, the state.
+	// SetGestures: the key, the deployment, the self-signed certificate, the domains, the state, and the
+	// DKIM key of a domain.
 	// None relaunches a daemon.
 	SetGestures Set = "actions"
 	// SetRelance: the reload and the restart, the only gestures that relaunch daemons of Zimbra.
@@ -48,6 +49,7 @@ const (
 	GestureState   = "state"
 	GestureSelf    = "self-signed"
 	GestureDomains = "domains"
+	GestureDKIM    = "dkim"
 	GestureReload  = "reload"
 	GestureRestart = "restart"
 )
@@ -61,6 +63,7 @@ var bounds = map[Set]map[string]time.Duration{
 		GestureState:   10 * time.Second,
 		GestureSelf:    300 * time.Second,
 		GestureDomains: 30 * time.Second,
+		GestureDKIM:    60 * time.Second,
 	},
 	SetRelance: {
 		GestureReload:  60 * time.Second,
@@ -108,6 +111,8 @@ type Request struct {
 	Chain       string `json:"chain,omitempty" former:"chaine"`
 	// Fingerprint names a previous set (revert).
 	Fingerprint string `json:"fingerprint,omitempty" former:"empreinte"`
+	// Domain: the domain whose DKIM key is made (dkim).
+	Domain string `json:"domain,omitempty"`
 }
 
 // relanceRequest is the whole of what the relance reads: the gesture's name, and nothing else.
@@ -139,6 +144,8 @@ type Response struct {
 	// Domains: the domains of Zimbra, and Skipped the lines of zmprov that are not one (domains).
 	Domains []string `json:"domains,omitempty" former:"domaines"`
 	Skipped int      `json:"skipped,omitempty" former:"ecartees"`
+	// DKIM: the public side of a domain's key (dkim).
+	DKIM *DKIM `json:"dkim,omitempty"`
 }
 
 // What a failed deployment goes back to.
@@ -179,6 +186,8 @@ type Gestures struct {
 	// Server is the directory of Zimbra's self-signed certificate; "" is
 	// /opt/zimbra/ssl/zimbra/server.
 	Server string
+	// Tmp is Zimbra's temporary directory, which the gesture dkim sweeps; "" is /opt/zimbra/data/tmp.
+	Tmp string
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 	// ProcSelf is this process in /proc and Cgroup the root of the cgroup v2 hierarchy; "" are
@@ -308,6 +317,8 @@ func (g *Gestures) perform(ctx context.Context, set map[string]time.Duration, re
 		return g.selfSign(ctx, req, now)
 	case GestureDomains:
 		return g.domains(ctx)
+	case GestureDKIM:
+		return g.dkim(ctx, req)
 	}
 	return failure(fmt.Errorf("Unknown gesture: %.40q.", req.Gesture))
 }

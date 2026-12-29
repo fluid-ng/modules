@@ -18,7 +18,7 @@ var limits = map[Set]struct{ runtimeMax, timeoutStop time.Duration }{
 
 // Wait gives the set that serves a gesture, and how long the agent waits for its answer: the
 // bound of the gesture, then its going back (deployer, revenir, auto-signe: RollbackBound) or the
-// reading of the daemons' state (redemarrer: StateBound), then Margin. It is always under the
+// reading of the daemons' state (redemarrer: StateBound) or of the directory (dkim), then Margin. It is always under the
 // RuntimeMaxSec of the unit: systemd never stops a gesture the agent still waits for.
 func Wait(gesture string) (Set, time.Duration, bool) {
 	for set, gestures := range bounds {
@@ -31,6 +31,8 @@ func Wait(gesture string) (Set, time.Duration, bool) {
 			b += RollbackBound
 		case GestureRestart:
 			b += StateBound
+		case GestureDKIM:
+			b += 2 * DKIMReadBound
 		}
 		return set, b + Margin, true
 	}

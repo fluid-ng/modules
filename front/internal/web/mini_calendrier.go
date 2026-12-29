@@ -45,8 +45,10 @@ func (s *Server) miniCalendar(w http.ResponseWriter, r *http.Request) {
 		month = t
 	}
 	link := func(m time.Time) string { return s.prefix + "/mini?mois=" + m.Format("2006-01") }
-	v := MiniView{Title: titleMonth(lang(r), month), Before: link(month.AddDate(0, -1, 0)), After: link(month.AddDate(0, 1, 0)), WeekNumbers: prefs.WeekNumbers,
-		Task: s.prefix + "/taches/l/" + url.PathEscape(mail.TaskList) + "/nouvelle"}
+	v := MiniView{Title: titleMonth(lang(r), month), Before: link(month.AddDate(0, -1, 0)), After: link(month.AddDate(0, 1, 0)), WeekNumbers: prefs.WeekNumbers}
+	if s.offers(mail.UnofferedTasks) {
+		v.Task = s.prefix + "/taches/l/" + url.PathEscape(mail.TaskList) + "/nouvelle"
+	}
 	for _, wd := range prefs.WeekDays() {
 		v.Heads = append(v.Heads, dayInitial(lang(r), wd))
 	}

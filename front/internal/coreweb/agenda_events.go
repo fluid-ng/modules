@@ -31,20 +31,21 @@ var occurrenceKey = regexp.MustCompile(`^\d{8}T\d{6}$`)
 
 // coreEvent is a CalendarEvent of the core, as far as the front reads it.
 type coreEvent struct {
-	ID              string  `json:"id"`
-	BaseEventID     *string `json:"baseEventId"`
-	RecurrenceID    *string `json:"recurrenceId"`
-	UID             string  `json:"uid"`
-	Title           string  `json:"title"`
-	Description     string  `json:"description"`
-	DescriptionType string  `json:"descriptionContentType"`
-	ShowWithoutTime bool    `json:"showWithoutTime"`
-	Start           string  `json:"start"`
-	TimeZone        *string `json:"timeZone"`
-	Duration        string  `json:"duration"`
-	UTCStart        string  `json:"utcStart"`
-	UTCEnd          string  `json:"utcEnd"`
-	Locations       map[string]struct {
+	ID               string  `json:"id"`
+	BaseEventID      *string `json:"baseEventId"`
+	RecurrenceID     *string `json:"recurrenceId"`
+	RecurrenceIDZone *string `json:"recurrenceIdTimeZone"`
+	UID              string  `json:"uid"`
+	Title            string  `json:"title"`
+	Description      string  `json:"description"`
+	DescriptionType  string  `json:"descriptionContentType"`
+	ShowWithoutTime  bool    `json:"showWithoutTime"`
+	Start            string  `json:"start"`
+	TimeZone         *string `json:"timeZone"`
+	Duration         string  `json:"duration"`
+	UTCStart         string  `json:"utcStart"`
+	UTCEnd           string  `json:"utcEnd"`
+	Locations        map[string]struct {
 		Name string `json:"name"`
 	} `json:"locations"`
 	MainLocationID *string                    `json:"mainLocationId"`
@@ -57,7 +58,10 @@ type coreEvent struct {
 	Rule           *coreRule                  `json:"recurrenceRule"`
 	CalendarIDs    map[string]bool            `json:"calendarIds"`
 	IsOrigin       bool                       `json:"isOrigin"`
-	Keywords       map[string]bool            `json:"keywords"` // the user's own (-36 5.4); nil when the event has none (absent or null)
+	Keywords       map[string]bool            `json:"keywords"`            // the user's own (-36 5.4); nil when the event has none (absent or null)
+	Method         string                     `json:"method"`              // CalendarEvent/parse: the METHOD of the file the event is of, in lower case
+	Sequence       int                        `json:"sequence"`            // the SEQUENCE: only asked of the event a file names (invitation.go)
+	Overrides      map[string]any             `json:"recurrenceOverrides"` // the dates of a series that were changed, by their local date (asked of a renewed invitation only)
 	acct           string                     // the account that holds it
 }
 
@@ -71,6 +75,7 @@ type coreParticipant struct {
 	Role            string `json:"role"`
 	IsOwner         bool   `json:"isOwner"`
 	Status          string `json:"participationStatus"`
+	ScheduleAgent   string `json:"scheduleAgent"`
 }
 
 // isMine says whether the participant is one of the account's: by its calendar address, as the core knows it (an event's participant is the one
@@ -384,7 +389,7 @@ func (e coreEvent) frontEvent(z *time.Location, own bool, calendar string, self 
 	}
 	ev.Location = e.location()
 	switch {
-	case e.FreeBusyStatus == "free":
+	case e.Status == "cancelled" || e.FreeBusyStatus == "free": // a cancelled meeting takes no time
 		ev.Availability = "F"
 	case e.Status == "tentative":
 		ev.Availability = "T"
@@ -614,6 +619,13 @@ func (s *Store) Event(ctx context.Context, id, occurrence string) (*mail.Event, 
 	ev, ok := main.frontEvent(z, own, calendar, self)
 	if !ok {
 		return nil, mail.ErrNotFound
+	}
+	// The state of the series is read with the date, in the same call: a date cancelled by the organizer leaves the series standing (the core records an
+	// exception of status cancelled), and removing the series from a date that is cancelled alone would remove all of it.
+	if base != nil {
+		ev.SeriesCancelled = base.Status == "cancelled"
+	} else {
+		ev.SeriesCancelled = ev.Cancelled
 	}
 	ev.Tags = s.eventTags(ctx, main.Keywords)
 	if f := byID[calendar]; f.RGB() != "" {

@@ -111,7 +111,7 @@ type session struct {
 	token string
 	who   Identity
 	// factor says whether this sign-in went through a second factor: the code was asked, or the factor was set up. Where it
-	// did not, the core lets the password alone prove the administrator again, and the proof page does not ask a code.
+	// did not, the core lets the password alone prove the administrator again, and the proof page asks for no code.
 	factor bool
 	flash  string
 
@@ -471,47 +471,6 @@ func (s *Server) expired(w http.ResponseWriter, r *http.Request, se *session) {
 	}
 	s.setCookie(w, r, "", -1)
 	http.Redirect(w, r, s.prefix+"/connexion", http.StatusSeeOther)
-}
-
-// view is what a template reads.
-type view struct {
-	L        *i18n.Lang
-	Prefix   string
-	CSRF     string
-	Title    string
-	Section  string
-	Who      Identity
-	Delegate bool // the caller administers some domains and not the server: the menu is shorter
-	Factor   bool // the session's sign-in went through a second factor: a proof again asks its code too
-	Flash    string
-	Error    string
-	Refresh  int // seconds after which the page reads itself again, 0: it does not
-	Data     any
-}
-
-func (s *Server) render(w http.ResponseWriter, r *http.Request, se *session, status int, name string, p view) {
-	l := lang(r)
-	p.L, p.Prefix = l, s.prefix
-	p.Delegate = isDelegate(r)
-	p.Title = l.T(p.Title)
-	if p.Error != "" {
-		p.Error = l.T(p.Error)
-	}
-	if se != nil {
-		s.mu.Lock()
-		p.CSRF, p.Who, p.Factor = se.csrf, se.who, se.factor
-		p.Flash, se.flash = se.flash, ""
-		s.mu.Unlock()
-		// A message that starts with "!" is a problem, already in the language of the page.
-		if strings.HasPrefix(p.Flash, "!") {
-			p.Error, p.Flash = p.Flash[1:], ""
-		}
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if err := s.tpl.For(l).ExecuteTemplate(w, name, p); err != nil {
-		s.log.Error("template", "name", name, "err", err)
-	}
 }
 
 // sentence is what the administrator reads of a refusal or a failure: the sentence of the code, the rule of a weak

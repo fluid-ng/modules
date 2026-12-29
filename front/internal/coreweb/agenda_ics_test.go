@@ -95,7 +95,7 @@ func TestExportOfAnEmptyCalendar(t *testing.T) {
 func TestCalendarExportRefusals(t *testing.T) {
 	s, f, ctx := withICal(t)
 	f.ExportFull = true
-	if _, err := s.ExportCalendar(ctx, mail.PrimaryCalendar); !errors.Is(err, errUploadFull) {
+	if _, err := s.ExportCalendar(ctx, mail.PrimaryCalendar); !errors.Is(err, errExportTooBig) {
 		t.Errorf("uploads over their quota: %v", err)
 	}
 	f.ExportFull, f.ExportTooLarge = false, true

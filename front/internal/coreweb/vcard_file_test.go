@@ -87,7 +87,7 @@ func TestExportRefusals(t *testing.T) {
 		}
 	}
 	f.ExportFull = true
-	if _, err := s.ExportAddressBook(ctx, mail.AddressBookContacts); !errors.Is(err, errUploadFull) {
+	if _, err := s.ExportAddressBook(ctx, mail.AddressBookContacts); !errors.Is(err, errExportTooBig) {
 		t.Errorf("over quota: %v", err)
 	}
 	f.ExportFull, f.VCard = false, false

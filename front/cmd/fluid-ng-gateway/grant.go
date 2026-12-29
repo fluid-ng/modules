@@ -332,8 +332,17 @@ func (c *config) mailClient(wrap func(http.RoundTripper) http.RoundTripper) (*zi
 	return zimbra.NewClientVia(c.SOAP, rt, func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }), nil
 }
 
-// tlsTo trusts Zimbra's authority when the configuration names one, and gives the name on its
-// certificate toward a loopback address.
+// systemRoots is the pool tlsTo adds ca_file to; a variable so a test can give its own.
+var systemRoots = func() *x509.CertPool {
+	if pool, err := x509.SystemCertPool(); err == nil && pool != nil {
+		return pool
+	}
+	return x509.NewCertPool()
+}
+
+// tlsTo trusts the system's authorities and, when the configuration names one, Zimbra's with them: the
+// certificate may pass from the one Zimbra signed to a public one while the service runs. It gives the
+// name the certificate must carry toward a loopback address.
 func (c *config) tlsTo(base string) (*tls.Config, error) {
 	u, err := url.Parse(base)
 	if err != nil {
@@ -345,7 +354,7 @@ func (c *config) tlsTo(base string) (*tls.Config, error) {
 		if err != nil {
 			return nil, i18n.Errorf("configuration: ca_file: %w", err)
 		}
-		pool := x509.NewCertPool()
+		pool := systemRoots()
 		if !pool.AppendCertsFromPEM(pem) {
 			return nil, i18n.Errorf("configuration: ca_file: no certificate in %s", c.CAFile)
 		}

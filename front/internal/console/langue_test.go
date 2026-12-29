@@ -18,7 +18,7 @@ import (
 
 func TestLanguageOf(t *testing.T) {
 	noOtherwise(t)
-	for header, want := range map[string]string{"": "en", "fr": "fr", "fr-CH, fr;q=0.9": "fr", "de, en;q=0.5": "en", "xx": "en"} {
+	for header, want := range map[string]string{"": "en", "fr": "fr", "fr-CH, fr;q=0.9": "fr", "ja, en;q=0.5": "en", "xx": "en"} {
 		if got := languageOf("", header).Code(); got != want {
 			t.Errorf("%q : %s, attendu %s", header, got, want)
 		}

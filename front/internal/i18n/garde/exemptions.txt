@@ -585,7 +585,6 @@ internal/console/templates/lots.html	"erreur"	word compared in the template (a m
 internal/console/templates/serveurs.html	"Let's Encrypt"	name of a product, the same in every language	2026-12-12
 internal/console/templates/serveurs.html	"zmcertmgr viewdeployedcrt imapd"	command line of the server, shown as it is	2026-12-12
 internal/console/templates/administrateurs.html	"On each domain checked, it receives the role of administrator of that domain: the one that exists, if it does no more, or else a role created, admin-domaine@domain, with the rights of the “Domain admin” template:"	the sentence names the role admin-domaine@domain that the console creates, as the server keeps it: shown, and kept as the code writes it	2026-12-12
-internal/console/templates/administrateurs.html	"actif"	name of a CSS class, never shown	2026-12-12
 internal/console/templates/administrateurs.html	"nouveau"	word compared in the template (a state, a list, a form): an identifier, never shown	2026-12-12
 internal/console/templates/administrateurs.html	"nouveau"	word compared in the template (a state, a list, a form): an identifier, never shown	2026-12-12
 internal/console/templates/droits.html	"autre"	word compared in the template (a state, a list, a form): an identifier, never shown	2026-12-12
@@ -1181,6 +1180,7 @@ internal/web/palette.go	"mails-fiche"	identifier of the palette: a mode, an acti
 internal/web/palette.go	"recherche"	identifier of the palette: a mode, an action, a route or a search operator compared or sent to the server, never shown	2026-12-11
 internal/web/adresses.go	"à:"	search operator of the server, written in French as Classic does: sent to the search, never shown	2026-12-11
 internal/web/palette.go	"étiquette:"	search operator of the server, written in French as Classic does: sent to the search, never shown	2026-12-11
+internal/web/palette.go	"est:suivi "	search operator of the server, written in French as Classic does: sent to the search, never shown	2026-12-23
 internal/web/redaction.go	"dossiers"	identifier of the page: a route, a form value, a state or an action code compared in the code, never shown	2026-12-11
 internal/web/redaction.go	"heure"	identifier of the page: a route, a form value, a state or an action code compared in the code, never shown	2026-12-11
 internal/web/server.go	"apres-action"	identifier of the page: a route, a form value, a state or an action code compared in the code, never shown	2026-12-11
@@ -1567,7 +1567,7 @@ internal/web/static/visionneuse.js	"secondaire vis-coupe"	CSS class names of the
 internal/web/reglages.go	"langue"	identifier of the settings forms: a form value, a section, a redirect code or a state compared with the page; never shown	2026-12-12
 internal/web/reglages.go	"langue"	identifier of the settings forms: a form value, a section, a redirect code or a state compared with the page; never shown	2026-12-12
 internal/web/reglages.go	"langue"	identifier of the settings forms: a form value, a section, a redirect code or a state compared with the page; never shown	2026-12-12
-internal/web/langue.go	"Français"	name of a language in itself: a name is never translated, the reader finds their own	2026-12-12
+internal/i18n/i18n.go	"Français"	name of a language in itself: a name is never translated, the reader finds their own	2026-12-12
 internal/admin/demo/demo.go	"Blanc"	first or last name of a person of the demo directory, not a text	2026-12-12
 internal/admin/demo/demo.go	"Petit"	first or last name of a person of the demo directory, not a text	2026-12-12
 internal/admin/demo/demo.go	"Rose"	first or last name of a person of the demo directory, not a text	2026-12-12
@@ -1609,16 +1609,7 @@ cmd/fluid-ng-gateway/modulecmd.go	"modules available: %q: !, +, - or none"	Engli
 internal/gateway/gocore/contacts.go	"%w: Principal/query: unreadable answer"	English text: Principal/query is the name of a JMAP method, the catalogue translates Principal as a French word	2026-12-16
 internal/gateway/modules/state.go	"%s: %q is none of !, + and -"	English text: !, + and - are the marks of a module's availability, operands of a command, not French typography	2026-12-16
 internal/gateway/modules/statewrite.go	"%w: %q is none of !, + and -"	English text: !, + and - are the marks of a module's availability, operands of a command, not French typography	2026-12-16
-internal/console2/accueil.go	"accueil"	name of a template and of a section of the console, an identifier never shown	2026-12-16
-internal/console2/connexion.go	"connexion"	name of a template, of a URL path and of a form of the sign-in, an identifier never shown	2026-12-16
 internal/console2/templates/console2.html	"accueil"	name of a section of the console, an identifier never shown	2026-12-16
-internal/console2/accueil.go	"accueil"	name of a template and of a section of the console, an identifier never shown	2026-12-16
-internal/console2/connexion.go	"connexion"	name of a template, of a URL path and of a form of the sign-in, an identifier never shown	2026-12-16
-internal/console2/ecrans.go	"compte"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/ecrans.go	"domaine"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/ecrans.go	"domaine"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/ecrans.go	"domaine-nouveau"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/ecrans.go	"domaine-nouveau"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/console2/ecrans.go	"domaines"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/console2/ecrans.go	"domaines"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/console2/ecrans.go	"domaines"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
@@ -1629,22 +1620,14 @@ internal/console2/ecrans.go	"domaines"	name of a template, of a section or of a 
 internal/console2/ecrans.go	"domaines"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/console2/ecrans.go	"domaines"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/console2/ecrans.go	"domaines"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/ecrans.go	"domaines"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/ecrans.go	"erreur"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/ecrans.go	"erreur"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/ecrans.go	"recherche"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/console2/ecrans.go	"recherche"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/console2/ecrans.go	"recherche"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/console2/templates/console2.html	"domaines"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/console2/templates/console2.html	"recherche"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/console2/listes.go	"domaines"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/listes.go	"liste"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/listes.go	"liste-supprimer"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
-internal/console2/listes.go	"listes"	name of a template, of a section or of a URL path of the console, an identifier never shown	2026-12-16
 internal/convert/presentation.go	"convert: presentation xml %q has over %d elements"	a log line of the converter, written in English	2026-12-16
 internal/console2/accueil.go	"accueil"	name of a template and of a section of the console, an identifier never shown	2026-12-17
 internal/console2/accueil.go	"accueil"	name of a template and of a section of the console, an identifier never shown	2026-12-17
-internal/console2/role.go	"erreur"	name of the error page template, an identifier never shown	2026-12-17
 internal/console2/delegues.go	"compte"	name of a field of a form, an identifier never shown	2026-12-17
 internal/console2/templates/console2.html	"Restoring, the backup of the database, the keys of the server and of the backup, the first access of the store, and the endpoint, the bucket and the prefix of an access stay with the operator: see the README of the server, « La sauvegarde des messages » (the restoring) and « La sauvegarde de la base »."	names of two sections of the README, which is in French: quoted as it names them	2026-12-17
 internal/console2/templates/console2.html	"The endpoint, the bucket, the prefix and the first access of the store stay with the operator: see the README of the server, « Les commandes de la console »."	names of two sections of the README, which is in French: quoted as it names them	2026-12-17
@@ -1674,3 +1657,22 @@ internal/acmewords/acmewords.go	"limite"	a word of before the vocabulary went En
 internal/acmewords/acmewords.go	"noms"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
 internal/acmewords/acmewords.go	"noms"	a word of before the vocabulary went English: the former words are read from a peer or a journal that was not rewritten (French on purpose)	2026-12-22
 internal/dialect/dialect.go	"dialect: Unmarshal wants a pointer"	English message of the dialect package that the guard takes for French	2026-12-22
+internal/console2/pages.go	"accueil"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/console2/pages.go	"compte"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/console2/pages.go	"connexion"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/console2/pages.go	"domaine-nouveau"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/console2/pages.go	"domaine"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/console2/pages.go	"domaines"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/console2/pages.go	"erreur"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/console2/pages.go	"liste-supprimer"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/console2/pages.go	"liste"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/console2/pages.go	"listes"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/console2/pages.go	"recherche"	name of a template of the console, an identifier never shown (the handles of pages.go)	2026-12-23
+internal/web/agenda.go	" ev-annule"	CSS class name of the page, an identifier: never shown	2026-12-24
+internal/console/mailcheck.go	"domaines"	name of a console page template, of a section or of a block of the page, an identifier never shown	2026-12-26
+internal/console/mailcheck.go	"domaines"	name of a console page template, of a section or of a block of the page, an identifier never shown	2026-12-26
+internal/console/mailcheck.go	"domaines"	name of a console page template, of a section or of a block of the page, an identifier never shown	2026-12-26
+internal/console/mailcheck.go	"domaines"	name of a console page template, of a section or of a block of the page, an identifier never shown	2026-12-26
+internal/console/mailcheck.go	"domaines"	name of a console page template, of a section or of a block of the page, an identifier never shown	2026-12-26
+internal/console/mailcheck.go	"domaines"	name of a console page template, of a section or of a block of the page, an identifier never shown	2026-12-26
+internal/console/mailcheck.go	"erreur"	name of a console page template, of a section or of a block of the page, an identifier never shown	2026-12-26

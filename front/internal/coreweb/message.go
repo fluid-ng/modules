@@ -103,6 +103,7 @@ func sentBy(m *folderMap, e coreMessage) bool {
 func (s *Store) messageOf(ctx context.Context, m *folderMap, e coreMessage) mail.Message {
 	out := s.summaryOf(m, e)
 	out.Charge = true
+	out.Importance = mail.ImportanceOfFields(e.header("X-Priority"), e.header("Importance")) // a list reads the two header fields of each row apart (importance.go); here the message is read whole
 	out.To, out.Cc = namesOf(e.To), namesOf(e.Cc)
 	out.ListTo, out.ListCc, out.ListBcc = addressesOf(e.To), addressesOf(e.Cc), addressesOf(e.Bcc)
 	// The receipt of a message of a shared mailbox is not offered: it would mark the owner's message, and the core's MDN/send is the
@@ -118,25 +119,7 @@ func (s *Store) messageOf(ctx context.Context, m *folderMap, e coreMessage) mail
 	}
 	out.ListID = listIDOf(e.header("List-Id"))
 	l := i18n.From(ctx)
-	var html []string
-	for _, p := range e.HTMLBody {
-		if !isText(p.Type, "html") {
-			continue
-		}
-		v, ok := e.BodyValues[p.PartID]
-		if !ok {
-			out.HTMLUnread = true
-			continue
-		}
-		html = append(html, v.Value)
-		out.HTMLCut = out.HTMLCut || v.IsTruncated
-	}
-	// The HTML is the text of bodyValues, which the core decoded with the charset of the part: HTMLParts stays empty. It
-	// names the parts the page would read again as they were sent, by AttachmentBlob, in the bytes and with no charset:
-	// the page would show « Ã© » for an « é » of a part in UTF-8 that its first kibibyte does not show.
-	if len(html) > 0 {
-		out.HTML = strings.Join(html, "\n<hr>\n")
-	}
+	html := fillHTML(&out, e)
 	// What the body calls by cid is shown in it; any other file is an attachment.
 	called := mail.CalledCIDs(out.HTML)
 	for _, p := range e.Parts {
@@ -155,17 +138,46 @@ func (s *Store) messageOf(ctx context.Context, m *folderMap, e coreMessage) mail
 		out.Attachments = append(out.Attachments, a)
 	}
 	if len(html) == 0 {
-		var text []string
-		for _, p := range e.TextBody {
-			if v, ok := e.BodyValues[p.PartID]; ok && isText(p.Type, "plain") {
-				text = append(text, v.Value)
-			}
-		}
-		body := strings.Join(text, "\n\n")
-		out.Paragraphs, out.Quoted = mail.Split(body)
-		out.Blocks = mail.TextBlocks(body)
+		fillText(&out, e)
 	}
+	s.fillInvitation(ctx, &out, e)
 	return out
+}
+
+// fillHTML puts the HTML body of an Email in out: the text of bodyValues, which the core decoded with the charset of the part
+// (HTMLParts stays empty: it names the parts the page would read again as they were sent, by AttachmentBlob, in the bytes and with no
+// charset: the page would show « Ã© » for an « é » of a part in UTF-8 that its first kibibyte does not show). It gives the parts it took.
+func fillHTML(out *mail.Message, e coreMessage) []string {
+	var html []string
+	for _, p := range e.HTMLBody {
+		if !isText(p.Type, "html") {
+			continue
+		}
+		v, ok := e.BodyValues[p.PartID]
+		if !ok {
+			out.HTMLUnread = true
+			continue
+		}
+		html = append(html, v.Value)
+		out.HTMLCut = out.HTMLCut || v.IsTruncated
+	}
+	if len(html) > 0 {
+		out.HTML = strings.Join(html, "\n<hr>\n")
+	}
+	return html
+}
+
+// fillText puts the plain-text body of an Email in out, as paragraphs and blocks.
+func fillText(out *mail.Message, e coreMessage) {
+	var text []string
+	for _, p := range e.TextBody {
+		if v, ok := e.BodyValues[p.PartID]; ok && isText(p.Type, "plain") {
+			text = append(text, v.Value)
+		}
+	}
+	body := strings.Join(text, "\n\n")
+	out.Paragraphs, out.Quoted = mail.Split(body)
+	out.Blocks = mail.TextBlocks(body)
 }
 
 func isText(contentType, sub string) bool {

@@ -58,6 +58,18 @@ func (m *folderMap) front(acct, coreID string) string {
 	return joinID(acct, coreID)
 }
 
+// mailboxesHaving is mailboxes, read once more when the map kept does not hold what the call needs: a folder or a label another client
+// has just made is not in what this connection kept for folderTTL, and a name that is missing from it is not yet one that does not exist.
+// The cache is emptied only on that miss: a page that finds what it asks reads nothing more.
+func (s *Store) mailboxesHaving(ctx context.Context, has func(*folderMap) bool) (*jmapSession, *folderMap, error) {
+	j, m, err := s.mailboxes(ctx)
+	if err != nil || has(m) {
+		return j, m, err
+	}
+	j.staleFolders()
+	return s.mailboxes(ctx)
+}
+
 // mailboxes reads the folders of the token's own account, and keeps their map with the session.
 func (s *Store) mailboxes(ctx context.Context) (*jmapSession, *folderMap, error) {
 	j, _, err := s.jmapSession(ctx)
@@ -140,6 +152,11 @@ func (s *Store) mailboxes(ctx context.Context) (*jmapSession, *folderMap, error)
 
 // Folders gives the sidebar's folders: the system ones, the personal ones in their tree (Depth for the indent).
 func (s *Store) Folders(ctx context.Context) ([]mail.Folder, error) {
+	if mail.FreshFolders(ctx) {
+		if j, _, err := s.jmapSession(ctx); err == nil {
+			j.staleFolders()
+		}
+	}
 	j, m, err := s.mailboxes(ctx)
 	if err != nil {
 		return nil, err
@@ -252,6 +269,25 @@ func sharedFolders(j *jmapSession, m *folderMap) []mail.Folder {
 // personal flattens the tree of the folders that have no system role, each level in the order the core gives
 // (sortOrder, then name), a folder before its children.
 func personal(boxes []coreMailbox) []mail.Folder {
+	children := personalChildren(boxes)
+	var out []mail.Folder
+	var walk func(parent, path string, depth int)
+	walk = func(parent, path string, depth int) {
+		for i, b := range children[parent] {
+			p := path + "/" + b.Name
+			out = append(out, mail.Folder{ID: b.frontID, Name: b.Name, Short: b.Name, Path: p, Icon: "folder",
+				Unread: b.UnreadEmails, Count: b.TotalEmails, Depth: depth, Rights: rightsOf(b.MyRights),
+				CanMoveUp: i > 0, CanMoveDown: i < len(children[parent])-1})
+			walk(b.ID, p, depth+1)
+		}
+	}
+	walk("", "", 0)
+	return out
+}
+
+// personalChildren groups the personal folders by parent ("" for the roots), each group in the order the front shows them (sortOrder,
+// then name): the order a folder is moved in is this one.
+func personalChildren(boxes []coreMailbox) map[string][]coreMailbox {
 	own := map[string]bool{}
 	for _, b := range boxes {
 		if b.Role == nil {
@@ -265,11 +301,7 @@ func personal(boxes []coreMailbox) []mail.Folder {
 		if b.Role != nil {
 			continue
 		}
-		parent := ""
-		if b.ParentID != nil && own[*b.ParentID] {
-			parent = *b.ParentID
-		}
-		children[parent] = append(children[parent], b)
+		children[parentOf(b, own)] = append(children[parentOf(b, own)], b)
 	}
 	for k := range children {
 		slices.SortStableFunc(children[k], func(a, b coreMailbox) int {
@@ -279,18 +311,15 @@ func personal(boxes []coreMailbox) []mail.Folder {
 			return strings.Compare(mail.Fold(a.Name), mail.Fold(b.Name))
 		})
 	}
-	var out []mail.Folder
-	var walk func(parent, path string, depth int)
-	walk = func(parent, path string, depth int) {
-		for _, b := range children[parent] {
-			p := path + "/" + b.Name
-			out = append(out, mail.Folder{ID: b.frontID, Name: b.Name, Short: b.Name, Path: p, Icon: "folder",
-				Unread: b.UnreadEmails, Count: b.TotalEmails, Depth: depth, Rights: rightsOf(b.MyRights)})
-			walk(b.ID, p, depth+1)
-		}
+	return children
+}
+
+// parentOf is the key of a personal folder's group in personalChildren: its parent when that is a personal folder, else "".
+func parentOf(b coreMailbox, own map[string]bool) string {
+	if b.ParentID != nil && own[*b.ParentID] {
+		return *b.ParentID
 	}
-	walk("", "", 0)
-	return out
+	return ""
 }
 
 // rightsOf writes the rights of a folder in Zimbra's letters, which the front reads: r read, w write (add and

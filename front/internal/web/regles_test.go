@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/fluid-ng/modules/front/internal/demo"
+	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -240,5 +241,127 @@ func TestRuleInEnglish(t *testing.T) {
 	}
 	if got := optionsIn(french, fieldsRule)[5].Name; got != "Objet" {
 		t.Errorf("champ : %q", got)
+	}
+}
+
+// guardedRules is a source that guards its rules: it says the print of each rule and the state of the script, and refuses a gesture whose page
+// read something else.
+type guardedRules struct {
+	*demo.Store
+	seen []mail.RulesSeen
+}
+
+func (g *guardedRules) Rules(ctx context.Context, set mail.FilterSet) ([]mail.Rule, error) {
+	rules, err := g.Store.Rules(ctx, set)
+	for i := range rules {
+		rules[i].Print = "print-" + strings.ReplaceAll(rules[i].Name, " ", "-")
+	}
+	return rules, err
+}
+
+var errChangedMeanwhile = mail.Say(i18n.New("The rules were changed elsewhere meanwhile: reload the page."))
+
+func (g *guardedRules) refuse(ctx context.Context) error {
+	g.seen = append(g.seen, mail.RulesSeenIn(ctx))
+	return errChangedMeanwhile
+}
+
+func (g *guardedRules) ActivateRule(ctx context.Context, _ mail.FilterSet, _ string, _ bool) error {
+	return g.refuse(ctx)
+}
+func (g *guardedRules) DeleteRule(ctx context.Context, _ mail.FilterSet, _ string) error {
+	return g.refuse(ctx)
+}
+func (g *guardedRules) MoveRule(ctx context.Context, _ mail.FilterSet, _ string, _ int) error {
+	return g.refuse(ctx)
+}
+func (g *guardedRules) SaveRule(ctx context.Context, _ mail.FilterSet, _ string, _ mail.Rule) error {
+	return g.refuse(ctx)
+}
+
+// The pages hand back what they read: the list on each gesture, the form on its saving; a refusal because the rules changed keeps what was typed.
+func TestTheRulesPagesHandBackWhatTheyRead(t *testing.T) {
+	account, _ := serverAccount(t)
+	g := &guardedRules{Store: account}
+	h := testServer(t, g, "").Handler()
+	name := account.Rules_[0].Name
+	print := "print-" + strings.ReplaceAll(name, " ", "-")
+	_, list := get(t, h, "/ng/reglages/filtres", nil)
+	for _, c := range []string{`name="empreinte" value="` + print + `"`} {
+		if !strings.Contains(list, c) {
+			t.Errorf("the list lacks %s", c)
+		}
+	}
+	_, form := get(t, h, "/ng/reglages/regles/modifier?nom="+url.QueryEscape(name), nil)
+	for _, c := range []string{`name="empreinte" value="` + print + `"`} {
+		if !strings.Contains(form, c) {
+			t.Errorf("the form lacks %s", c)
+		}
+	}
+	for _, op := range []string{"activer", "desactiver", "monter", "descendre", "supprimer"} {
+		res, _ := sendForm(t, h, "/ng/reglages/regles/action", url.Values{"op": {op}, "nom": {name}, "empreinte": {print}})
+		if res.StatusCode != http.StatusUnprocessableEntity {
+			t.Errorf("%s: code %d", op, res.StatusCode)
+		}
+	}
+	f := formRuleValid()
+	f.Set("ancien", name)
+	f.Set("empreinte", print)
+	res, body := sendForm(t, h, "/ng/reglages/regles", f)
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, `value="compta@"`) || !strings.Contains(body, `name="empreinte" value="`+print+`"`) {
+		t.Errorf("a refusal keeps what was typed and what was read: %d", res.StatusCode)
+	}
+	want := mail.RulesSeen{Print: print}
+	if len(g.seen) != 6 {
+		t.Fatalf("%d gestures reached the source", len(g.seen))
+	}
+	for i, s := range g.seen {
+		if s != want {
+			t.Errorf("gesture %d handed %+v, want %+v", i, s, want)
+		}
+	}
+}
+
+// twinRules says a print that tells two rules of the same name apart: the name and the value of the first condition.
+type twinRules struct{ *demo.Store }
+
+func (g twinRules) Rules(ctx context.Context, set mail.FilterSet) ([]mail.Rule, error) {
+	rules, err := g.Store.Rules(ctx, set)
+	for i := range rules {
+		rules[i].Print = "print-" + rules[i].Name
+		if len(rules[i].Conditions) > 0 {
+			rules[i].Print += "-" + rules[i].Conditions[0].Value
+		}
+	}
+	return rules, err
+}
+
+func twoOfTheName(account *demo.Store) {
+	for _, v := range []string{"un", "deux"} {
+		account.Rules_ = append(account.Rules_, mail.Rule{Name: "Doublon", Active: true, All: true,
+			Conditions: []mail.Condition{{Field: mail.FieldSubject, Comparison: mail.CompContains, Value: v}}, Read: true})
+	}
+}
+
+// « Modifier » ouvre la règle que la page montrait, même quand deux règles portent le même nom ; une règle changée depuis ne s'ouvre pas.
+func TestEditOpensTheRuleShownWhenTwoBearTheName(t *testing.T) {
+	account, _ := serverAccount(t)
+	twoOfTheName(account)
+	h := testServer(t, twinRules{account}, "").Handler()
+	_, list := get(t, h, "/ng/reglages/filtres", nil)
+	for _, c := range []string{`?nom=Doublon&amp;empreinte=print-Doublon-un"`, `?nom=Doublon&amp;empreinte=print-Doublon-deux"`} {
+		if !strings.Contains(list, c) {
+			t.Errorf("la liste n'a pas le lien %s", c)
+		}
+	}
+	_, body := get(t, h, "/ng/reglages/regles/modifier?nom=Doublon&empreinte=print-Doublon-deux", nil)
+	if !strings.Contains(body, `value="deux"`) || strings.Contains(body, `value="un"`) {
+		t.Errorf("la seconde s'ouvre : %s", body)
+	}
+	if res, _ := get(t, h, "/ng/reglages/regles/modifier?nom=Doublon&empreinte=print-Doublon-trois", nil); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("une règle qui n'est plus celle de la page : %d", res.StatusCode)
+	}
+	if _, body := get(t, h, "/ng/reglages/regles/modifier?nom=Doublon", nil); !strings.Contains(body, `value="un"`) {
+		t.Error("sans empreinte, la première")
 	}
 }

@@ -1,7 +1,7 @@
 {{/* SPDX-License-Identifier: AGPL-3.0-or-later */ -}}
 {{/* ---------- Administrators and roles ---------- */}}
 
-{{define "second-facteur"}}{{if .TwoFactor}}<span class="etiquette {{t "active"}}">actif</span>{{else}}<span class="etiquette locked">{{t "not active"}}</span>{{end}}{{if .Required}} <span class="etiquette">{{t "required|badge"}}</span>{{end}}{{end}}
+{{define "second-facteur"}}{{if .TwoFactor}}<span class="etiquette actif">{{t "active"}}</span>{{else}}<span class="etiquette locked">{{t "not active"}}</span>{{end}}{{if .Required}} <span class="etiquette">{{t "required|badge"}}</span>{{end}}{{end}}
 
 
 {{define "administrateurs"}}{{template "debut" .}}{{$v := .Data}}
@@ -44,7 +44,7 @@
   <h2>{{t "Appoint a delegated administrator"}}</h2>
   <form method="post" action="{{p "/administrateurs/nommer"}}" class="champs" id="nommer">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>{{t "Existing account"}}<input type="text" name="compte" value="{{$v.Input}}" placeholder="{{t "placeholder=firstname.lastname@domain"}}" autocapitalize="none" spellcheck="false" required></label>
+    <label>{{t "Existing account"}}<input type="text" name="compte" value="{{$v.Input}}" placeholder="{{t "firstname.lastname@domain"}}" autocapitalize="none" spellcheck="false" required></label>
     {{if $v.Require2FA}}<label class="case"><input type="checkbox" name="exiger_2fa"{{if not $.CodeOptional}} checked{{end}}> {{t "Also require its second factor, on the server side"}}</label>{{end}}
     <span class="aide">{{t "It becomes a delegated administrator with no right: grant it rights afterwards, on the rights screen of a domain."}} {{if $.CodeOptional}}{{t "It enters the console with its password, and its code if it has a second factor."}}{{else}}{{t "It will need an active second factor to enter the console."}}{{end}} {{fraicheur $v.Fresh}}</span>
     <div class="boutons"><button type="submit" class="principal-btn">{{t "Appoint"}}</button></div>
@@ -207,7 +207,7 @@
           <option value="global" {{if eq $v.EffType "global"}}selected{{end}}>{{t "the global level"}}</option>
         </select>
       </label>
-      <label>{{t "Name"}}<input type="text" name="cible" value="{{$v.EffTarget}}" placeholder="{{t "placeholder=example.test"}}" autocapitalize="none" spellcheck="false"></label>
+      <label>{{t "Name"}}<input type="text" name="cible" value="{{$v.EffTarget}}" placeholder="{{t "example.test"}}" autocapitalize="none" spellcheck="false"></label>
     </div>
     <span class="aide">{{t "What the server would let it do, its rights and those of its roles put together, explicit denials deducted."}}</span>
     <div class="boutons"><button type="submit">{{t "Compute"}}</button></div>
@@ -258,7 +258,7 @@
   <form method="post" action="{{p "/roles/donner"}}" class="champs" id="donner">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <input type="hidden" name="role" value="{{$g.Name}}">
-    <label>{{t "Give this role to"}}<input type="text" name="membre" value="{{$v.Member}}" placeholder="{{t "placeholder=admin@domain"}}" autocapitalize="none" spellcheck="false" required></label>
+    <label>{{t "Give this role to"}}<input type="text" name="membre" value="{{$v.Member}}" placeholder="{{t "admin@domain"}}" autocapitalize="none" spellcheck="false" required></label>
     <span class="aide">{{t "An existing account; it will hold the role's rights if it is a delegated administrator."}} {{fraicheur $v.Fresh}}</span>
     <div class="boutons"><button type="submit" class="principal-btn">{{t "Give"}}</button></div>
   </form>{{end}}
@@ -287,15 +287,15 @@
 <div class="carte">
   <form method="post" action="{{p "/roles"}}" class="champs" id="creer">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>{{t "Role address"}}<input type="text" name="adresse" value="{{$v.Input.Address}}" placeholder="{{t "placeholder=support@domain"}}" autocapitalize="none" spellcheck="false" required></label>
+    <label>{{t "Role address"}}<input type="text" name="adresse" value="{{$v.Input.Address}}" placeholder="{{t "support@domain"}}" autocapitalize="none" spellcheck="false" required></label>
     <div class="ligne">
-      <label>{{t "Display name"}}<input type="text" name="nom" value="{{$v.Input.Display}}" placeholder="{{t "placeholder=Support role"}}"></label>
+      <label>{{t "Display name"}}<input type="text" name="nom" value="{{$v.Input.Display}}" placeholder="{{t "Support role"}}"></label>
       <label>{{t "Description"}}<input type="text" name="description" value="{{$v.Input.Description}}"></label>
     </div>
     <label>{{t "Rights"}}
       <select name="modele">{{range $v.Models}}<option value="{{.Name}}" {{if eq .Name $v.Input.Model}}selected{{end}}>{{.Label}}</option>{{end}}</select>
     </label>
-    <label>{{t "On the domain"}}<input type="text" name="domaine" value="{{$v.Input.Domain}}" placeholder="{{t "placeholder=empty: the address's own"}}" autocapitalize="none" spellcheck="false"></label>
+    <label>{{t "On the domain"}}<input type="text" name="domaine" value="{{$v.Input.Domain}}" placeholder="{{t "empty: the address's own"}}" autocapitalize="none" spellcheck="false"></label>
     <ul class="roles aide">{{range $v.Models}}{{if .Grants}}<li>{{.Label}} : <code>{{.Rights}}</code></li>{{end}}{{end}}</ul>
     <span class="aide">{{t "A group of administrators (zimbraIsAdminGroup), hidden from the address book, which receives no mail. Other rights are added afterwards on the rights screen of a domain, of a class or at the global level, by choosing “a group of administrators”."}} {{fraicheur $v.Fresh}}</span>
     <div class="boutons"><button type="submit" class="principal-btn">{{t "Create the role"}}</button> <a class="bouton" href="{{p "/administrateurs"}}">{{t "Cancel"}}</a></div>
@@ -327,7 +327,7 @@
     <h2>{{t "The account"}}</h2>
     <label class="case"><input type="radio" name="type_compte" value="existant" {{if ne $in.Kind "nouveau"}}checked{{end}}> {{t "Existing account"}}</label>
     <label class="case"><input type="radio" name="type_compte" value="nouveau" {{if eq $in.Kind "nouveau"}}checked{{end}}> {{t "New account"}}</label>
-    <label>{{t "Address"}}<input type="text" name="compte" value="{{$in.Account}}" placeholder="{{t "placeholder=firstname.lastname@domain"}}" autocapitalize="none" spellcheck="false" required></label>
+    <label>{{t "Address"}}<input type="text" name="compte" value="{{$in.Account}}" placeholder="{{t "firstname.lastname@domain"}}" autocapitalize="none" spellcheck="false" required></label>
     <div class="ligne">
       <label>{{t "Display name"}} <span class="sous">{{t "(new account)"}}</span><input type="text" name="nom" value="{{$in.Display}}"></label>
       <label>{{t "Class of service"}} <span class="sous">{{t "(new account)"}}</span>

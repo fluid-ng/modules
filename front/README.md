@@ -190,6 +190,10 @@ version 3 ou (à votre choix) toute version ultérieure : `AGPL-3.0-or-later`. L
 `SPDX-License-Identifier`. Qui fait tourner une version modifiée pour des utilisateurs à
 distance doit leur offrir le code source de cette version (article 13 de l'AGPL).
 
+Une exception : l'extension Java du convertisseur (`extension/`), qui se charge dans le serveur de
+Zimbra, est sous `GPL-2.0-only OR AGPL-3.0-or-later`, au choix de qui la reçoit
+([extension/LICENSE.md](extension/LICENSE.md)).
+
 Le front l'offre par un lien « Code source », au pied de la page de connexion et dans Réglages ›
 Aide. Par défaut, le lien mène au dépôt public de fluid-ng-front, au commit du binaire quand celui-ci
 le connaît ; sinon, à sa branche par défaut. Le commit vient du relevé de `go build` dans un arbre

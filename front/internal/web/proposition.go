@@ -300,14 +300,33 @@ func (s *Server) resendInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e.CalendarID = cmp.Or(r.FormValue("a"), e.CalendarID)
-	if f, known := s.calendarOf(r, e.CalendarID); !resendable(f, known, *e) {
+	if f, known := s.calendarOf(r, e.CalendarID); !resendable(f, known, *e) || !s.resendOffered(ctx) {
 		http.Error(w, lang(r).T("Only the organizer sends this invitation again."), http.StatusForbidden)
+		return
+	}
+	l := lang(r)
+	if c, ok := s.noAway.(mail.ResendCounter); ok {
+		// The source says whom it told: « sent again » is said only when somebody was told.
+		told, err := c.ResendInvitationCounted(ctx, e.ID, occurrence)
+		if err != nil {
+			s.failure(w, r, err)
+			return
+		}
+		announce(w, l.Nf(told, "Invitation sent again to %d participant", "Invitation sent again to %d participants"))
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if err := s.store.ResendInvitation(ctx, e.ID, occurrence); err != nil {
 		s.failure(w, r, err)
 		return
 	}
-	announce(w, lang(r).T("Invitation sent again to the participants"))
+	announce(w, l.T("Invitation sent again to the participants"))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// resendOffered says whether the source sends an invitation again for this account (mail.ResendOffering): the page shows the button by it, and
+// the request that the button makes asks it again, so that both say the same.
+func (s *Server) resendOffered(ctx context.Context) bool {
+	u, ok := s.noAway.(mail.ResendOffering)
+	return !ok || u.ResendOffered(ctx)
 }

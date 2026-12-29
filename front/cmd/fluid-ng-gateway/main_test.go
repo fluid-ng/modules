@@ -56,7 +56,7 @@ func checkNoSecret(t *testing.T, r result, d *mailboxd, state string, extra ...s
 	}
 	for _, s := range secrets {
 		for where, text := range map[string]string{"out": r.out, "errOut": r.errOut, "files": strings.Join(files, "\n")} {
-			if s != "" && strings.Contains(text, s) {
+			if s != "" && leaked(text, s) {
 				t.Errorf("a secret in %s", where)
 			}
 		}
@@ -1707,5 +1707,55 @@ func TestListUnderTheDomainPolicy(t *testing.T) {
 	shared.Shares = true
 	if got := state(french, &shared, end.Add(-time.Second), &door); got != "refusée, le domaine ne propose plus les partages" {
 		t.Fatalf("shares: %q", got)
+	}
+}
+
+// leaked says whether a secret is in a text. A code of a few digits, in texts that hold hashes and random identifiers in hexadecimal, would be
+// found by chance now and then (a run of six digits inside a digest): it counts only where no digit of a digest touches it, so that a leak next
+// to a letter that is not one (an escaped line break, « code%3D421337 ») is still seen. Any other secret is looked for as it is.
+func leaked(text, secret string) bool {
+	if len(secret) >= 12 || strings.Trim(secret, "0123456789") != "" {
+		return strings.Contains(text, secret)
+	}
+	word := func(b byte) bool { return b >= '0' && b <= '9' || b >= 'a' && b <= 'f' } // a digit of a digest: hexadecimal, in lower case
+	for from := 0; from < len(text); {
+		i := strings.Index(text[from:], secret)
+		if i < 0 {
+			return false
+		}
+		i += from
+		end := i + len(secret)
+		if (i == 0 || !word(text[i-1])) && (end == len(text) || !word(text[end])) {
+			return true
+		}
+		from = i + 1
+	}
+	return false
+}
+
+// The code of the second factor is a leak where it stands alone, and not inside a digest that happens to hold its digits.
+func TestACodeIsOnlyLeakedAsAWordOfItsOwn(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want bool
+	}{
+		{`code 421337 given`, true},
+		{`{"code":"421337"}`, true},
+		{`421337`, true},
+		{`"h":"9f0421337aa1c2"`, false},
+		{`id 0421337`, false},
+		{`421337a`, false},
+		{`a 9421337 then 421337.`, true},
+		{`{"ligne":"{\\"detail\\":\\"x\\n421337\\"}"}`, true},
+		{`GET /?code%3D421337 HTTP`, true},
+		{`"h":"9f0a421337"`, false},
+		{`nothing`, false},
+	} {
+		if got := leaked(c.text, mboxCode); got != c.want {
+			t.Errorf("%q: %v, want %v", c.text, got, c.want)
+		}
+	}
+	if !leaked("x mta-abc", "mta-") || !leaked("x"+mboxPassword+"y", mboxPassword) {
+		t.Error("a secret that is not a short code is looked for as it is")
 	}
 }

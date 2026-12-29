@@ -30,6 +30,7 @@ import (
 
 	"github.com/fluid-ng/modules/front/internal/dialect"
 	"github.com/fluid-ng/modules/front/internal/httpsec"
+	"github.com/fluid-ng/modules/front/internal/mailcheck"
 )
 
 // Paths of the agent's interface.
@@ -325,6 +326,10 @@ type Service interface {
 	// SetMode sets the mode of the agent's certificate, and returns its record as the agent kept it,
 	// with its id of the request.
 	SetMode(ctx context.Context, c Caller, mode string) (Renewal, string, error)
+	// MailChecks checks in DNS what the mail of a domain needs (mail.go).
+	MailChecks(ctx context.Context, c Caller, domain string, key mailcheck.Record) (mailcheck.Report, error)
+	// MakeDKIM makes the DKIM key of a domain that has none, and returns its public side.
+	MakeDKIM(ctx context.Context, c Caller, domain string) (DKIMKey, string, error)
 }
 
 // --- The client of the socket ---

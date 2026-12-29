@@ -52,8 +52,8 @@ func TestCreateAnEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := f.Sets[len(f.Sets)-1]
-	if set["sendSchedulingMessages"] != false || set["accountId"] != "A1" {
-		t.Errorf("never asks for invitations: %+v", set)
+	if set["sendSchedulingMessages"] != true || set["accountId"] != "A1" {
+		t.Errorf("asks the core to send the invitations: %+v", set)
 	}
 	c := jobj(jobj(set["create"])["c"])
 	if c["title"] != "Dîner" || c["start"] != "2027-01-08T20:00:00" || c["timeZone"] != "Europe/Paris" || c["duration"] != "PT2H30M" || c["privacy"] != "private" ||
@@ -354,8 +354,8 @@ func TestWriteInASharedCalendarAndCreateACalendar(t *testing.T) {
 	if err := s.CreateCalendar(ctx, "", "vert"); err == nil {
 		t.Error("a calendar with no name")
 	}
-	if !s.InvitationsUnsent() {
-		t.Error("the core sends no invitation yet: it is said")
+	if s.InvitationsUnsent() {
+		t.Error("the core sends the invitations: the pages do not say that the attendees are not told")
 	}
 	_ = slices.Contains[[]string]
 	_ = strings.Contains

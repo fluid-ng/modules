@@ -73,6 +73,8 @@ type Server struct {
 	// certWait: how long a page waits for the certificates (certReadWait; shorter in the tests).
 	certWait time.Duration
 	demo     bool
+	// drafts: the server's administrator offers the unreviewed languages (OfferDrafts).
+	drafts bool
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -99,6 +101,10 @@ type Server struct {
 	// packages reads the fluid-ng-* and zcs-ng-* packages installed on the console's server, for the modules page:
 	// dpkg's status file; the demo's list in demo; nil reads dpkgStatusPath.
 	packages func() (map[string]string, error)
+	// zimbraVersion reads the version of Zimbra's mailbox package; ewsFlagFrom is the first build of it that carries the
+	// Exchange flag, 0 for the one the sources hold (ewsFlagBuild). Both are set by the tests.
+	zimbraVersion func() (string, error)
+	ewsFlagFrom   int
 
 	logins       *httpsec.LoginLimiter
 	proxies      []netip.Prefix
@@ -118,6 +124,9 @@ type session struct {
 	created time.Time
 	last    time.Time
 	flash   string
+	// lang is the language the administrator chose for this session on the languages page, "" for the
+	// account's and the browser's (langues.go).
+	lang string
 	// confirmed is when the administrator last gave a code the server accepted: at sign-in, then at
 	// each second confirmation. Actions on rights ask again after confirmWindow.
 	confirmed time.Time
@@ -135,6 +144,9 @@ type session struct {
 	// selfSigned: what the console last read, for this sign-in, of the certificate its server serves, for the notice of
 	// the domains page.
 	selfSigned selfSignedRead
+	// dkim: the keys made in this sign-in, by domain, for as long as the server may still answer without them
+	// (mailcheck.go).
+	dkim map[string]madeKey
 }
 
 // pending is a sign-in waiting for its code. The provisional token stays here, on the server.
@@ -199,6 +211,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+s.prefix+"/domaines", s.require(s.createDomain))
 	mux.HandleFunc("GET "+s.prefix+"/domaines/{domaine}", s.require(s.domainPage))
 	mux.HandleFunc("POST "+s.prefix+"/domaines/{domaine}", s.require(s.modifyDomain))
+	mux.HandleFunc("GET "+s.prefix+"/domaines/{domaine}/mail-check", s.require(s.mailCheckFragment))
+	mux.HandleFunc("POST "+s.prefix+"/domaines/{domaine}/dkim", s.require(s.makeDKIM))
 	mux.HandleFunc("GET "+s.prefix+"/domaines/{domaine}/nouveau", s.require(s.newAccountPage))
 	mux.HandleFunc("POST "+s.prefix+"/domaines/{domaine}/comptes", s.require(s.createAccount))
 	mux.HandleFunc("GET "+s.prefix+"/domaines/{domaine}/listes", s.require(s.listsPage))
@@ -223,6 +237,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+s.prefix+"/comptes/{compte}/renommer", s.require(s.renameAccount))
 	mux.HandleFunc("POST "+s.prefix+"/comptes/{compte}/transfert", s.require(s.setForwarding))
 	mux.HandleFunc("POST "+s.prefix+"/comptes/{compte}/activesync", s.require(s.setActiveSync))
+	mux.HandleFunc("POST "+s.prefix+"/comptes/{compte}/ews", s.require(s.setEws))
 	mux.HandleFunc("POST "+s.prefix+"/comptes/{compte}/second-facteur", s.require(s.clearTwoFactor))
 	mux.HandleFunc("POST "+s.prefix+"/comptes/{account}/two-factor-settings", s.require(s.setTwoFactorSetting))
 	mux.HandleFunc("POST "+s.prefix+"/lots", s.require(s.prepareAccounts))
@@ -300,6 +315,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+s.prefix+"/administrateurs/nommer", s.require(s.nameAdmin))
 	mux.HandleFunc("POST "+s.prefix+"/administrateurs/retirer", s.require(s.removeAdmin))
 	mux.HandleFunc("GET "+s.prefix+"/roles/{groupe}", s.require(s.rolePage))
+	mux.HandleFunc("GET "+s.prefix+"/langues", s.require(s.languagesPage))
+	mux.HandleFunc("POST "+s.prefix+"/langues", s.require(s.chooseLanguage))
 	mux.HandleFunc("GET "+s.prefix+"/services", s.require(s.servicesPage))
 	mux.HandleFunc("GET "+s.prefix+"/modules", s.require(s.modulesPage))
 	mux.HandleFunc("GET "+s.prefix+"/files", s.require(s.queueServersPage))
@@ -394,7 +411,7 @@ func (s *Server) require(h func(http.ResponseWriter, *http.Request, *session)) h
 			ctx = admin.WithClientIP(ctx, addr.String())
 		}
 		ctx = admin.WithRequestID(ctx, randomID())
-		ctx = i18n.With(ctx, languageOf(se.who.Locale, r.Header.Get("Accept-Language")))
+		ctx = i18n.With(ctx, s.sessionLanguage(se, r))
 		h(w, r.WithContext(ctx), se)
 	}
 }
@@ -962,6 +979,8 @@ type page struct {
 	Flash   string
 	Problem *problem
 	Data    any
+	// Languages: the menu has the page of the languages (langues.go).
+	Languages bool
 	// CodeOptional: the console does not require a second factor: the code asked beside a password is for an account that has one.
 	CodeOptional bool
 }
@@ -986,6 +1005,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, se *session, sta
 	p.Who = se.who
 	p.Reach = se.reach
 	p.GW = s.gwThere()
+	p.Languages = s.offersDrafts(se)
 	p.L = lang(r)
 	p.CodeOptional = !s.requireSecondFactor
 	s.mu.Lock()

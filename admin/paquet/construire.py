@@ -43,36 +43,35 @@ PREFIXES_ADMIS = ("usr/lib/fluid-ng-admin/", "usr/sbin/fluid-ng-admin-config", "
 # The only third-party component embedded in the binary (internal/console/static): see THIRD_PARTY.md.
 TIERS_EMBARQUES = "htmx 2.0.11, license 0BSD (Big Sky Software): internal/console/static/htmx.min.js.\n"
 MODULE = "github.com/fluid-ng/modules/front"
-# What each cmd/ binary may link outside the standard library and the module: a whole module,
-# or a package by its full path. A link outside the list, or a binary without a list, stops the
-# build (docs/admin/paquet.md, "Construction").
-# The console links x/text through internal/zimbra, which relies on internal/mail: reading the imported contact CSVs
-# (encoding/charmap, encoding/unicode) and search highlighting, accents folded (unicode/norm).
-# It also links three x/net packages, through internal/zimbra, to read an HTML body as sent: html,
-# html/atom and html/charset. The packages only, not the module.
-# The ACME agent links x/crypto for its client (acme), and x/net for the DNS messages of its public view
-# (dns/dnsmessage).
-# The webmail and the gateway (fluid-ng-gateway) link the same set.
-# The core console (console2) links only the standard library and the module, and rsc.io/qr to draw the
-# second-factor QR code (internal/qrcode, its only use): any other addition stops the build.
-MODULES_FRONT = ("github.com/aymerick/douceur", "github.com/gorilla/css", "github.com/microcosm-cc/bluemonday",
-                 "github.com/yuin/goldmark", "golang.org/x/net", "golang.org/x/text", "rsc.io/qr")
-PERMIS = {
-    # x/net/idna (RFC 5891), a package of the x/net module the console already links (html): the console's reading of links
-    # and trusted senders (internal/lecture, internal/mail) reaches it. The module is the same, no new library.
-    "admin": ("golang.org/x/text", "golang.org/x/net/html", "golang.org/x/net/html/atom",
-              "golang.org/x/net/html/charset", "golang.org/x/net/idna"),
-    "admin-acme": ("golang.org/x/crypto", "golang.org/x/net"),
-    "admin-acme-actions": (),
-    "console2": ("rsc.io/qr",),
-    "convert": (),
-    "front": MODULES_FRONT,
-    "fluid-ng-gateway": MODULES_FRONT,   # the name of the cmd/ directory of the front tree
-    "fluid-ng-spell": (),
-    # cmd/fluid-ng-text, the text service of #145: in the front's main, not packaged in GA 154; the line only serves the check of the cut.
-    "fluid-ng-text": ("github.com/aymerick/douceur", "github.com/gorilla/css", "github.com/microcosm-cc/bluemonday",
-                      "golang.org/x/net", "golang.org/x/text"),
-}
+# What each cmd/ binary may link outside the standard library and the module: a whole module, or a package by its full path.
+# The list is the tree's own: cmd/permis-liens.txt (one line per cmd/ folder, "<folder> <entry> <entry> ..."), read by lire_permis().
+# A link outside the list, a folder without a line, a line without a folder, or a missing file stops the build
+# (docs/admin/paquet.md, "Construction").
+
+
+def lire_permis(arbre):
+    """The permitted links of the tree, from its cmd/permis-liens.txt: {folder: (entries)}. Stops on a missing file, a folder of
+    cmd/ without a line, a line for a folder that is not there, a folder said twice, or a name that is not a plain folder name."""
+    fichier = arbre / "cmd" / "permis-liens.txt"
+    if not fichier.is_file():
+        raise SystemExit(f"{fichier}: missing, the build does not know what each cmd/ may link")
+    permis = {}
+    for numero, ligne in enumerate(fichier.read_text(encoding="utf-8").splitlines(), 1):
+        ligne = "" if ligne.lstrip().startswith("#") else ligne.strip()
+        if not ligne:
+            continue
+        champs = ligne.split()
+        if "/" in champs[0]:
+            raise SystemExit(f"{fichier}:{numero}: {champs[0]!r} is not a folder name of cmd/")
+        if champs[0] in permis:
+            raise SystemExit(f"{fichier}:{numero}: {champs[0]} is listed twice")
+        permis[champs[0]] = tuple(champs[1:])
+    dossiers = {p.name for p in (arbre / "cmd").iterdir() if p.is_dir()}
+    if dossiers - permis.keys():
+        raise SystemExit(f"binaries without a permitted list: {sorted(dossiers - permis.keys())}")
+    if permis.keys() - dossiers:
+        raise SystemExit(f"permitted lists for folders that are not in cmd/: {sorted(permis.keys() - dossiers)}")
+    return permis
 
 
 def hors_ligne(arbre, cache):
@@ -98,11 +97,8 @@ def controler_arbre(arbre, env):
 
 def controler_dependances(arbre, env):
     """Each cmd/ binary links, outside the standard library and the module, only its permitted list."""
-    binaires = sorted(p.name for p in (arbre / "cmd").iterdir() if p.is_dir())
-    sans_liste = [b for b in binaires if b not in PERMIS]
-    if sans_liste:
-        raise SystemExit(f"binaries without a permitted list: {sans_liste}")
-    for b in binaires:
+    PERMIS = lire_permis(arbre)
+    for b in sorted(PERMIS):
         liste = sortie_de(arbre, env, "go", "list", "-buildvcs=false", "-deps", "-f",
                           "{{if not .Standard}}{{.ImportPath}} {{with .Module}}{{.Path}}{{end}}{{end}}", "./cmd/" + b,
                           CGO_ENABLED="0", GOOS="linux", GOARCH="amd64")
@@ -141,7 +137,7 @@ def sbom(arbre, env, binaires, version):
 
 
 def module_de(chemin, versions):
-    """The vendor/ module of a PERMIS entry: the entry itself if it is a module, otherwise the longest
+    """The vendor/ module of an entry of cmd/permis-liens.txt: the entry itself if it is a module, otherwise the longest
     module of which it is a package."""
     modules = [m for m in versions if chemin == m or chemin.startswith(m + "/")]
     if not modules:
@@ -151,8 +147,12 @@ def module_de(chemin, versions):
 
 def copyright_texte(arbre):
     """The AGPL of the console and htmx, the license of each module that the console and the ACME agent link
-    (PERMIS["admin"], then PERMIS["admin-acme"], each module once), then that of Go: the BSD licenses
+    (the "admin" line, then the "admin-acme" line of cmd/permis-liens.txt, each module once), then that of Go: the BSD licenses
     require their text to accompany the binary."""
+    permis = lire_permis(arbre)
+    sans = [k for k in ("admin", "admin-acme") if k not in permis]
+    if sans:
+        raise SystemExit(f"cmd/permis-liens.txt: no line for {sans}: the licenses of the linked modules cannot be listed")
     blocs = [f"fluid-ng-admin: {SOURCE['depot']}, commit {SOURCE['commit']}.\n"
              "License: AGPL-3.0-or-later, text below. The third-party components, their versions and their\n"
              "uses: THIRD_PARTY.md, next to this file.\n\n"
@@ -162,7 +162,7 @@ def copyright_texte(arbre):
         champs = ligne.split()
         if len(champs) == 3 and champs[0] == "#":
             versions[champs[1]] = champs[2]
-    for module in dict.fromkeys(module_de(c, versions) for c in PERMIS["admin"] + PERMIS["admin-acme"]):
+    for module in dict.fromkeys(module_de(c, versions) for c in permis["admin"] + permis["admin-acme"]):
         textes = sorted(p for p in (arbre / "vendor" / module).glob("LICENSE*") if p.is_file())
         if not textes:
             raise SystemExit(f"{module}: no license in vendor/")

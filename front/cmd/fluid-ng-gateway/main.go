@@ -119,7 +119,7 @@ type config struct {
 	SOAP       string `json:"soap"`        // mailboxd's ordinary SOAP base, as the front has it
 	AdminSOAP  string `json:"admin_soap"`  // no longer read: the console's socket holds no access to the administration port; accepted so an older file starts
 	MTAAuth    string `json:"mta_auth"`    // the MTA authentication port, on the loopback
-	CAFile     string `json:"ca_file"`     // Zimbra's authority; empty: the system's
+	CAFile     string `json:"ca_file"`     // Zimbra's authority, added to the system's
 	ServerName string `json:"server_name"` // the name on Zimbra's certificate, toward loopback addresses
 	State      string `json:"state"`       // the grants and the door
 	Audit      string `json:"audit"`       // the audit log (framing 1.7)

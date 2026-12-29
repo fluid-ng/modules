@@ -14,6 +14,7 @@ import (
 
 	"github.com/fluid-ng/modules/front/internal/acmeadmin"
 	"github.com/fluid-ng/modules/front/internal/easadmin"
+	"github.com/fluid-ng/modules/front/internal/mailcheck"
 )
 
 // stubACME is the agent as the page sees it, each answer set by the test.
@@ -53,6 +54,14 @@ type stubACME struct {
 	certs     acmeadmin.Certificates
 	certsErr  error
 	certReads int
+
+	// The mail of a domain: the report, the keys the checks were asked with, and the domains a key was made for.
+	report    mailcheck.Report
+	mailErr   error
+	mailAsked []mailcheck.Record
+	dkim      acmeadmin.DKIMKey
+	dkimErr   error
+	dkimMade  []string
 }
 
 // stubPut: an action run in the background the stub took.
@@ -442,4 +451,18 @@ func TestLetsEncryptBlocks(t *testing.T) {
 	if res, body := h.get(lePage); res.StatusCode != http.StatusGatewayTimeout || !strings.Contains(body, "pas répondu à temps") {
 		t.Errorf("en retard : %d", res.StatusCode)
 	}
+}
+
+func (a *stubACME) MailChecks(_ context.Context, c acmeadmin.Caller, domain string, key mailcheck.Record) (mailcheck.Report, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.tokens, a.mailAsked = append(a.tokens, c.Token), append(a.mailAsked, key)
+	return a.report, a.mailErr
+}
+
+func (a *stubACME) MakeDKIM(_ context.Context, c acmeadmin.Caller, domain string) (acmeadmin.DKIMKey, string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.tokens, a.dkimMade = append(a.tokens, c.Token), append(a.dkimMade, domain)
+	return a.dkim, a.command, a.dkimErr
 }

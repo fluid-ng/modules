@@ -49,6 +49,13 @@ const maxDpkgStatus = 64 << 20
 // (« Status: … installed »), with their version. A package removed but whose configuration stays
 // (config-files) is not installed.
 func installedPackages(path string) (map[string]string, error) {
+	return dpkgInstalled(path, func(name string) bool {
+		return strings.HasPrefix(name, "zcs-ng-") || strings.HasPrefix(name, "fluid-ng-")
+	})
+}
+
+// dpkgInstalled reads, from a dpkg status file, the packages keep says yes to that dpkg holds as installed, with their version.
+func dpkgInstalled(path string, keep func(name string) bool) (map[string]string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -80,7 +87,7 @@ func installedPackages(path string) (map[string]string, error) {
 				version = strings.TrimSpace(v)
 			}
 		}
-		if f := strings.Fields(status); (strings.HasPrefix(name, "zcs-ng-") || strings.HasPrefix(name, "fluid-ng-")) && len(f) == 3 && f[2] == "installed" {
+		if f := strings.Fields(status); keep(name) && len(f) == 3 && f[2] == "installed" {
 			out[name] = version
 		}
 	}
@@ -230,6 +237,10 @@ func (s *Server) modulesPage(w http.ResponseWriter, r *http.Request, se *session
 		{pkg: "fluid-ng-admin", name: "fluid-ng-admin", label: i18n.Mark("Administration console (fluid-ng-admin)"),
 			note: i18n.Mark("The console itself, which serves this page."), self: true},
 	}
+	if s.ewsOffered() {
+		known = append(known, knownModule{pkg: ewsPackage, name: "exchange", label: i18n.Mark("Exchange (fluid-ng-exchange-zimbra)"),
+			note: i18n.Mark("The program starts on the first request of a client: the console probes nothing more of it.")})
+	}
 	read := s.packages
 	if read == nil {
 		read = func() (map[string]string, error) { return installedPackages(dpkgStatusPath) }
@@ -240,6 +251,9 @@ func (s *Server) modulesPage(w http.ResponseWriter, r *http.Request, se *session
 		v.PackagesError = i18n.In(lang(r), err)
 	}
 	v.Packages = err == nil
+	if !s.ewsOffered() {
+		delete(pkgs, ewsPackage) // not offered: no line for it, as no card
+	}
 	for _, k := range known {
 		version, installed := pkgs[k.pkg]
 		_, hasNew := pkgs[k.pkg]

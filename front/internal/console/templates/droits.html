@@ -81,7 +81,7 @@
     <input type="hidden" name="cible_type" value="{{$t.Type}}">
     <input type="hidden" name="cible" value="{{$t.Name}}">
     <div class="ligne">
-      <label>{{t "Beneficiary"}}<input type="text" name="beneficiaire" value="{{$v.Input.Grantee}}" placeholder="{{t "placeholder=admin@domain"}}" autocapitalize="none" spellcheck="false" required></label>
+      <label>{{t "Beneficiary"}}<input type="text" name="beneficiaire" value="{{$v.Input.Grantee}}" placeholder="{{t "admin@domain"}}" autocapitalize="none" spellcheck="false" required></label>
       <label>{{t "It is"}}
         <select name="type_beneficiaire">
           <option value="usr" {{if eq $v.Input.GranteeType "usr"}}selected{{end}}>{{t "a delegated administrator"}}</option>

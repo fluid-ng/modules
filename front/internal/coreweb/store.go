@@ -27,6 +27,8 @@ type Store struct {
 	sess  sessions
 	hooks hookCache // the points of the plugins, by session, account and type (hooks.go)
 	send  sendLocks // the sendings of one composition in flight, one at a time (see Send)
+
+	marksRefused refusedMarks // the connections for which the log said that the core refuses the header fields of a list (importance.go)
 }
 
 // NewStore is the source that reads the core by c.

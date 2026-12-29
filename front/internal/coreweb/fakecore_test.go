@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -45,17 +44,25 @@ type fakeCore struct {
 	SieveErrors     bool             // and says the last error of a script (the core's own capability)
 	SieveSets       []map[string]any // the arguments of each SieveScript/set
 	madeScripts     int
+	SieveState      int              // the state of SieveScript: on the core the account's own counter, which moves with every message, a folder, a label, a contact, as with a script written
+	KeptFails       string           // a core that cannot read a file for the importance of a list: the error type it answers (serverFail, serverUnavailable)
+	GetProps        [][]string       // the properties of each Email/get the core was asked
+	AfterSieveGet   func()           // what happens in the account right after a reading of the scripts (a message arrives: SieveState++)
 	Vacation        map[string]any   // the VacationResponse of the account (nil: the core does not offer it)
 	VacationErr     string           // an error of the method that VacationResponse/get answers
 	VacationSets    []map[string]any // the arguments of each VacationResponse/set
 	Called          map[string]int
-	Emails          []map[string]any      // the Emails of the account, by the properties of RFC 8621
-	MaxGet          int                   // maxObjectsInGet of the session; 0 is the core's 500
-	QueryCap        int                   // the most ids a ContactCard/query gives; 0 is no cap
-	made            int                   // the Emails the fake made by a creation
-	Uploads         map[string]fakeUpload // the files uploaded and not yet in a message, by blob identifier
-	MaxUpload       int64                 // maxSizeUpload, and the octets of blobs a message takes; 0 is 1 000 000
-	UploadStatus    int                   // when set, the upload answers this status with the problem UploadType
+	Emails          []map[string]any          // the Emails of the account, by the properties of RFC 8621
+	NoSchedule      bool                      // the core sends no scheduling message (before it did): a CalendarEvent/set that sends is noSupportedScheduleMethods too
+	Unreachable     bool                      // an event has someone with no calendar address: a CalendarEvent/set that sends is noSupportedScheduleMethods
+	Parsed          map[string]map[string]any // what Email/parse gives of a blob, by blob identifier (a blob that is not here is notFound)
+	NotParsable     map[string]bool           // the blobs Email/parse cannot read (notParsable)
+	MaxGet          int                       // maxObjectsInGet of the session; 0 is the core's 500
+	QueryCap        int                       // the most ids a ContactCard/query gives; 0 is no cap
+	made            int                       // the Emails the fake made by a creation
+	Uploads         map[string]fakeUpload     // the files uploaded and not yet in a message, by blob identifier
+	MaxUpload       int64                     // maxSizeUpload, and the octets of blobs a message takes; 0 is 1 000 000
+	UploadStatus    int                       // when set, the upload answers this status with the problem UploadType
 	UploadType      string
 	Submissions     []map[string]any  // the EmailSubmissions the fake made
 	MaxRcpt         int               // the recipients of one message; 0 is the core's 100
@@ -99,15 +106,27 @@ type fakeCore struct {
 	MaxRequest        int  // maxSizeRequest of the session, when not 0
 	NoUploadURL       bool // the session gives no uploadUrl
 	VCard, ExportFull bool
+	DropAtParse       bool // the core has dropped the uploads (the oldest unused ones go when a new one does not fit) before a parse reads them
 	// ICal: the core has the iCalendar files (CalendarEvent/parse and /export). ExportTooLarge: a calendar is over what one file holds.
 	// HiddenUIDs: uids held by what the user does not see (a task, an object /get does not show): a creation of one is forbidden.
 	ICal, ExportTooLarge bool
-	HiddenUIDs           map[string]bool
-	SetFailsAt           int
-	DupWords             string
-	Exports              []map[string]any // what the front asked of ContactCard/export
-	StaleShares          int              // how many of the next sets of sharing that ask for a state find another has just shared: its row is there, the state moved
-	ShareStates          map[string]int
+	// Sched: what the core says of its scheduling capability (capScheduling) for the account, by flag (forceSend, counter, answerOffered); nil: the
+	// capability is not announced. Forced: the participants an update of CalendarEvent/set flagged scheduleForceSend, in order.
+	Sched  map[string]bool
+	Forced []ForcedSend
+	// using: the capabilities the request in hand names. AnswerRefusal: the type of error CalendarEvent/answerOffered answers with, when a test asks
+	// for one; Answered: the calls it took; AnswerEventID: the event it says it made ("": none, a refusal that leaves nothing).
+	using         []string
+	AnswerRefusal string
+	Answered      []map[string]any
+	AnswerEventID string
+	AnswerMakes   map[string]any // the event the core makes of an answer, put in the calendar
+	HiddenUIDs    map[string]bool
+	SetFailsAt    int
+	DupWords      string
+	Exports       []map[string]any // what the front asked of ContactCard/export
+	StaleShares   int              // how many of the next sets of sharing that ask for a state find another has just shared: its row is there, the state moved
+	ShareStates   map[string]int
 	// Patches are the patches the front sent to ContactCard/set, in order: what it wrote of a card, and only that.
 	Patches []map[string]any
 	// Principals are the entries of the directory beyond the token's own and the shares': the directory the front reads for its
@@ -122,9 +141,13 @@ type fakeCore struct {
 	Sets                                []map[string]any
 	Queries                             []map[string]any
 	OccurrenceCache                     []map[string]any
-	Copies                              []map[string]any // what the front asked of CalendarEvent/copy
-	QueryClamp                          int              // the most ids a CalendarEvent/query gives; 0 is the core's 1000
-	PrefsFail                           bool             // Preferences/get fails
+	Copies                              []map[string]any  // what the front asked of CalendarEvent/copy
+	QueryClamp                          int               // the most ids a CalendarEvent/query gives; 0 is the core's 1000
+	PrefsFail                           bool              // Preferences/get fails
+	PrefsContract                       bool              // Preferences has the properties of the settings contract (fakeprefs_test.go)
+	NoDestroy                           bool              // Email/set refuses every destruction (forbidden)
+	PrefsSets                           []map[string]any  // the patches Preferences/set was given, with the contract
+	FailMethod                          map[string]string // a method that fails whole, by name, with the type of its error
 	// Methods answer the other calls: the arguments in, the answer out.
 	Methods map[string]func(args map[string]any) any
 	// Hooks plays the relay of the plugin points (hooks.go; see fakehooks_test.go); nil: the core does not serve the routes.
@@ -145,7 +168,7 @@ type fakeShare struct {
 
 // sharedMethods are the methods the core declares for a shared account (README « Les comptes partagés »).
 var sharedMethods = map[string]bool{"Mailbox/get": true, "Mailbox/set": true, "Email/get": true, "Email/query": true, "Email/set": true, "Thread/get": true, "Identity/get": true,
-	"Calendar/get": true, "Calendar/set": true, "CalendarEvent/get": true, "CalendarEvent/query": true, "CalendarEvent/set": true, "CalendarEvent/copy": true, "ParticipantIdentity/get": true,
+	"Calendar/get": true, "Calendar/set": true, "CalendarEvent/get": true, "CalendarEvent/query": true, "CalendarEvent/parse": true, "CalendarEvent/set": true, "CalendarEvent/copy": true, "ParticipantIdentity/get": true,
 	"AddressBook/get": true, "ContactCard/get": true, "ContactCard/query": true, "ContactCard/set": true, "ContactCard/parse": true, "ContactCard/export": true}
 
 type seen struct {
@@ -286,6 +309,9 @@ func (f *fakeCore) session(w http.ResponseWriter, r *http.Request, reply func(an
 		}
 		if sh.Calendars != nil {
 			caps[capCalendars] = map[string]any{}
+			if f.ICal {
+				caps[capParse] = map[string]any{}
+			}
 		}
 		accounts[id] = map[string]any{"name": sh.Name, "isPersonal": false, "isReadOnly": false, "accountCapabilities": caps}
 	}
@@ -298,11 +324,7 @@ func (f *fakeCore) session(w http.ResponseWriter, r *http.Request, reply func(an
 	if !f.NoMDN {
 		caps[capMDN] = map[string]any{}
 	}
-	sub := map[string]any{"maxDelayedSend": f.maxDelayed()}
-	if !f.NoFutureRelease { // the extension HOLDFOR is, with its longest interval and its latest date (RFC 4865)
-		sub["submissionExtensions"] = map[string]any{"FUTURERELEASE": []string{strconv.FormatInt(f.maxDelayed(), 10), "2030-01-02T03:04:05Z"}}
-	}
-	caps[capSubmission] = sub
+	caps[capSubmission] = map[string]any{} // listed empty for the whole core: its limits are the account's (RFC 8621, 1.3.2), see accountCaps
 	if f.Tags != nil {
 		caps[capTags] = map[string]any{}
 	}
@@ -311,6 +333,9 @@ func (f *fakeCore) session(w http.ResponseWriter, r *http.Request, reply func(an
 	}
 	if f.Calendars != nil {
 		caps[capCalendars] = map[string]any{}
+	}
+	if f.Sched != nil {
+		caps[capScheduling] = map[string]any{}
 	}
 	if f.Prefs != nil {
 		caps[capPreferences] = map[string]any{}
@@ -354,6 +379,7 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.using = strs(body["using"])
 	if f.Called == nil {
 		f.Called = map[string]int{}
 	}
@@ -368,9 +394,23 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 	f.cids = map[string]string{}
 	results := map[string]any{} // the answers so far by call identifier, for the back references (RFC 8620, 3.7)
 	calls, _ := body["methodCalls"].([]any)
+	failedCalls := map[string]bool{} // the calls of this request that answered with an error
 	for _, c := range calls {
 		call := c.([]any)
 		name, args, id := call[0].(string), call[1].(map[string]any), call[2].(string)
+		// A reference to a call that failed is an error of its own (RFC 8620, 3.7): the call does not run on what the failed one did not give.
+		stale := false
+		for k, v := range args {
+			if r, ok := v.(map[string]any); ok && strings.HasPrefix(k, "#") && failedCalls[jstr(r["resultOf"])] {
+				stale = true
+			}
+		}
+		if stale {
+			failedCalls[id] = true
+			out = append(out, []any{"error", map[string]string{"type": "invalidResultReference"}, id})
+			results[id] = map[string]any{}
+			continue
+		}
 		args = resolveRefs(args, results)
 		f.Called[name]++
 		// An account that is not the token's own is a shared one, or is not found; a method a shared account does not
@@ -398,6 +438,13 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 				f.Mailboxes, f.Emails, f.Blobs, f.Books, f.Cards = ownBoxes, ownEmails, ownBlobs, ownBooks, ownCards
 				f.Calendars, f.CalEvents = ownCals, ownEvents
 			}
+		}
+		if t := f.FailMethod[name]; t != "" { // a method the test makes fail, with the type of error given
+			restore()
+			out = append(out, []any{"error", map[string]string{"type": t}, id})
+			failedCalls[id] = true
+			results[id] = map[string]any{}
+			continue
 		}
 		// What the core refuses, as the core refuses it: a property it does not know, more ids than maxObjectsInGet.
 		if typ, text := f.refuses(name, args); typ != "" {
@@ -475,6 +522,11 @@ func (f *fakeCore) api(w http.ResponseWriter, r *http.Request, body map[string]a
 			} else if r, ok := f.calendarMethod(name, args); ok {
 				res = r
 			} else if r, ok := f.sieveMethod(name, args); ok {
+				if e, isErr := r.(sieveError); isErr {
+					restore()
+					out = append(out, []any{"error", map[string]string{"type": string(e)}, id})
+					continue
+				}
 				res = r
 			} else if r, ok := f.vacationMethod(name, args); ok {
 				if e, isErr := r.(vacationError); isErr {
@@ -632,4 +684,11 @@ func (f *fakeCore) give(reply func(any), token string) {
 	f.Tokens[token] = true
 	f.mu.Unlock()
 	reply(map[string]string{"token": token, "expires": fakeEnd})
+}
+
+// ForcedSend is what an update of an event set on participants: the flag scheduleForceSend (never kept) and whether the call asked to send.
+type ForcedSend struct {
+	ID           string
+	Participants []string
+	Sent         bool
 }

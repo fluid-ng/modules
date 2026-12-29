@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fluid-ng/modules/front/internal/i18n"
 	"github.com/fluid-ng/modules/front/internal/mail"
 )
 
@@ -48,13 +49,19 @@ var stateKeywords = map[string]struct {
 // searchOperators are the words before the colon, folded, and what they mean here.
 var searchOperators = map[string]string{
 	"de": "from", "from": "from", "cc": "cc", "bcc": "bcc", "a": "to", "à": "to", "to": "to", "objet": "subject", "subject": "subject",
-	"dans": "in", "in": "in", "avant": "before", "before": "before", "apres": "after", "après": "after", "after": "after",
-	"taille": "size", "size": "size", "etiquette": "tag", "étiquette": "tag", "tag": "tag", "pj": "attachment",
+	"dans": "in", "in": "in", "inid": "in", "avant": "before", "before": "before", "apres": "after", "après": "after", "after": "after",
+	"taille": "size", "size": "size", "etiquette": "tag", "étiquette": "tag", "tag": "tag", "pj": "attachment", "corps": "body", "body": "body",
 }
 
 // searchFilter turns the query into a filter of Email/query, and says the folders the search leaves out when the
 // query names none.
 func (s *Store) searchFilter(m *folderMap, query string, now time.Time) (map[string]any, error) {
+	return s.searchFilterIn(m, query, now, false, false)
+}
+
+// searchFilterIn is the filter of a search; junk and trash say that the account wants them searched too (searchJunk, searchTrash): without
+// them, a search that names no folder leaves them out.
+func (s *Store) searchFilterIn(m *folderMap, query string, now time.Time, junk, trash bool) (map[string]any, error) {
 	var conds []any
 	negated := false
 	namesFolder := false
@@ -82,7 +89,7 @@ func (s *Store) searchFilter(m *folderMap, query string, now time.Time) (map[str
 			continue
 		}
 		if out {
-			c = map[string]any{"operator": "NOT", "conditions": []any{c}}
+			c = without(c)
 		}
 		negated = false
 		conds = append(conds, c)
@@ -91,10 +98,12 @@ func (s *Store) searchFilter(m *folderMap, query string, now time.Time) (map[str
 		return nil, nil
 	}
 	if !namesFolder {
-		// As the account's search leaves out the trash and junk unless it is asked to (the front's own setting is not
-		// at the core yet).
+		// As the account's search leaves out the trash and junk unless the account asked for them (searchTrash, searchJunk).
 		var left []string
 		for _, id := range []string{"3", "4"} {
+			if id == "3" && trash || id == "4" && junk {
+				continue
+			}
 			if b, ok := m.core(id); ok {
 				left = append(left, b.ID)
 			}
@@ -131,7 +140,7 @@ func (s *Store) searchTerm(m *folderMap, word string, now time.Time) (map[string
 		return plainWord(w), false, nil
 	}
 	switch searchOperators[strings.ToLower(op)] {
-	case "from", "to", "cc", "bcc", "subject":
+	case "from", "to", "cc", "bcc", "subject", "body": // body: the text of the body parts (RFC 8621, 4.4.1)
 		return map[string]any{searchOperators[strings.ToLower(op)]: unquote(value)}, false, nil
 	case "in":
 		b, found, err := folderNamed(m, unquote(value))
@@ -142,6 +151,12 @@ func (s *Store) searchTerm(m *folderMap, word string, now time.Time) (map[string
 			return map[string]any{"inMailbox": "none"}, true, nil
 		}
 		return map[string]any{"inMailbox": b}, true, nil
+	case "tag":
+		t, err := tagNamed(m, unquote(value))
+		if err != nil {
+			return nil, false, err
+		}
+		return map[string]any{"hasKeyword": t.Keyword}, false, nil
 	case "before", "after":
 		t, ok := mail.ReadDate(unquote(value), now)
 		if !ok {
@@ -158,13 +173,51 @@ func (s *Store) searchTerm(m *folderMap, word string, now time.Time) (map[string
 		}
 		return map[string]any{"minSize": n}, false, nil
 	}
-	// A tag (the core has labels, which the front does not read yet), a kind of attachment, an operator of Zimbra's own
-	// (is:, has:, larger:…): no condition of the core says it.
+	// A kind of attachment, an operator of Zimbra's own (is:, has:, larger:…): no condition of the core says it.
 	if _, known := searchOperators[strings.ToLower(op)]; known || isZimbraOperator(op) {
 		return nil, false, ErrSearchTerm
 	}
 	// A word with a colon the grammar does not know is text, as a quoted one is.
 	return plainWord(w), false, nil
+}
+
+// without is the condition that leaves out what c finds: notKeyword for a keyword (RFC 8621, 4.4.1), NOT around the rest.
+func without(c map[string]any) map[string]any {
+	if k, ok := c["hasKeyword"].(string); ok && len(c) == 1 {
+		return map[string]any{"notKeyword": k}
+	}
+	return map[string]any{"operator": "NOT", "conditions": []any{c}}
+}
+
+// errUnknownTag is a label the line names and the account does not have. Zimbra refuses the same line (NO_SUCH_TAG), and the
+// front says it so: it does not give the whole mailbox, or nothing, without a word.
+func errUnknownTag(name string) error {
+	return mail.Say(i18n.Errorf("The label “%s” does not exist.", name))
+}
+
+// tagNamed finds the label a search names. The core tells two labels apart by their names lower-cased only (« Ete » and « Été » are
+// two), so the exact name comes first (case aside, as tagByName does); then the name without its accents, if one label only has it;
+// two that have it are ambiguous, and neither is taken (as a folder two share). Without the core's labels the word is not offered.
+func tagNamed(m *folderMap, name string) (coreTag, error) {
+	if !m.hasTags {
+		return coreTag{}, ErrSearchTerm
+	}
+	if t, ok := m.tagByName(name); ok {
+		return t, nil
+	}
+	var same []coreTag
+	for _, t := range m.tags {
+		if t.shown() && mail.Fold(t.Name) == mail.Fold(name) {
+			same = append(same, t)
+		}
+	}
+	switch len(same) {
+	case 0:
+		return coreTag{}, errUnknownTag(name)
+	case 1:
+		return same[0], nil
+	}
+	return coreTag{}, ErrSearchTerm
 }
 
 // parenthesis says whether a word has a parenthesis outside its quotes: "(urgent)" and objet:"(urgent)" are text, (a
@@ -265,7 +318,11 @@ func (s *Store) Search(ctx context.Context, query string, limit int) ([]mail.Con
 	if err != nil {
 		return nil, err
 	}
-	filter, err := s.searchFilter(m, query, time.Now())
+	var junk, trash bool // what the account chose, if the core keeps it
+	if p, offered, err := s.prefsFor(ctx); err == nil && offered {
+		junk, trash = p.SearchJunk != nil && *p.SearchJunk, p.SearchTrash != nil && *p.SearchTrash
+	}
+	filter, err := s.searchFilterIn(m, query, time.Now(), junk, trash)
 	if err != nil {
 		return nil, err
 	}

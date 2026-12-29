@@ -118,8 +118,26 @@ type Event struct {
 	Color        string // its calendar's
 	RGB          string // its calendar's free color, if it has one
 	Cancelled    bool
-	Method       string // read from a mail, its iCalendar method: REQUEST, REPLY, COUNTER, CANCEL…
-	Tags         []Tag  // the account's labels, on the whole series
+	// SeriesCancelled: the series itself is cancelled. A date cancelled alone (Cancelled with an Occurrence) leaves the series standing; a source that
+	// cannot tell says false, and the page offers the date only.
+	SeriesCancelled bool
+	Method          string // read from a mail, its iCalendar method: REQUEST, REPLY, COUNTER, CANCEL…
+
+	// What the file of a message says, when the source does not take the file for the event (the core: only the calendar's object is the
+	// event, the file is the sender's word). FromFile: the calendar holds no such event, the card is drawn from the file alone, and no
+	// answer is offered. FileCancels: the message announces a cancellation that the calendar's event does not carry. FileNewer: the file has a
+	// higher SEQUENCE than the calendar's event. FileReplies: replies of the file that the calendar's event does not hold. Replied: the
+	// replies the calendar's event does hold (a REPLY card says who answered).
+	FromFile, FileCancels, FileNewer bool
+	// NotApplied: why the source did not put the invitation of the message in the calendar, when it says (the core's code of the reason, a word the
+	// page says in its own words; a code it does not know is still a reason). Answerable: the account may answer from the message all the same
+	// (the source makes the event from it): the card then offers the answers. A card with neither says only that the calendar holds no such event.
+	NotApplied string
+	Answerable bool
+	// NoAnswer: the card offers no answer: the event is the account's own meeting.
+	NoAnswer             bool
+	FileReplies, Replied []Participant
+	Tags                 []Tag // the account's labels, on the whole series
 
 	// Attachments are the record's files, as read. A write adds Files (upload ids) and carries
 	// Reuse: parts of a mail, or, with no Msg, of the record itself. ReuseSet says the form chose
@@ -309,13 +327,41 @@ type Calendar interface {
 // without being Taken; a source that has no count of events it already had leaves Existing at zero.
 type CalendarImport struct{ Total, Taken, Existing, Refused int }
 
-// InvitationsUnsent is implemented by a source that does not send the invitations of the events it writes (the core, until it sends
-// them): the pages say, before the gesture, that the attendees are not told.
+// InvitationsUnsent is implemented by a source that does not send the invitations of the events it writes: the pages say, before the
+// gesture, that the attendees are not told. (Neither source says so now: the core sends them; Zimbra always has.)
 type InvitationsUnsent interface{ InvitationsUnsent() bool }
 
 // NoAway is implemented by a source that has no word for « away » among the ways an event shows the account (the core: JSCalendar has free and
 // busy, and tentative): the form does not offer it.
 type NoAway interface{ NoAway() bool }
+
+// NoAnswerNote is implemented by a source whose answer to an invitation cannot carry a word of one's own (the core: its REPLY has none): the
+// form does not offer one, and a word asked all the same is refused.
+type NoAnswerNote interface{ NoAnswerNote() bool }
+
+// InvitationEvent is implemented by a source whose messages are not events (the core): it says the event of the calendar that the invitation
+// of a message is, and its date when the file is one date of a series. The reading and the answer both ask it, so that a click answers what
+// the card showed. ErrNotFound: the calendar holds no such event; ErrNotOffered: this message's invitation is not answered from here.
+type InvitationEvent interface {
+	InvitationEvent(ctx context.Context, msg string) (id, occurrence string, err error)
+}
+
+// NoProposal is implemented by a source that cannot propose another time to an organizer (the core: its iTIP has no COUNTER): the event
+// page does not offer it.
+type NoProposal interface{ NoProposal() bool }
+
+// ResendOffering is implemented by a source that sends an invitation again only when the account can have it sent (the core: the server says
+// so, account by account): the event page offers « send the invitation again » when it answers true, and the page and the request say the same.
+// A source that does not implement it sends again for every account.
+type ResendOffering interface {
+	ResendOffered(ctx context.Context) bool
+}
+
+// ResendCounter is implemented by a source that knows whom an invitation sent again reaches: the number told, and an error when nobody is told
+// or when someone invited cannot be reached. A source that does not implement it only says that the invitation went out (ResendInvitation).
+type ResendCounter interface {
+	ResendInvitationCounted(ctx context.Context, id, occurrence string) (told int, err error)
+}
 
 // VerbValid says whether a reply to an invitation is recognized.
 func VerbValid(v string) bool { return v == "ACCEPT" || v == "TENTATIVE" || v == "DECLINE" }
@@ -343,4 +389,51 @@ func AddressesParticipants(s string) []string {
 		out = append(out, t)
 	}
 	return out
+}
+
+// NoDedupe is implemented by a source whose delivery decides what becomes of the copy that comes back when one writes to oneself (the core): the
+// page of the sending offers no choice for it.
+type NoDedupe interface{ NoDedupe() bool }
+
+// NoReceiptAlways is implemented by a source that does not send a read receipt by itself (the core, until it gives the sender of the envelope,
+// RFC 8098, 2.1): the page offers « ask » and « never », not « always ».
+type NoReceiptAlways interface{ NoReceiptAlways() bool }
+
+// NoClassic is implemented by a source whose settings are not those of the classic version (the core): the pages say that they apply to the
+// account, on all its devices, not that they apply to the classic version too.
+type NoClassic interface{ NoClassic() bool }
+
+// What a source may not hold yet, for Unoffering: the modules and the sections of the settings the menus, the palette, the help and the
+// shortcuts leave out.
+const (
+	UnofferedFiles      = "files"
+	UnofferedTasks      = "tasks"
+	UnofferedAccounts   = "accounts"
+	UnofferedForwarding = "forwarding"
+	UnofferedBlocked    = "blocked"
+	UnofferedArchive    = "archive"
+	// UnofferedCalendarCard: the card of the calendar settings (the view on opening, the working week, the reminder…).
+	// UnofferedCalendarNewEvent: in that card, the reminder and the calendar a new event goes in: the core keeps neither.
+	UnofferedCalendarCard     = "calendar-card"
+	UnofferedCalendarNewEvent = "calendar-new-event"
+	// UnofferedCalendarRights and UnofferedInvitations: the cards of the calendar's permissions and of the invitations' settings.
+	UnofferedCalendarRights = "calendar-rights"
+	UnofferedInvitations    = "invitation-settings"
+	// UnofferedSharedSearch: a search that reaches the mail of the accounts shared with this one, so that a folder of a share narrows it. The core's reads the account alone.
+	UnofferedSharedSearch = "shared-search"
+)
+
+// UnofferedKeys are all the keys: a key that is not one is a mistake, and the pages refuse it.
+var UnofferedKeys = []string{UnofferedFiles, UnofferedTasks, UnofferedAccounts, UnofferedForwarding, UnofferedBlocked, UnofferedArchive, UnofferedCalendarCard, UnofferedCalendarNewEvent, UnofferedCalendarRights, UnofferedInvitations, UnofferedSharedSearch}
+
+// Unoffering is implemented by a source that does not offer some modules or settings sections yet (the core): the menus do not list them. The
+// keys are the Unoffered… constants.
+type Unoffering interface{ Unoffered(key string) bool }
+
+// InvitationReplier is implemented by a source that answers the invitation of a message its calendar does not hold (the core: it makes the
+// meeting in the calendar from the message, with the answer: CalendarEvent/answerOffered). send says whether the answer goes to the organizer.
+// eventID is the event it made (occurrence: the date of a series that was answered), "" when a refusal leaves nothing in the calendar. The card offers the answers when the event says so
+// (Event.Answerable), and the request asks the source again: the source judges what it is asked, as it did for the card.
+type InvitationReplier interface {
+	AnswerInvitation(ctx context.Context, msg, verb string, send bool) (eventID, occurrence string, err error)
 }

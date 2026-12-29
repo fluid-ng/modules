@@ -192,8 +192,9 @@ func (a *Agent) order(w http.ResponseWriter, r *http.Request, action string) {
 	a.opMu.Unlock()
 	a.orders.Add(1)
 	handed = true
+	accepted := a.lastOperation() // before the order runs on: the answer says it as it was accepted
 	go a.background(rn)
-	writeJSON(w, http.StatusAccepted, a.lastOperation())
+	writeJSON(w, http.StatusAccepted, accepted)
 }
 
 // prepare reads the summary, the names chosen, the state and the account, and counts the limit of

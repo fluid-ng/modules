@@ -54,7 +54,7 @@ func (s *Server) backupsPage(w http.ResponseWriter, r *http.Request, se *session
 		v.Draft, se.draft, se.draftOf = se.draft, nil, ""
 	}
 	s.mu.Unlock()
-	s.render(w, r, se, http.StatusOK, "sauvegardes", view{Title: i18n.Mark("Backups"), Section: "reglages", Data: v})
+	show(s, w, r, se, http.StatusOK, pgBackups, v, opts{Title: i18n.Mark("Backups"), Section: "reglages"})
 }
 
 func (s *Server) storePage(w http.ResponseWriter, r *http.Request, se *session) {
@@ -63,7 +63,7 @@ func (s *Server) storePage(w http.ResponseWriter, r *http.Request, se *session) 
 		s.failed(w, r, se, "magasin", err)
 		return
 	}
-	s.render(w, r, se, http.StatusOK, "magasin", view{Title: i18n.Mark("Store"), Section: "reglages", Data: storeView{Store: st.Store, Tiered: st.Store.Tiered()}})
+	show(s, w, r, se, http.StatusOK, pgStore, storeView{Store: st.Store, Tiered: st.Store.Tiered()}, opts{Title: i18n.Mark("Store"), Section: "reglages"})
 }
 
 // daysOf reads a number of days of the form: a whole number from 1 to 3650, nothing else.

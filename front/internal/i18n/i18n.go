@@ -145,12 +145,43 @@ func (l *Lang) plural(n int) int {
 func Available() []string {
 	out := make([]string, 0, len(langs))
 	for c := range langs {
+		if c != "en" && !hidden(c) {
+			out = append(out, c)
+		}
+	}
+	sort.Strings(out)
+	return append([]string{"en"}, out...)
+}
+
+// All is the codes of every language that has a file, drafts included, English first, the others in order.
+func All() []string {
+	out := make([]string, 0, len(langs))
+	for c := range langs {
 		if c != "en" {
 			out = append(out, c)
 		}
 	}
 	sort.Strings(out)
 	return append([]string{"en"}, out...)
+}
+
+// Get is the language of exactly this code, a draft included: for a place that offers the drafts by its
+// own rule. Everything that chooses a language from what a browser or an account says uses Lookup.
+func Get(code string) (l *Lang, ok bool) {
+	l, ok = langs[code]
+	return l, ok
+}
+
+// names is each language's name in itself: a name is never translated, a reader who cannot read the
+// page finds their own.
+var names = map[string]string{"en": "English", "fr": "Français", "de": "Deutsch", "it": "Italiano", "es": "Español"}
+
+// Name is the name of the language of this code, in that language, or the code itself.
+func Name(code string) string {
+	if n, ok := names[code]; ok {
+		return n
+	}
+	return code
 }
 
 // normalize lower-cases a locale name and reads "_" as "-"; the result is "" when the value is not a
@@ -177,11 +208,11 @@ func Lookup(name string) (l *Lang, ok bool) {
 	if n == "" {
 		return nil, false
 	}
-	if l, ok := langs[n]; ok {
+	if l, ok := langs[n]; ok && !hidden(n) {
 		return l, true
 	}
 	base, _, _ := strings.Cut(n, "-")
-	if l, ok := langs[base]; ok {
+	if l, ok := langs[base]; ok && !hidden(base) {
 		return l, true
 	}
 	return nil, false

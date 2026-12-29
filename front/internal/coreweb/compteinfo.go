@@ -15,7 +15,10 @@ func (s *Store) Info(ctx context.Context) (mail.Info, error) {
 	if err != nil {
 		return mail.Info{}, err
 	}
-	var info mail.Info
+	// The importance of a message is offered: the core has no switch of the class of service for it, and Zimbra offers it by default
+	// (zimbraFeatureMailPriorityEnabled). The composer sends it as the headers X-Priority and Importance (brouillon.go).
+	info := mail.Info{Priority: true}
+	prefsInfo(&info, prefsRow{}) // the front's own defaults stand where the core says nothing, or fails to say it
 	// One request for what the login reads: the quota, the automatic reply for its reminder, and the preferences for the format of a
 	// new message. A capability the account does not offer is not asked: an unknown one would fail the whole request.
 	using, calls := []string{capCore}, []invocation(nil)

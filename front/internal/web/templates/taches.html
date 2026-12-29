@@ -5,7 +5,7 @@
   </aside>
   <div class="tiroir-voile" data-action="tiroir"></div>
 
-  <section class="liste" aria-label="{{t "Tasks"}}"{{if .Selectable}} data-taches="{{lien "/taches/l/" .List.ID}}" data-liste="{{.List.ID}}"{{end}}>
+  <section class="liste" id="principal" role="main" tabindex="-1" aria-label="{{t "Tasks"}}"{{if .Selectable}} data-taches="{{lien "/taches/l/" .List.ID}}" data-liste="{{.List.ID}}"{{end}}>
     <div class="liste-tete"><h1 title="{{.List.Name}}">{{.List.Name}}</h1>
       {{if not .InTrash}}{{$b := lien "/taches/l/" .List.ID}}<div class="filtres">
         <a class="chip{{if egal .NameFilter ""}} on{{end}}" href="{{$b}}">{{t "To do"}}</a>

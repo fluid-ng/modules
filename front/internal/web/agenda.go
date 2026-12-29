@@ -376,6 +376,8 @@ type CardView struct {
 	Query      string
 	Editable   bool
 	CanRespond bool
+	// Remove: a cancelled meeting of someone else's, which the person takes out of the calendar (the answers are no longer offered).
+	Remove     bool
 	Taggable   bool // labels are set by whoever writes in the calendar, organizer or not, or may write their own values there (mail.TagRight)
 	Occurrence string
 	// The composer opened about it: to the organizer, to all (rdv_ecrire.go); empty when no one.
@@ -383,6 +385,7 @@ type CardView struct {
 	Forward                  bool   // the invitation can be forwarded (rdv_transfert.go)
 	Propose                  bool   // another time can be proposed to the organizer (proposition.go)
 	Resend                   bool   // the organizer can send the invitation again to all
+	ResendReach              bool   // the source sends it only to those it can reach, and a series whole (the core): the button says so
 	Original                 bool   // its invitation can be shown raw (original_agenda.go)
 	PrintAddress             string // its print page, the date and calendar it was opened with
 }
@@ -478,12 +481,14 @@ func (s *Server) viewCard(r *http.Request, e *mail.Event) CardView {
 	f, known := s.calendarOf(r, id)
 	e.CalendarID = id
 	v := CardView{Ev: *e, Calendar: f, When: whenEvent(lang(r), *e, s.store.Timezone(r.Context())), Query: r.URL.RawQuery,
-		Editable: known && f.Writable() && (e.Organizer || e.OrganizerEmail == ""), CanRespond: e.Invite() && known && !f.Share, Occurrence: e.Occurrence,
+		Editable: known && f.Writable() && (e.Organizer || e.OrganizerEmail == ""), CanRespond: e.Invite() && known && !f.Share && !e.Cancelled, Occurrence: e.Occurrence,
 		Taggable: known && (f.Writable() || strings.Contains(f.Rights, mail.TagRight))}
+	v.Remove = e.Cancelled && !v.Editable && known && f.Writable() && !f.Share
 	v.WriteOrganizer, v.WriteAll = s.writeLinks(*e, s.account(r))
 	v.Forward = shown && s.forwardOffered(r.Context(), f, known, *e)
 	v.Propose = proposable(f, known, *e)
-	v.Resend = resendable(f, known, *e)
+	v.Resend = resendable(f, known, *e) && s.resendOffered(r.Context())
+	_, v.ResendReach = s.noAway.(mail.ResendOffering)
 	v.Original = shown
 	v.PrintAddress = s.prefix + "/agenda/e/" + url.PathEscape(e.ID) + "/imprimer?" + r.URL.RawQuery
 	return v
@@ -1078,7 +1083,17 @@ func (s *Server) respondFromMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	after := next(v.List, id)
-	if err := s.store.RespondInvitation(ctx, msg, "", verb, replyOfForm(r)); err != nil {
+	// A source whose messages are not events says the event the invitation is, and its date when the file is one date of a series: the same
+	// answer the card was drawn from, asked again at the click.
+	target, occurrence := msg, ""
+	if s.invitedBy != nil {
+		var err error
+		if target, occurrence, err = s.invitedBy.InvitationEvent(ctx, msg); err != nil {
+			s.failure(w, r, err)
+			return
+		}
+	}
+	if err := s.store.RespondInvitation(ctx, target, occurrence, verb, replyOfForm(r)); err != nil {
 		s.failure(w, r, err)
 		return
 	}
@@ -1088,7 +1103,7 @@ func (s *Server) respondFromMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	announce(w, lang(r).T(announcementResponse[verb]))
 	if slices.ContainsFunc(v.List, func(c mail.Conversation) bool { return c.ID == id }) {
-		e, err := s.store.Event(ctx, msg, "")
+		e, err := s.store.Event(ctx, target, occurrence)
 		if err != nil {
 			s.failure(w, r, err)
 			return
@@ -1144,6 +1159,9 @@ type InvitationView struct {
 	// the time proposed, and the reply that declines it.
 	Counter                   bool
 	Proposer, Accept, Decline string
+	// The mail's sender, when the card is read with it, and whether the file names another organizer: a card drawn from a file says whose word it is.
+	Sender, SenderEmail string
+	SenderDiffers       bool
 }
 
 // ButtonResponse is a choice offered to a guest. Once replied, only changing one's mind is
@@ -1183,8 +1201,12 @@ func repliedTo(r string) bool {
 func (s *Server) cardInvitation(l *i18n.Lang, e *mail.Event, link string, from ...string) InvitationView {
 	loc := e.Start.Location()
 	v := InvitationView{Ev: *e, When: whenEvent(l, *e, loc), Link: s.linkCalendar("semaine", e.Start), Action: link + "/invitation",
-		Propose: e.Invite() && e.Requested() && !e.Cancelled}
-	if e.Method == "COUNTER" && !e.Cancelled {
+		Propose: e.Invite() && e.Requested() && !e.Cancelled && !s.noProposal() && !e.FromFile && !e.NoAnswer}
+	if len(from) >= 2 {
+		v.Sender, v.SenderEmail = from[0], from[1]
+		v.SenderDiffers = e.OrganizerEmail != "" && !strings.EqualFold(e.OrganizerEmail, from[1])
+	}
+	if e.Method == "COUNTER" && !e.Cancelled && !e.FromFile {
 		v.Counter, v.Proposer = true, cmp.Or(append(from, l.T("A participant"))...)
 		v.Accept = s.prefix + "/agenda?vue=jour&d=" + e.Start.In(loc).Format("2006-01-02") + "&proposition=" + url.QueryEscape(e.ID)
 		v.Decline = s.prefix + "/nouveau?m=" + url.QueryEscape(e.ID) + "&type=refus"
@@ -1306,5 +1328,15 @@ func (v EventView) GuestsLabel() string {
 
 // ClassResponse gives an event's style according to what the account replied.
 func (v EventView) ClassResponse() string {
+	// A cancelled meeting is seen as such, whatever the answer was: it is read from the state, not guessed from the title.
+	if v.Cancelled {
+		return " ev-annule"
+	}
 	return map[string]string{mail.ResponseWaiting: " ev-attente", mail.ResponseProvisional: " ev-provisoire", mail.ResponseRefused: " ev-refuse"}[v.Response]
+}
+
+// noProposal says that the source cannot propose another time (mail.NoProposal): no card offers it.
+func (s *Server) noProposal() bool {
+	u, ok := s.noAway.(mail.NoProposal)
+	return ok && u.NoProposal()
 }

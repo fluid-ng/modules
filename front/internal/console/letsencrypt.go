@@ -160,6 +160,7 @@ var acmeWords = map[string]string{
 	"agent.stop":                i18n.Mark("agent stop"),
 	"certificate.state":         i18n.Mark("reading"),
 	"certificate.window":        i18n.Mark("window"),
+	"domain.dkim":               i18n.Mark("DKIM key"),
 	"certificate.acme.account":  i18n.Mark("account"),
 	"certificate.acme.checks":   i18n.Mark("checks"),
 	"certificate.acme.try":      i18n.Mark("dry run"),

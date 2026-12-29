@@ -18,7 +18,7 @@
   </aside>
   <div class="tiroir-voile" data-action="tiroir"></div>
 
-  <section class="agenda" aria-label="{{t "Calendar"}}" data-vue="{{.Mode}}" data-suivi>
+  <section class="agenda" id="principal" role="main" tabindex="-1" aria-label="{{t "Calendar"}}" data-vue="{{.Mode}}" data-suivi>
     <div class="ag-barre">
       <a class="btn" href="{{.Now}}" data-touche="t">{{t "Today"}}<kbd>T</kbd></a>
       <a class="ibtn" href="{{.Previous}}" id="ag-avant" aria-label="{{t "Previous period"}}" title="{{t "Previous period"}}">{{icone "back"}}</a>
@@ -57,12 +57,12 @@
 {{end}}
 
 {{/* An event with guests: a small mark after its time, with its words for a screen reader. */}}
-{{define "ev-invites"}}{{with .GuestsLabel}}<span class="ev-invites{{if $.GuestsInvited}} ev-invitation{{end}}" title="{{t .}}">{{if $.GuestsInvited}}{{icone "invitation"}}{{else}}{{icone "invites"}}{{end}}<span class="masque">, {{t .}}</span></span>{{end}}{{end}}
+{{define "ev-invites"}}{{with .GuestsLabel}}<span class="ev-invites{{if $.GuestsInvited}} ev-invitation{{end}}" title="{{t .}}">{{if $.GuestsInvited}}{{icone "invitation"}}{{else}}{{icone "invites"}}{{end}}<span class="masque">, {{t .}}</span></span>{{end}}{{if .Cancelled}}<span class="masque"> {{t "(cancelled)"}}</span>{{end}}{{end}}
 
 {{define "ag-liste"}}
 <div class="ag-liste">
   {{range .List}}<section class="ag-liste-jour"><h2{{if .Today}} class="auj"{{end}}><a href="{{.Link}}">{{jourLong .Date}}</a></h2>
-    {{range .All}}<button class="ag-ligne" type="button" hx-get="{{lien "/agenda/e/" .ID}}?{{.Query}}" hx-target="#evenement-contenu">{{template "pastille" .}}<span class="ag-ligne-heure">{{if .WholeDay}}{{t "Day"}}{{else}}{{.Hour}}{{end}}</span>{{template "ev-invites" .}}<span class="ag-ligne-titre">{{.Title}}</span>{{if .Tags}}<span class="pastilles">{{template "pastilles" .Tags}}</span>{{end}}{{if .Location}}<span class="secondaire">{{.Location}}</span>{{end}}{{if eq .Response "NE"}}<span class="chip">{{t "To answer"}}</span>{{end}}</button>{{end}}
+    {{range .All}}<button class="ag-ligne{{.ClassResponse}}" type="button" hx-get="{{lien "/agenda/e/" .ID}}?{{.Query}}" hx-target="#evenement-contenu">{{template "pastille" .}}<span class="ag-ligne-heure">{{if .WholeDay}}{{t "Day"}}{{else}}{{.Hour}}{{end}}</span>{{template "ev-invites" .}}<span class="ag-ligne-titre">{{.Title}}</span>{{if .Tags}}<span class="pastilles">{{template "pastilles" .Tags}}</span>{{end}}{{if .Location}}<span class="secondaire">{{.Location}}</span>{{end}}{{if and (eq .Response "NE") (not .Cancelled)}}<span class="chip">{{t "To answer"}}</span>{{end}}</button>{{end}}
   </section>{{else}}<div class="accueil"><p>{{t "Nothing planned in this period."}}</p></div>{{end}}
 </div>
 {{end}}
@@ -92,12 +92,15 @@
     {{range boutonsreponse .Ev.Response}}<button class="btn{{if .Primary}} btn-accent{{end}}" type="button" hx-post="{{$r}}" hx-vals='{"verbe":"{{.Verb}}"}' hx-include="closest .ev-reponses" hx-swap="none">{{t .Label}}</button>{{end}}
     {{template "reponse-mot"}}
   </div>{{end}}
-  <div class="ev-ecrire" role="group" aria-label="{{t "Write, forward, duplicate or print"}}">{{if .WriteOrganizer}}<a class="btn" href="{{.WriteOrganizer}}" hx-get="{{.WriteOrganizer}}" hx-target="#redaction-zone" data-ecrire>{{icone "reply"}}{{t "Write to the organizer"}}</a>{{end}}{{if .WriteAll}}<a class="btn" href="{{.WriteAll}}" hx-get="{{.WriteAll}}" hx-target="#redaction-zone" data-ecrire>{{icone "pen"}}{{t "Write to the attendees"}}</a>{{end}}{{if and .Forward (not unsent)}}<button class="btn" type="button" hx-get="{{$a}}/transferer?{{.Query}}" hx-target="#evenement-contenu">{{icone "forward"}}{{t "Forward"}}</button>{{end}}{{if and .Propose (not unsent)}}<button class="btn" type="button" hx-get="{{$a}}/proposer?{{.Query}}" hx-target="#evenement-contenu">{{icone "cal"}}{{t "Propose another time"}}</button>{{end}}{{if and .Resend (not unsent)}}<button class="btn" type="button" hx-post="{{$a}}/renvoyer?{{.Query}}" hx-swap="none" title="{{t "The invitation goes out again, as it is, to all the attendees"}}">{{icone "sent"}}{{t "Send the invitation again"}}</button>{{end}}<button class="btn" type="button" hx-get="{{$a}}/dupliquer?{{.Query}}" hx-target="#evenement-contenu" title="{{t "A new event, copied from this one"}}">{{icone "copier"}}{{t "Duplicate"}}</button><a class="btn" href="{{.PrintAddress}}" target="_blank" rel="noopener" title="{{t "Print this event"}}">{{icone "print"}}{{t "Print"}}</a>{{if .Original}}<a class="lien-fin" href="{{$a}}/original{{with .Occurrence}}?o={{.}}{{end}}" target="_blank" rel="noopener" title="{{t "The invitation as the server keeps it"}}">{{t "View the original"}}</a>{{end}}</div>
+  <div class="ev-ecrire" role="group" aria-label="{{t "Write, forward, duplicate or print"}}">{{if .WriteOrganizer}}<a class="btn" href="{{.WriteOrganizer}}" hx-get="{{.WriteOrganizer}}" hx-target="#redaction-zone" data-ecrire>{{icone "reply"}}{{t "Write to the organizer"}}</a>{{end}}{{if .WriteAll}}<a class="btn" href="{{.WriteAll}}" hx-get="{{.WriteAll}}" hx-target="#redaction-zone" data-ecrire>{{icone "pen"}}{{t "Write to the attendees"}}</a>{{end}}{{if and .Forward (not unsent)}}<button class="btn" type="button" hx-get="{{$a}}/transferer?{{.Query}}" hx-target="#evenement-contenu">{{icone "forward"}}{{t "Forward"}}</button>{{end}}{{if and .Propose (not unsent) (not noproposal)}}<button class="btn" type="button" hx-get="{{$a}}/proposer?{{.Query}}" hx-target="#evenement-contenu">{{icone "cal"}}{{t "Propose another time"}}</button>{{end}}{{if and .Resend (not unsent)}}<button class="btn" type="button" hx-post="{{$a}}/renvoyer?{{.Query}}" hx-swap="none" hx-disabled-elt="this" title="{{if .ResendReach}}{{t "The invitation goes out again to the attendees it can reach: the whole series, for a date of a series"}}{{else}}{{t "The invitation goes out again, as it is, to all the attendees"}}{{end}}">{{icone "sent"}}{{t "Send the invitation again"}}</button>{{end}}<button class="btn" type="button" hx-get="{{$a}}/dupliquer?{{.Query}}" hx-target="#evenement-contenu" title="{{t "A new event, copied from this one"}}">{{icone "copier"}}{{t "Duplicate"}}</button><a class="btn" href="{{.PrintAddress}}" target="_blank" rel="noopener" title="{{t "Print this event"}}">{{icone "print"}}{{t "Print"}}</a>{{if .Original}}<a class="lien-fin" href="{{$a}}/original{{with .Occurrence}}?o={{.}}{{end}}" target="_blank" rel="noopener" title="{{t "The invitation as the server keeps it"}}">{{t "View the original"}}</a>{{end}}</div>
   <div class="rapide-pied">
     {{if .Editable}}{{if .Occurrence}}
       <button class="btn" type="button" data-action="ev-supprimer" data-url="{{$a}}/supprimer" data-o="{{.Occurrence}}" data-nom="{{.Ev.Title}}"{{if .Ev.Participants}}{{if unsent}} data-sans-prevenir="1"{{else}} data-prevenir="1"{{end}}{{end}}>{{t "Delete this date"}}</button>
       <button class="btn" type="button" data-action="ev-supprimer" data-url="{{$a}}/supprimer" data-nom="{{.Ev.Title}}"{{if .Ev.Participants}}{{if unsent}} data-sans-prevenir="1"{{else}} data-prevenir="1"{{end}}{{end}}>{{t "Delete the series"}}</button>
     {{else}}<button class="btn" type="button" data-action="ev-supprimer" data-url="{{$a}}/supprimer" data-nom="{{.Ev.Title}}"{{if .Ev.Participants}}{{if unsent}} data-sans-prevenir="1"{{else}} data-prevenir="1"{{end}}{{end}}>{{t "Delete"}}</button>{{end}}{{end}}
+    {{if .Remove}}{{if .Occurrence}}<button class="btn" type="button" data-action="ev-supprimer" data-url="{{$a}}/supprimer" data-o="{{.Occurrence}}" data-nom="{{.Ev.Title}}">{{t "Remove this date from the calendar"}}</button>
+      {{if .Ev.SeriesCancelled}}<button class="btn" type="button" data-action="ev-supprimer" data-url="{{$a}}/supprimer" data-nom="{{.Ev.Title}}">{{t "Remove the series from the calendar"}}</button>{{end}}
+    {{else}}<button class="btn" type="button" data-action="ev-supprimer" data-url="{{$a}}/supprimer" data-nom="{{.Ev.Title}}">{{t "Remove from the calendar"}}</button>{{end}}{{end}}
     <span class="espace"></span>
     <button class="btn" type="button" data-action="fermer-dialogue" autofocus>{{t "Close"}}</button>
     {{if .Editable}}{{if .Occurrence}}<button class="btn" type="button" hx-get="{{$a}}/modifier?portee=occurrence&amp;{{.Query}}" hx-target="#evenement-contenu">{{t "Edit this date"}}</button>
@@ -208,21 +211,30 @@
 
 {{/* A reply as Classic's menus offer it: a note to the organizer (« Modifier la réponse »), or no
 message at all (« Ne pas notifier l'organisateur »). The buttons take them along. */ -}}
-{{define "reponse-mot"}}{{if unsent}}<p class="discret reponse-non-envoyee">{{t "Your answer is kept in your calendar; the organizer is not told: answers are not sent from here yet."}}</p>{{else}}<details class="form-plus reponse-mot"><summary>{{t "Add a word, or do not notify"}}</summary>
+{{define "reponse-mot"}}{{if unsent}}<p class="discret reponse-non-envoyee">{{t "Your answer is kept in your calendar; the organizer is not told: answers are not sent from here yet."}}</p>{{else if noanswernote}}<label class="ligne-case reponse-mot"><input type="checkbox" name="silence" value="1" data-silence> {{t "Do not notify the organizer"}}</label>{{else}}<details class="form-plus reponse-mot"><summary>{{t "Add a word, or do not notify"}}</summary>
       <textarea name="mot" rows="2" maxlength="2000" aria-label="{{t "A word for the organizer"}}" placeholder="{{t "A word for the organizer, attached to the reply"}}"></textarea>
       <label class="ligne-case"><input type="checkbox" name="silence" value="1" data-silence> {{t "Do not notify the organizer"}}</label>
     </details>{{end}}{{end}}
 
 {{define "invitation"}}<div class="invitation">
   <div class="invitation-tete">{{icone "cal"}}<div><strong>{{.Ev.Title}}</strong><p class="secondaire">{{.When}}{{if .Ev.Location}} · {{.Ev.Location}}{{end}}</p></div></div>
-  {{if .Counter}}<p>{{tf "%s has proposed a new time for this meeting." .Proposer}}</p>{{with .Ev.Notes}}<p class="notes">{{.}}</p>{{end}}
+  {{if .Ev.FromFile}}<p class="secondaire" role="note">{{if .Ev.Answerable}}{{t "Taken from the message, not from your calendar: it holds no such event."}}{{else}}{{t "Taken from the message, not from your calendar: it holds no such event, and no answer is offered from here."}}{{end}}</p>
+  {{with unapplied .Ev.NotApplied .Ev.Method}}<p class="secondaire" role="note">{{.}}</p>{{end}}
+  <p class="secondaire">{{if .Sender}}{{tf "Sent by %s." (or .Sender .SenderEmail)}}{{end}}{{if .SenderDiffers}} {{tf "The file names %s as its organizer." (or .Ev.OrganizerName .Ev.OrganizerEmail)}}{{end}}</p>
+  {{if .Ev.Answerable}}{{$a := .Action}}<p class="secondaire">{{if .Ev.NotApplied}}{{tf "You can answer all the same: the answer goes to %s, the organizer the file names, and the meeting is put in your calendar." (or .Ev.OrganizerEmail .Ev.OrganizerName)}}{{else}}{{tf "You can answer: the answer goes to %s, the organizer the file names, and the meeting is put in your calendar." (or .Ev.OrganizerEmail .Ev.OrganizerName)}}{{end}}</p>
+  <div class="invitation-actions" role="group" aria-label="{{t "Reply to the invitation"}}">
+    <span class="espace"></span>
+    {{range boutonsreponse ""}}<button class="btn{{if .Primary}} btn-accent{{end}}" type="button" hx-post="{{$a}}/repondre" hx-vals='{"verbe":"{{.Verb}}"}' hx-include="closest .invitation" hx-target="closest .invitation" hx-swap="outerHTML" hx-disabled-elt="[data-repondre]" data-repondre>{{t .Label}}</button>{{end}}
+    {{template "reponse-mot"}}
+  </div>{{end}}
+  {{else if .Counter}}<p>{{tf "%s has proposed a new time for this meeting." .Proposer}}</p>{{with .Ev.Notes}}<p class="notes">{{.}}</p>{{end}}
   <div class="invitation-actions" role="group" aria-label="{{t "Reply to the proposal"}}">
     <span class="secondaire">{{t "Proposed time"}}</span><span class="espace"></span>
     <a class="lien-fin" href="{{.Link}}">{{t "View in the calendar"}}</a>
     <a class="btn" href="{{.Decline}}" hx-get="{{.Decline}}" hx-target="#redaction-zone" data-ecrire>{{t "Decline"}}</a>
     <a class="btn btn-accent" href="{{.Accept}}">{{t "Accept"}}</a>
   </div>
-  {{else if .Ev.Cancelled}}<p class="secondaire">{{t "This event is cancelled."}}</p>{{else if not .Ev.Requested}}<div class="invitation-actions"><span class="espace"></span><a class="lien-fin" href="{{.Link}}">{{t "View in the calendar"}}</a></div>{{else}}{{$a := .Action}}
+  {{else if .Ev.Cancelled}}<p class="secondaire">{{t "This event is cancelled."}}</p>{{else if or (not .Ev.Requested) .Ev.NoAnswer}}<div class="invitation-actions"><span class="espace"></span><a class="lien-fin" href="{{.Link}}">{{t "View in the calendar"}}</a></div>{{else}}{{$a := .Action}}
   <div class="invitation-actions" role="group" aria-label="{{t "Reply to the invitation"}}">
     {{template "etat-reponse" .Ev.Response}}<span class="espace"></span>
     <a class="lien-fin" href="{{.Link}}">{{t "View in the calendar"}}</a>
@@ -230,7 +242,16 @@ message at all (« Ne pas notifier l'organisateur »). The buttons take them alo
     {{if .Propose}}<button class="btn" type="button" hx-get="{{$a}}/proposer" hx-target="closest .invitation" hx-swap="outerHTML">{{t "Propose another time"}}</button>{{end}}
     {{template "reponse-mot"}}
   </div>{{with .Proposed}}<p class="secondaire" role="status">{{tf "You proposed %s to the organizer." .}}</p>{{end}}{{end}}
+  {{template "invitation-dit" .}}
 </div>{{end}}
+
+{{/* What the file of a message says and the calendar does not hold: the sender's word, given as such (the card affirms only the calendar). */}}
+{{define "invitation-dit"}}{{$who := or .Sender .SenderEmail}}
+  {{if .Ev.FileCancels}}<p class="secondaire" role="note">{{if .Ev.FromFile}}{{tf "This message announces the cancellation of this event (from %s)." $who}}{{else}}{{tf "This message announces the cancellation of this event (from %s); the event in your calendar is not cancelled." $who}}{{end}}</p>{{end}}
+  {{if .Ev.FileNewer}}<p class="secondaire" role="note">{{tf "This message carries a newer version of this event (from %s) than your calendar holds." $who}}</p>{{end}}
+  {{range .Ev.Replied}}<p class="secondaire">{{tf "%s has replied: %s." (or .Name .Email) (reponse .Response)}}</p>{{end}}
+  {{range .Ev.FileReplies}}<p class="secondaire" role="note">{{tf "This message says that %s has replied: %s. The event in your calendar does not hold that reply." (or .Name .Email) (reponse .Response)}}</p>{{end}}
+{{end}}
 
 {{define "form-proposition"}}<form class="{{if .FromMail}}invitation {{end}}ev-form" hx-post="{{.Action}}" {{if .FromMail}}hx-target="this" hx-swap="outerHTML"{{else}}hx-target="#evenement-contenu" hx-swap="innerHTML"{{end}} method="post" action="{{.Action}}">
   <h2 class="dialogue-titre">{{t "Propose another time"}}</h2>
@@ -250,7 +271,7 @@ message at all (« Ne pas notifier l'organisateur »). The buttons take them alo
 </div>{{end}}
 
 {{define "abonnement-agenda"}}{{template "debut" .}}
-  <section class="page-simple" aria-labelledby="abonnement-titre">
+  <section class="page-simple" id="principal" role="main" tabindex="-1" aria-labelledby="abonnement-titre">
     <form class="carte abonnement" method="post" action="{{p "/agenda/abonnement"}}">
       <h1 id="abonnement-titre">{{t "Subscribe to a calendar"}}</h1>
       <p class="secondaire">{{t "A calendar published elsewhere, in the iCalendar format: public holidays, a sports team, another mail system. The server reads its events right away, then by itself, and never sends them back."}}</p>
@@ -278,3 +299,6 @@ message at all (« Ne pas notifier l'organisateur »). The buttons take them alo
   {{if .Error}}<p class="erreur" role="alert">{{.Error}}</p>{{end}}
   {{if .Searched}}{{if .Rows}}<ul class="membres ev-trouvees" role="list">{{range .Rows}}<li><span class="pastille {{if .Busy}}c-rose{{else if .Unknown}}c-gris{{else}}c-sarcelle{{end}}" aria-hidden="true"></span><span class="acces-nom">{{.Label}}{{if .Detail}}<span class="secondaire"> · {{.Detail}}</span>{{end}}</span>{{if .Availability}}<span class="secondaire">{{.Availability}}</span>{{end}}<button class="btn" type="button" data-ajouter-ressource="{{$.Field}}" data-valeur="{{.Value}}" data-nom="{{.Label}}" data-fait="{{if $.Rooms}}{{t "Room added"}}{{else}}{{t "Equipment added"}}{{end}}">{{t "Add"}}</button></li>{{end}}</ul>{{if .More}}<p class="secondaire">{{t "Others match too: narrow the search."}}</p>{{end}}{{else}}<p class="secondaire">{{t "No resource matches these criteria."}}</p>{{end}}{{end}}
 </div>{{end}}
+
+{{/* The answer of a refusal that leaves nothing in the calendar: the card says so, and offers nothing more. */}}
+{{define "invitation-refusee"}}<div class="invitation"><p class="secondaire" role="status">{{t "You declined this invitation. The meeting is not in your calendar."}}</p></div>{{end}}

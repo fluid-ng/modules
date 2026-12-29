@@ -2,6 +2,30 @@
 
 Les modules et leurs limites sont décrits dans le [README](README.md).
 
+## Passerelle : elle reste jointe quand Zimbra passe à un certificat public
+
+Une passerelle installée avec le certificat signé par Zimbra ne faisait confiance qu'à cette autorité : après la pose d'un certificat public (Let's Encrypt ou autre), le service restait actif et refusait toute connexion. Elle admet maintenant les autorités du système en plus de celle que sa configuration nomme (`ca_file`), comme les autres modules. Le nom du serveur reste vérifié.
+
+## Webmail : les numéros écrits en lien par l'expéditeur s'appellent
+
+Un lien « tel: » d'un message reçu était retiré, son texte restant affiché. Il est maintenant gardé, à la lecture comme dans la citation d'une réponse, sous une forme stricte : des chiffres, un « + » en tête, et les séparateurs `- . ( )`. Tout autre lien d'appel reste du texte, en particulier avec « * » ou « # » : ce sont des codes de service, qu'un appui composerait. Un lien qui affiche un numéro et en compose un autre est signalé comme un lien trompeur, au volet et par la passerelle. La barre des liens montre le numéro composé.
+
+## Allemand, espagnol et italien : la console, la passerelle et les commandes
+
+Les trois langues ont maintenant tous les textes que le français a, webmail compris. Elles restent cachées : ce sont des premiers jets, qu'aucune personne dont c'est la langue n'a relus. Un essai refuse qu'une langue proposée manque d'un texte.
+
+Pour les relire dans la console, l'option `-language-drafts` (éteinte d'office) donne à l'administrateur global une page « Langues » : chaque brouillon y est nommé comme tel, et le choix ne vaut que pour sa session.
+
+## Console : la page d'un domaine dit si son courrier est bien reçu, et crée la clé DKIM
+
+La page d'un domaine vérifie quatre points que regardent les grands fournisseurs : la signature DKIM, SPF, DMARC et le nom inverse de l'adresse du serveur. Chacun a un état en toutes lettres, le geste à faire et, s'il manque, l'enregistrement à publier. Le bloc se charge après la page et ne bloque rien.
+
+Un domaine sans clé DKIM peut en recevoir une d'ici : la console montre ensuite le nom et la valeur de l'enregistrement TXT, chacun sur une seule ligne. L'agent des certificats fait les demandes au DNS et crée la clé ; le bouton demande aussi le droit de modifier le domaine.
+
+## Console : le journal de l'agent, une ligne par opération
+
+Sur la page Let's Encrypt, une commande donnait une dizaine de lignes au « Journal de l'agent ». Chaque opération tient maintenant sur une rangée : l'heure, l'action, le résultat, qui l'a demandée, et une phrase dans la langue de l'administrateur quand quelque chose a échoué. Ses étapes se déplient dans la rangée ; le texte de l'agent, en anglais, les noms et l'empreinte restent sous « détails ». Quand le certificat est en place mais que le rechargement du proxy ou du MTA a échoué, la rangée le dit au lieu d'un simple échec, et propose de recharger. L'agent et son journal ne changent pas.
+
 ## Console : « Obtenir un certificat » de bout en bout, avec un seul mot de passe
 
 La carte « Obtenir un certificat » s'efface pendant qu'une commande tourne et quand elle a réussi, et le récapitulatif dit en français pourquoi un jeu commercial ne serait pas gardé.
@@ -50,9 +74,191 @@ Quand le certificat du port d'administration porte plusieurs noms (ou un joker),
 
 Coller plusieurs adresses d'un coup dans À, Cc ou Cci en faisait un seul texte illisible, et l'envoi répondait « Ajoutez au moins un destinataire ». Le champ coupe maintenant sur la virgule, le point-virgule et le retour à la ligne, et lit « Nom <adresse> » avec son nom ; les listes copiées d'Outlook (« Dupont, Jean <j@example.org>; Martin, Paul <p@example.org> », virgules dans les noms) sont lues aussi. Ce qui n'est pas une adresse reste dans le champ, et il est dit quand d'autres adresses en sont sorties. *Essai réel* : sonde WebKit (liste collée, saisie, sortie du champ). *À la main* : coller une liste de votre carnet dans chacun des trois champs.
 
+## Webmail : un brouillon fermé après un enregistrement automatique garde ses pièces jointes
+
+Les fichiers joints à un message ne rejoignent le brouillon qu'à la fermeture du panneau ou à l'enregistrement demandé. Quand l'enregistrement automatique passait entre l'ajout d'un fichier et la fermeture, la croix de fermeture croyait tout enregistré et refermait le panneau : le fichier était perdu sans un mot. La croix enregistre maintenant le brouillon avec ses fichiers dès qu'il en reste à joindre. Tant que des fichiers n'ont pas rejoint le brouillon, son état le dit (« pièces jointes pas encore enregistrées »), et fermer l'onglet ou recharger la page demande d'abord confirmation, de même pendant qu'un fichier est encore en cours d'envoi.
+
+## Webmail : un lien pour passer directement au contenu, et des champs mieux délimités
+
+Un lien « Aller au contenu » est le premier élément que le clavier atteint sur chaque page des modules ; il n'apparaît qu'au moment où il a le focus. La liste (ou l'agenda) est désormais la zone principale de la page pour les lecteurs d'écran. Les bordures des champs de saisie sont plus marquées, en clair comme en sombre, pour qu'un champ reste repérable sans son fond.
+
+## Webmail : contrastes et cibles de 24 pixels
+
+Le texte orange de la réponse « Tentative » à une invitation est assombri en thème clair, et les évènements refusés ou annulés (barrés) et les règles éteintes (en italique) gardent la pleine couleur du texte, donc son contraste. Les petites croix (destinataires, étiquettes), la case des tâches, les titres repliables, les jours du mini-calendrier et quelques liens discrets atteignent 24 pixels de côté pour le clic ou le toucher, sans changer d'aspect.
+
+## Webmail : le reste du webmail en allemand, italien et espagnol (langues toujours cachées)
+
+Le centre d'aide, la liste des fuseaux horaires, la sécurité du compte, les applications connectées, les comptes externes, les mots de passe, l'import d'archives et ce qui restait des messages du serveur existent en allemand, italien et espagnol. Tout le webmail est donc traduit en premier jet ; seule la console d'administration reste en anglais. Les trois langues restent cachées tant qu'une personne dont c'est la langue ne les a pas relues.
+
+## Webmail : les messages du serveur en allemand, italien et espagnol (langues toujours cachées)
+
+Les messages que le serveur compose pour le courrier, l'agenda, les contacts, les fichiers, les tâches et les règles de tri (confirmations, refus, noms des jours et des mois, tris, invitations, import et export) existent en allemand, italien et espagnol, avec les titres des réglages (Général, Transfert, Partages, Aide). Les trois langues restent cachées tant qu'une personne dont c'est la langue ne les a pas relues. Le centre d'aide, les fuseaux horaires, la sécurité du compte, les applications connectées, les comptes externes, les mots de passe et l'import d'archives restent en anglais pour l'instant.
+
+## Webmail : les fichiers que le serveur retire d'office, dits en clair
+
+Le serveur retire de lui-même les plus anciens fichiers déposés et pas encore joints, quand un nouveau ne tient pas : « envoyez ou jetez-en d'abord » ne se dit donc plus. Un fichier trop gros pour le serveur dit toujours « Fichier trop gros ». Un fichier retiré avant l'enregistrement ou l'envoi du message donne « Un fichier du message n'est plus là : joignez-le de nouveau », et le message ne part jamais sans lui. Un fichier .ics ou .vcf retiré avant d'être lu dit « Le fichier n'est plus sur le serveur : envoyez-le de nouveau ». Dans la rédaction, un brouillon refusé pour une raison que le serveur donne (un fichier disparu) la dit au lieu de « Brouillon non enregistré » seul, et n'est pas retenté ; seul un serveur qui ne répond pas est retenté.
+
+## Webmail : une adresse suspendue et la connexion pendant une coupure
+
+Une adresse que le serveur de messagerie suspend (trop d'échecs de connexion) lit maintenant le temps à attendre, un quart d'heure, et non « dans un instant ». La page de connexion répond 503 avec Retry-After pendant une coupure, au lieu de 502.
+
+## Webmail : pendant une coupure du serveur de messagerie, un message clair et un brouillon qui se rejoue
+
+Quand le serveur de messagerie est coupé quelques minutes (une mise à jour), une page répondait « Le serveur de messagerie n'a pas pu répondre » avec un code 500, sans dire d'attendre. Elle répond maintenant 503 avec « Le serveur de messagerie ne répond pas. Réessayez dans un instant. » et un en-tête Retry-After. Dans la rédaction, un brouillon qui n'a pas pu être écrit est retenté tout seul (10 s, puis 20, 40 et 60 s) jusqu'à ce qu'il le soit : le texte reste à l'écran et dans la copie de secours de l'onglet, et la ligne d'état passe à « Brouillon enregistré à… » dès que le serveur revient, sans toucher une touche.
+
+## Webmail : sur un téléphone, les pastilles de la liste passent à la ligne
+
+Sur un écran de 320 px, les pastilles en tête de la liste (Tous, Non lus, Suivis) poussaient le bouton de tri hors de l'écran dès qu'une langue les écrivait plus longues (l'italien). Elles passent maintenant à la ligne et le bouton de tri reste visible.
+
+## Webmail : sous 340 px, la barre d'onglets du téléphone ne garde que les icônes
+
+Sur un très petit écran, ou une page agrandie à 400 %, les noms des onglets (en allemand, « Einstellungen » est long) se touchaient. Sous 340 px de large, la barre garde l'icône de chaque onglet ; son nom reste lu par un lecteur d'écran.
+
+## Webmail : l'allemand, l'italien et l'espagnol, cachés tant qu'ils ne sont pas relus
+
+L'écran de connexion existe en allemand, en italien et en espagnol, en premier jet. Ces langues sont cachées : le navigateur ne les choisit pas, le réglage de la langue ne les propose pas, et un compte dont la préférence enregistrée est l'une d'elles a l'anglais. L'option `-language-drafts`, éteinte d'office, les rend visibles sur un serveur d'essai, pour les personnes qui relisent les textes. Une langue cesse d'être cachée dans un commit à part, qui dit qui l'a relue.
+
+## Webmail sur le cœur : le formulaire d'une règle voit un dossier fait à l'instant
+
+Le formulaire d'une règle ne proposait pas un dossier créé ailleurs (dans Outlook, par exemple) moins de vingt secondes plus tôt : la liste des dossiers est gardée vingt secondes. Il relit maintenant les dossiers à son ouverture, page rare qu'on ouvre souvent juste après en avoir fait un. Les autres listes (la barre, le choix d'un dossier où déplacer) gardent leurs vingt secondes : le dossier y vient seul, rien n'est refusé.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail sur le cœur : une étiquette ou un dossier fait ailleurs à l'instant se trouve
+
+Une règle qui portait une étiquette créée par un autre client moins de vingt secondes plus tôt était refusée (« Cette étiquette n'existe plus. »), alors que le cœur la connaissait : le webmail gardait la liste des dossiers et des étiquettes de la connexion pendant vingt secondes. Quand un nom d'étiquette ou de dossier n'y est pas, il relit désormais le cœur une fois avant de refuser (règle, étiquette posée, déplacement, dossier visé par un geste). Il ne relit rien de plus quand il trouve ce qu'il cherche, et la durée de garde ne change pas.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail : le profil de l'iPhone en ActiveSync dit quels services le serveur tient
+
+Le profil de l'iPhone en ActiveSync marque maintenant les services : le courrier, l'agenda, les contacts et les rappels sont activés, les notes ne le sont pas, car le serveur ne les tient pas encore. L'appareil ne propose donc plus un service vide. Les clés sont celles de la charge « Exchange ActiveSync » d'Apple (iOS 13 et suivants) ; l'utilisateur peut toujours réactiver un service dans les réglages de son appareil. Le profil du Mac et celui de l'iPhone en IMAP ne changent pas.
+
+## Webmail sur le cœur : les réglages de l'agenda sont ceux du compte
+
+Sur le cœur, Réglages › Agenda lit et écrit la vue d'ouverture, le premier jour de la semaine, les heures de travail, la durée d'un nouvel évènement, l'affichage des invitations refusées et les numéros de semaine : le cœur les garde pour le compte, sur tous ses appareils, et les vues du calendrier les suivent. Le premier jour reste celui de la langue tant qu'on n'en choisit pas un autre. Le rappel et l'agenda d'un nouvel évènement ne sont pas gardés par le cœur : la carte ne les demande pas. Un cœur plus ancien, qui ne donne pas ces réglages, n'offre pas la carte, et le calendrier garde sa semaine habituelle.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail sur le cœur : l'importance d'un message se voit dans la liste
+
+Sur le cœur, la liste des messages montre la marque « haute » ou « basse » d'un message (et d'une conversation : la plus haute de ses messages, sinon la plus basse), comme sous Zimbra. Le cœur garde les deux en-têtes qui la disent dès l'arrivée du message et les rend avec le reste de la liste : pas d'appel à part, pas d'attente. Un message d'avant la mise à jour du cœur n'a pas encore sa ligne tant que le cœur ne l'a pas posée : sa page est plus lente, pas fausse. Si le cœur ne peut pas lire un fichier pour la dire, ou ne donne pas ces en-têtes dans une liste (un cœur d'avant), la liste est relue sans la marque, entière, sans erreur.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail : « corps: » cherche dans le texte du message, et une recherche refusée a sa page
+
+Sur le cœur, `corps:mot` (ou `body:mot`) cherche dans le texte des messages, comme le filtre « body » de JMAP. Une recherche que la source ne sait pas faire (un mot sans filtre sur le compte) rend désormais la page de la recherche, la requête gardée dans le champ et une phrase qui dit de l'écrire comme un texte simple ou de la laisser de côté, et non plus une page d'erreur seule.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail : une réunion annulée se voit dans l'agenda, et on ne lui répond plus
+
+Une réunion annulée par son organisateur restait dans la grille de l'agenda comme n'importe quelle réunion, et sa fiche, qui disait pourtant « Cet événement est annulé », offrait encore d'accepter ou de refuser. La grille (semaine, mois, liste) la montre maintenant barrée et atténuée, à partir de l'état « annulé » que le serveur donne ; elle ne compte plus comme occupée ; sa fiche n'offre plus de réponse mais « Retirer de l'agenda ». Sur le cœur, un invité qui retire une réunion annulée n'envoie rien : l'annulation est déjà arrivée, et la retirer n'y répond pas ; l'organisateur garde l'envoi, rien ne prouve que son annulation soit partie. Pour une date d'une série, on retire la date ; la série aussi quand c'est elle qui est annulée (une date annulée seule laisse la série tenir). L'annulation se dit aussi en texte (« annulé ») dans la grille et la liste, qui n'écrit plus « À répondre » d'une réunion annulée ; la liste prend maintenant aussi les styles des réunions refusées, provisoires et à répondre, comme la grille.
+
+## Webmail sur Zimbra : un geste sur une règle de tri vise la règle montrée
+
+Zimbra garde deux règles de même nom, et la page retrouvait la règle d'un geste par son nom : activer, déplacer ou modifier la seconde touchait la première, et supprimer l'une retirait toutes celles de ce nom. Un formulaire resté ouvert pendant qu'une règle était changée ailleurs écrasait aussi ce changement sans rien dire, et « Modifier » ouvrait toujours la première règle du nom, si bien que la seconde ne pouvait pas être modifiée. « Appliquer » lançait côté serveur une règle désignée par son nom seul : avec deux règles du même nom, elle est maintenant refusée, avec l'invitation à en renommer une. Chaque page garde maintenant l'empreinte de la règle qu'elle a lue (son nom et son texte) : le geste vise celle-là, et il est refusé si la règle a changé depuis (« les règles ont été changées ailleurs : rechargez la page »), la saisie d'un formulaire restant à l'écran. Zimbra n'a pas d'écriture conditionnelle : la liste est relue juste avant d'être écrite, et il reste l'intervalle d'un aller-retour, pendant lequel un autre client peut encore être écrasé.
+
+## Webmail sur le cœur : un geste sur une règle ne tombe plus sur une autre
+
+Sur le cœur, les règles de tri sont un script, et un geste (activer, déplacer, supprimer, modifier) retrouvait sa règle par son nom. Un bloc du script sans nom reçoit « Règle N » d'après son rang : si un autre client insérait un bloc sans nom entre l'ouverture de la page et le geste, le même nom désignait un autre bloc, qui était supprimé ou changé sans rien dire. Chaque page garde maintenant l'empreinte de la règle qu'elle a lue, et le geste est refusé si la règle n'est plus la même : « les règles ont été changées ailleurs : rechargez la page ». Une règle modifiée garde ce qui a été saisi dans le formulaire. Un message qui arrive pendant ce temps ne refuse rien, et l'écriture se refait si le compte a bougé entre la lecture et l'écriture sans que le script ait changé.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail sur le cœur : pourquoi une invitation n'est pas dans l'agenda, et y répondre quand même
+
+Sur le cœur, une invitation que le serveur n'a pas mise dans l'agenda dit pourquoi : l'expéditeur n'a pas pu être confirmé, le message ne vient pas de l'organisateur, le serveur n'a pas eu le temps de la lire, elle ne vous invite pas, votre agenda garde une version plus récente… Là où le serveur l'accepte, la carte propose Accepter, Peut-être et Refuser : la réunion est alors mise dans l'agenda avec la réponse, et la réponse part à l'organisateur que nomme le fichier, dont l'adresse est écrite (la case « Ne pas prévenir l'organisateur » la retient). C'est le cas quand l'expéditeur n'a pas pu être confirmé ou n'est pas l'organisateur, quand le temps a manqué, et quand le serveur ne donne pas de raison (une invitation classée indésirable à tort, puis remise en réception). Pas quand le serveur refuserait chaque fois : il ne lit pas le fichier, ou l'agenda ne peut pas le garder. Le serveur juge la demande une seconde fois au clic. Une carte rouverte après un refus propose encore de répondre : le serveur n'en garde pas de trace. Un message qui annule ou répond n'est pas appelé « invitation ». Une boîte pleine est dite comme telle. Un serveur plus ancien, ou Zimbra, garde la carte telle qu'elle était.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail sur le cœur : renvoyer une invitation
+
+Sur le cœur, la fiche d'un événement que l'on organise propose « Renvoyer l'invitation » quand le serveur la prend en charge pour le compte. L'invitation repart aux participants que le serveur prévient : pas à l'organisateur, pas à ceux qui envoient leurs propres messages. Si l'un de ceux que le serveur prévient n'a pas d'adresse où envoyer, le serveur refuse tout et rien ne part : la page le dit. Pour une date d'une série, seule une date déjà modifiée part seule ; une autre date renvoie la série, et le bouton le dit avant le clic. Le bouton ne se presse pas deux fois. La page dit à combien de participants l'invitation est repartie : « renvoyée » veut dire que le serveur avait des destinataires à prévenir, et c'est lui seul qui sait s'ils l'ont reçue. Sans la prise en charge du serveur, le bouton n'est pas là. La proposition d'un autre horaire reste absente du cœur.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail sur le cœur : les gestes sont complets dans l'archive et les dossiers personnels
+
+Sur le cœur, après avoir déplacé, archivé ou jeté un message depuis l'archive ou un dossier personnel, « Annuler » est proposé, depuis le dossier comme depuis une recherche. « Annuler » remet en place ce que le geste a déplacé, la conversation entière sauf ses envois et ses brouillons, comme sur Zimbra : après un archivage ou un déplacement il ne faisait rien, il ne remettait que la corbeille. Annuler « Indésirable » retire la marque, annuler « Pas indésirable » la remet. La palette y propose « Tout marquer comme lu » et « Vider ce dossier ». Dans la palette, la touche ⇥ sur une étiquette dont le nom a un espace l'écrit entre guillemets.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail sur le cœur : une recherche se restreint à un dossier
+
+Sur le cœur, choisir un dossier dans les filtres de la recherche, ou l'écrire depuis la palette, rendait toujours une liste vide : le cœur lisait le terme comme du texte. Il cherche maintenant dans ce dossier, système ou personnel, archive comprise. Les dossiers d'un partage ne sont plus proposés, la recherche du cœur ne lisant que le compte. Depuis une recherche, les gestes sur une ligne d'un dossier personnel ou de l'archive ne sont plus refusés.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail sur le cœur : « Archiver » crée le dossier d'archive au premier usage
+
+Le cœur ne crée pas de dossier d'archive avec un compte. Sur le cœur, « Archiver » et « Envoyer et archiver » le créent maintenant au premier archivage (un dossier « Archive » avec le rôle d'archive ; si un dossier de ce nom existe déjà sans le rôle, « Archives »), puis y rangent le message. Ils ne le font que pour le compte de la personne : le courrier d'un compte partagé ne s'archive pas dans les dossiers de son propriétaire. Avant, le geste répondait qu'il n'y avait pas de dossier d'archive.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail sur le cœur : la recherche, le petit calendrier et « Envoyer et archiver » suivent le compte
+
+Sur le cœur, trois réglages de plus vivent dans le compte : « Inclure le dossier Indésirables dans les recherches » et « Inclure le dossier Corbeille dans les recherches » (une recherche dans tout le compte les laisse de côté tant qu'on ne le demande pas), le petit calendrier au bas des dossiers du courrier, et le bouton principal « Envoyer et archiver » d'une réponse. La carte d'archivage n'y propose que ce bouton : le cœur ne garde pas de dossier d'archive. Le petit calendrier ne parle plus de tâche quand le cœur n'en a pas, et la carte du calendrier, dont le cœur ne garde encore aucun réglage, n'est plus affichée pour refuser chaque changement.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail sur le cœur : les menus ne montrent que ce que le cœur sait faire
+
+Sur le cœur, le menu du haut ne propose plus « Fichiers » ni « Tâches », et le menu des Réglages ne liste plus « Comptes externes », « Transfert », « Bloqués et autorisés » ni « Import/Export » : ces pages n'avaient rien à montrer, ou disaient qu'elles ne pouvaient pas être lues. Chacune revient au menu avec le lot qui la fait fonctionner. La carte du calendrier ne dit plus qu'elle vaut aussi pour la version classique, et l'aide de la recherche ne parle plus de la syntaxe de Zimbra : le cœur n'a pas de version classique.
+
+**Sur un serveur Zimbra**, rien ne change.
+
+## Webmail sur le cœur : l'ordre des dossiers se règle
+
+Sur le cœur, le menu d'un dossier personnel propose « Monter ce dossier » et « Descendre ce dossier » : il change de place parmi les dossiers du même parent, et le webmail dit sa nouvelle place une fois la page relue (« Clients » est maintenant le dossier 2 sur 3). Deux dossiers qui avaient le même numéro (le défaut) sont renumérotés d'un coup ; si les dossiers ont changé entre-temps, ils sont relus une fois et le déplacement se fait sur ce qu'ils sont devenus.
+
+**Sur un serveur Zimbra**, rien : les dossiers restent triés par nom.
+
+## Webmail sur le cœur : les réglages de lecture et de rédaction suivent le compte
+
+Sur le cœur, les réglages d'affichage et de rédaction s'écrivent enfin et suivent le compte d'un poste à l'autre : images distantes (bloquées par défaut), liste par conversation ou par message, ce qui s'ouvre après une suppression, ordre des messages d'une conversation, délai avant « lu », copie dans Envoyés, signature sous la réponse, citation d'une réponse et d'un transfert, rappel de pièce jointe oubliée, réponse rapide, raccourcis d'une touche, couleur d'accent, accusés de lecture (demander ou jamais) et rappel de la réponse automatique. Le cœur borne chaque valeur. Sans copie dans Envoyés, le message est détruit une fois parti. Un cœur qui ne donne pas ces réglages garde les défauts du webmail et ne les offre pas. Avant, ces écrans disaient « pas offert ».
+
+**Sur un serveur Zimbra**, rien : les réglages sont ceux de Zimbra, comme avant.
+
+## Webmail sur le cœur : les destinataires se complètent
+
+Sur le cœur, en écrivant un message, le début d'un nom ou d'une adresse propose jusqu'à huit adresses, prises dans les contacts de la personne, puis dans ceux qu'on partage avec elle, puis dans l'annuaire (les personnes et les listes : l'adresse d'une liste se propose, ses membres ne se déplient pas). Le webmail ne garde que ce dont chaque mot tapé commence un mot du nom, d'un surnom ou de l'adresse, majuscules et accents repliés, et une adresse n'est proposée qu'une fois. Une source qui répond mal ne vide pas les autres. Avant, rien ne se proposait. Le choix de compléter ou non par l'annuaire et par les partages n'existe pas : les deux sont lus. L'annuaire ne replie pas les accents : un début sans accent ne trouve pas un nom accentué.
+
+**Sur un serveur Zimbra**, rien : la complétion est celle d'avant.
+
+## Webmail sur le cœur : la carte d'une invitation dans le message
+
+Sur le cœur, un message qui porte une invitation montre la carte de l'évènement que l'agenda tient (même identifiant, même organisateur) et y répond : Accepter, Peut-être ou Refuser agissent sur cet évènement, à sa date quand le fichier n'en porte qu'une. Une annulation, une version plus récente ou une réponse que dit le fichier et que l'agenda ne porte pas sont données comme la parole de l'expéditeur, nommé, sans changer la carte. Un fichier que l'agenda ne tient pas se lit seul, sans réponse ; il en va de même d'un message d'une boîte partagée, et l'évènement que le compte organise lui-même n'offre pas de réponse. Avant, le message gardait son fichier et une ligne disait que répondre n'était pas offert. Proposer une autre heure et renvoyer l'invitation restent « pas offerts ».
+
+**Sur un serveur Zimbra**, rien : la carte et ses réponses sont celles d'avant.
+
+## Webmail sur le cœur : les invitations de l'agenda partent
+
+Sur le cœur, créer, déplacer, modifier ou supprimer un évènement qui a des participants envoie l'invitation, la mise à jour ou l'annulation ; répondre à une invitation envoie la réponse à l'organisateur, sauf avec « Ne pas notifier ». Un changement d'agenda seul, une étiquette, une copie ou un import n'envoient rien. Si le cœur ne sait rien envoyer, ou si un participant n'a pas d'adresse d'agenda où il écrive, le geste est refusé et rien n'est changé. Avant, les participants étaient gardés dans l'évènement sans être prévenus. Il faut un cœur qui offre `sendSchedulingMessages` (celui du 20 décembre 2026 ou plus récent).
+
+**Sur un serveur Zimbra**, rien : Zimbra envoie lui-même ses invitations, comme avant.
+
+## Webmail sur le cœur : un message joint se lit
+
+Sur le cœur, un message transféré en pièce jointe (une pièce `message/rfc822`) se lit sous le message qui le porte : de qui, à qui, la date à laquelle il a été envoyé, l'objet et le corps. Avant, le bloc disait « illisible ». Ses fichiers ne sont pas offerts : le bloc dit combien il en porte, et renvoie à son `.eml`, qui les donne ; un message joint à un message joint compte pour l'un de ces fichiers.
+
+**Sur un serveur Zimbra**, rien : le message joint s'y lisait déjà, avec ses fichiers.
+
 ## Console : le renouvellement recharge enfin le serveur de courrier
 
 Après un déploiement ou un renouvellement, l'agent des certificats recharge le proxy, puis le serveur de courrier. Le second rechargement passait par `sudo postfix reload`, que le sudoers du produit refuse à zimbra (il ne lui laisse que l'enveloppeur `zmpostfix`) : il échouait, l'agent le disait (« Reloading the MTA failed »), et le serveur de courrier gardait l'ancien certificat en STARTTLS jusqu'à son prochain redémarrage. L'agent lance maintenant `zmpostfix reload` quand l'enveloppeur est là, et `postfix reload` sinon, comme sur un Zimbra d'origine.
+
+## Webmail sur le cœur : l'importance d'un message
+
+Sur le cœur, la rédaction offre l'importance « haute » ou « basse », comme sur Zimbra ; le message part avec les en-têtes `X-Priority` et `Importance`, et « normale » n'écrit rien. Avant, le choix n'était jamais offert, et ne partait donc jamais. Un message ouvert et un brouillon rouvert disent leur importance, lue dans ces en-têtes (`X-Priority` d'abord quand il est lisible, sinon `Importance`). La liste et la ligne d'une conversation ne la montrent pas encore : elles attendent que le cœur donne ces deux en-têtes dans la liste. Le cœur ne trie pas par importance, alors que le webmail le fait sous Zimbra.
+
+**Sur un serveur Zimbra**, rien : l'importance y est un drapeau du message, offert et lu comme avant.
+
+## Webmail sur le cœur : chercher par étiquette
+
+Sur le cœur, la recherche comprend `tag:` (et `étiquette:`) : `tag:Planning` trouve les messages qui portent l'étiquette, `-tag:Planning` ceux qui ne la portent pas. La ligne passe au cœur comme les mots-clés de la norme (RFC 8621), sans rien de propre au cœur. Le nom se prend à la casse près, comme le cœur compare les noms ; sans cela, le même nom sans ses accents si une seule étiquette l'a, et la ligne est refusée si deux l'ont. Une étiquette que le compte n'a pas se dit (« L'étiquette « x » n'existe pas »), au lieu de ne rien trouver sans un mot (Zimbra refuse aussi cette ligne). Avant, `tag:` se disait « pas offert à ce compte ».
+
+**Sur un serveur Zimbra**, rien : la recherche de Zimbra comprend déjà les étiquettes, et le webmail la lui passe telle quelle.
 
 ## Webmail : comptes externes, ce que la case « deux sens » promet et la limite d'essais
 

@@ -28,8 +28,7 @@ func idOf(r *http.Request, name string) string {
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request, se *session) {
-	s.render(w, r, se, http.StatusNotFound, "erreur", view{Title: i18n.Mark("Not found"), Section: "domaines",
-		Data: errorView{Message: lang(r).T(RefusalText("not_found"))}})
+	show(s, w, r, se, http.StatusNotFound, pgError, errorView{Message: lang(r).T(RefusalText("not_found"))}, opts{Title: i18n.Mark("Not found"), Section: "domaines"})
 }
 
 type errorView struct{ Message string }
@@ -53,8 +52,7 @@ func (s *Server) failed(w http.ResponseWriter, r *http.Request, se *session, sec
 				title = i18n.Mark("This domain is an alias")
 			}
 		}
-		s.render(w, r, se, status, "erreur", view{Title: title, Section: section,
-			Data: errorView{Message: sentence(lang(r), err)}})
+		show(s, w, r, se, status, pgError, errorView{Message: sentence(lang(r), err)}, opts{Title: title, Section: section})
 	}
 }
 
@@ -109,11 +107,11 @@ func (s *Server) domainsPage(w http.ResponseWriter, r *http.Request, se *session
 	if list.Next != nil {
 		v.Next = *list.Next
 	}
-	s.render(w, r, se, http.StatusOK, "domaines", view{Title: i18n.Mark("Domains"), Section: "domaines", Data: v})
+	show(s, w, r, se, http.StatusOK, pgDomains, v, opts{Title: i18n.Mark("Domains"), Section: "domaines"})
 }
 
 func (s *Server) newDomainPage(w http.ResponseWriter, r *http.Request, se *session) {
-	s.render(w, r, se, http.StatusOK, "domaine-nouveau", view{Title: i18n.Mark("New domain"), Section: "domaines", Data: struct{ Name, Contact string }{}})
+	show(s, w, r, se, http.StatusOK, pgNewDomain, newDomainView{}, opts{Title: i18n.Mark("New domain"), Section: "domaines"})
 }
 
 func (s *Server) createDomain(w http.ResponseWriter, r *http.Request, se *session) {
@@ -124,8 +122,8 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request, se *sessio
 			s.expired(w, r, se)
 			return
 		}
-		s.render(w, r, se, statusOfAdmin(err), "domaine-nouveau", view{Title: i18n.Mark("New domain"), Section: "domaines",
-			Error: sentence(lang(r), err), Data: struct{ Name, Contact string }{name, contact}})
+		show(s, w, r, se, statusOfAdmin(err), pgNewDomain, newDomainView{name, contact}, opts{Title: i18n.Mark("New domain"), Section: "domaines",
+			Error: sentence(lang(r), err)})
 		return
 	}
 	s.setFlash(se, lang(r).Tf("The domain %s is created.", d.Domain))
@@ -177,7 +175,7 @@ func (s *Server) domainPage(w http.ResponseWriter, r *http.Request, se *session)
 			return
 		}
 		// The domain is shown, its accounts say why they are not.
-		s.render(w, r, se, http.StatusOK, "domaine", view{Title: d.Domain, Section: "domaines", Error: sentence(lang(r), err), Data: v})
+		show(s, w, r, se, http.StatusOK, pgDomain, v, opts{Title: d.Domain, Section: "domaines", Error: sentence(lang(r), err)})
 		return
 	}
 	v.Accounts = accounts.Accounts
@@ -185,7 +183,7 @@ func (s *Server) domainPage(w http.ResponseWriter, r *http.Request, se *session)
 	if accounts.Next != nil {
 		v.Next = *accounts.Next
 	}
-	s.render(w, r, se, http.StatusOK, "domaine", view{Title: d.Domain, Section: "domaines", Data: v})
+	show(s, w, r, se, http.StatusOK, pgDomain, v, opts{Title: d.Domain, Section: "domaines"})
 }
 
 func (s *Server) domainBack(id string) string { return s.prefix + "/domaines/" + url.PathEscape(id) }
@@ -318,7 +316,7 @@ func (s *Server) accountPage(w http.ResponseWriter, r *http.Request, se *session
 	if title == "" {
 		title = a.ID
 	}
-	s.render(w, r, se, http.StatusOK, "compte", view{Title: title, Section: "domaines", Data: v})
+	show(s, w, r, se, http.StatusOK, pgAccount, v, opts{Title: title, Section: "domaines"})
 }
 
 func (s *Server) accountBack(id string) string { return s.prefix + "/comptes/" + url.PathEscape(id) }
@@ -440,7 +438,7 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request, se *session)
 		}
 		v.Lines, v.Done = list.Addresses, true
 	}
-	s.render(w, r, se, http.StatusOK, "recherche", view{Title: i18n.Mark("Search an account"), Section: "recherche", Data: v})
+	show(s, w, r, se, http.StatusOK, pgSearch, v, opts{Title: i18n.Mark("Search an account"), Section: "recherche"})
 }
 
 func (s *Server) adminsPage(w http.ResponseWriter, r *http.Request, se *session) {
@@ -449,7 +447,7 @@ func (s *Server) adminsPage(w http.ResponseWriter, r *http.Request, se *session)
 		s.failed(w, r, se, "administrateurs", err)
 		return
 	}
-	s.render(w, r, se, http.StatusOK, "administrateurs", view{Title: i18n.Mark("Administrators"), Section: "administrateurs", Data: list.Admins})
+	show(s, w, r, se, http.StatusOK, pgAdmins, list.Admins, opts{Title: i18n.Mark("Administrators"), Section: "administrateurs"})
 }
 
 type journalView struct {
@@ -467,7 +465,7 @@ func (s *Server) journalPage(w http.ResponseWriter, r *http.Request, se *session
 	if list.Next != nil {
 		v.Next = *list.Next
 	}
-	s.render(w, r, se, http.StatusOK, "journal", view{Title: i18n.Mark("Journal"), Section: "journal", Data: v})
+	show(s, w, r, se, http.StatusOK, pgJournal, v, opts{Title: i18n.Mark("Journal"), Section: "journal"})
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, se *session) {
@@ -476,5 +474,5 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request, se *sessio
 		s.failed(w, r, se, "reglages", err)
 		return
 	}
-	s.render(w, r, se, http.StatusOK, "reglages", view{Title: i18n.Mark("Settings"), Section: "reglages", Data: st})
+	show(s, w, r, se, http.StatusOK, pgSettings, st, opts{Title: i18n.Mark("Settings"), Section: "reglages"})
 }

@@ -11,10 +11,10 @@ import (
 
 // The address book preferences at the core: Preferences carries autoAddEmailed, whether the sending adds the addresses it writes to, and
 // emailedAddressBookId, the book that takes them. The core does the adding, on each submission; the front reads and writes the two properties and
-// shows the book as « 13 ». The directory and shared books completions (Gal, Shared) are not offered.
+// shows the book as « 13 ». The choices to complete from the directory and from shared books (Gal, Shared) are not offered: the completion (Contacts) always reads both.
 
 // ContactPrefs says whether the sending adds the addresses it writes to a book: the option is on, and its book is still there (the core
-// forgets a book that is destroyed, and adds nothing). The completions are not offered.
+// forgets a book that is destroyed, and adds nothing). The choices to complete from the directory and from shared books are not offered.
 func (s *Store) ContactPrefs(ctx context.Context) (mail.ContactPrefs, error) {
 	j, _, err := s.jmapSession(ctx)
 	if err != nil {
@@ -40,7 +40,7 @@ func (s *Store) ContactPrefs(ctx context.Context) (mail.ContactPrefs, error) {
 	return mail.ContactPrefs{AutoAdd: len(got.List) == 1 && got.List[0].Auto && got.List[0].Book != nil}, nil
 }
 
-// WriteContactPrefs writes the option and nothing else (the completions are not offered). Turning it on names a book for the addresses: the one
+// WriteContactPrefs writes the option and nothing else (the choices to complete from the directory and from shared books are not offered). Turning it on names a book for the addresses: the one
 // the preferences name still, else a new one, made in the same request and named in the person's language. Turning it off keeps the book, and
 // what it holds.
 func (s *Store) WriteContactPrefs(ctx context.Context, p mail.ContactPrefs) error {

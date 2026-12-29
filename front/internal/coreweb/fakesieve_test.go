@@ -85,10 +85,17 @@ func (f *fakeCore) sieveMethod(name string, args map[string]any) (any, bool) {
 		for _, s := range f.Sieve {
 			list = append(list, f.sieveObject(s))
 		}
-		return map[string]any{"accountId": args["accountId"], "state": "k1", "list": list, "notFound": []string{}}, true
+		res := map[string]any{"accountId": args["accountId"], "state": f.sieveState(), "list": list, "notFound": []string{}}
+		if f.AfterSieveGet != nil {
+			f.AfterSieveGet() // what happens in the account right after the reading
+		}
+		return res, true
 	case "SieveScript/set":
+		if want, _ := args["ifInState"].(string); want != "" && want != f.sieveState() {
+			return sieveError("stateMismatch"), true
+		}
 		f.SieveSets = append(f.SieveSets, args)
-		res := map[string]any{"accountId": args["accountId"], "oldState": "k1", "newState": "k1", "created": map[string]any{}, "notCreated": map[string]any{},
+		res := map[string]any{"accountId": args["accountId"], "oldState": f.sieveState(), "newState": f.sieveState(), "created": map[string]any{}, "notCreated": map[string]any{},
 			"updated": map[string]any{}, "notUpdated": map[string]any{}}
 		refuse := func(list, id, typ, desc string) {
 			res[list].(map[string]any)[id] = map[string]any{"type": typ, "description": desc}
@@ -179,7 +186,16 @@ func (f *fakeCore) sieveMethod(name string, args map[string]any) (any, bool) {
 				f.Sieve[k].Active = f.Sieve[k].ID == on
 			}
 		}
+		if len(res["created"].(map[string]any))+len(res["updated"].(map[string]any)) > 0 {
+			f.SieveState++
+			res["newState"] = f.sieveState()
+		}
 		return res, true
 	}
 	return nil, false
 }
+
+// sieveError is an error of the method itself (RFC 8620, 3.6.2), such as stateMismatch.
+type sieveError string
+
+func (f *fakeCore) sieveState() string { return fmt.Sprintf("k%d", f.SieveState+1) }

@@ -16,18 +16,6 @@ var errNoReceipt = mail.Say(i18n.New("This message asks for no read receipt the 
 
 var errReceiptLimit = mail.Say(i18n.New("The account has reached its limit of read receipts for the day."))
 
-// ReceiptPolicy is what the front does with the read receipts that are asked of the account. The core keeps no preference about them
-// and sends none by itself: the consent is the client's (RFC 8098, 2.1). The front therefore always asks, as the RFC advises, and
-// asks for none of its own messages unless the writer ticks it. Nothing is offered where the core does not give MDN/send.
-func (s *Store) ReceiptPolicy(ctx context.Context) (mail.ReceiptPolicy, error) {
-	j, _, err := s.jmapSession(ctx)
-	if err != nil {
-		return mail.ReceiptPolicy{}, err
-	}
-	_, offered := j.Capabilities[capMDN]
-	return mail.ReceiptPolicy{Enabled: offered, Send: mail.ReceiptsAsk}, nil
-}
-
 // SendReceipt sends the read receipt of a message (MDN/send, RFC 9007, 2.1), from the account's own identity, and marks the message
 // $mdnsent by the patch the RFC requires of the call. The receipt of a message of a shared mailbox is not offered: the core's MDN/send
 // is the account's own. A receipt already sent or queued is a receipt sent.

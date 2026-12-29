@@ -46,8 +46,9 @@ type field struct {
 // field the form did not offer is left alone: a disabled input is not posted, and its absence must
 // not unset anything.
 func fromForm(r *http.Request, fields []field, rg admin.Rights) (admin.Attrs, []string, error) {
+	_ = r.ParseForm()
 	offered := map[string]bool{}
-	for _, f := range strings.Fields(r.PostFormValue("champs")) {
+	for _, f := range strings.Fields(strings.Join(r.PostForm["champs"], " ")) { // a form may offer some fields in a second list
 		offered[f] = true
 	}
 	next := admin.Attrs{}
@@ -215,11 +216,13 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request, se *sessio
 }
 
 type domainView struct {
-	Domain   *admin.Domain
-	EAS      bool // fluid-ng-eas is there: the page links to the remote wipe option
-	Rights   admin.Rights
-	COS      []admin.COS
-	COSNames map[string]string
+	Domain *admin.Domain
+	EAS    bool // fluid-ng-eas is there: the page links to the remote wipe option
+	// MailCheck: the agent is there, and the card on how the mail is received loads after the page.
+	MailCheck bool
+	Rights    admin.Rights
+	COS       []admin.COS
+	COSNames  map[string]string
 	// The default class is one the server does not list to this administrator: they cannot give it,
 	// and the screen shows it read-only, rather than a list that would change it on the next save.
 	DefaultCOSLocked bool
@@ -248,7 +251,7 @@ func cosIDs(cos []admin.COS) []string {
 func (s *Server) domainView(r *http.Request, se *session, d *admin.Domain) (domainView, error) {
 	ctx := r.Context()
 	v := domainView{Domain: d, Rights: s.rights(ctx, se, admin.TargetDomain, d.Name), Query: strings.TrimSpace(r.URL.Query().Get("q")),
-		EAS: s.easThere()}
+		EAS: s.easThere(), MailCheck: s.acme != nil && s.acme.Available()}
 	v.COS, _ = s.dir.AllCOS(ctx)
 	v.COSNames = cosNames(v.COS)
 	cur := d.Attrs.Get("zimbraDomainDefaultCOSId")
@@ -533,6 +536,8 @@ type accountView struct {
 	GWPresent  bool            // the gateway's socket is there, whoever looks: an administrator who is not global is told who revokes
 	Auth       []tfSettingView // the second factor and the application passwords: the account's own values over its class's
 	ActiveSync activeSyncView
+	EWS        ewsView
+	EWSOffered bool // the Exchange program is installed and Zimbra carries its flag: otherwise the card shows only a setting already open
 }
 
 // accountShown is the view of the account's page: accountView, and the number of live MCP accesses the card of the application
@@ -564,6 +569,9 @@ func (s *Server) accountView(r *http.Request, se *session, a *admin.Account) acc
 	v.Forwarding = newForwardingView(a, v.Rights, classForwarding(lang(r), a, v.COS, defaultID))
 	class, known := classSetting(a, v.COS, defaultID, domainRead, mobileSync)
 	v.ActiveSync = newActiveSyncView(a, v.Rights, class, known)
+	classEws, knownEws := classSetting(a, v.COS, defaultID, domainRead, ewsEnabled)
+	v.EWS = newOpeningView(a, v.Rights, ewsEnabled, classEws, knownEws)
+	v.EWSOffered = s.ewsOffered()
 	required := a.Attrs.Get("zimbraFeatureTwoFactorAuthRequired")
 	if required == "" {
 		required = classValue(a, v.COS, defaultID, "zimbraFeatureTwoFactorAuthRequired")
@@ -817,6 +825,7 @@ func cosFields() []field {
 		{"porte-documents", "zimbraFeatureBriefcasesEnabled", boolean, nil},
 		{"taches", "zimbraFeatureTasksEnabled", boolean, nil},
 		{"activesync", mobileSync, boolean, nil},
+		{"ews", ewsEnabled, boolean, nil},
 		{"2fa-disponible", "zimbraFeatureTwoFactorAuthAvailable", boolean, nil},
 		{"2fa-exigee", "zimbraFeatureTwoFactorAuthRequired", boolean, nil},
 		{"app-passwords", tfAppPass, boolean, nil},
@@ -833,7 +842,7 @@ var cosGuarded = map[string]string{
 	"zimbraPasswordMinLength": i18n.Mark("minimum length of the password"), "zimbraPasswordMaxAge": i18n.Mark("life of the password"),
 	"zimbraPasswordLockoutEnabled":        i18n.Mark("lockout after failures"),
 	"zimbraFeatureTwoFactorAuthAvailable": i18n.Mark("two-factor authentication offered"), "zimbraFeatureTwoFactorAuthRequired": i18n.Mark("two-factor authentication required"),
-	mobileSync: "ActiveSync",
+	mobileSync: "ActiveSync", ewsEnabled: "Exchange (EWS)",
 }
 
 // cosGuardedChanges says the guarded changes, as the confirmation summarises them.
@@ -928,7 +937,8 @@ type cosView struct {
 	Rights admin.Rights
 	// MCPKind is the kind of credential the gateway gives its new accesses, "" when not known: the help of the application passwords
 	// speaks of the MCP only for a gateway that makes its accesses with one.
-	MCPKind string
+	EWSOffered bool // Exchange is offered on this server: the case of the setting is there, or the class already has it open
+	MCPKind    string
 }
 
 func (s *Server) cosPage(w http.ResponseWriter, r *http.Request, se *session) {
@@ -938,7 +948,7 @@ func (s *Server) cosPage(w http.ResponseWriter, r *http.Request, se *session) {
 		return
 	}
 	s.render(w, r, se, http.StatusOK, "cos", page{Section: "cos", Title: c.Name,
-		Data: cosView{COS: c, Rights: s.rights(r.Context(), se, admin.TargetCOS, c.Name), MCPKind: s.mcpKind(r, se)}})
+		Data: cosView{COS: c, Rights: s.rights(r.Context(), se, admin.TargetCOS, c.Name), MCPKind: s.mcpKind(r, se), EWSOffered: s.ewsOffered()}})
 }
 
 func (s *Server) modifyCOS(w http.ResponseWriter, r *http.Request, se *session) {

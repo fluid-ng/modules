@@ -43,6 +43,8 @@ func TestSearchReadsTheFrontsLineAsConditions(t *testing.T) {
 		"invoice":                 "t1 t3 ",    // the words; the trash is left out
 		"invoice dans:trash":      "t4 ",       // unless it is named
 		"objet:hello":             "t2 ",       //
+		"body:total":              "t1 ",       // the text of the body (RFC 8621, 4.4.1)
+		"corps:total":             "t1 ",       //
 		"est:nonlu":               "t2 ",       //
 		"est:suivi":               "t3 ",       //
 		"a:pj":                    "t2 ",       //

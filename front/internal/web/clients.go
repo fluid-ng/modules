@@ -515,6 +515,15 @@ func mobileconfig(l *i18n.Lang, t profileTicket, password string, c Clients) []b
 		p.str("UserName", t.Account)
 		p.str("EmailAddress", t.Account)
 		p.str("Password", password)
+		// What the module carries: the mail, the calendar, the contacts and the tasks (the Reminders); not yet the notes. The device
+		// does not offer a service the server does not hold. The keys are optional booleans, true by default, iOS 13 (Apple's
+		// device-management reference, com.apple.eas.account); at least one must be true. No ...UserOverridable key: the user may
+		// switch a service on again in the settings.
+		p.boolean("EnableMail", true)
+		p.boolean("EnableCalendars", true)
+		p.boolean("EnableContacts", true)
+		p.boolean("EnableReminders", true)
+		p.boolean("EnableNotes", false)
 	} else {
 		p.str("PayloadType", "com.apple.mail.managed")
 		p.integer("PayloadVersion", 1)

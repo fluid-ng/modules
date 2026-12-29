@@ -309,6 +309,8 @@ func (s *Server) rulesPage(direction, ok string) string {
 
 // formRule opens a rule, or an empty form without a name in the address.
 func (s *Server) formRule(w http.ResponseWriter, r *http.Request) {
+	// A rare page, opened often just after a folder was made elsewhere: its list of folders is read anew (the kept one is good for 20 seconds).
+	r = r.WithContext(zmail.WithFreshFolders(r.Context()))
 	set, direction := filterSetOf(r)
 	name := r.URL.Query().Get("nom")
 	if folder, conv := r.URL.Query().Get("fil"), r.URL.Query().Get("conv"); name == "" && conv != "" {
@@ -345,7 +347,13 @@ func (s *Server) formRule(w http.ResponseWriter, r *http.Request) {
 		s.failure(w, r, err)
 		return
 	}
-	i := slices.IndexFunc(rules, func(e zmail.Rule) bool { return e.Name == name })
+	// The page hands back the print of the rule it showed: two rules can bear the same name (Zimbra keeps them), and the rule may have changed.
+	seenPrint := r.URL.Query().Get("empreinte")
+	i := slices.IndexFunc(rules, func(e zmail.Rule) bool { return e.Name == name && (seenPrint == "" || e.Print == seenPrint) })
+	if i < 0 && seenPrint != "" {
+		s.failure(w, r, zmail.ErrRulesChanged)
+		return
+	}
 	if i < 0 || rules[i].Advanced {
 		// An advanced rule does not open: saving it would truncate it.
 		s.failure(w, r, zmail.ErrNotFound)
@@ -484,13 +492,15 @@ func (s *Server) saveRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	old := r.PostFormValue("ancien")
+	ctx := zmail.WithRulesSeen(r.Context(), zmail.RulesSeen{Print: r.PostFormValue("empreinte")})
 	set, direction := filterSetOf(r)
 	e, rows, pattern := ruleOfForm(r)
+	e.Print = r.PostFormValue("empreinte") // the form that comes back after a refusal keeps it
 	if pattern == "" {
 		pattern = s.sieveGate(lang(r), e)
 	}
 	if pattern == "" {
-		err := s.store.SaveRule(r.Context(), set, old, e)
+		err := s.store.SaveRule(ctx, set, old, e)
 		var said *zmail.Said
 		switch {
 		case errors.As(err, &said):
@@ -520,7 +530,7 @@ func (s *Server) actRule(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, lang(r).T("CSRF token missing or invalid"), http.StatusForbidden)
 		return
 	}
-	ctx, name, ok := r.Context(), r.PostFormValue("nom"), "regle"
+	ctx, name, ok := zmail.WithRulesSeen(r.Context(), zmail.RulesSeen{Print: r.PostFormValue("empreinte")}), r.PostFormValue("nom"), "regle"
 	set, direction := filterSetOf(r)
 	var err error
 	switch r.PostFormValue("op") {

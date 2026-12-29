@@ -24,24 +24,25 @@ import (
 // SettingsSection is an entry of the left column of the preferences.
 type SettingsSection struct {
 	ID, Title, Icon string
+	Key             string // what mail.Unoffering says for a section a source may not hold yet; empty: always listed
 	Active          bool
 }
 
 var settingsSections = []SettingsSection{
 	{ID: "general", Title: i18n.Mark("General"), Icon: "gear"},
 	{ID: "personas", Title: i18n.Mark("Personas"), Icon: "user"},
-	{ID: "comptes", Title: i18n.Mark("External accounts"), Icon: "inbox"},
+	{ID: "comptes", Key: mail.UnofferedAccounts, Title: i18n.Mark("External accounts"), Icon: "inbox"},
 	{ID: "signatures", Title: i18n.Mark("Signatures"), Icon: "pen"},
 	{ID: "filtres", Title: i18n.Mark("Filters"), Icon: "tagicon"},
 	{ID: "absence", Title: i18n.Mark("Automatic reply"), Icon: "reply"},
-	{ID: "transfert", Title: i18n.Mark("Forwarding"), Icon: "forward"},
+	{ID: "transfert", Key: mail.UnofferedForwarding, Title: i18n.Mark("Forwarding"), Icon: "forward"},
 	{ID: "delegues", Title: i18n.Mark("Delegates"), Icon: "user"},
 	{ID: "contacts", Title: i18n.Mark("Contacts"), Icon: "user"},
 	{ID: "agenda", Title: i18n.Mark("Calendar"), Icon: "cal"},
 	{ID: "partages", Title: i18n.Mark("Sharing"), Icon: "fichiers"},
 	{ID: "confiance", Title: i18n.Mark("Trusted senders"), Icon: "valide"},
-	{ID: "bloques", Title: i18n.Mark("Blocked and allowed"), Icon: "junk"},
-	{ID: "archive", Title: i18n.Mark("Import/Export"), Icon: "archive"},
+	{ID: "bloques", Key: mail.UnofferedBlocked, Title: i18n.Mark("Blocked and allowed"), Icon: "junk"},
+	{ID: "archive", Key: mail.UnofferedArchive, Title: i18n.Mark("Import/Export"), Icon: "archive"},
 	{ID: "securite", Title: i18n.Mark("Security"), Icon: "bouclier"},
 	{ID: "aide", Title: i18n.Mark("Help"), Icon: "search"},
 }
@@ -69,7 +70,7 @@ type SettingsHeader struct {
 }
 
 func (s *Server) settingsHeader(w http.ResponseWriter, r *http.Request, section string) SettingsHeader {
-	e := SettingsHeader{CSRF: tokenCSRF(w, r), Section: section, Sections: slices.Clone(settingsSections), Theme: chosenTheme(r), Color: frontOf(r.Context()).Color, TabAccount: s.tabAccount(r), Identities: s.identityBased(), PlainAbsence: s.plainAbsence(), SieveRules: s.sieveRules()}
+	e := SettingsHeader{CSRF: tokenCSRF(w, r), Section: section, Sections: slices.DeleteFunc(slices.Clone(settingsSections), func(e SettingsSection) bool { return e.Key != "" && !s.offers(e.Key) }), Theme: chosenTheme(r), Color: frontOf(r.Context()).Color, TabAccount: s.tabAccount(r), Identities: s.identityBased(), PlainAbsence: s.plainAbsence(), SieveRules: s.sieveRules()}
 	for i := range e.Sections {
 		e.Sections[i].Title = lang(r).T(e.Sections[i].Title)
 		e.Sections[i].Active = e.Sections[i].ID == section
@@ -133,6 +134,7 @@ type SettingsView struct {
 	Given          []GivenView // the shares the account gives (partages_donnes.go)
 	Security       SecurityView
 	Calendar       *CalendarSettingsView // nil when unreadable: the card is not offered
+	CalendarOff    bool                  // the source does not keep the calendar's settings: no card, and no word about them
 	MiniCalendar   *MiniCalendarSetting  // the small calendar in Courrier (mail.FrontPrefs); nil when unreadable
 	Rights         *RightsView           // who may see the free/busy times, invite (autorisations.go); nil when unreadable
 	Invitations    *InvitationsView      // added by themselves, refused, copied (invitations.go); nil when unreadable
@@ -246,6 +248,7 @@ type CalendarSettingsView struct {
 	Reminders, Durations      []Choice        // for a new event
 	Calendars                 []Choice        // those it may go in
 	ShowDeclined, WeekNumbers bool
+	NoReminder                bool // the source keeps neither the reminder nor the calendar of a new event: the card does not ask them
 }
 
 // Choice is an option of a list. Value is what the form sends.
@@ -299,9 +302,9 @@ type WorkDayRow struct {
 }
 
 // calendarSettings shows the preferences; calendars are those a new event may go in.
-func calendarSettings(l *i18n.Lang, p mail.CalendarPrefs, calendars []mail.Folder) *CalendarSettingsView {
+func calendarSettings(l *i18n.Lang, p mail.CalendarPrefs, calendars []mail.Folder, extras bool) *CalendarSettingsView {
 	v := &CalendarSettingsView{InitialView: p.InitialView, Views: mail.CalendarViews, Reminders: reminderChoices(l, p.Reminder),
-		Durations: durationChoices(p.Duration), ShowDeclined: p.ShowDeclined, WeekNumbers: p.WeekNumbers}
+		Durations: durationChoices(p.Duration), ShowDeclined: p.ShowDeclined, WeekNumbers: p.WeekNumbers, NoReminder: !extras}
 	for _, c := range calendars {
 		v.Calendars = append(v.Calendars, Choice{Value: c.ID, Label: c.Name, Selected: c.ID == p.DefaultCalendar})
 	}
@@ -317,7 +320,7 @@ func calendarSettings(l *i18n.Lang, p mail.CalendarPrefs, calendars []mail.Folde
 
 // calendarOfForm reads the Agenda card, and says what is wrong with it. A day off keeps its hours
 // when they read, Classic's otherwise: Classic writes some for every day.
-func calendarOfForm(r *http.Request) (mail.CalendarPrefs, string) {
+func calendarOfForm(r *http.Request, extras bool) (mail.CalendarPrefs, string) {
 	lg := lang(r)
 	p := mail.CalendarPrefs{InitialView: r.PostFormValue("vue")}
 	first, err := strconv.Atoi(r.PostFormValue("premier"))
@@ -325,7 +328,7 @@ func calendarOfForm(r *http.Request) (mail.CalendarPrefs, string) {
 		return mail.DefaultCalendarPrefs(), lg.T("Choose the opening view and the first day of the week.")
 	}
 	p.FirstDay = time.Weekday(first)
-	if problem := newEventsOfForm(r, &p); problem != "" {
+	if problem := newEventsOfForm(r, &p, extras); problem != "" {
 		return p, problem
 	}
 	defaults := mail.ReadWorkingHours(mail.DefaultWorkingHours)
@@ -350,12 +353,22 @@ func calendarOfForm(r *http.Request) (mail.CalendarPrefs, string) {
 
 // newEventsOfForm reads what new events start with, and what the views show. A form without
 // them (one opened before they came, an older test) says nothing of them: see keepNewEvents.
-func newEventsOfForm(r *http.Request, p *mail.CalendarPrefs) string {
+func newEventsOfForm(r *http.Request, p *mail.CalendarPrefs, extras bool) string {
 	lg := lang(r)
 	if r.PostFormValue("nouveaux") == "" {
 		return ""
 	}
 	p.ShowDeclined, p.WeekNumbers = r.PostFormValue("refuses") != "", r.PostFormValue("semaines") != ""
+	if !extras {
+		// The source keeps the length alone: the reminder and the calendar are the account's own, see keepNewEvents.
+		minutes, err := strconv.Atoi(r.PostFormValue("duree"))
+		if err != nil {
+			p.Duration = mail.DefaultCalendarPrefs().Duration
+			return lg.T("Choose the duration of new events.")
+		}
+		p.Duration = time.Duration(minutes) * time.Minute
+		return ""
+	}
 	p.DefaultCalendar = r.PostFormValue("defaut")
 	reminder, errReminder := strconv.Atoi(r.PostFormValue("rappel"))
 	minutes, errDuration := strconv.Atoi(r.PostFormValue("duree"))
@@ -369,7 +382,10 @@ func newEventsOfForm(r *http.Request, p *mail.CalendarPrefs) string {
 }
 
 // keepNewEvents gives a form without them the account's own.
-func keepNewEvents(r *http.Request, p *mail.CalendarPrefs, current mail.CalendarPrefs) {
+func keepNewEvents(r *http.Request, p *mail.CalendarPrefs, current mail.CalendarPrefs, extras bool) {
+	if !extras {
+		p.Reminder, p.DefaultCalendar = current.Reminder, current.DefaultCalendar
+	}
 	if r.PostFormValue("nouveaux") == "" {
 		p.Reminder, p.Duration, p.DefaultCalendar = current.Reminder, current.Duration, current.DefaultCalendar
 		p.ShowDeclined, p.WeekNumbers = current.ShowDeclined, current.WeekNumbers
@@ -514,13 +530,26 @@ func (s *Server) viewSettings(w http.ResponseWriter, r *http.Request, section st
 	case "agenda":
 		var p mail.CalendarPrefs
 		var calendars []mail.Folder
-		if p, err = s.store.CalendarPrefs(ctx); err == nil {
-			if calendars, err = s.calendarsWritten(r); err == nil {
-				v.Calendar = calendarSettings(lang(r), p, calendars)
+		// A source that keeps no calendar setting does not show the card: it would refuse every change.
+		extras := s.offers(mail.UnofferedCalendarNewEvent)
+		switch {
+		case !s.offers(mail.UnofferedCalendarCard):
+		case !s.cardOffered(ctx, mail.CardCalendar):
+			v.CalendarOff = true
+		default:
+			if p, err = s.store.CalendarPrefs(ctx); err == nil {
+				if extras {
+					calendars, err = s.calendarsWritten(r)
+				}
+				if err == nil {
+					v.Calendar = calendarSettings(lang(r), p, calendars, extras)
+				}
 			}
 		}
 		if f, e := s.store.FrontPrefs(ctx); e == nil {
-			v.MiniCalendar = &MiniCalendarSetting{On: f.MiniCalendar}
+			if !f.NoMiniCalendar {
+				v.MiniCalendar = &MiniCalendarSetting{On: f.MiniCalendar}
+			}
 		} else {
 			s.log.Warn("front settings: mini calendar", "err", e)
 		}
@@ -644,7 +673,7 @@ func (s *Server) viewSettings(w http.ResponseWriter, r *http.Request, section st
 	case "comptes":
 		v.External, err = s.externalView(ctx)
 	case "aide":
-		v.HelpPalette, v.HelpOperators, v.HelpGroups = helpOf(lang(r))
+		v.HelpPalette, v.HelpOperators, v.HelpGroups = s.helpOf(lang(r))
 	}
 	if err != nil && !s.readSettingFailed(w, r, err) {
 		return v, false
@@ -721,22 +750,27 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 		err = s.store.WriteMarkReadDelay(ctx, delay)
 	case "agenda":
 		// Only what the form offers: Classic's choices, the account's own, a calendar it may write.
+		extras := s.offers(mail.UnofferedCalendarNewEvent)
 		current, e := s.store.CalendarPrefs(ctx)
-		calendars, e2 := s.calendarsWritten(r)
+		var calendars []mail.Folder
+		var e2 error
+		if extras {
+			calendars, e2 = s.calendarsWritten(r)
+		}
 		if err = cmp.Or(e, e2); err != nil {
 			break
 		}
-		p, problem := calendarOfForm(r)
-		keepNewEvents(r, &p, current)
+		p, problem := calendarOfForm(r, extras)
+		keepNewEvents(r, &p, current, extras)
 		switch {
 		case problem != "":
-		case !slices.Contains(mail.RemindersOffered, p.Reminder) && p.Reminder != current.Reminder,
+		case extras && !slices.Contains(mail.RemindersOffered, p.Reminder) && p.Reminder != current.Reminder,
 			!slices.Contains(mail.DurationsOffered, p.Duration) && p.Duration != current.Duration,
-			!slices.ContainsFunc(calendars, func(c mail.Folder) bool { return c.ID == p.DefaultCalendar }) && p.DefaultCalendar != current.DefaultCalendar:
+			extras && !slices.ContainsFunc(calendars, func(c mail.Folder) bool { return c.ID == p.DefaultCalendar }) && p.DefaultCalendar != current.DefaultCalendar:
 			problem = lang(r).T("This choice is not offered.")
 		}
 		if problem != "" {
-			s.refuseSetting(w, r, "agenda", problem, func(v *SettingsView) { v.Calendar = calendarSettings(lang(r), p, calendars) })
+			s.refuseSetting(w, r, "agenda", problem, func(v *SettingsView) { v.Calendar = calendarSettings(lang(r), p, calendars, extras) })
 			return
 		}
 		err = s.store.WriteCalendarPrefs(ctx, p)
@@ -967,6 +1001,9 @@ func (s *Server) writeSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	case "envoi":
 		dedupe := r.PostFormValue("doublons")
+		if u, ok := s.noAway.(mail.NoDedupe); ok && u.NoDedupe() {
+			dedupe = mail.DedupeNone // the delivery decides: nothing to choose
+		}
 		if mail.ReadDedupe(dedupe) != dedupe {
 			http.Error(w, lang(r).T("unknown setting"), http.StatusBadRequest)
 			return

@@ -4,6 +4,7 @@ package zimbra
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -42,11 +43,37 @@ func filterRequest(verb string, set mail.FilterSet) string {
 	return verb + "FilterRules"
 }
 
+// writeRules writes the whole list. SOAP has no write that holds to what was read (nothing like the core's ifInState): ModifyFilterRules
+// replaces the list. Each gesture reads the list just before, in the same call, and judges what the page showed against it (seenRule); what
+// remains is the time between that reading and this writing, one round trip, in which a change made by another client is overwritten.
 func (s *Store) writeRules(ctx context.Context, set mail.FilterSet, rules []map[string]any) error {
 	if rules == nil {
 		rules = []map[string]any{}
 	}
 	return s.call(ctx, filterRequest("Modify", set), map[string]any{"_jsns": nsMail, "filterRules": []any{map[string]any{"filterRule": rules}}}, nil)
+}
+
+// rulePrint is the print of a rule as the server keeps it: its name and its text, the same make as the core's (mail.RulePrint). The text is
+// the JSON of the rule, whose keys are sorted: the same rule is the same print.
+func rulePrint(z map[string]any) string {
+	b, _ := json.Marshal(z)
+	return mail.RulePrint(fieldText(z, "name"), string(b))
+}
+
+// seenRule finds the rule a gesture is about. A page hands back the print of the rule it showed: the rule is the one that has it, and none
+// other, whatever its name: Zimbra keeps two rules of the same name, and one can have been changed elsewhere since the page. Without a print,
+// by the name, the first that bears it.
+func seenRule(ctx context.Context, rules []map[string]any, name string) (int, error) {
+	if p := mail.RulesSeenIn(ctx).Print; p != "" {
+		if i := slices.IndexFunc(rules, func(z map[string]any) bool { return rulePrint(z) == p }); i >= 0 {
+			return i, nil
+		}
+		return -1, mail.ErrRulesChanged
+	}
+	if i := rankRule(rules, name); i >= 0 {
+		return i, nil
+	}
+	return -1, mail.ErrNotFound
 }
 
 // CreateRule adds a rule that labels a sender's messages.
@@ -67,7 +94,9 @@ func (s *Store) Rules(ctx context.Context, set mail.FilterSet) ([]mail.Rule, err
 	}
 	out := make([]mail.Rule, 0, len(rules))
 	for _, r := range rules {
-		out = append(out, readRule(r))
+		rule := readRule(r)
+		rule.Print = rulePrint(r)
+		out = append(out, rule)
 	}
 	return out, nil
 }
@@ -90,9 +119,9 @@ func (s *Store) SaveRule(ctx context.Context, set mail.FilterSet, old string, r 
 	if old == "" {
 		return s.writeRules(ctx, set, append(rules, writeRule(r)))
 	}
-	i := rankRule(rules, old)
-	if i < 0 {
-		return mail.ErrNotFound
+	i, err := seenRule(ctx, rules, old)
+	if err != nil {
+		return err
 	}
 	rules[i] = writeRule(r)
 	return s.writeRules(ctx, set, rules)
@@ -104,9 +133,9 @@ func (s *Store) ActivateRule(ctx context.Context, set mail.FilterSet, name strin
 	if err != nil {
 		return err
 	}
-	i := rankRule(rules, name)
-	if i < 0 {
-		return mail.ErrNotFound
+	i, err := seenRule(ctx, rules, name)
+	if err != nil {
+		return err
 	}
 	rules[i]["active"] = active
 	return s.writeRules(ctx, set, rules)
@@ -118,9 +147,9 @@ func (s *Store) MoveRule(ctx context.Context, set mail.FilterSet, name string, d
 	if err != nil {
 		return err
 	}
-	i := rankRule(rules, name)
-	if i < 0 {
-		return mail.ErrNotFound
+	i, err := seenRule(ctx, rules, name)
+	if err != nil {
+		return err
 	}
 	j := i + direction
 	if j < 0 || j >= len(rules) {
@@ -130,19 +159,17 @@ func (s *Store) MoveRule(ctx context.Context, set mail.FilterSet, name string, d
 	return s.writeRules(ctx, set, rules)
 }
 
-// DeleteRule removes a rule, and keeps all the others.
+// DeleteRule removes a rule, and keeps all the others, those of the same name too.
 func (s *Store) DeleteRule(ctx context.Context, set mail.FilterSet, name string) error {
 	rules, err := s.rulesZ(ctx, set)
 	if err != nil {
 		return err
 	}
-	kept := make([]map[string]any, 0, len(rules))
-	for _, r := range rules {
-		if r["name"] != name {
-			kept = append(kept, r)
-		}
+	i, err := seenRule(ctx, rules, name)
+	if err != nil {
+		return err
 	}
-	return s.writeRules(ctx, set, kept)
+	return s.writeRules(ctx, set, slices.Delete(rules, i, i+1))
 }
 
 // ApplyRule runs a rule on messages of the account, by their identifiers: never a query, which the

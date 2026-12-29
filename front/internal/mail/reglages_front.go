@@ -32,6 +32,11 @@ type FrontPrefs struct {
 	NoKeys bool
 	// Color is the interface's accent color, one of Colors' values; "" for the default, blue.
 	Color string
+	// NoMiniCalendar: the source keeps no mini calendar (the core does not act on it yet): the agenda page does not offer the choice.
+	NoMiniCalendar bool
+	// NoArchiveFolder: the source keeps no archive folder (the core archives into the account's Archive): the card of the archiving offers the main
+	// button only.
+	NoArchiveFolder bool
 }
 
 // A color of the interface: its value as the account keeps it (the default is "", written « bleu »)

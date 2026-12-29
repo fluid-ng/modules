@@ -101,8 +101,6 @@ func TestUnreached(t *testing.T) {
 		return NewClient(srv.URL)
 	}
 
-	closed := httptest.NewServer(http.NotFoundHandler())
-	closed.Close()
 	tlsSrv := httptest.NewTLSServer(http.NotFoundHandler())
 	defer tlsSrv.Close()
 	hangUp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +116,9 @@ func TestUnreached(t *testing.T) {
 		client *Client
 		want   bool
 	}{
-		{"connexion refusée", NewClient(closed.URL), true},
+		// A refusal the transport makes up: a port that was closed and given back may be taken by another
+		// test's server, which answers.
+		{"connexion refusée", &Client{Base: "http://zimbra.exemple.test", HTTP: &http.Client{Transport: originTransport{dialFails(syscall.ECONNREFUSED)}}}, true},
 		{"nom inconnu", NewClient("https://zimbra.exemple.invalid"), true},
 		{"certificat refusé", NewClient(tlsSrv.URL), true},
 		{"pare-feu", &Client{Base: "https://zimbra.exemple.test", HTTP: &http.Client{Transport: originTransport{dialFails(syscall.EPERM)}}}, true},

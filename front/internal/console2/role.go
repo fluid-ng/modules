@@ -51,8 +51,7 @@ func (s *Server) serverOnly(h func(http.ResponseWriter, *http.Request, *session)
 }
 
 func (s *Server) forbidden(w http.ResponseWriter, r *http.Request, se *session) {
-	s.render(w, r, se, http.StatusForbidden, "erreur", view{Title: i18n.Mark("Not allowed"), Section: secDomains,
-		Data: errorView{Message: lang(r).T(RefusalText("forbidden"))}})
+	show(s, w, r, se, http.StatusForbidden, pgError, errorView{Message: lang(r).T(RefusalText("forbidden"))}, opts{Title: i18n.Mark("Not allowed"), Section: secDomains})
 }
 
 // msgNothingToAdminister is what a sign-in says when the service has no token for the account: it signs in at the core,

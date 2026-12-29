@@ -41,7 +41,7 @@ func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	se.stage, se.step, se.uri = "", "", ""
 	s.mu.Unlock()
-	s.render(w, r, se, http.StatusOK, "connexion", view{Title: "Sign-in", Data: signInView{}})
+	show(s, w, r, se, http.StatusOK, pgSignIn, signInView{}, opts{Title: "Sign-in"})
 }
 
 // again shows the sign-in's page for the stage the session is at.
@@ -52,7 +52,7 @@ func (s *Server) again(w http.ResponseWriter, r *http.Request, se *session, stat
 		v.Account = se.address
 	}
 	s.mu.Unlock()
-	s.render(w, r, se, status, "connexion", view{Title: "Sign-in", Error: problem, Data: v})
+	show(s, w, r, se, status, pgSignIn, v, opts{Title: "Sign-in", Error: problem})
 }
 
 // statusOf is the status a refusal of the core's socket of the console is shown with.
@@ -193,7 +193,7 @@ func (s *Server) enrolFinish(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		if s.openQuiet(w, r, se, address, tok, true) {
-			s.render(w, r, se, http.StatusOK, "codes", view{Title: i18n.Mark("Recovery codes"), Data: signInView{Codes: tok.Codes}})
+			show(s, w, r, se, http.StatusOK, pgCodes, signInView{Codes: tok.Codes}, opts{Title: i18n.Mark("Recovery codes")})
 		}
 	case errors.As(err, &rf) && rf.Code == "step":
 		s.mu.Lock()

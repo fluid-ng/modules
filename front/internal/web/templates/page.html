@@ -18,7 +18,8 @@
 <script src="{{p "/static/visionneuse.js"}}" defer></script>
 <script src="{{p "/static/plugins.js"}}" defer></script>
 </head>
-<body data-prefixe="{{p ""}}" data-csrf="{{.CSRF}}" data-compte="{{.TabAccount}}"{{if .Info.Priority}} data-priorite{{end}} hx-headers='{"X-CSRF-Token": "{{.CSRF}}", "X-Front-Compte": "{{.TabAccount}}"}'>
+<body data-prefixe="{{p ""}}" data-csrf="{{.CSRF}}" data-compte="{{.TabAccount}}" data-sans-module="{{if not (offered "files")}}4 {{end}}{{if not (offered "tasks")}}5{{end}}"{{if .Info.Priority}} data-priorite{{end}} hx-headers='{"X-CSRF-Token": "{{.CSRF}}", "X-Front-Compte": "{{.TabAccount}}"}'>
+<a class="evitement" href="#principal">{{t "Skip to the content"}}</a>
 <section id="rappels" class="rappels" hidden hx-get="{{p "/rappels"}}" hx-trigger="load, rappels from:body" hx-swap="outerHTML"></section>
 <div class="app">
 
@@ -30,9 +31,9 @@
     <a class="module{{if not .Module}} on{{end}}" href="{{p "/"}}"{{if not .Module}} aria-current="page"{{end}} title="{{t "Mail (G then 1)"}}" data-module-touche="1">{{t "Mail"}}</a>
     <a class="module{{if egal .Module "agenda"}} on{{end}}" href="{{p "/agenda"}}"{{if egal .Module "agenda"}} aria-current="page"{{end}} title="{{t "Calendar (G then 2)"}}" data-module-touche="2">{{t "Calendar"}}</a>
     <a class="module{{if egal .Module "contacts"}} on{{end}}" href="{{p "/contacts"}}"{{if egal .Module "contacts"}} aria-current="page"{{end}} title="{{t "Contacts (G then 3)"}}" data-module-touche="3">{{t "Contacts"}}</a>
-    <a class="module{{if egal .Module "fichiers"}} on{{end}}" href="{{p "/fichiers"}}"{{if egal .Module "fichiers"}} aria-current="page"{{end}} title="{{t "Files (G then 4)"}}" data-module-touche="4">{{t "Files"}}</a>
-    <a class="module{{if egal .Module "taches"}} on{{end}}" href="{{p "/taches"}}"{{if egal .Module "taches"}} aria-current="page"{{end}} title="{{t "Tasks (G then 5)"}}" data-module-touche="5">{{t "Tasks"}}</a>
-    {{if .Plugins.Panel}}<button class="module" type="button" hx-get="{{p "/plugins/panneaux"}}" hx-target="#plugin-corps" hx-swap="innerHTML" data-plugin-ouvre>{{t "Plugins"}}</button>{{end}}
+    {{if offered "files"}}    <a class="module{{if egal .Module "fichiers"}} on{{end}}" href="{{p "/fichiers"}}"{{if egal .Module "fichiers"}} aria-current="page"{{end}} title="{{t "Files (G then 4)"}}" data-module-touche="4">{{t "Files"}}</a>
+    {{end}}{{if offered "tasks"}}    <a class="module{{if egal .Module "taches"}} on{{end}}" href="{{p "/taches"}}"{{if egal .Module "taches"}} aria-current="page"{{end}} title="{{t "Tasks (G then 5)"}}" data-module-touche="5">{{t "Tasks"}}</a>
+    {{end}}    {{if .Plugins.Panel}}<button class="module" type="button" hx-get="{{p "/plugins/panneaux"}}" hx-target="#plugin-corps" hx-swap="innerHTML" data-plugin-ouvre>{{t "Plugins"}}</button>{{end}}
   </nav>
   <form class="recherche{{if and .Query (not .ShowsConversation)}} avec-croix{{end}}" role="search" action="{{p "/recherche"}}">
     {{icone "search"}}
@@ -70,7 +71,7 @@
   </aside>
   <div class="tiroir-voile" data-action="tiroir"></div>
 
-  <section class="liste" aria-label="{{if .ByMessage}}{{t "Messages"}}{{else}}{{t "Conversations"}}{{end}}"{{if .ByMessage}} data-par="message"{{end}} data-dossier="{{.ListID}}" data-requete="{{.Query}}" data-empreinte="{{.Fingerprint}}">
+  <section class="liste" id="principal" role="main" tabindex="-1" aria-label="{{if .ByMessage}}{{t "Messages"}}{{else}}{{t "Conversations"}}{{end}}"{{if .ByMessage}} data-par="message"{{end}} data-dossier="{{.ListID}}" data-requete="{{.Query}}" data-empreinte="{{.Fingerprint}}">
     {{with .AbsenceReminder}}<form class="bandeau bandeau-absence bandeau-haut" method="post" action="{{p "/absence/rappel"}}" hx-post="{{p "/absence/rappel"}}" hx-target="this" hx-swap="outerHTML" role="status">
       <input type="hidden" name="csrf" value="{{$.CSRF}}">
       <p>{{if eq . "arret"}}{{t "An automatic reply is running, but the class of service no longer offers it. This automatic reply is still being sent: stop it here."}}{{else}}{{t "Your automatic reply is running."}}{{end}}</p>
@@ -185,12 +186,12 @@
 {{else if egal .Module "fichiers"}}{{if .Editable}}<button class="fab" type="button" data-action="fichiers-choisir" aria-label="{{t "Drop files"}}">{{icone "up"}}</button>{{end}}
 {{else}}<a class="fab" href="{{nouveaudepuis .ListID}}" hx-get="{{nouveaudepuis .ListID}}" hx-target="#redaction-zone" aria-label="{{t "New message"}}">{{icone "pen"}}</a>{{end}}
 <nav class="onglets" aria-label="{{t "Main navigation"}}">
-  <a class="onglet{{if not .Module}} on{{end}}" href="{{p "/"}}"{{if not .Module}} aria-current="page"{{end}}>{{icone "inbox"}}{{t "Mail"}}</a>
-  <a class="onglet{{if egal .Module "agenda"}} on{{end}}" href="{{p "/agenda"}}"{{if egal .Module "agenda"}} aria-current="page"{{end}}>{{icone "cal"}}{{t "Calendar"}}</a>
-  <a class="onglet{{if egal .Module "contacts"}} on{{end}}" href="{{p "/contacts"}}"{{if egal .Module "contacts"}} aria-current="page"{{end}}>{{icone "user"}}{{t "Contacts"}}</a>
-  <a class="onglet{{if egal .Module "fichiers"}} on{{end}}" href="{{p "/fichiers"}}"{{if egal .Module "fichiers"}} aria-current="page"{{end}}>{{icone "fichiers"}}{{t "Files"}}</a>
-  <a class="onglet{{if egal .Module "taches"}} on{{end}}" href="{{p "/taches"}}"{{if egal .Module "taches"}} aria-current="page"{{end}}>{{icone "tache"}}{{t "Tasks"}}</a>
-  <a class="onglet" href="{{p "/reglages"}}">{{icone "gear"}}{{t "Settings"}}</a>
+  <a class="onglet{{if not .Module}} on{{end}}" href="{{p "/"}}"{{if not .Module}} aria-current="page"{{end}}>{{icone "inbox"}}<span class="onglet-nom">{{t "Mail"}}</span></a>
+  <a class="onglet{{if egal .Module "agenda"}} on{{end}}" href="{{p "/agenda"}}"{{if egal .Module "agenda"}} aria-current="page"{{end}}>{{icone "cal"}}<span class="onglet-nom">{{t "Calendar"}}</span></a>
+  <a class="onglet{{if egal .Module "contacts"}} on{{end}}" href="{{p "/contacts"}}"{{if egal .Module "contacts"}} aria-current="page"{{end}}>{{icone "user"}}<span class="onglet-nom">{{t "Contacts"}}</span></a>
+  {{if offered "files"}}  <a class="onglet{{if egal .Module "fichiers"}} on{{end}}" href="{{p "/fichiers"}}"{{if egal .Module "fichiers"}} aria-current="page"{{end}}>{{icone "fichiers"}}<span class="onglet-nom">{{t "Files"}}</span></a>
+  {{end}}{{if offered "tasks"}}  <a class="onglet{{if egal .Module "taches"}} on{{end}}" href="{{p "/taches"}}"{{if egal .Module "taches"}} aria-current="page"{{end}}>{{icone "tache"}}<span class="onglet-nom">{{t "Tasks"}}</span></a>
+  {{end}}  <a class="onglet" href="{{p "/reglages"}}">{{icone "gear"}}<span class="onglet-nom">{{t "Settings"}}</span></a>
 </nav>
 <div id="redaction-zone">{{with .Compose}}{{template "redaction" .}}{{end}}</div>
 <dialog id="nouveau-dossier" class="petit-dialogue" aria-label="{{t "Folder"}}">
@@ -310,7 +311,7 @@
   {{if sauf $.ListID "recherche"}}{{template "ligne-lu" (lignelu .ID .Unread false)}}<button class="ibtn ligne-lu ligne-drapeau{{if .Flagged}} drapeau-plein{{end}}" type="button" data-lu="{{.ID}}" data-op="{{if .Flagged}}!flag{{else}}flag{{end}}" aria-label="{{if .Flagged}}{{t "Stop following"}}{{else}}{{t "Follow"}}{{end}}" title="{{if .Flagged}}{{t "Stop following"}}{{else}}{{t "Follow"}}{{end}}">{{icone "flag"}}</button>{{end}}
 </li>
 {{else}}
-<li class="vide">{{t "Nothing here for now."}}</li>
+<li class="vide">{{if $.SearchRefused}}{{$.SearchRefused}}{{else}}{{t "Nothing here for now."}}{{end}}</li>
 {{end}}
 {{if .Plus}}<li class="plus"><a href="{{lien "/d/" .Folder.ID}}?debut={{.Plus}}{{if .Filter}}&f={{.Filter}}{{end}}" hx-get="{{lien "/d/" .Folder.ID}}/plus?debut={{.Plus}}{{if .Filter}}&f={{.Filter}}{{end}}" hx-trigger="intersect once" hx-target="closest li" hx-swap="outerHTML">{{t "Show more"}}</a></li>{{end}}
 {{end}}
@@ -338,7 +339,7 @@
   <a class="ibtn" href="{{$base}}/imprimer" target="_blank" rel="noopener" aria-label="{{t "Print the conversation (⌘ P)"}}" title="{{t "Print the conversation (⌘ P)"}}" data-imprimer>{{icone "print"}}</a>
   <button type="button" hx-post="{{$action}}" hx-vals='{"op":"{{if egal $.Folder.ID "4"}}!spam{{else}}spam{{end}}"}' hx-target="#lecture" data-touche="!" hidden></button>
   <button class="ibtn" type="button" data-palette="plus" aria-label="{{t "More actions"}}" title="{{t "More actions"}}">{{icone "plus"}}</button>
-  <a href="{{tacheDepuis $.Folder.ID .ID}}" data-touche="t" hidden></a>
+  {{if offered "tasks"}}<a href="{{tacheDepuis $.Folder.ID .ID}}" data-touche="t" hidden></a>{{end}}
 </div>
 <div class="fil" data-dossier="{{$.Folder.ID}}" data-conv="{{.ID}}"{{if $.ReadAfter}} data-lire-apres="{{$.ReadAfter}}"{{else if $.ReadSoon}} data-lire-apres="0"{{end}}{{if or $.ReadAfter $.ReadSoon}} data-nonlus="{{.UnreadIn $.Folder.ID}}"{{end}}>
   <h2>{{.Subject}}</h2>
@@ -484,7 +485,7 @@
       <option value="texte"{{if .Plain}} selected{{end}}>{{t "Text"}}</option>
     </select>
     <button class="ibtn" type="button" data-action="joindre" aria-label="{{t "Attach a file"}}" title="{{t "Attach a file"}}">{{icone "clip"}}</button>
-    <button class="ibtn" type="button" data-palette="joindre-fichiers" aria-label="{{t "Attach from Files"}}" title="{{t "Attach from Files"}}">{{icone "fichiers"}}</button>
+    {{if offered "files"}}<button class="ibtn" type="button" data-palette="joindre-fichiers" aria-label="{{t "Attach from Files"}}" title="{{t "Attach from Files"}}">{{icone "fichiers"}}</button>{{end}}
     <button class="ibtn" type="button" data-palette="joindre-element" aria-label="{{t "Attach a mail or a contact"}}" title="{{t "Attach a mail or a contact"}}">{{icone "nonlu"}}</button>
     <span class="r-saut"></span>
     {{if .ReceiptOffered}}<label class="r-accuse" title="{{t "Ask the recipients for a read receipt"}}"><input type="checkbox" name="accuse" value="1"{{if .Receipt}} checked{{end}}> <span>{{t "Receipt"}}<span class="r-long"> {{t "(read)"}}</span></span></label>{{end}}
@@ -610,7 +611,7 @@
 {{define "accuse-envoye"}}<p class="confirme bandeau-accuse" role="status">{{tf "Read receipt sent to %s." .ReceiptAddresses}}</p>{{end}}
 
 {{define "contenu"}}
-{{with .Invitation}}{{template "invitation" (carte . $.Link $.From $.Email)}}{{else}}{{if and unsent (hascalendar .Attachments)}}<p class="discret bandeau-invitation" role="note">{{t "This message carries a calendar file: answering an invitation from here is not offered yet. The file stays attached."}}</p>{{end}}{{end}}
+{{with .Invitation}}{{template "invitation" (carte . $.Link $.From $.Email)}}{{else}}{{if .CalendarFile}}<p class="discret bandeau-invitation" role="note">{{t "This message carries a calendar file: answering an invitation from here is not offered yet. The file stays attached."}}</p>{{end}}{{end}}
 {{template "accuse" .}}
 {{with .Share}}{{template "avis-partage" (cartepartage . $.Link)}}{{end}}
 {{if .To}}<p class="secondaire msg-dest">{{t "To:"}} {{if .ListTo}}{{range $i, $a := .ListTo}}{{if $i}}, {{end}}{{template "adresse" $a}}{{end}}{{else}}{{.To}}{{end}}{{if .Cc}} · {{t "Cc:"}} {{if .ListCc}}{{range $i, $a := .ListCc}}{{if $i}}, {{end}}{{template "adresse" $a}}{{end}}{{else}}{{.Cc}}{{end}}{{end}}</p>{{end}}
@@ -661,7 +662,7 @@
   {{else if apercubureau .Name}}<a class="pj-texte" href="{{$pj}}/apercu" target="_blank" rel="noopener" data-visionneuse="bureau" data-telecharger="{{$pj}}?telecharger=1" data-ext="{{.Ext}}"><span class="pj-nom">{{.Name}}</span><span class="discret">{{.Size}} · {{t "Preview"}}</span></a>
   {{else}}<span class="pj-texte"><span class="pj-nom">{{.Name}}</span><span class="discret">{{.Size}}</span></span>{{end}}
   {{- with importable .Attachment}}{{if egal . "agenda"}}<button class="ibtn" type="button" data-import-pj="{{$pj}}/importer" aria-label="{{t "Add to the calendar"}}" title="{{t "Add to the calendar"}}">{{icone "cal"}}</button>{{else}}<button class="ibtn" type="button" data-import-pj="{{$pj}}/importer" aria-label="{{t "Add to the contacts"}}" title="{{t "Add to the contacts"}}">{{icone "user"}}</button>{{end}}{{end}}
-  <button class="ibtn" type="button" hx-post="{{$pj}}/fichiers" hx-vals="{{valsnom .Name}}" hx-swap="none" aria-label="{{tf "Save %s in Files" .Name}}" title="{{t "Save in Files"}}">{{icone "fichiers"}}</button>
+  {{if offered "files"}}<button class="ibtn" type="button" hx-post="{{$pj}}/fichiers" hx-vals="{{valsnom .Name}}" hx-swap="none" aria-label="{{tf "Save %s in Files" .Name}}" title="{{t "Save in Files"}}">{{icone "fichiers"}}</button>{{end}}
   <a class="ibtn" href="{{$pj}}?telecharger=1" aria-label="{{tf "Download %s" .Name}}" title="{{tf "Download %s" .Name}}">{{icone "down"}}</a>
   {{- if .Removable}}<form class="pj-retirer" hx-post="{{.Link}}/pj/retirer" hx-target="#lecture"><input type="hidden" name="pj" value="{{.Part}}"><button class="ibtn" type="submit" data-confirme="{{t "Remove?"}}" aria-label="{{tf "Remove %s from the message, for good" .Name}}" title="{{t "Remove from the message, for good"}}">{{icone "trash"}}</button></form>{{end}}</div>
 {{end}}
@@ -706,6 +707,9 @@
   {{- end}}
   {{- if .Attachments}}
   <div class="pjs">{{range .Attachments}}{{template "pj" (lignepj $.Link . false)}}{{end}}</div>
+  {{- end}}
+  {{- if .UnofferedFiles}}
+  <p class="discret msg-coupe">{{tf "This attached message has files (%d) that are not offered here: its .eml gives them." .UnofferedFiles}}</p>
   {{- end}}
   {{- template "joints" $.Inner}}
 {{- else}}
@@ -785,7 +789,7 @@
 <script src="{{p "/static/front.js"}}" defer></script>
 <script src="{{p "/static/reglages.js"}}" defer></script>
 </head>
-<body class="page-reglages" data-prefixe="{{p ""}}" data-csrf="{{.CSRF}}" data-compte="{{.TabAccount}}">
+<body class="page-reglages" data-prefixe="{{p ""}}" data-csrf="{{.CSRF}}" data-compte="{{.TabAccount}}" data-sans-module="{{if not (offered "files")}}4 {{end}}{{if not (offered "tasks")}}5{{end}}">
 <main class="reglages">
   <header class="reglages-tete"><a class="ibtn" href="{{p "/"}}" aria-label="{{t "Back to the mail"}}" title="{{t "Back to the mail"}}">{{icone "back"}}</a><h1>{{t "Settings"}}</h1></header>
   <div class="reglages-corps">
@@ -846,7 +850,7 @@
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <label for="fuseau-choix">{{t "Account time zone"}}</label>
     <select id="fuseau-choix" name="fuseau" aria-describedby="fuseau-aide">{{range .}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-    <p class="secondaire" id="fuseau-aide">{{tf "It is %s in this time zone. The dates of the mails, the calendar, the tasks and the reminders follow it, and so does the classic version." $.TimezoneNow}}</p>
+    <p class="secondaire" id="fuseau-aide">{{if noclassic}}{{tf "It is %s in this time zone. The dates of the mails, the calendar, the tasks and the reminders follow it." $.TimezoneNow}}{{else}}{{tf "It is %s in this time zone. The dates of the mails, the calendar, the tasks and the reminders follow it, and so does the classic version." $.TimezoneNow}}{{end}}</p>
     <p class="fuseau-appareil" hidden><button class="lien-fin" type="button" data-fuseau-appareil></button></p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
@@ -866,7 +870,7 @@
       <label class="case"><input type="checkbox" name="dans-corbeille" value="1"{{if .Trash}} checked{{end}}> {{t "Include the Trash folder in searches"}}</label>
       {{if .SharedOffered}}<label class="case"><input type="checkbox" name="dans-partages" value="1"{{if .Shared}} checked{{end}}> {{t "Include shared items in searches"}}</label>{{end}}
     </fieldset>
-    <p class="secondaire">{{t "For a search across the whole account; the list of a folder stays that of the folder. Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "For a search across the whole account; the list of a folder stays that of the folder. Applies to the account, on all its devices."}}{{else}}{{t "For a search across the whole account; the list of a folder stays that of the folder. Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
@@ -876,7 +880,7 @@
       <label><input type="radio" name="par" value="conversation"{{if not .ByMessage}} checked{{end}}> {{t "By conversation"}}</label>
       <label><input type="radio" name="par" value="message"{{if .ByMessage}} checked{{end}}> {{t "One message per row"}}</label>
     </fieldset>
-    <p class="secondaire">{{t "Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices."}}{{else}}{{t "Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
@@ -887,13 +891,13 @@
   {{if .Dedupe}}<form class="carte" id="envoi" method="post" action="{{p "/reglages/envoi"}}"><h2>{{t "Sending"}}</h2>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label class="case"><input type="checkbox" name="envoyes" value="1"{{if .SaveToSent}} checked{{end}}> {{t "Keep a copy of every sent message in Sent"}}</label>
-    <fieldset><legend>{{t "When I write to myself too, the message that comes back to me"}}</legend>
+    {{if not nodedupe}}<fieldset><legend>{{t "When I write to myself too, the message that comes back to me"}}</legend>
       <label><input type="radio" name="doublons" value="dedupeNone"{{if eq .Dedupe "dedupeNone"}} checked{{end}}> {{t "Arrives too: I keep both"}}</label>
       <label><input type="radio" name="doublons" value="secondCopyifOnToOrCC"{{if eq .Dedupe "secondCopyifOnToOrCC"}} checked{{end}}> {{t "Does not arrive when I am in To or Cc"}}</label>
       <label><input type="radio" name="doublons" value="dedupeAll"{{if eq .Dedupe "dedupeAll"}} checked{{end}}> {{t "Never arrives"}}</label>
-    </fieldset>
-    {{if not .SaveToSent}}<p class="secondaire">{{t "The message that comes back to you is recognized by the copy kept in Sent: without that copy, it arrives, whatever this choice."}}</p>{{end}}
-    <p class="secondaire">{{t "Also applies to the classic version."}}</p>
+    </fieldset>{{end}}
+    {{if and (not nodedupe) (not .SaveToSent)}}<p class="secondaire">{{t "The message that comes back to you is recognized by the copy kept in Sent: without that copy, it arrives, whatever this choice."}}</p>{{end}}
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices."}}{{else}}{{t "Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
@@ -903,7 +907,7 @@
       <label><input type="radio" name="images" value="confiance"{{if eq .Images "confiance"}} checked{{end}}> {{t "Block them, except for trusted senders"}}</label>
       <label><input type="radio" name="images" value="toujours"{{if eq .Images "toujours"}} checked{{end}}> {{t "Always show them"}}</label>
     </fieldset>
-    <p class="secondaire">{{if .ImageProxy}}{{t "Once shown, they go through the webmail server, which asks for them in your place: the sender sees neither your address nor your browser, but may know that the message was opened."}}{{else}}{{t "Once shown, they come directly from their server: the sender may know that you opened the message, from which address and with which browser."}}{{end}} {{t "Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if .ImageProxy}}{{t "Once shown, they go through the webmail server, which asks for them in your place: the sender sees neither your address nor your browser, but may know that the message was opened."}}{{else}}{{t "Once shown, they come directly from their server: the sender may know that you opened the message, from which address and with which browser."}}{{end}} {{if noclassic}}{{t "Applies to the account, on all its devices."}}{{else}}{{t "Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
@@ -913,7 +917,7 @@
       <label><input type="radio" name="ordre" value="recent"{{if eq .Order "recent"}} checked{{end}}> {{t "Newest on top"}}</label>
       <label><input type="radio" name="ordre" value="ancien"{{if eq .Order "ancien"}} checked{{end}}> {{t "Oldest on top"}}</label>
     </fieldset>
-    <p class="secondaire">{{t "Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices."}}{{else}}{{t "Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
@@ -933,13 +937,14 @@
   </form>
   {{if not (index $.Off "archivage")}}<form class="carte" id="archivage" method="post" action="{{p "/reglages/archivage"}}"><h2>{{t "Archiving"}}</h2>
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
-    <label for="archivage-dossier">{{t "Archive folder"}}</label>
+    {{if not $.Front.NoArchiveFolder}}    <label for="archivage-dossier">{{t "Archive folder"}}</label>
     <select id="archivage-dossier" name="dossier" aria-describedby="archivage-aide">
       <option value="">{{t "Archive (default)"}}</option>
       {{range $.ArchiveTargets}}<option value="{{.ID}}"{{if eq .ID $.Front.ArchiveFolder}} selected{{end}}>{{.Name}}</option>{{end}}
     </select>
     {{if $.ArchiveMissing}}<p class="erreur" role="status">{{t "The chosen folder no longer exists: archived mails go into “Archive”."}}</p>{{end}}
     <p class="secondaire" id="archivage-aide">{{t "“Archive” files the conversations there. The archiving of the classic version, if installed, uses the same folder."}}</p>
+    {{end}}
     <fieldset><legend>{{t "Main button of a reply or a forward"}}</legend>
       <label><input type="radio" name="bouton" value="envoyer"{{if not .SendArchive}} checked{{end}}> {{t "Send"}}</label>
       <label><input type="radio" name="bouton" value="archiver"{{if .SendArchive}} checked{{end}}> {{t "Send and archive"}}</label>
@@ -955,7 +960,7 @@
       <label><input type="radio" name="apres" value="previous"{{if eq .AfterDelete "previous"}} checked{{end}}> {{t "The previous one, above"}}</label>
       <label><input type="radio" name="apres" value="adaptive"{{if eq .AfterDelete "adaptive"}} checked{{end}}> {{t "The one reading was heading to, with J or K"}}</label>
     </fieldset>
-    <p class="secondaire">{{t "With nothing on that side, the other one opens. Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "With nothing on that side, the other one opens. Applies to the account, on all its devices."}}{{else}}{{t "With nothing on that side, the other one opens. Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
@@ -966,7 +971,7 @@
       <label class="lecture-delai"><input type="radio" name="lu" value="delai"{{if gt .MarkRead 0}} checked{{end}}> {{t "After"}} <input type="number" name="secondes" min="1" max="3600" value="{{if gt .MarkRead 0}}{{.MarkRead}}{{else}}5{{end}}" aria-label="{{t "Delay before marking as read, in seconds"}}"> {{t "seconds of being open"}}</label>
       <label><input type="radio" name="lu" value="-1"{{if lt .MarkRead 0}} checked{{end}}> {{t "Never: only on request (U key)"}}</label>
     </fieldset>
-    <p class="secondaire">{{t "Also applies to the classic version. A conversation left before the end of the delay, or passed over for the next one with the keyboard, stays unread."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices. A conversation left before the end of the delay, or passed over for the next one with the keyboard, stays unread."}}{{else}}{{t "Also applies to the classic version. A conversation left before the end of the delay, or passed over for the next one with the keyboard, stays unread."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
@@ -978,7 +983,7 @@
     </fieldset>
     {{if not (index .Off "rappel")}}<label class="case"><input type="checkbox" name="rappel" value="1"{{if .Reminder}} checked{{end}}> {{t "Remind about a forgotten attachment"}}</label>{{end}}
     {{if index .Off "rappel"}}<p class="secondaire">{{t "You can always change the format within a message."}}</p>
-    {{else}}<p class="secondaire">{{t "Also applies to the classic version. You can always change the format within a message. The reminder comes when sending, when what you wrote speaks of an attached file (“attached”, “enclosed”, “ci-joint”…) and the message carries none."}}</p>
+    {{else}}<p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices. You can always change the format within a message. The reminder comes when sending, when what you wrote speaks of an attached file (“attached”, “enclosed”, “ci-joint”…) and the message carries none."}}{{else}}{{t "Also applies to the classic version. You can always change the format within a message. The reminder comes when sending, when what you wrote speaks of an attached file (“attached”, “enclosed”, “ci-joint”…) and the message carries none."}}{{end}}</p>
     {{end}}
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
@@ -1003,7 +1008,7 @@
       <label><input type="radio" name="prefixe" value="&gt;"{{if eq .Prefix ">"}} checked{{end}}> &gt;</label>
       <label><input type="radio" name="prefixe" value="|"{{if eq .Prefix "|"}} checked{{end}}> |</label>
     </fieldset>
-    <p class="secondaire">{{t "Also applies to the classic version. The prefix indents the included mail in HTML, and marks it line by line in plain text; the headers are those of the mail, from the sender to the subject. Neither is used when the mail is attached. “Forward as an attachment”, under “More”, always attaches it."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices. The prefix indents the included mail in HTML, and marks it line by line in plain text; the headers are those of the mail, from the sender to the subject. Neither is used when the mail is attached. “Forward as an attachment”, under “More”, always attaches it."}}{{else}}{{t "Also applies to the classic version. The prefix indents the included mail in HTML, and marks it line by line in plain text; the headers are those of the mail, from the sender to the subject. Neither is used when the mail is attached. “Forward as an attachment”, under “More”, always attaches it."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
@@ -1012,10 +1017,10 @@
     <fieldset><legend>{{t "When a sender asks for one"}}</legend>
       <label><input type="radio" name="envoi" value="never"{{if eq .Receipts.Send "never"}} checked{{end}}> {{t "Never send one"}}</label>
       <label><input type="radio" name="envoi" value="prompt"{{if eq .Receipts.Send "prompt"}} checked{{end}}> {{t "Ask me each time"}}</label>
-      <label><input type="radio" name="envoi" value="always"{{if eq .Receipts.Send "always"}} checked{{end}}> {{t "Always send one"}}</label>
+      {{if not noreceiptalways}}      <label><input type="radio" name="envoi" value="always"{{if eq .Receipts.Send "always"}} checked{{end}}> {{t "Always send one"}}</label>{{end}}
     </fieldset>
     <label class="case"><input type="checkbox" name="demander" value="1"{{if .Receipts.Request}} checked{{end}}> {{t "Ask for one for each message sent"}}</label>
-    <p class="secondaire">{{t "Also applies to the classic version. Even with “Always”, the question is asked when the receipt must go somewhere other than to the sender, and nothing is sent from the junk."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices. A read receipt never goes without your answer: it is asked each time unless you chose to send none, and nothing is sent from the junk."}}{{else}}{{t "Also applies to the classic version. Even with “Always”, the question is asked when the receipt must go somewhere other than to the sender, and nothing is sent from the junk."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
 
@@ -1117,7 +1122,7 @@
       <label><input type="radio" name="place" value="dessus"{{if eq .SignaturePlace "dessus"}} checked{{end}}> {{t "Above the quoted message"}}</label>
       <label><input type="radio" name="place" value="dessous"{{if eq .SignaturePlace "dessous"}} checked{{end}}> {{t "Below the quoted message"}}</label>
     </fieldset>
-    <p class="secondaire">{{t "Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices."}}{{else}}{{t "Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
   {{else if eq .Section "filtres"}}<section class="carte" id="regles"><h2>{{t "Filters"}}</h2>
@@ -1127,14 +1132,14 @@
       <a class="chip{{if .Direction}} on{{end}}" href="{{p "/reglages/filtres"}}?sens=envoi">{{t "Messages sent"}}</a>
     </div>{{end}}
     <p class="secondaire">{{if .Direction}}{{t "They apply to what you send"}}{{else}}{{t "They apply to the messages received"}}{{end}}{{t ", from top to bottom."}}{{if .SieveRules}} {{t "Messages in the junk folder are not filtered."}}{{end}}</p>
-    {{range $i, $r := .Rules}}<form class="regle{{if not .Active}} eteinte{{end}}" method="post" action="{{p "/reglages/regles/action"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="nom" value="{{.Name}}"><input type="hidden" name="sens" value="{{$.Direction}}">
+    {{range $i, $r := .Rules}}<form class="regle{{if not .Active}} eteinte{{end}}" method="post" action="{{p "/reglages/regles/action"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="nom" value="{{.Name}}">{{if .Print}}<input type="hidden" name="empreinte" value="{{.Print}}">{{end}}<input type="hidden" name="sens" value="{{$.Direction}}">
       <span class="regle-texte"><strong>{{.Name}}</strong>{{if .Advanced}}<span class="secondaire">{{if .Unknown}}{{tf "Advanced filter, left intact but not editable here: %s." (joinsay .Unknown ", ")}}{{else}}{{t "Advanced filter, left intact but not editable here."}}{{end}}</span>{{else}}<span class="secondaire">{{.If}} → {{.Then}}</span>{{if .Absent}}<span class="regle-alerte">{{t "This folder is not one of yours, or is in the trash: the filter will make a new one under this name."}}</span>{{end}}{{end}}</span>
       <span class="regle-actions">
         <button class="ibtn" type="submit" name="op" value="monter" aria-label="{{tf "Move %s up" .Name}}" title="{{t "Move up"}}"{{if eq $i 0}} disabled{{end}}>↑</button>
         <button class="ibtn" type="submit" name="op" value="descendre" aria-label="{{tf "Move %s down" .Name}}" title="{{t "Move down"}}"{{if eq (plusun $i) (len $.Rules)}} disabled{{end}}>↓</button>
         <button class="btn btn-leger" type="submit" name="op" value="{{if .Active}}desactiver{{else}}activer{{end}}">{{if .Active}}{{t "Turn off"}}{{else}}{{t "Turn on"}}{{end}}</button>
         {{if not $.SieveRules}}<a class="btn btn-leger" href="{{p "/reglages/regles/appliquer"}}?nom={{urlquery .Name}}{{if $.Direction}}&amp;sens=envoi{{end}}">{{t "Apply"}}</a>{{end}}
-        {{if not .Advanced}}<a class="btn btn-leger" href="{{p "/reglages/regles/modifier"}}?nom={{urlquery .Name}}{{if $.Direction}}&amp;sens=envoi{{end}}">{{t "Edit"}}</a>{{end}}
+        {{if not .Advanced}}<a class="btn btn-leger" href="{{p "/reglages/regles/modifier"}}?nom={{urlquery .Name}}{{if .Print}}&amp;empreinte={{urlquery .Print}}{{end}}{{if $.Direction}}&amp;sens=envoi{{end}}">{{t "Edit"}}</a>{{end}}
         <button class="ibtn" type="submit" name="op" value="supprimer" aria-label="{{tf "Delete %s" .Name}}" title="{{t "Delete"}}" data-confirme="{{t "Delete?"}}">{{icone "trash"}}</button>
       </span>
     </form>{{else}}<p class="secondaire">{{t "No filter yet."}}</p>{{end}}
@@ -1173,7 +1178,7 @@
     <label class="ligne-case"><input type="checkbox" name="agenda"{{if .Absence.Calendar}} checked{{end}}> {{t "Block the calendar during the absence"}}</label>
     <label for="absence-statut">{{t "Show the absence as"}}</label>
     <select id="absence-statut" name="statut"><option value="absent">{{t "Out of office"}}</option><option value="occupe"{{if .Absence.Busy}} selected{{end}}>{{t "Busy"}}</option></select>
-    <p class="secondaire">{{t "Also applies to the classic version. The server replies only once per sender, and stops at the end of the last day, or at the given time without “All day”. Blocking the calendar puts an “Out of office” appointment on the days of the absence, replaced at each save as long as it has not passed."}}</p>{{end}}
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices. The server replies only once per sender, and stops at the end of the last day, or at the given time without “All day”. Blocking the calendar puts an “Out of office” appointment on the days of the absence, replaced at each save as long as it has not passed."}}{{else}}{{t "Also applies to the classic version. The server replies only once per sender, and stops at the end of the last day, or at the given time without “All day”. Blocking the calendar puts an “Out of office” appointment on the days of the absence, replaced at each save as long as it has not passed."}}{{end}}</p>{{end}}
     <button class="btn btn-accent" type="submit">{{t "Save"}}</button>
   </form>{{end}}
   {{else if eq .Section "transfert"}}{{with .Forwarding}}
@@ -1205,12 +1210,12 @@
   {{else if eq .Section "contacts"}}{{with .Contacts}}<form class="carte" id="carnet-reglages" method="post" action="{{p "/reglages/contacts"}}"><h2>{{t "Address book"}}</h2>
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <label class="case"><input type="checkbox" name="ajout" value="1"{{if .AutoAdd}} checked{{end}}> {{t "Add new contacts to “Emailed contacts”"}}</label>
-    <p class="secondaire">{{t "The server adds each new address you write to to this address book, when sending. Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "The server adds each new address you write to to this address book, when sending. Applies to the account, on all its devices."}}{{else}}{{t "The server adds each new address you write to to this address book, when sending. Also applies to the classic version."}}{{end}}</p>
     {{if or .GalOffered .SharedOffered}}<fieldset class="carnet-saisie"><legend>{{t "Autocomplete"}}</legend>
       {{if .GalOffered}}<label class="case"><input type="checkbox" name="annuaire" value="1"{{if .Gal}} checked{{end}}> {{t "Include addresses from the directory"}}</label>{{end}}
       {{if .SharedOffered}}<label class="case"><input type="checkbox" name="partages" value="1"{{if .Shared}} checked{{end}}> {{t "Include the address of shared contacts"}}</label>{{end}}
     </fieldset>
-    <p class="secondaire">{{t "The addresses offered when you type a recipient. Also applies to the classic version."}}</p>{{end}}
+    <p class="secondaire">{{if noclassic}}{{t "The addresses offered when you type a recipient. Applies to the account, on all its devices."}}{{else}}{{t "The addresses offered when you type a recipient. Also applies to the classic version."}}{{end}}</p>{{end}}
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
   {{else if eq .Section "agenda"}}{{with .Calendar}}<form class="carte" id="agenda-carte" method="post" action="{{p "/reglages/agenda"}}"><h2>{{t "Calendar"}}</h2>
@@ -1221,12 +1226,12 @@
     <select id="agenda-premier" name="premier">{{range .Weekdays}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Name}}</option>{{end}}</select>
     <input type="hidden" name="nouveaux" value="1">
     <fieldset class="agenda-nouveaux"><legend>{{t "New events"}}</legend>
-      <div class="form-ligne"><div><label for="agenda-rappel">{{t "Default reminder"}}</label>
-      <select id="agenda-rappel" name="rappel">{{range .Reminders}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+      <div class="form-ligne">{{if not .NoReminder}}<div><label for="agenda-rappel">{{t "Default reminder"}}</label>
+      <select id="agenda-rappel" name="rappel">{{range .Reminders}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>{{end}}
       <div><label for="agenda-duree">{{t "Default duration"}}</label>
       <select id="agenda-duree" name="duree">{{range .Durations}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div></div>
-      <label for="agenda-defaut">{{t "Default calendar"}}</label>
-      <select id="agenda-defaut" name="defaut">{{range .Calendars}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+      {{if not .NoReminder}}<label for="agenda-defaut">{{t "Default calendar"}}</label>
+      <select id="agenda-defaut" name="defaut">{{range .Calendars}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
     </fieldset>
     <fieldset><legend>{{t "Display"}}</legend>
       <label class="ligne-case"><input type="checkbox" name="refuses" value="1"{{if .ShowDeclined}} checked{{end}}> {{t "Show declined invitations"}}</label>
@@ -1236,13 +1241,13 @@
       {{range .Days}}<div class="jour-travail"><label class="ligne-case"><input type="checkbox" name="travail-{{.Value}}"{{if .On}} checked{{end}}> {{.Name}}</label>
         <span class="jour-heures"><input type="time" name="debut-{{.Value}}" value="{{.Start}}" step="900" aria-label="{{tf "Start, %s" .Name}}"><span aria-hidden="true">–</span><input type="time" name="fin-{{.Value}}" value="{{.End}}" step="900" aria-label="{{tf "End, %s" .Name}}"></span></div>{{end}}
     </fieldset>
-    <p class="secondaire">{{t "Also applies to the classic version. The work week shows only the ticked days, and the calendar greys out what falls outside working hours. With no view in the address, the calendar opens on the one chosen here; on a phone, a week or a month opens as a list."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices. The work week shows only the ticked days, and the calendar greys out what falls outside working hours. With no view in the address, the calendar opens on the one chosen here; on a phone, a week or a month opens as a list."}}{{else}}{{t "Also applies to the classic version. The work week shows only the ticked days, and the calendar greys out what falls outside working hours. With no view in the address, the calendar opens on the one chosen here; on a phone, a week or a month opens as a list."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
-  </form>{{else}}<section class="carte"><h2>{{t "Calendar"}}</h2><p class="secondaire">{{t "The calendar settings cannot be read for now."}}</p></section>{{end}}
+  </form>{{else}}{{if and (offered "calendar-card") (not .CalendarOff)}}<section class="carte"><h2>{{t "Calendar"}}</h2><p class="secondaire">{{t "The calendar settings cannot be read for now."}}</p></section>{{end}}{{end}}
   {{with .MiniCalendar}}<form class="carte" id="mini-calendrier" method="post" action="{{p "/reglages/mini-calendrier"}}"><h2>{{t "Mini calendar"}}</h2>
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <label class="ligne-case"><input type="checkbox" name="mini" value="1"{{if .On}} checked{{end}}> {{t "Show a mini calendar below the folders, in Mail"}}</label>
-    <p class="secondaire">{{t "A mail dropped on a day opens a new appointment on that date, filled with its subject and its text, its recipients offered as attendees; with Shift, a task for that day. Applies to the account, on all its devices."}}</p>
+    <p class="secondaire">{{if offered "tasks"}}{{t "A mail dropped on a day opens a new appointment on that date, filled with its subject and its text, its recipients offered as attendees; with Shift, a task for that day. Applies to the account, on all its devices."}}{{else}}{{t "A mail dropped on a day opens a new appointment on that date, filled with its subject and its text, its recipients offered as attendees. Applies to the account, on all its devices."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
   {{with .Rights}}<form class="carte" id="autorisations" method="post" action="{{p "/reglages/autorisations"}}"><h2>{{t "Permissions"}}</h2>
@@ -1254,16 +1259,16 @@
       <p class="secondaire">{{.Note}}</p>
     </fieldset>{{end}}
     {{if .Unmanaged}}<p class="secondaire">{{t "Other permissions, set by the administrator, also apply: they are not set here."}}</p>{{end}}
-    <p class="secondaire">{{t "Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices."}}{{else}}{{t "Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
-  </form>{{else}}<section class="carte"><h2>{{t "Permissions"}}</h2><p class="secondaire">{{t "The calendar permissions cannot be read for now."}}</p></section>{{end}}
+  </form>{{else}}{{if offered "calendar-rights"}}<section class="carte"><h2>{{t "Permissions"}}</h2><p class="secondaire">{{t "The calendar permissions cannot be read for now."}}</p></section>{{end}}{{end}}
   {{with .BusyCalendars}}<form class="carte" id="libre-occupe" method="post" action="{{p "/reglages/libre-occupe"}}"><h2>{{t "Busy hours"}}</h2>
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <fieldset><legend>{{t "Calendars that count in my busy hours"}}</legend>
       {{range .}}<label class="ligne-case"><input type="checkbox" name="compte" value="{{.ID}}"{{if .Counts}} checked{{end}}> {{.Name}}</label>{{end}}
     </fieldset>
     <p class="secondaire">{{t "The events of an unticked calendar no longer count in your busy hours, for anybody: not for “Who can see my busy and free hours”, not through a calendar shared with free/busy access, not in the scheduler of whoever invites you."}}</p>
-    <p class="secondaire">{{t "Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices."}}{{else}}{{t "Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
   {{with .Invitations}}<form class="carte" id="invitations" method="post" action="{{p "/reglages/invitations"}}"><h2>{{t "Invitations"}}</h2>
@@ -1276,9 +1281,9 @@
     <textarea id="invitations-transfert" name="transfert" rows="2" spellcheck="false" autocomplete="off" placeholder="{{t "One address per line"}}">{{.Typed}}</textarea>
     <p class="secondaire">{{t "Each invitation received, with its attendees, its place, its notes and its attachments, will also go to these addresses."}}{{if not .Forwarding.Enabled}} {{t "Mail forwarding is off for this account: only the addresses of your domain are accepted."}}{{end}}</p>
     {{with .KeptText}}<p class="secondaire">{{tf "Outside your domain, set before the forwarding was turned off: %s. They still receive your invitations: remove them from the field so that they no longer receive them." .}}</p>{{end}}
-    <p class="secondaire">{{t "Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices."}}{{else}}{{t "Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
-  </form>{{else}}<section class="carte"><h2>{{t "Invitations"}}</h2><p class="secondaire">{{t "The invitation settings cannot be read for now."}}</p></section>{{end}}
+  </form>{{else}}{{if offered "invitation-settings"}}<section class="carte"><h2>{{t "Invitations"}}</h2><p class="secondaire">{{t "The invitation settings cannot be read for now."}}</p></section>{{end}}{{end}}
   {{else if eq .Section "partages"}}<section class="carte" id="partages"><h2>{{t "Shares received"}}</h2>
     {{range .Received}}<div class="recu"><span class="recu-texte"><strong>{{.Title}}</strong><span class="secondaire">{{.Kind}} · {{.From}} · {{.Right}}</span></span>
       {{if .Mounted}}<span class="chip">{{t "In my list"}}</span>{{else}}<form method="post" action="{{p "/reglages/monter"}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="zid" value="{{.IDOwner}}"><input type="hidden" name="rid" value="{{.IDFolder}}"><button class="btn" type="submit">{{t "Add to my list"}}</button></form>{{end}}</div>
@@ -1343,7 +1348,7 @@
       <label><input type="radio" name="copie" value="both"{{if eq .DelegatedSave "both"}} checked{{end}}> {{t "In both"}}</label>
       <label><input type="radio" name="copie" value="none"{{if eq .DelegatedSave "none"}} checked{{end}}> {{t "Nowhere"}}</label>
     </fieldset>
-    <p class="secondaire">{{t "Also applies to the classic version."}}</p>
+    <p class="secondaire">{{if noclassic}}{{t "Applies to the account, on all its devices."}}{{else}}{{t "Also applies to the classic version."}}{{end}}</p>
     <button class="btn" type="submit">{{t "Save"}}</button>
   </form>{{end}}
   {{else if eq .Section "bloques"}}
@@ -1757,7 +1762,7 @@
   {{else}}<a class="reglages-retour" href="{{p "/reglages/filtres"}}{{if .Direction}}?sens=envoi{{end}}">{{icone "back"}}{{t "Filters"}}</a>{{end}}
   <form class="carte" method="post" action="{{p "/reglages/regles"}}">
     <h2>{{if .Old}}{{t "Edit the filter"}}{{else}}{{t "New filter"}}{{end}}</h2>
-    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="ancien" value="{{.Old}}"><input type="hidden" name="sens" value="{{.Direction}}">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="ancien" value="{{.Old}}">{{if .Rule.Print}}<input type="hidden" name="empreinte" value="{{.Rule.Print}}">{{end}}<input type="hidden" name="sens" value="{{.Direction}}">
     <label for="regle-nom">{{t "Name"}}</label>
     <input id="regle-nom" name="nom" value="{{.Rule.Name}}" maxlength="128" required>
     <label class="ligne-case"><input type="checkbox" name="active"{{if .Rule.Active}} checked{{end}}> {{t "Filter on"}}</label>
@@ -1944,7 +1949,7 @@
   <div class="mini-titre"><button class="ibtn" type="button" hx-get="{{.Before}}" hx-target="closest .mini-courrier" hx-swap="outerHTML" aria-label="{{t "Previous month"}}" title="{{t "Previous month"}}">‹</button><span>{{.Title}}</span><button class="ibtn" type="button" hx-get="{{.After}}" hx-target="closest .mini-courrier" hx-swap="outerHTML" aria-label="{{t "Next month"}}" title="{{t "Next month"}}">›</button></div>
   <div class="mini-grille" aria-hidden="true">{{if .WeekNumbers}}<span class="mini-sem">{{t "W"}}</span>{{end}}{{range .Heads}}<span>{{.}}</span>{{end}}</div>
   {{range .Weeks}}<div class="mini-grille">{{if $.WeekNumbers}}<span class="mini-sem" title="{{tf "Week %v" (index . 0).Week}}">{{(index . 0).Week}}</span>{{end}}{{range .}}<a class="mini-jour{{if .OutsideMonth}} hors{{end}}{{if .Today}} auj{{end}}{{if .Busy}} occupe{{end}}" href="{{.Link}}" data-jour="{{.Key}}" title="{{if .Busy}}{{tf "%s: appointments" (jourLong .Date)}}{{else}}{{jourLong .Date}}{{end}}">{{.Date.Day}}</a>{{end}}</div>{{end}}
-  <p class="mini-aide">{{t "Drop a mail on a day to make an appointment of it; with Shift, a task."}}</p>
+  <p class="mini-aide">{{if .Task}}{{t "Drop a mail on a day to make an appointment of it; with Shift, a task."}}{{else}}{{t "Drop a mail on a day to make an appointment of it."}}{{end}}</p>
 </section>{{end}}
 
 {{define "securite-confirmer"}}{{template "reglages-haut" .}}

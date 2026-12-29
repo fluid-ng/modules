@@ -88,7 +88,7 @@ func (s *Store) tagEventOnce(ctx context.Context, id, name string, set bool) err
 	if state != "" && cur.Keywords == nil {
 		args["ifInState"] = state
 	}
-	return s.eventSet(ctx, acct, args, raw)
+	return s.eventSet(ctx, acct, args, raw, false)
 }
 
 // pointerEscape writes a key as a segment of a JSON pointer (RFC 6901, 3): a PatchObject names a key that way.

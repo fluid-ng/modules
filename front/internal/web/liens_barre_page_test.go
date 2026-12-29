@@ -46,8 +46,11 @@ func TestTheLinkBarIsTextOnly(t *testing.T) {
 			t.Errorf("la barre des liens n'a plus %q", want)
 		}
 	}
-	// Only http(s) and mailto are shown.
-	for _, scheme := range []string{"tel:", "javascript:", "data:"} {
+	// Only http(s), mailto and tel are shown.
+	if !strings.Contains(src, "u.protocol === 'tel:'") {
+		t.Error("la barre des liens ne dit pas le numéro composé")
+	}
+	for _, scheme := range []string{"javascript:", "data:"} {
 		if strings.Contains(src, scheme) {
 			t.Errorf("%s est cité dans la barre", scheme)
 		}

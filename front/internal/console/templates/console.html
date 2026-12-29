@@ -32,6 +32,7 @@
     {{if .Who.Global}}<a href="{{p "/modules"}}" {{if eq .Section "modules"}}aria-current="page"{{end}}>{{.L.T "Fluid-NG modules"}}</a>{{end}}
     {{if and (or .Who.Global .Who.Delegated) .GW}}<a href="{{p "/mcp"}}" {{if eq .Section "mcp"}}aria-current="page"{{end}}>{{.L.T "MCP"}}</a>{{end}}
     {{if .Who.Global}}<a href="{{p "/droits"}}" {{if eq .Section "droits"}}aria-current="page"{{end}}>{{.L.T "Global rights"}}</a>{{end}}
+    {{if .Languages}}<a href="{{p "/langues"}}" {{if eq .Section "langues"}}aria-current="page"{{end}}>{{.L.T "Languages"}}</a>{{end}}
   </nav>
   <div class="qui">
     <div class="ident"><strong>{{.Who.Name}}</strong><br>{{if .Who.Global}}{{.L.T "Global administrator"}}{{else}}{{.L.T "Delegated administrator"}}{{end}}</div>
@@ -52,6 +53,21 @@
 {{define "erreur"}}{{template "debut" .}}
 <div class="entete"><h1>{{.Title}}</h1></div>
 <p><a href="{{p "/domaines"}}">{{$.L.T "Back to the domains"}}</a></p>
+{{template "fin" .}}{{end}}
+
+{{define "langues"}}{{template "debut" .}}
+<div class="entete"><h1>{{.L.T "Languages"}}</h1></div>
+<section class="carte">
+  <p class="aide">{{.L.T "A draft has not been read by someone whose language it is. The choice holds for your session only: nobody else sees it."}}</p>
+  <form method="post" action="{{p "/langues"}}" class="champs" hx-boost="false">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>{{.L.T "Language of this session"}}<select name="langue">
+      <option value="">{{.L.T "The account's or the browser's"}}</option>
+      {{range .Data}}<option value="{{.Code}}" {{if .Selected}}selected{{end}}>{{.Name}}{{if .Draft}} ({{$.L.T "draft"}}){{end}}</option>{{end}}
+    </select></label>
+    <button type="submit" class="principal-btn">{{.L.T "Choose"}}</button>
+  </form>
+</section>
 {{template "fin" .}}{{end}}
 
 {{/* ---------- Sign-in ---------- */}}
@@ -190,6 +206,12 @@
   {{else}}<p class="vide">{{if .Data.Query}}{{$.L.Tf "No account matches “%s”." .Data.Query}}{{else if $.Who.Global}}{{$.L.T "No account."}}{{else}}{{$.L.T "No account visible with your rights."}}{{end}}</p>{{end}}
 </div>
 
+{{if .Data.MailCheck}}<div class="carte" id="mail-check" hx-get="{{p "/domaines/"}}{{seg $d.Name}}/mail-check" hx-trigger="load" hx-swap="outerHTML">
+  <h2>{{$.L.T "Is the mail of this domain well received?"}}</h2>
+  <p class="aide" role="status">{{$.L.T "Asking the DNS: a few seconds, thirty at most…"}}</p>
+  <noscript>{{template "mail-check-link" $d.Name}}</noscript>
+</div>
+{{end}}
 <div class="carte">
   <h2>{{$.L.T "Domain settings"}}</h2>
   <form method="post" action="{{p "/domaines/"}}{{seg $d.Name}}" class="champs">
@@ -413,6 +435,30 @@
 </div>
 {{end}}{{end}}{{end}}
 
+{{with .Data.EWS}}{{if and .Show (or $.Data.EWSOffered .Open)}}
+<div class="carte" id="ews">
+  <h2>{{$.L.T "Exchange (EWS)"}}</h2>
+  {{if .Closed}}<div class="message avert" id="ews-ferme">{{if .ByClass}}{{$.L.T "Exchange (EWS) is closed for this account, by its class of service: its clients cannot connect."}}{{else}}{{$.L.T "Exchange (EWS) is closed for this account: its clients cannot connect."}}{{end}}</div>{{end}}
+  {{if .Can}}
+  <form method="post" action="{{p "/comptes/"}}{{seg $a.Name}}/ews" class="champs">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <label>{{$.L.T "Exchange client access"}}
+      <select name="ews">
+        <option value="">{{$.L.T "inherited from the class"}}{{with .ClassWordsIn $.L}} ({{.}}){{end}}</option>
+        <option value="TRUE" {{if eq .Own "TRUE"}}selected{{end}}>{{$.L.T "open"}}</option>
+        <option value="FALSE" {{if eq .Own "FALSE"}}selected{{end}}>{{$.L.T "closed"}}</option>
+      </select>
+      <span class="aide">{{$.L.T "An Exchange client connects by password: opening it goes through the confirmation of your identity."}}</span></label>
+    <div class="boutons"><button type="submit">{{$.L.T "Save"}}</button></div>
+  </form>
+  {{else}}
+  <dl class="infos"><dt>{{$.L.T "Exchange (EWS)"}}</dt><dd>{{.WordsIn $.L}}</dd></dl>
+  {{end}}
+  <p class="aide" id="ews-limites">{{$.L.T "Limits: no MAPI, so Outlook for Windows does not work; two-factor authentication is refused by this program, application passwords included. Tried: Evolution 3.44; Apple Mail and Outlook for Mac not tried yet."}}</p>
+  {{if not $.Data.EWSOffered}}<p class="aide" id="ews-pas-offert">{{$.L.T "This server does not offer Exchange (EWS): this setting has no effect."}}</p>{{end}}
+</div>
+{{end}}{{end}}
+
 {{if not .Data.Self}}
 {{if $rg.Can "renameAccount"}}
 <div class="carte">
@@ -491,6 +537,7 @@
 <form method="post" action="{{p "/cos/"}}{{seg $c.Name}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="champs" value="{{champs $rg "description" "description" "quota" "zimbraMailQuota" "longueurmin" "zimbraPasswordMinLength" "agemax" "zimbraPasswordMaxAge" "verrouillage" "zimbraPasswordLockoutEnabled" "agenda" "zimbraFeatureCalendarEnabled" "contacts" "zimbraFeatureContactsEnabled" "porte-documents" "zimbraFeatureBriefcasesEnabled" "taches" "zimbraFeatureTasksEnabled" "activesync" "zimbraFeatureMobileSyncEnabled" "2fa-disponible" "zimbraFeatureTwoFactorAuthAvailable" "2fa-exigee" "zimbraFeatureTwoFactorAuthRequired" "app-passwords" "zimbraFeatureAppSpecificPasswordsEnabled" "corbeille" "zimbraDumpsterEnabled" "corbeille-duree" "zimbraMailDumpsterLifetime"}}">
+{{if or .Data.EWSOffered (vrai $c.Attrs "zimbraFeatureEwsEnabled")}}<input type="hidden" name="champs" value="{{champs $rg "ews" "zimbraFeatureEwsEnabled"}}">{{end}}
 <div class="pile">
 <div class="carte champs">
   <h2>{{$.L.T "General"}}</h2>
@@ -503,6 +550,8 @@
   <label class="case"><input type="checkbox" name="taches" {{if vrai $c.Attrs "zimbraFeatureTasksEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureTasksEnabled")}}disabled{{end}}> {{$.L.T "Tasks"}}</label>
   <label class="case"><input type="checkbox" name="activesync" {{if vrai $c.Attrs "zimbraFeatureMobileSyncEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureMobileSyncEnabled")}}disabled{{end}}> ActiveSync</label>
   <span class="aide">{{$.L.T "A phone connects to ActiveSync by password: changing this setting goes through the confirmation of your identity."}}</span>
+  {{if or .Data.EWSOffered (vrai $c.Attrs "zimbraFeatureEwsEnabled")}}<label class="case"><input type="checkbox" name="ews" {{if vrai $c.Attrs "zimbraFeatureEwsEnabled"}}checked{{end}} {{if not ($rg.CanSet "zimbraFeatureEwsEnabled")}}disabled{{end}}> {{$.L.T "Exchange (EWS)"}}</label>
+  <span class="aide">{{$.L.T "An Exchange client connects by password: changing this setting goes through the confirmation of your identity."}}</span>{{end}}
 </div>
 <div class="carte champs">
   <h2>{{$.L.T "Password"}}</h2>

@@ -152,7 +152,7 @@ func TestClientsPageSaysCalDAVAndCardDAV(t *testing.T) {
 }
 
 // Without dav= in -clients, the profiles are what they were before the key: byte for byte (testdata/clients, made by the code that had no dav=),
-// the Mac's, an iPhone's in IMAP, an iPhone's in ActiveSync.
+// the Mac's, an iPhone's in IMAP, an iPhone's in ActiveSync (which carries the five Enable keys: TestTheActiveSyncProfileSaysWhichServices).
 func TestWithoutDAVTheProfilesAreAsBefore(t *testing.T) {
 	clients, err := ParseClients(clientsSpec)
 	if err != nil {

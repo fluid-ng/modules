@@ -2114,6 +2114,11 @@ func (x *extractor) link(n *html.Node, l look) {
 		}
 		return
 	}
+	if text, real, ok := lecture.PhoneMisleading(shown, href); ok {
+		x.result.Misleading++
+		x.note(fmt.Sprintf(markMisleading, text, real))
+		return
+	}
 	if text, real, ok := lecture.Misleading(shown, href); ok {
 		x.result.Misleading++
 		x.note(fmt.Sprintf(markMisleading, text, real))

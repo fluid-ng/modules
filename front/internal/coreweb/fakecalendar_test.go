@@ -3,6 +3,7 @@
 package coreweb
 
 import (
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -183,6 +184,14 @@ func (f *fakeCore) calendarMethod(name string, args map[string]any) (any, bool) 
 				notUpdated[id] = map[string]any{"type": "invalidProperties", "properties": []string{"autoAddEmailed"}}
 				continue
 			}
+			if f.PrefsContract {
+				f.PrefsSets = append(f.PrefsSets, maps.Clone(patch))
+				if bad := prefsInvalid(patch); bad != "" {
+					notUpdated[id] = map[string]any{"type": "invalidProperties", "properties": []string{bad}}
+					continue
+				}
+				prefsNormal(patch)
+			}
 			if tz, ok := patch["timeZone"].(string); ok {
 				if _, err := time.LoadLocation(tz); err != nil {
 					notUpdated[id] = map[string]any{"type": "invalidProperties", "properties": []string{"timeZone"}}
@@ -209,6 +218,10 @@ func (f *fakeCore) calendarMethod(name string, args map[string]any) (any, bool) 
 				patch["emailedAddressBookId"] = ref
 			}
 			for k, v := range patch {
+				if v == nil && f.PrefsContract {
+					delete(f.Prefs, k) // null puts the default back
+					continue
+				}
 				f.Prefs[k] = v
 			}
 			updated[id] = nil
@@ -218,7 +231,7 @@ func (f *fakeCore) calendarMethod(name string, args map[string]any) (any, bool) 
 		if f.Prefs == nil {
 			return nil, false
 		}
-		return map[string]any{"accountId": acct, "state": "s", "list": pickProps([]map[string]any{f.Prefs}, strs(args["properties"])), "notFound": []string{}}, true
+		return map[string]any{"accountId": acct, "state": "s", "list": pickProps([]map[string]any{f.prefsView()}, strs(args["properties"])), "notFound": []string{}}, true
 	}
 	return nil, false
 }

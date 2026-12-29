@@ -4,6 +4,7 @@ package coreweb
 
 import (
 	"context"
+	"crypto/sha256"
 	"strings"
 	"time"
 
@@ -44,6 +45,9 @@ type coreEmail struct {
 	ReceivedAt    string          `json:"receivedAt"`
 	HasAttachment bool            `json:"hasAttachment"`
 	Preview       string          `json:"preview"`
+	// What a list reads of the importance (RFC 8621, 4.1.3): the raw fields, as the core keeps them from the arrival (importance.go).
+	XPriority        string `json:"header:X-Priority:asText"`
+	ImportanceHeader string `json:"header:Importance:asText"`
 
 	acct string // the shared account it was read in; "" for the token's own
 }
@@ -141,6 +145,22 @@ func (s *Store) List(ctx context.Context, folderID string, f mail.Filter, offset
 // page reads the conversations (or the messages) that a filter selects, newest first. folderID is the folder they are
 // seen from: "" for a search, where each is shown in its own folder.
 func (s *Store) page(ctx context.Context, j *jmapSession, m *folderMap, acct string, filter map[string]any, folderID string, offset, limit int) ([]mail.Conversation, error) {
+	out, err := s.pageMarked(ctx, j, m, acct, filter, folderID, offset, limit, true)
+	if err != nil && keptFieldsFailed(err) {
+		refused := isInvalidArguments(err)
+		// The core could not give the importance (it reads a file to say it, and one is lost or the room is taken): the page is read again
+		// without it, whole, with no mark.
+		again, err2 := s.pageMarked(ctx, j, m, acct, filter, folderID, offset, limit, false)
+		if err2 == nil && refused {
+			s.marksRefused.say(sha256.Sum256([]byte(mail.Token(ctx)))) // the core refused the fields and not the list: said once for the connection (its cookie)
+		}
+		return again, err2
+	}
+	return out, err
+}
+
+// pageMarked is page, with the importance of the messages read in the same requests (marks), or without it.
+func (s *Store) pageMarked(ctx context.Context, j *jmapSession, m *folderMap, acct string, filter map[string]any, folderID string, offset, limit int, marks bool) ([]mail.Conversation, error) {
 	account := j.coreAccount(acct)
 	byMessage := mail.ByMessage(ctx)
 	limit = min(limit, j.maxGet())
@@ -148,7 +168,7 @@ func (s *Store) page(ctx context.Context, j *jmapSession, m *folderMap, acct str
 		call("Email/query", map[string]any{"accountId": account, "filter": filter, "position": offset, "limit": limit,
 			"sort": []map[string]any{{"property": "receivedAt", "isAscending": false}}, "collapseThreads": !byMessage}, "q"),
 		call("Email/get", map[string]any{"accountId": account, "#ids": ref("q", "Email/query", "/ids"),
-			"properties": []string{"threadId", "mailboxIds", "keywords", "from", "subject", "receivedAt", "hasAttachment", "preview"}}, "e"),
+			"properties": withMarks([]string{"threadId", "mailboxIds", "keywords", "from", "subject", "receivedAt", "hasAttachment", "preview"}, marks)}, "e"),
 	}
 	if !byMessage {
 		calls = append(calls, call("Thread/get", map[string]any{"accountId": account, "#ids": ref("e", "Email/get", "/list/*/threadId")}, "t"))
@@ -182,7 +202,7 @@ func (s *Store) page(ctx context.Context, j *jmapSession, m *folderMap, acct str
 		for _, t := range threads.List {
 			ids = append(ids, t.EmailIDs...)
 		}
-		all, _, err := s.emails(ctx, acct, ids, []string{"threadId", "mailboxIds", "keywords", "hasAttachment"})
+		all, _, err := s.emails(ctx, acct, ids, withMarks([]string{"threadId", "mailboxIds", "keywords", "hasAttachment"}, marks))
 		if err != nil {
 			return nil, err
 		}
@@ -195,12 +215,13 @@ func (s *Store) page(ctx context.Context, j *jmapSession, m *folderMap, acct str
 		e.acct = acct
 		names, email, ini := sendersOf(e.From)
 		c := mail.Conversation{ID: joinID(acct, e.ThreadID), FolderID: cmpFolder(m, e, folderID), From: names, Email: email, Initials: ini, Subject: e.Subject,
-			Snippet: e.Preview, Date: e.date(), Count: 1, Unread: e.unread(), Flagged: e.Keywords[kwFlagged], HasAtt: e.HasAttachment}
+			Snippet: e.Preview, Date: e.date(), Count: 1, Unread: e.unread(), Flagged: e.Keywords[kwFlagged], HasAtt: e.HasAttachment, Importance: e.importance()}
 		kws := []map[string]bool{e.Keywords} // the labels of the conversation: those its messages wear
 		if byMessage {
 			c.ID = joinID(acct, e.ID)
 		} else if all := whole[e.ThreadID]; len(all) > 0 {
 			kws = kws[:0]
+			var imps []mail.Importance // those of the messages the conversation shows
 			c.Count = 0
 			c.Unread, c.Flagged, c.HasAtt = false, false, false
 			for _, x := range all {
@@ -208,6 +229,7 @@ func (s *Store) page(ctx context.Context, j *jmapSession, m *folderMap, acct str
 					continue
 				}
 				c.Count++
+				imps = append(imps, x.importance())
 				kws = append(kws, x.Keywords)
 				c.Unread = c.Unread || x.unread()
 				c.Flagged = c.Flagged || x.Keywords[kwFlagged]
@@ -216,12 +238,14 @@ func (s *Store) page(ctx context.Context, j *jmapSession, m *folderMap, acct str
 			if c.Count == 0 { // a thread never stays empty: all of it is shown, as visibles does
 				c.Count = len(all)
 				for _, x := range all {
+					imps = append(imps, x.importance())
 					kws = append(kws, x.Keywords)
 					c.Unread = c.Unread || x.unread()
 					c.Flagged = c.Flagged || x.Keywords[kwFlagged]
 					c.HasAtt = c.HasAtt || x.HasAttachment
 				}
 			}
+			c.Importance = worstOf(imps)
 		}
 		c.Tags = tagsOf(m, acct, kws...)
 		out = append(out, c)

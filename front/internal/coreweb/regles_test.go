@@ -569,3 +569,218 @@ func TestAFolderNamedWithALeadingSlashIsNamedFromTheTop(t *testing.T) {
 		t.Errorf("the names are from the top:\n%s", text)
 	}
 }
+
+// A gesture on a rule lands on the block the page showed. The name of a block that has none is its rank, and the name of a rule can be borne
+// by another block once the script changed elsewhere: the page hands back the print of what it read.
+const guardedScript = "# fluid-ng:rules 1\nrequire [\"fileinto\"];\n\n# rule:[Banque]\nif allof (header :contains \"subject\" \"facture\") {\n    stop;\n}\n\nif header :contains \"subject\" \"un\" {\n    stop;\n}\n\nif header :contains \"subject\" \"deux\" {\n    stop;\n}\n"
+
+// readByPage reads the rules as a page does, and hands back what it read of the one at a rank.
+func readByPage(t *testing.T, s *Store, ctx context.Context, rank int) (mail.Rule, context.Context) {
+	t.Helper()
+	rules, err := s.Rules(ctx, mail.Incoming)
+	if err != nil || len(rules) <= rank {
+		t.Fatalf("the rules: %v, %v", rules, err)
+	}
+	r := rules[rank]
+	if r.Print == "" {
+		t.Fatalf("the rule does not say what it was read as: %+v", r)
+	}
+	return r, mail.WithRulesSeen(ctx, mail.RulesSeen{Print: r.Print})
+}
+
+// theGestures are the four gestures on a rule, by its name.
+var theGestures = map[string]func(s *Store, ctx context.Context, name string) error{
+	"delete": func(s *Store, ctx context.Context, name string) error { return s.DeleteRule(ctx, mail.Incoming, name) },
+	"move": func(s *Store, ctx context.Context, name string) error {
+		return s.MoveRule(ctx, mail.Incoming, name, -1)
+	},
+	"turn off": func(s *Store, ctx context.Context, name string) error {
+		return s.ActivateRule(ctx, mail.Incoming, name, false)
+	},
+	"save": func(s *Store, ctx context.Context, name string) error {
+		return s.SaveRule(ctx, mail.Incoming, name, aRule(name, ""))
+	},
+}
+
+func TestAGestureOnAnotherBlockThanTheOneShownIsRefused(t *testing.T) {
+	for gesture, do := range theGestures {
+		t.Run(gesture, func(t *testing.T) {
+			s, f, ctx := rulesStore(t)
+			id := f.addScript("fluid-ng", guardedScript, true)
+			// The page shows the second block without a name, which is called by its rank.
+			r, seen := readByPage(t, s, ctx, 2)
+			// Another client puts a block without a name in front of everything: the rank, so the name, now bears the block before it.
+			changed := "# fluid-ng:rules 1\nrequire [\"fileinto\"];\n\nif header :contains \"subject\" \"zero\" {\n    stop;\n}\n" + strings.SplitN(guardedScript, "\n\n", 2)[1]
+			f.Sieve[0].Blob = sieveBlobOf(changed)
+			f.Blobs[f.Sieve[0].Blob] = changed
+			f.SieveState++
+			if err := do(s, seen, r.Name); !errors.Is(err, errRulesChanged) {
+				t.Errorf("the gesture: %v, want the rules changed", err)
+			}
+			if f.scriptText(id) != changed || len(f.SieveSets) != 0 {
+				t.Errorf("a block was touched:\n%s", f.scriptText(id))
+			}
+		})
+	}
+}
+
+func TestAGestureOnTheBlockShownGoes(t *testing.T) {
+	s, f, ctx := rulesStore(t)
+	id := f.addScript("fluid-ng", guardedScript, true)
+	r, seen := readByPage(t, s, ctx, 2)
+	if err := s.DeleteRule(seen, mail.Incoming, r.Name); err != nil {
+		t.Fatalf("the gesture: %v", err)
+	}
+	if text := f.scriptText(id); strings.Contains(text, `"deux"`) || !strings.Contains(text, `"un"`) {
+		t.Errorf("the block shown goes, the other stays:\n%s", text)
+	}
+	// What a page that said nothing does is as before: by the name.
+	if err := s.DeleteRule(ctx, mail.Incoming, "Banque"); err != nil {
+		t.Errorf("a page that says nothing: %v", err)
+	}
+}
+
+func TestARuleChangedElsewhereIsNotTheOneShown(t *testing.T) {
+	s, f, ctx := rulesStore(t)
+	id := f.addScript("fluid-ng", guardedScript, true)
+	r, _ := readByPage(t, s, ctx, 0) // Banque
+	changed := strings.Replace(guardedScript, `"facture"`, `"devis"`, 1)
+	f.Sieve[0].Blob = sieveBlobOf(changed)
+	f.Blobs[f.Sieve[0].Blob] = changed
+	f.SieveState++
+	if err := s.DeleteRule(mail.WithRulesSeen(ctx, mail.RulesSeen{Print: r.Print}), mail.Incoming, "Banque"); !errors.Is(err, errRulesChanged) {
+		t.Errorf("a rule changed meanwhile: %v", err)
+	}
+	if f.scriptText(id) != changed {
+		t.Error("the rule changed elsewhere is touched")
+	}
+}
+
+// The state the core gives for SieveScript is the account's counter: a message that arrives moves it. It is not a change of the script.
+func TestAMessageArrivingBetweenThePageAndTheGestureRefusesNothing(t *testing.T) {
+	for gesture, do := range theGestures {
+		t.Run(gesture, func(t *testing.T) {
+			s, f, ctx := rulesStore(t)
+			id := f.addScript("fluid-ng", guardedScript, true)
+			r, seen := readByPage(t, s, ctx, 2)
+			f.SieveState += 3 // messages arrive, are read, are sorted
+			if err := do(s, seen, r.Name); err != nil {
+				t.Fatalf("the gesture: %v", err)
+			}
+			if f.scriptText(id) == guardedScript && gesture != "save" {
+				t.Error("nothing was written")
+			}
+		})
+	}
+}
+
+// getsAt makes the account move (a message arrives) right after the reading of the scripts of the given rank, counting from the gesture's own.
+func getsAt(f *fakeCore, rank int, what func()) {
+	n := 0
+	f.AfterSieveGet = func() {
+		n++
+		if n == rank {
+			what()
+		}
+	}
+}
+
+func TestAMessageArrivingBetweenTheReadingAndTheWritingRefusesNothing(t *testing.T) {
+	s, f, ctx := rulesStore(t)
+	id := f.addScript("fluid-ng", guardedScript, true)
+	// The first reading is the gesture's, the second the writing's: the message arrives right after it, and the core says its state moved.
+	getsAt(f, 2, func() { f.SieveState++ })
+	if err := s.SaveRule(ctx, mail.Incoming, "", aRule("Neuve", "")); err != nil {
+		t.Fatalf("the rule: %v", err)
+	}
+	if !strings.Contains(f.scriptText(id), "Neuve") {
+		t.Errorf("the rule was not written:\n%s", f.scriptText(id))
+	}
+}
+
+func TestAScriptChangedAtTheSameInstantStaysRefused(t *testing.T) {
+	s, f, ctx := rulesStore(t)
+	id := f.addScript("fluid-ng", guardedScript, true)
+	changed := guardedScript + "\nif true { keep; }\n"
+	getsAt(f, 2, func() {
+		f.Sieve[0].Blob = sieveBlobOf(changed)
+		f.Blobs[f.Sieve[0].Blob] = changed
+		f.SieveState++
+	})
+	if err := s.SaveRule(ctx, mail.Incoming, "", aRule("Neuve", "")); !errors.Is(err, errRulesChanged) {
+		t.Errorf("the rule: %v", err)
+	}
+	if f.scriptText(id) != changed || len(f.SieveSets) != 0 {
+		t.Errorf("what another client wrote was overwritten:\n%s", f.scriptText(id))
+	}
+}
+
+func TestAnAccountThatKeepsMovingGivesUpSaying(t *testing.T) {
+	s, f, ctx := rulesStore(t)
+	id := f.addScript("fluid-ng", guardedScript, true)
+	n := 0
+	f.AfterSieveGet = func() {
+		if n++; n >= 2 {
+			f.SieveState++
+		}
+	}
+	err := s.SaveRule(ctx, mail.Incoming, "", aRule("Neuve", ""))
+	if !errors.Is(err, errRulesBusy) || errors.Is(err, errRulesChanged) {
+		t.Errorf("the rule: %v, want its own message", err)
+	}
+	if f.scriptText(id) != guardedScript || len(f.SieveSets) != 0 {
+		t.Errorf("something was written:\n%s", f.scriptText(id))
+	}
+	if n != 1+writeTries {
+		t.Errorf("%d readings, want %d: the gesture's, then one for each try", n, 1+writeTries)
+	}
+}
+
+// The writing makes the choice of the script again on what it reads: the one that runs, else the webmail's, else none.
+func TestTheWritingRefusesAnotherScriptMadeTheOneThatRuns(t *testing.T) {
+	cases := map[string]func(f *fakeCore){
+		"another script turned on": func(f *fakeCore) {
+			f.Sieve[0].Active, f.Sieve[1].Active = false, true
+		},
+		"the script turned on by another": func(f *fakeCore) {
+			f.Sieve[0].Active = true
+		},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			s, f, ctx := rulesStore(t)
+			f.addScript("fluid-ng", guardedScript, name == "another script turned on")
+			f.addScript("autre", "keep;\n", false)
+			st, err := s.loadRules(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			change(f)
+			f.SieveState++
+			st.sc.Items = append(st.sc.Items, itemOf(aRule("X", "")))
+			if err := s.writeScript(ctx, st); !errors.Is(err, errRulesChanged) {
+				t.Errorf("writeScript = %v", err)
+			}
+			if len(f.SieveSets) != 0 {
+				t.Errorf("a script was written: %v", f.SieveSets)
+			}
+		})
+	}
+}
+
+func TestTheWritingRefusesTheFirstScriptMadeAndTurnedOnByAnother(t *testing.T) {
+	s, f, ctx := rulesStore(t)
+	st, err := s.loadRules(ctx) // no script: the first rule would make one
+	if err != nil || st.script != nil {
+		t.Fatalf("loadRules: %v, %v", st.script, err)
+	}
+	f.addScript("celui de l'autre", "keep;\n", true)
+	f.SieveState++
+	st.sc.Items = append(st.sc.Items, itemOf(aRule("X", "")))
+	if err := s.writeScript(ctx, st); !errors.Is(err, errRulesChanged) {
+		t.Errorf("writeScript = %v", err)
+	}
+	if len(f.SieveSets) != 0 || len(f.Sieve) != 1 || f.scriptText(f.Sieve[0].ID) != "keep;\n" {
+		t.Errorf("our script was made and turned on in its place: %v, %d scripts", f.SieveSets, len(f.Sieve))
+	}
+}

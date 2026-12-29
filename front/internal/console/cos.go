@@ -53,7 +53,7 @@ func (s *Server) renameCOS(w http.ResponseWriter, r *http.Request, se *session) 
 	rg := s.rights(ctx, se, admin.TargetCOS, c.Name)
 	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("nom")))
 	again := func(status int, pb *problem) {
-		s.render(w, r, se, status, "cos", page{Section: "cos", Title: c.Name, Problem: pb, Data: cosView{COS: c, Rights: rg, MCPKind: s.mcpKind(r, se)}})
+		s.render(w, r, se, status, "cos", page{Section: "cos", Title: c.Name, Problem: pb, Data: cosView{COS: c, Rights: rg, MCPKind: s.mcpKind(r, se), EWSOffered: s.ewsOffered()}})
 	}
 	switch {
 	case !rg.Can("renameCos"):
@@ -102,7 +102,7 @@ func (s *Server) deleteCOS(w http.ResponseWriter, r *http.Request, se *session) 
 	lg := lang(r)
 	target := s.prefix + "/cos/" + url.PathEscape(c.Name)
 	again := func(status int, pb *problem) {
-		s.render(w, r, se, status, "cos", page{Section: "cos", Title: c.Name, Problem: pb, Data: cosView{COS: c, Rights: rg, MCPKind: s.mcpKind(r, se)}})
+		s.render(w, r, se, status, "cos", page{Section: "cos", Title: c.Name, Problem: pb, Data: cosView{COS: c, Rights: rg, MCPKind: s.mcpKind(r, se), EWSOffered: s.ewsOffered()}})
 	}
 	switch {
 	case !se.who.Global || !rg.Can("deleteCos"):

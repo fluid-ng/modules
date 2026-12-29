@@ -82,7 +82,7 @@ func (s *Store) ExportCalendar(ctx context.Context, id string) (*mail.Attachment
 		if errors.As(err, &me) {
 			switch me.Type {
 			case "overQuota":
-				return nil, errUploadFull
+				return nil, errExportTooBig
 			case "requestTooLarge":
 				return nil, errCalendarTooLong
 			case "invalidArguments":
@@ -150,7 +150,7 @@ func (s *Store) parseCalendar(ctx context.Context, j *jmapSession, cal coreCalen
 	}
 	switch {
 	case len(got.NotFound) > 0:
-		return nil, ErrBadAnswer // the blob the front has just uploaded
+		return nil, errImportGone // the core dropped the file between the upload and the reading
 	case len(got.NotParsable) > 0:
 		return nil, errCalendarNotRead
 	}

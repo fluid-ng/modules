@@ -1,3 +1,4 @@
+<!-- Copyright (C) 2026 Christophe BAILLON <cb@eyona.com> and <dev@fluid-ng.com> -->
 # Essais sur la VM FOSS : commandes à jouer
 
 Les 41 essais de la [conception, § 9](conception.md#9-essais-sur-la-vm-foss), puis la console contre le vrai
@@ -428,7 +429,7 @@ sur chaque fichier avant de l'effacer.
 
 | # | Geste | Attendu |
 |---|---|---|
-| C1 | se connecter avec `admin-c` (pas de second facteur) | refus « sans second facteur » ; `mailbox.log` montre un `EndSessionRequest` juste après l'`AuthRequest` |
+| C1 | se connecter avec `admin-c` (pas de second facteur) | avec `-require-second-factor` : refus « sans second facteur », et `mailbox.log` montre un `EndSessionRequest` juste après l'`AuthRequest` ; sans l'option (le défaut) : session ouverte, et le journal d'audit dit « without a second factor » |
 | C2 | se connecter avec `fluid-ng-exporter` | refus 403 qui nomme le compte technique ; `EndSessionRequest` au journal. L'exporteur ne lit pas son propre `zimbraIsSystemAccount` (pas `accountInfo`) : la console ne peut pas le distinguer d'un compte sans second facteur, et son message couvre les deux cas |
 | C3 | se connecter avec `admin-b`, puis le code | session ouverte ; seul `essai-a.test` est listé |
 | C4 | créer un compte dans `essai-a.test` | créé ; deux lignes au journal, `intention` puis `resultat` `ok` |
@@ -488,7 +489,7 @@ Rôles donnés, retirés et créés : avec la version qui les porte, après la 0
 | C42 | « Versions de TLS du proxy » : ajouter `TLSv1.1`, plus de 5 minutes après la connexion ; puis la remettre comme avant | le récapitulatif avertit (obsolète), puis mot de passe et code ; `zmprov gcf zimbraReverseProxySSLProtocols` le montre ; remis de même |
 | C43 | « Adresses de confiance » : ajouter `0.0.0.0/0`, puis `192.0.2.10` | le premier refusé, rien d'écrit ; le second : récapitulatif « Ajoutés : 192.0.2.10 », confirmation, `zmprov gcf zimbraMailTrustedIP` le montre ; le retirer |
 | C44 | « Connexion en clair » d'IMAP à oui, sans continuer ; `zmprov gs <serveur> zimbraImapCleartextLoginEnabled` sur un serveur qui la règle lui-même | le récapitulatif avertit (mots de passe en clair) et nomme les serveurs qui ont leur propre valeur ; Annuler : rien d'écrit |
-| C45 | « Certificats », en administrateur global ; puis `zmcertmgr viewdeployedcrt` en zimbra | les mêmes certificats par service (noms, émetteur, `notAfter`) ; l'état suit la date ; un serveur sans MTA n'a pas de ligne `mta` ; `zmcertmgr` montre aussi `imapd`, même sans le service : la carte de chaque serveur dit qu'il n'est pas lu, à la place d'une ligne |
+| C45 | « Certificats », en administrateur global, une fois les certificats lus (`?wait=1`) ; puis `zmcertmgr viewdeployedcrt` en zimbra | les mêmes certificats par service (noms, émetteur, `notAfter`) ; l'état suit la date ; un serveur sans MTA n'a pas de ligne `mta` ; `zmcertmgr` montre aussi `imapd`, même sans le service : la carte de chaque serveur dit qu'il n'est pas lu, à la place d'une ligne |
 | C46 | la fiche de la classe `default`, plus de 5 minutes après la connexion : le quota, puis la longueur minimale du mot de passe de 6 à 8 (de sa valeur à une autre) | le quota s'écrit sans confirmation ; pour la longueur, mot de passe et code demandés, le résumé dit « 6 → 8 », un mauvais code n'écrit rien ; `zmprov gc default zimbraPasswordMinLength` donne 8 ; remettre les deux |
 | C47 | sur un instantané de la VM : « Certificat commercial » du serveur, une demande pour `<serveur>` et `webmail-<passage>.<domaine du serveur>` (Zimbra refuse un nom sans suffixe public, comme `.test`), organisation `Essai "A"`, puis `Essai A` ; plus de 5 minutes après la connexion | le guillemet refusé, rien de créé ; puis récapitulatif, mot de passe et code ; `zmcertmgr viewcsr comm` en zimbra montre le sujet et les deux noms ; `zmprov -l gs -e <serveur> zimbraSSLPrivateKey` a changé (lu dans LDAP : par SOAP, mailboxd répond depuis son cache du serveur) ; au journal `certificate.csr` |
 | C48 | « Télécharger la demande », la signer avec `autorite-essai.py`, puis coller le certificat et l'intermédiaire seuls ; puis ajouter une clé privée ; puis le tout avec la racine | la demande téléchargée est celle de `/opt/zimbra/ssl/zimbra/commercial/commercial.csr` ; racine manquante nommée ; clé privée refusée et non réaffichée ; puis récapitulatif (noms, émetteur, empreinte SHA-256 comme `openssl x509 -fingerprint -sha256`) |

@@ -1,0 +1,14 @@
+# Ce que chaque programme de cmd/ a le droit de lier : les paquets et les modules qui ne sont ni la bibliothèque standard ni ce module.
+# Une ligne par dossier de cmd/ : « <dossier> <entrée> <entrée> … ». Une entrée est un chemin d'import ou un module, et vaut par égalité exacte
+# avec le paquet lié ou son module. Une ligne sans entrée dit que le programme ne lie rien d'autre.
+# La construction du paquet lit ce fichier : un dossier de cmd/ sans ligne, ou une ligne pour un dossier absent, l'arrête, comme un programme
+# qui lierait un paquet hors de sa liste. TestEveryCommandHasItsListOfWhatItMayLink le dit dès la suite.
+admin golang.org/x/text golang.org/x/net/html golang.org/x/net/html/atom golang.org/x/net/html/charset golang.org/x/net/idna
+admin-acme golang.org/x/crypto golang.org/x/net
+admin-acme-actions
+console2 rsc.io/qr
+convert
+fluid-ng-gateway github.com/aymerick/douceur github.com/gorilla/css github.com/microcosm-cc/bluemonday github.com/yuin/goldmark golang.org/x/net golang.org/x/text
+fluid-ng-spell
+fluid-ng-text github.com/aymerick/douceur github.com/gorilla/css github.com/microcosm-cc/bluemonday golang.org/x/net golang.org/x/text
+front github.com/aymerick/douceur github.com/gorilla/css github.com/microcosm-cc/bluemonday github.com/yuin/goldmark golang.org/x/net golang.org/x/text rsc.io/qr

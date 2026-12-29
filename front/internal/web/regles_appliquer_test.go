@@ -383,3 +383,26 @@ func TestDemoFolderMessagesResume(t *testing.T) {
 		t.Errorf("%d dans la réception, %d listés : %v ; restés %d", n, len(all), all, count())
 	}
 }
+
+// Le serveur applique une règle par son nom : avec deux règles de ce nom on ne sait pas laquelle il lancerait, et une règle peut supprimer des
+// messages. Rien n'est proposé ni lancé, et la page dit de renommer l'une des deux.
+func TestApplyRefusesAnAmbiguousName(t *testing.T) {
+	st := newRuleStore(250, 10000)
+	for _, v := range []string{"un", "deux"} {
+		st.Rules_ = append(st.Rules_, mail.Rule{Name: "Doublon", Active: true, All: true, Delete: true,
+			Conditions: []mail.Condition{{Field: mail.FieldSubject, Comparison: mail.CompContains, Value: v}}})
+	}
+	h := serverWith(t, st)
+	res, body := get(t, h, applyAddress+"?nom=Doublon", nil)
+	if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "Deux filtres portent ce nom") || strings.Contains(body, `id="a-dossier"`) {
+		t.Errorf("le formulaire : %d %s", res.StatusCode, body)
+	}
+	res, _ = sendForm(t, h, applyAddress, url.Values{"nom": {"Doublon"}, "dossier": {"900"}, "etape": {"lancer"}, "vus": {"0"}, "modifies": {"0"}, "total": {"250"}, "depuis": {""}})
+	if res.StatusCode != http.StatusUnprocessableEntity || len(*st.applied) != 0 {
+		t.Errorf("l'application : %d, lancée %v", res.StatusCode, *st.applied)
+	}
+	// Une règle au nom unique s'applique toujours.
+	if res, _ := get(t, h, applyAddress+"?nom=Factures", nil); res.StatusCode != http.StatusOK {
+		t.Errorf("un nom unique : %d", res.StatusCode)
+	}
+}

@@ -93,7 +93,8 @@ func TestACalendarOfAShareIsNotShared(t *testing.T) {
 	}
 }
 
-// The account answers an invitation of an event of its calendar: its own participant's answer, for the event or one date; sent to no one.
+// The account answers an invitation of an event of its calendar: its own participant's answer, for the event or one date; the core sends it to
+// the organizer, unless the person asks not to notify.
 func TestRespondToAnEventOfTheCalendar(t *testing.T) {
 	s, f, ctx := withWrites(t)
 	f.CalEvents = append(f.CalEvents, newEvent("iv", "Cours", "2026-12-21T18:00:00", "Europe/Paris", "PT1H", []string{"cal-a"}, map[string]any{
@@ -110,10 +111,13 @@ func TestRespondToAnEventOfTheCalendar(t *testing.T) {
 		t.Errorf("one date: %+v", p)
 	}
 	if set := f.Sets[len(f.Sets)-1]; set["sendSchedulingMessages"] != false {
-		t.Errorf("no answer is sent: %+v", set)
+		t.Errorf("the person asked not to notify: nothing is sent: %+v", set)
 	}
 	if err := s.RespondInvitation(ctx, "iv", "", "ACCEPT", mail.InviteReply{}); err != nil {
 		t.Fatal(err)
+	}
+	if set := f.Sets[len(f.Sets)-1]; set["sendSchedulingMessages"] != true {
+		t.Errorf("the REPLY goes to the organizer: %+v", set)
 	}
 	if p := lastUpdate(f, "iv"); p["participants/k2/participationStatus"] != "accepted" {
 		t.Errorf("the whole series: %+v", p)

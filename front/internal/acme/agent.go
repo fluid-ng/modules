@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/fluid-ng/modules/front/internal/dialect"
+	"github.com/fluid-ng/modules/front/internal/maildns"
 )
 
 const (
@@ -92,6 +93,8 @@ type Agent struct {
 	Gestures *Gestures
 	// Names makes the rule of the names for one run of the controls (Views.Rule).
 	Names func() (*Rule, error)
+	// Mail makes the checker of what a domain's mail needs, for one run (Views.Mail).
+	Mail func() *maildns.Checker
 	// Route is the model of the probes: each run copies it, with Challenges and the addresses of the
 	// server's name.
 	Route Route
@@ -110,6 +113,9 @@ type Agent struct {
 	// summary is the last summary of the controls, kept for "Obtenir". Who holds act alone reads
 	// and writes it.
 	summary *summary
+	// mailTurn: the mail checks that run at once (maxMailChecks).
+	mailTurn chan struct{}
+	mailOnce sync.Once
 	// orders: the order under way in the background, which holds act.
 	orders sync.WaitGroup
 	// op is the last order, for GET /etat, under opMu.
@@ -192,6 +198,8 @@ func (a *Agent) Handler() http.Handler {
 		{"POST", "/reload", "/recharger", a.reload},
 		{"POST", "/self-signed", "/autosigne", a.selfSigned},
 		{"POST", "/withdraw", "/retirer", a.withdraw},
+		{"POST", "/mail-checks", "", a.mailChecks},
+		{"POST", "/dkim", "", a.dkim},
 	} {
 		mux.HandleFunc(rt.method+" "+rt.path, rt.h)
 		if rt.former != "" {

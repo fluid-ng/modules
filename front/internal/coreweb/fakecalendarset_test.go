@@ -17,7 +17,8 @@ import (
 //   - an update by the synthetic id of a date changes nothing a date takes from its series (occurrenceFixed): invalidProperties;
 //   - a patch that goes into an object that is not there is invalidPatch (RFC 8620, 5.3);
 //   - the destruction of a synthetic id takes the date out of its series (an excluded override);
-//   - sendSchedulingMessages true with participants other than the account is noSupportedScheduleMethods.
+//   - sendSchedulingMessages true is noSupportedScheduleMethods when f.Unreachable says that someone of the event has no calendar address (the
+//     core cannot send to them); the messages themselves are not made, the test reads the arguments (f.Sets).
 
 // participantMembers are the members of a Participant of jscalendarbis-25, as the core reads them: a role is one string, the organizer has isOwner.
 var participantMembers = []string{"@type", "name", "email", "description", "descriptionContentType", "sendTo", "kind", "role", "isOwner", "participationStatus",
@@ -76,6 +77,16 @@ func (f *fakeCore) calendarSetMethod(name string, args map[string]any) (any, boo
 			return nil, false
 		}
 		return f.eventExport(args), true
+	case "CalendarEvent/answerOffered":
+		f.Answered = append(f.Answered, args)
+		if f.AnswerMakes != nil {
+			f.CalEvents = append(f.CalEvents, f.AnswerMakes)
+		}
+		var id any
+		if f.AnswerEventID != "" {
+			id = f.AnswerEventID
+		}
+		return map[string]any{"accountId": args["accountId"], "oldState": "s", "newState": "s2", "eventId": id}, true
 	case "CalendarEvent/set":
 		return f.eventSetCall(args), true
 	case "CalendarEvent/copy":
@@ -155,8 +166,8 @@ func (f *fakeCore) eventSetCall(args map[string]any) any {
 		if parts := jobj(c["participants"]); len(parts) > 0 && c["organizerCalendarAddress"] == nil {
 			c["organizerCalendarAddress"] = "mailto:a@example.org"
 		}
-		if send && len(jobj(c["participants"])) > 1 {
-			notCreated[cid] = map[string]any{"type": "noSupportedScheduleMethods"}
+		if send && (f.Unreachable || f.NoSchedule) {
+			notCreated[cid] = f.scheduleRefusal()
 			continue
 		}
 		id := fmt.Sprintf("n%d", len(f.CalEvents)+1)
@@ -180,7 +191,32 @@ func (f *fakeCore) eventSetCall(args map[string]any) any {
 		created[cid] = map[string]any{"id": id, "uid": c["uid"]}
 	}
 	for id, p := range jobj(args["update"]) {
-		patch := p.(map[string]any)
+		patch := maps.Clone(p.(map[string]any)) // the call keeps what was asked: the flag is taken out of the copy
+		// The flag scheduleForceSend of a participant (RFC 8984, 4.4.6) is read and not kept, as the real core does: it is taken out of the
+		// patch, `updated` says the participants whenever it was set (even when nothing goes out), and a value that is no boolean is refused.
+		forced, badFlag := map[string]bool{}, false
+		for path, v := range patch {
+			if rest, ok := strings.CutPrefix(path, "participants/"); ok && strings.HasSuffix(rest, "/scheduleForceSend") {
+				if _, isBool := v.(bool); !isBool {
+					badFlag = true
+				}
+				forced[strings.TrimSuffix(rest, "/scheduleForceSend")] = true
+				delete(patch, path)
+			}
+		}
+		if badFlag {
+			notUpdated[id] = invalid("participants")
+			continue
+		}
+		if len(forced) > 0 {
+			f.Forced = append(f.Forced, ForcedSend{ID: id, Participants: slices.Sorted(maps.Keys(forced)), Sent: send})
+		}
+		told := func() any {
+			if len(forced) > 0 {
+				return map[string]any{"participants": nil}
+			}
+			return nil
+		}
 		base, key, synthetic := strings.Cut(id, "_")
 		var target map[string]any
 		for _, e := range f.CalEvents {
@@ -190,6 +226,12 @@ func (f *fakeCore) eventSetCall(args map[string]any) any {
 		}
 		if target == nil {
 			notUpdated[id] = map[string]any{"type": "notFound"}
+			continue
+		}
+		// The core refuses the whole update, as soon as a guest is forced, when a guest it tells has no calendar address (schedule.go: addressless
+		// looks at every participant, the forced or not): nothing is written, nothing is sent.
+		if len(forced) > 0 && send && addresslessGuest(target) {
+			notUpdated[id] = f.scheduleRefusal()
 			continue
 		}
 		if !synthetic {
@@ -212,11 +254,15 @@ func (f *fakeCore) eventSetCall(args map[string]any) any {
 					continue
 				}
 			}
+			if send && (f.Unreachable || f.NoSchedule) {
+				notUpdated[id] = f.scheduleRefusal()
+				continue
+			}
 			seq, _ := target["sequence"].(float64)
 			after["sequence"] = seq + 1
 			clear(target)
 			maps.Copy(target, after)
-			updated[id] = nil
+			updated[id] = told()
 			continue
 		}
 		// A date of a series: the patch is read on the occurrence, and what it changes is written as an override.
@@ -269,8 +315,10 @@ func (f *fakeCore) eventSetCall(args map[string]any) any {
 			maps.Copy(merged, ov)
 			ov = merged
 		}
-		overrides[rid] = ov
-		updated[id] = nil
+		if len(forced) == 0 || len(ov) > 0 || prior != nil { // a flag alone leaves no override: the core empties what it made
+			overrides[rid] = ov
+		}
+		updated[id] = told()
 	}
 	for _, id := range strs(args["destroy"]) {
 		base, key, synthetic := strings.Cut(id, "_")
@@ -278,6 +326,8 @@ func (f *fakeCore) eventSetCall(args map[string]any) any {
 		switch {
 		case idx < 0:
 			notDestroyed[id] = map[string]any{"type": "notFound"}
+		case send && (f.Unreachable || f.NoSchedule): // a destruction sends a CANCEL, or a message to the organizer
+			notDestroyed[id] = f.scheduleRefusal()
 		case !synthetic:
 			f.CalEvents = slices.Delete(f.CalEvents, idx, idx+1)
 			destroyed = append(destroyed, id)
@@ -325,4 +375,39 @@ func (f *fakeCore) eventCopyCall(args map[string]any) any {
 		created[cid] = map[string]any{"id": "copy-" + c["id"].(string)}
 	}
 	return map[string]any{"fromAccountId": args["fromAccountId"], "accountId": args["accountId"], "oldState": "s", "newState": "s1", "created": created, "notCreated": map[string]any{}}
+}
+
+// scheduleRefusal is what the core answers a sending it refuses, with its own words: a server that sends none (noSchedule), or a guest it
+// cannot send to (unreachable).
+func (f *fakeCore) scheduleRefusal() map[string]any {
+	if f.NoSchedule {
+		return map[string]any{"type": "noSupportedScheduleMethods", "description": "this server sends no scheduling message"}
+	}
+	return map[string]any{"type": "noSupportedScheduleMethods", "description": "a participant has no calendar address this server sends to"}
+}
+
+// addresslessGuest says whether an event has a guest the server tells (not the owner, not one that sends its own messages) with no calendar address of
+// mailto:, as the core's addressless sees it: the participants of the event and those of each of its overrides.
+func addresslessGuest(e map[string]any) bool {
+	lists := []any{e["participants"]}
+	for _, ov := range jobj(e["recurrenceOverrides"]) {
+		lists = append(lists, jobj(ov)["participants"])
+	}
+	for _, list := range lists {
+		for _, p := range jobj(list) {
+			g := jobj(p)
+			if g == nil {
+				continue // a participant an override takes out
+			}
+			agent, _ := g["scheduleAgent"].(string)
+			agent = strings.ToLower(agent)
+			if g["isOwner"] == true || agent == "client" || agent == "none" {
+				continue
+			}
+			if a, _ := g["calendarAddress"].(string); !strings.HasPrefix(strings.ToLower(a), "mailto:") {
+				return true
+			}
+		}
+	}
+	return false
 }

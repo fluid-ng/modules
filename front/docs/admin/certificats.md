@@ -1445,6 +1445,8 @@ déployer.
 
   Jamais une clé, ni un jeton, ni la sortie entière de zmcertmgr. La page montre ses 50 dernières lignes, par
   `GET /evenements` (§ 3.7). Une lecture, de l'état ou des lignes, n'y écrit rien ; son refus faute d'un droit, si.
+  La console les range par opération (la `commande`) : une rangée, avec son résultat, et ses lignes à déplier. Quand le
+  certificat est posé et que la suite a échoué, la rangée le dit, et propose de recharger si c'est le dernier geste.
 - **Ses lignes**, dans cet ordre, un champ vide omis :
 
   | Champ | Contenu |
@@ -1634,7 +1636,7 @@ Ce que les vérifications ont rendu :
 - V8 : Zimbra prend une clé EC P-256 partout, et la 0.8 reste en RSA (§ 4.1) ;
 - V9 : avec son nom dans le certificat, autodiscover rend l'adresse d'ActiveSync sur 443 (§ 5.2) ;
 - V10 : elle confirme le choix des serveurs de la vue interne (§ 5.2) ;
-- V12 : `postfix reload` seul fait basculer le MTA, qui passe dans `recharger` (§ 6.10) ;
+- V12 : `postfix reload` seul fait basculer le MTA, qui passe dans `recharger` (§ 6.10). **Établi sur un Zimbra d'origine** avec `postfix reload`, puis **refait sur le produit**, dont le sudoers ne laisse à zimbra que `zmpostfix`, avec `sudo -n /opt/zimbra/libexec/zmpostfix reload` : après une émission, l'étape du journal de l'agent vaut 0 (« zmproxyctl reload : 0 ; sudo -n …/zmpostfix reload : 0 », environ une seconde), les ports 25 (STARTTLS), 465 et 587 servent la nouvelle empreinte comme le 443, et les pids du maître de postfix, d'amavisd et de saslauthd sont ceux d'avant ;
 - V13 : après une relance, l'arrêt de la machine est propre et tout revient au démarrage, et la 10.1 ne pose que
   `zimbra.service` (§ 3.3).
 
@@ -1725,7 +1727,7 @@ Un paquet à la fois, sans réseau. Aucun échange ACME réel : ceux-là vont su
   - le retour en arrière sur un échec, vers le jeu d'avant ou l'auto-signé, et `commercial.key` remis ;
   - l'auto-signé qui échoue à `createcrt` ou à `deploycrt self` : le retour vers le jeu commercial en service, ou
     vers l'auto-signé qu'il remplaçait, `retour/` vidé ensuite ; et le cas où rien n'est en service ;
-  - `recharger` : `zmproxyctl reload`, puis `postfix reload` par sudo avec ses arguments exacts, et l'arrêt à
+  - `recharger` : `zmproxyctl reload`, puis `zmpostfix reload` (ou `postfix reload` sans l'enveloppeur) par sudo avec ses arguments exacts, et l'arrêt à
     l'étape qui échoue ;
   - un `deploycrt` qui ne rend pas la main : arrêté à la borne avec l'enfant qu'il a lancé, puis le retour ;
   - la copie du précédent, gardée seulement si le jeu est en service, que la clé va avec le certificat et que la

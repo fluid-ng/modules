@@ -31,7 +31,10 @@ const (
 const sessionTTL = 2 * time.Minute
 
 // folderTTL is how long the map of the folders is kept: a page reads them for its sidebar, and its other calls
-// need the same map.
+// need the same map. The limit is these twenty seconds: a folder or a label another client has just made is not in it until then, and a list
+// (the sidebar, the choice of a folder to move to) does not show it before. A call that names it reads the core once more before it refuses
+// (mailboxesHaving), and the form of a rule asks for a fresh read of the folders (mail.WithFreshFolders), as it is a rare page opened often
+// just after a folder was made elsewhere.
 const folderTTL = 20 * time.Second
 
 // maxSessions bounds what is kept.
@@ -58,6 +61,9 @@ type jmapSession struct {
 	// trusted is the trusted list of the core, read at trustedAt (reglages.go).
 	trusted   []string
 	trustedAt time.Time
+	// prefs are the account's Preferences, read at prefsAt (reglages.go): the settings the pages offer and show.
+	prefs   *prefsRow
+	prefsAt time.Time
 }
 
 type jmapAccount struct {

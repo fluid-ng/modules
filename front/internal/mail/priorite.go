@@ -27,6 +27,29 @@ func ImportanceOfFlags(flags string) Importance {
 	return ImportanceNormal
 }
 
+// ImportanceOfFields reads a message's importance from its header fields, for a source that has no flag (the core): X-Priority when
+// its first token is a digit from 1 to 5 (the words after it, as « (Highest) », are not read): 1 and 2 are high, 4 and 5 low, 3
+// normal; else Importance (RFC 2156), without its case or its blanks: high or low, anything else normal. When the two disagree
+// X-Priority wins, if it can be read: it is the one the front writes, with Importance and in agreement, and the one Classic reads.
+func ImportanceOfFields(xPriority, importance string) Importance {
+	if f := strings.Fields(xPriority); len(f) > 0 && len(f[0]) >= 1 && f[0][0] >= '1' && f[0][0] <= '5' && (len(f[0]) == 1 || f[0][1] < '0' || f[0][1] > '9') {
+		switch f[0][0] {
+		case '1', '2':
+			return ImportanceHigh
+		case '4', '5':
+			return ImportanceLow
+		}
+		return ImportanceNormal
+	}
+	switch strings.ToLower(strings.TrimSpace(importance)) {
+	case "high":
+		return ImportanceHigh
+	case "low":
+		return ImportanceLow
+	}
+	return ImportanceNormal
+}
+
 // ReadImportance reads the composer's choice; what it does not know is normal.
 func ReadImportance(v string) Importance {
 	if p := Importance(v); p == ImportanceHigh || p == ImportanceLow {

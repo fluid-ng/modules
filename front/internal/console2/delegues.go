@@ -15,8 +15,6 @@ import (
 // server. Only an administrator of the server names or removes one, and both want a fresh proof. An account is named by its
 // primary address, which the service's search resolves, and a page says whose account it is before the gesture is made.
 
-const tplDelegates = "delegues"
-
 func (s *Server) routesDelegates(mux *http.ServeMux) {
 	p := s.prefix
 	mux.HandleFunc("GET "+p+"/domaines/{id}/delegues", s.require(s.serverOnly(s.delegatesPage)))
@@ -90,7 +88,7 @@ func (s *Server) delegatesPage(w http.ResponseWriter, r *http.Request, se *sessi
 		v.Draft, se.draft = se.draft, nil
 	}
 	s.mu.Unlock()
-	s.render(w, r, se, http.StatusOK, tplDelegates, view{Title: lang(r).Tf("Delegates of %s", d.Domain), Section: secDomains, Data: v})
+	show(s, w, r, se, http.StatusOK, tplDelegates, v, opts{Title: lang(r).Tf("Delegates of %s", d.Domain), Section: secDomains})
 }
 
 // delegateFind resolves the address typed: an account has it as its primary address, or the form comes back saying none
@@ -131,10 +129,10 @@ func (s *Server) delegateFind(w http.ResponseWriter, r *http.Request, se *sessio
 		return
 	}
 	l := lang(r)
-	s.render(w, r, se, http.StatusOK, tplConfirm, view{Title: l.Tf("Make %s a delegate", found.Address), Section: secDomains, Data: confirmView{
+	show(s, w, r, se, http.StatusOK, tplConfirm, confirmView{
 		Intro: l.Tf(msgDelegateAdding, found.Address, d.Domain), Action: s.delegatesBack(id) + "/nommer",
 		Label: l.T("Make a delegate"), Back: s.delegatesBack(id), Keep: l.T("Cancel"), Plain: true,
-		Fields: []kv{{"compte", found.Account}}}})
+		Fields: []kv{{"compte", found.Account}}}, opts{Title: l.Tf("Make %s a delegate", found.Address), Section: secDomains})
 }
 
 func (s *Server) delegateAdd(w http.ResponseWriter, r *http.Request, se *session) {
@@ -182,9 +180,9 @@ func (s *Server) delegateRemovePage(w http.ResponseWriter, r *http.Request, se *
 		name = a.ID
 	}
 	l := lang(r)
-	s.render(w, r, se, http.StatusOK, tplConfirm, view{Title: l.Tf("Take away the delegation of %s", name), Section: secDomains, Data: confirmView{
+	show(s, w, r, se, http.StatusOK, tplConfirm, confirmView{
 		Intro: l.Tf(msgDelegateRemoving, name, d.Domain), Action: s.delegatesBack(id) + "/" + url.PathEscape(account) + "/retirer",
-		Label: l.T("Take away the delegation"), Back: s.delegatesBack(id)}})
+		Label: l.T("Take away the delegation"), Back: s.delegatesBack(id)}, opts{Title: l.Tf("Take away the delegation of %s", name), Section: secDomains})
 }
 
 func (s *Server) delegateRemove(w http.ResponseWriter, r *http.Request, se *session) {

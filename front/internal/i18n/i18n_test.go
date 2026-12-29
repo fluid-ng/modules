@@ -88,7 +88,7 @@ func TestLookup(t *testing.T) {
 	for in, want := range map[string]string{
 		"fr": "fr", "FR": "fr", "fr_CA": "fr", "fr-ca": "fr", " fr ": "fr",
 		"pt_BR": "pt-br", "pt_PT": "", "en": "en", "en_US": "en", "en-GB": "en",
-		"de": "", "": "", "../fr": "", "fr/x": "", "fr\x00": "", strings.Repeat("a", 36): "", "f r": "",
+		"ja": "", "": "", "../fr": "", "fr/x": "", "fr\x00": "", strings.Repeat("a", 36): "", "f r": "",
 	} {
 		l, ok := Lookup(in)
 		if want == "" {
@@ -105,7 +105,7 @@ func TestLookup(t *testing.T) {
 
 func TestChoose(t *testing.T) {
 	withTable(t, "fr", map[string]string{})
-	if got := Choose("", "de", "fr").Code(); got != "fr" {
+	if got := Choose("", "ja", "fr").Code(); got != "fr" {
 		t.Error("the first language of ours")
 	}
 	if got := Choose("en_US", "fr").Code(); got != "en" {
@@ -203,11 +203,21 @@ func TestLocaleFilesAreSound(t *testing.T) {
 			if !reflect.DeepEqual(verbs(src), verbs(v)) {
 				t.Errorf("%s: %q: verbs %v, the key has %v", e.Name(), k, verbs(v), verbs(src))
 			}
+			// A text joined to another keeps the space that separates them.
+			// French may add one, before a colon; none is lost.
+			if want, got := edges(src), edges(v); (want[0] != "" && got[0] == "") || (want[1] != "" && got[1] == "") {
+				t.Errorf("%s: %q: the translation lost the space the key begins or ends with", e.Name(), k)
+			}
 			if !reflect.DeepEqual(valueNames(src), valueNames(v)) {
 				t.Errorf("%s: %q: value names %q, the key has %q", e.Name(), k, valueNames(v), valueNames(src))
 			}
 		}
 	}
+}
+
+// edges is the space s begins and ends with.
+func edges(s string) [2]string {
+	return [2]string{s[:len(s)-len(strings.TrimLeft(s, " \t\n"))], s[len(strings.TrimRight(s, " \t\n")):]}
 }
 
 // valueNames is the words between backquotes of s, sorted, as a translation may move them; a

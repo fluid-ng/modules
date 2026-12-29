@@ -5,8 +5,8 @@
   </aside>
   <div class="tiroir-voile" data-action="tiroir"></div>
 
-  <section class="liste" id="liste-fichiers" aria-label="{{t "Files"}}" data-fichiers="{{.Base}}" data-dossier-fichiers="{{.Opened.ID}}"{{if .Editable}} data-depot-fichiers="{{.Base}}/deposer"{{end}}>
-    <div class="liste-tete"><h1 title="{{.Opened.Name}}">{{.Opened.Name}}</h1>
+  <section class="liste" id="liste-fichiers" role="main" aria-label="{{t "Files"}}" data-fichiers="{{.Base}}" data-dossier-fichiers="{{.Opened.ID}}"{{if .Editable}} data-depot-fichiers="{{.Base}}/deposer"{{end}}>
+    <span id="principal" tabindex="-1"></span><div class="liste-tete"><h1 title="{{.Opened.Name}}">{{.Opened.Name}}</h1>
       <div class="filtres">
         <a class="chip{{if egal .NameSort ""}} on{{end}}" href="{{.SortLink ""}}">{{t "Name"}}</a>
         <a class="chip{{if egal .NameSort "date"}} on{{end}}" href="{{.SortLink "date"}}">{{t "Date"}}</a>

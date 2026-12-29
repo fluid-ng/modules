@@ -255,12 +255,13 @@ func (a *Agent) restartNow(w http.ResponseWriter, r *http.Request) {
 	}
 	a.orders.Add(1)
 	handed = true
+	accepted := a.lastOperation() // before the order runs on: the answer says it as it was accepted
 	go func() {
 		defer a.orders.Done()
 		defer a.act.Unlock()
 		a.restartEnd(rs, a.restartSteps(ctx, rs))
 	}()
-	writeJSON(w, http.StatusAccepted, a.lastOperation())
+	writeJSON(w, http.StatusAccepted, accepted)
 }
 
 // begun makes rs the operation GET /etat follows.

@@ -83,7 +83,7 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request, se *session) {
 		if !s.readAlerts(w, r, se, who, &v) {
 			return
 		}
-		s.render(w, r, se, http.StatusOK, "accueil", view{Title: "Home", Section: "accueil", Data: v})
+		show(s, w, r, se, http.StatusOK, pgHome, v, opts{Title: "Home", Section: "accueil"})
 		return
 	}
 	if !s.readAlerts(w, r, se, who, &v) {
@@ -108,7 +108,7 @@ func (s *Server) homePage(w http.ResponseWriter, r *http.Request, se *session) {
 	} else {
 		v.Services = sv.Services
 	}
-	s.render(w, r, se, http.StatusOK, "accueil", view{Title: "Home", Section: "accueil", Data: v})
+	show(s, w, r, se, http.StatusOK, pgHome, v, opts{Title: "Home", Section: "accueil"})
 }
 
 // alertsOf reads the alerts in progress off the state of the server: the core that does not serve, and each server the

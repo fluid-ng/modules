@@ -69,6 +69,7 @@ func main() {
 	gatewaySocket := flag.String("gateway", "", "Unix socket front.sock of fluid-ng-gateway: Settings › Security shows the applications connected to the mailbox, and removes what can no longer be used")
 	measure := flag.Bool("measure", false, "each response says, in the Server-Timing header and the log, the calls it made to Zimbra and how long they took: for measuring, not in service")
 	imagesProxy := flag.Bool("images-proxy", false, "a mail's remote images go through the front, which hides the reader's IP address from the origin server; the server must be able to go out over HTTP and HTTPS")
+	languageDrafts := flag.Bool("language-drafts", false, "the languages whose texts no native speaker has reviewed yet (German, Italian, Spanish) are chosen by the browser and offered in the language setting: for the people who review them on a test server, off in service")
 	importMax := flag.Int64("import-max", 2048, "maximum size of an imported archive (Settings › Import/Export), in MB: the front refuses a heavier archive, which bounds the space and the time an import takes on the server")
 	source := flag.String("source-code", web.DefaultSource, "address of this front's source code, shown in Help and at the foot of the sign-in page, as the AGPL requires; {commit} becomes the binary's commit there, or HEAD if it is unknown")
 	classic := flag.String("classic", "", "address of Classic, a path on the same origin as Zimbra (/?client=advanced): the sign-in page offers to open it, with the same session, and the choice stays with the account; empty: no choice")
@@ -96,6 +97,7 @@ func main() {
 	l := i18n.Process() // FLUID_NG_LANG, English by default
 	flag.Usage = cli.Usage(flag.CommandLine, l, l.Tf("Usage of %s:", flag.CommandLine.Name()))
 	flag.Parse()
+	i18n.ShowDrafts(*languageDrafts)
 	// Empty, the setting is the default link: the package passes it as its configuration holds it.
 	*source = cmp.Or(*source, web.DefaultSource)
 

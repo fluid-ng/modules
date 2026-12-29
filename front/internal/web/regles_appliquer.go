@@ -71,6 +71,10 @@ func (s *Server) ruleFolders(ctx context.Context) ([]mail.Folder, error) {
 	return out, err
 }
 
+// errRuleNameTwice is said when two rules bear the name an application is asked for: the server applies a rule by its name, and which of the two it
+// would run is not known, a rule can delete messages.
+var errRuleNameTwice = mail.Say(i18n.New("Two filters have this name: rename one of them before applying it."))
+
 // ruleNamed reads the rule the request names.
 func (s *Server) ruleNamed(ctx context.Context, set mail.FilterSet, name string) (mail.Rule, error) {
 	rules, err := s.store.Rules(ctx, set)
@@ -78,6 +82,9 @@ func (s *Server) ruleNamed(ctx context.Context, set mail.FilterSet, name string)
 		return mail.Rule{}, err
 	}
 	i := slices.IndexFunc(rules, func(r mail.Rule) bool { return r.Name == name })
+	if i >= 0 && slices.ContainsFunc(rules[i+1:], func(r mail.Rule) bool { return r.Name == name }) {
+		return mail.Rule{}, errRuleNameTwice
+	}
 	if i < 0 {
 		return mail.Rule{}, mail.ErrNotFound
 	}

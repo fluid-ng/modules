@@ -13,11 +13,10 @@
 #
 # NAME is the name on Zimbra's certificate, under which the gateway reaches the proxy (443) and the
 # MTA authentication port (7073) on the loopback; by default the configuration in place, then
-# zimbra_server_hostname. The authority is the system's when it verifies both, Zimbra's ca.pem
-# otherwise: the service reads one authority alone on those two ports (the system's when ca_file is
-# empty, that file only otherwise), so the file is kept only for a certificate the system does not
-# know. Mailboxd's administration port (7071), which the service's administration client reads
-# with the system's authorities and the file together, verifies by either.
+# zimbra_server_hostname. The service trusts the system's authorities and its ca_file together, and always
+# checks the name: each port verifies by either. ca_file is a copy of Zimbra's ca.pem whenever there is one,
+# even when the system is enough: a public certificate posed later, or a return to Zimbra's own, needs no
+# new install.
 #
 # Exit codes:
 #   0  done, or (status) module active and sound
@@ -344,10 +343,10 @@ check_7073() {
 # tls_ok <authority file, or empty for the system's> <port>: curl checks the certificate this
 # machine serves on that port, on the loopback, under $NAME. Only a GET without credentials goes.
 #
-# With a file, that file alone verifies, as the service reads it on 443 and 7073: --cacert alone leaves curl its
-# own directory of authorities (the system's, on Ubuntu), and the certificate of a public authority would pass
-# for a ca.pem that does not carry it. An empty directory given as --capath takes it away (a directory that
-# does not exist does the same, when no temporary one can be made).
+# With a file, that file alone verifies: --cacert alone leaves curl its own directory of authorities (the
+# system's, on Ubuntu). An empty directory given as --capath takes it away (a directory that does not exist
+# does the same, when no temporary one can be made). The system and the file are asked one after the other
+# (port_verifies), so that a refusal says which of the two failed.
 #
 # TLS_TRIES (default 1: one try) says how many times a failed connection is tried again, TLS_PAUSE seconds apart
 # (default 10). Every failure of curl is tried again but the two that answer about the certificate: 51 and 60 (not
@@ -376,36 +375,45 @@ tls_ok() {
   return $rc
 }
 
-# verifies <authority file, or empty for the system's>: the proxy and the MTA authentication port, under $NAME.
+# port_verifies <authority file, or empty> <port>: the service takes the system's authorities and the file
+# together: the port verifies when either does.
+port_verifies() {
+  tls_ok "" "$2" || { [ -n "$1" ] && tls_ok "$1" "$2"; }
+}
+
+# verifies <authority file, or empty>: the proxy and the MTA authentication port, under $NAME.
 verifies() {
-  tls_ok "$1" "$PROXY_PORT" && tls_ok "$1" "$MTA_AUTH_PORT"
+  port_verifies "$1" "$PROXY_PORT" && port_verifies "$1" "$MTA_AUTH_PORT"
 }
 
-# admin_verifies <authority file, or empty>: mailboxd's administration port, under $NAME. The service's
-# administration client takes the system's authorities and the file together (zimbra.NewAdminClient): it
-# verifies when either does.
+# admin_verifies <authority file, or empty>: mailboxd's administration port, under $NAME.
 admin_verifies() {
-  tls_ok "" "$ADMIN_PORT" || { [ -n "$1" ] && tls_ok "$1" "$ADMIN_PORT"; }
+  port_verifies "$1" "$ADMIN_PORT"
 }
 
-# The authority: the system's, when it verifies both ports under $NAME, Zimbra's ca.pem otherwise
-# (CA_FILE, then the copy the service will read, empty for the system's). The system's first: the
-# service reads one authority alone, and a ca.pem that carried a public intermediate would break at
-# the next renewal. The gateway cannot read /opt/zimbra: it gets a copy. ca.pem is read as zimbra,
-# whose file it is, and only its certificates are kept, in $BEFORE/zimbra-ca.pem. Fails when
-# neither verifies.
+# The authorities of the service: the system's, and a copy of Zimbra's ca.pem whenever there is one (CA_FILE,
+# the copy the service will read; empty without a ca.pem). The gateway cannot read /opt/zimbra: it gets a copy.
+# ca.pem is read as zimbra, whose file it is, and only its certificates are kept, in $BEFORE/zimbra-ca.pem.
+# Fails when a port verifies by neither.
 choose_authority() {
   # The proxy may be restarting (a deployment of the Let's Encrypt agent, for one): 6 tries, 10 s apart.
-  local TLS_TRIES=${TLS_TRIES:-6} TLS_PAUSE=${TLS_PAUSE:-10}
+  local TLS_TRIES=${TLS_TRIES:-6} TLS_PAUSE=${TLS_PAUSE:-10} copy=""
   CA_FILE="" TLS_SYS="" TLS_COPY="not tried"
-  verifies "" && return 0
-  TLS_SYS=$TLS_LAST
-  [ -e "$ZIMBRA_CA" ] || return 1
-  as_zimbra "head -c 262144 $ZIMBRA_CA" >"$BEFORE/zimbra-ca.raw" 2>/dev/null
-  sed -n '/^-----BEGIN CERTIFICATE-----$/,/^-----END CERTIFICATE-----$/p' "$BEFORE/zimbra-ca.raw" | tr -d '\r' >"$BEFORE/zimbra-ca.pem"
-  [ -s "$BEFORE/zimbra-ca.pem" ] || return 1
-  verifies "$BEFORE/zimbra-ca.pem" || { TLS_COPY=$TLS_LAST; return 1; }
-  CA_FILE=$CA_COPY
+  if [ -e "$ZIMBRA_CA" ]; then
+    as_zimbra "head -c 262144 $ZIMBRA_CA" >"$BEFORE/zimbra-ca.raw" 2>/dev/null
+    sed -n '/^-----BEGIN CERTIFICATE-----$/,/^-----END CERTIFICATE-----$/p' "$BEFORE/zimbra-ca.raw" | tr -d '\r' >"$BEFORE/zimbra-ca.pem"
+    [ ! -s "$BEFORE/zimbra-ca.pem" ] || copy=$BEFORE/zimbra-ca.pem
+  fi
+  if ! verifies ""; then
+    TLS_SYS=$TLS_LAST
+    [ -n "$copy" ] || return 1
+    verifies "$copy" || { TLS_COPY=$TLS_LAST; return 1; }
+  elif [ -n "$copy" ]; then
+    # A file without a readable certificate (curl's 77) is not kept: the service would refuse to read it.
+    TLS_TRIES=1 tls_ok "$copy" "$PROXY_PORT"
+    [ $? -ne 77 ] || copy=""
+  fi
+  [ -z "$copy" ] || CA_FILE=$CA_COPY
 }
 
 # Whether the service's own configuration (its ca_file, its server_name, and its admin_soap when it has one)
@@ -425,6 +433,7 @@ zimbra_tls_ok() {
 # route a moment after the reload: 10 s at most.
 route_served() {
   local i code ca=()
+  # --cacert alone leaves curl its own directory of authorities (the system's): both are taken, as the service does.
   [ -z "$CA_FILE" ] || ca=(--cacert "$CA_FILE")
   for i in 1 2 3 4 5 6 7 8 9 10; do
     code=$(curl -s -o /dev/null -D "$BEFORE/headers" -w '%{http_code}' --max-time 5 --noproxy '*' --proto =https "${ca[@]}" \
@@ -554,7 +563,7 @@ install_module() {
   NAME=$name
 
   if ! choose_authority; then
-    error "Zimbra cannot be verified under the name $NAME, neither by the system authorities nor by its ca.pem, on 127.0.0.1:$PROXY_PORT (proxy) and 127.0.0.1:$MTA_AUTH_PORT (failed port and curl code: system authorities ${TLS_SYS:-none}, ca.pem copy $TLS_COPY; 7 refused, 16 or 92 HTTP/2 error, 28 timeout, 51 or 60 certificate not verified; every code but 51 and 60 was tried again): are the proxy and mailboxd started? certificate name (--zimbra-name)? or the two ports under two different authorities (the service reads one)? Nothing is installed."
+    error "Zimbra cannot be verified under the name $NAME, neither by the system authorities nor by its ca.pem, on 127.0.0.1:$PROXY_PORT (proxy) and 127.0.0.1:$MTA_AUTH_PORT (failed port and curl code: system authorities ${TLS_SYS:-none}, ca.pem copy $TLS_COPY; 7 refused, 16 or 92 HTTP/2 error, 28 timeout, 51 or 60 certificate not verified; every code but 51 and 60 was tried again): are the proxy and mailboxd started? certificate name (--zimbra-name)? Nothing is installed."
     exit 3
   fi
 
@@ -659,7 +668,7 @@ install_module() {
     error "nginx does not lead /mcp to the service after 10 s: previous state restored"
     exit 5
   fi
-  out="Zimbra's ca.pem"
+  out="system authorities and Zimbra's ca.pem"
   [ -n "$CA_FILE" ] || out="system authorities"
   front="webmail: $FRONT_SOCKET"
   webmail_here || front="no webmail ($FRONT_USER absent): its connected applications are not visible"

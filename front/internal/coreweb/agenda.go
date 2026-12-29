@@ -401,9 +401,10 @@ func (s *Store) WriteTimezone(ctx context.Context, id string) error {
 	return nil
 }
 
-// CalendarPrefs are the front's own: the core keeps no calendar setting of the account, but its time zone. The first day of the
-// week is the language's and the country's (CLDR), without a setting; the working hours are not offered (they come with the
-// availabilities) and the pages show Classic's default week; the rest is the front's default.
+// CalendarPrefs are the account's, as the core keeps them in its Preferences: the view the calendar opens on, the first day of the week
+// (the language's while the account has none), the working hours, the length of a new event, the declined events and the numbers of the
+// weeks. A core that does not give them leaves the front's default, which is the week from the language's first day and Classic's
+// working hours; the reminder and the calendar of a new event are the front's own (the core keeps neither).
 func (s *Store) CalendarPrefs(ctx context.Context) (mail.CalendarPrefs, error) {
 	j, _, err := s.jmapSession(ctx)
 	if err != nil {
@@ -412,7 +413,5 @@ func (s *Store) CalendarPrefs(ctx context.Context) (mail.CalendarPrefs, error) {
 	if !j.calendarsOffered() {
 		return mail.CalendarPrefs{}, mail.ErrNotOffered
 	}
-	p := mail.DefaultCalendarPrefs()
-	p.FirstDay = mail.FirstDayOf(i18n.From(ctx).Code())
-	return p, nil
+	return s.calendarPrefs(ctx), nil
 }

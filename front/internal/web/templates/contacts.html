@@ -5,7 +5,7 @@
   </aside>
   <div class="tiroir-voile" data-action="tiroir"></div>
 
-  <section class="liste" aria-label="{{t "Contacts"}}"{{if .Selectable}} data-fiches="{{lien "/contacts/c/" .AddressBook.ID}}" data-carnet="{{.AddressBook.ID}}"{{end}}>
+  <section class="liste" id="principal" role="main" tabindex="-1" aria-label="{{t "Contacts"}}"{{if .Selectable}} data-fiches="{{lien "/contacts/c/" .AddressBook.ID}}" data-carnet="{{.AddressBook.ID}}"{{end}}>
     <div class="liste-tete"><h1 title="{{.AddressBook.Name}}">{{.AddressBook.Name}}</h1>
       {{if .Exportable}}<div class="filtres">
         <button class="chip chip-bouton" type="button" data-palette="exporter" data-id="{{.AddressBook.ID}}" title="{{t "Download this address book, as vCard or CSV"}}">{{t "Export"}}</button>
@@ -176,7 +176,7 @@
     <nav id="lateral" class="lateral-nav" aria-label="{{t "Address books"}}">{{template "lateral-contacts" .}}</nav>
   </aside>
   <div class="tiroir-voile" data-action="tiroir"></div>
-  <section class="liste" aria-label="{{t "Distribution lists"}}">
+  <section class="liste" id="principal" role="main" tabindex="-1" aria-label="{{t "Distribution lists"}}">
     <div class="liste-tete"><h1>{{t "Distribution lists"}}</h1></div>
     <ul id="lignes" class="lignes" role="list">{{range .Lists}}<li>
       <a class="ligne ligne-contact{{if $.List}}{{if egal .Address $.List.List.Address}} sel{{end}}{{end}}" href="{{lien "/contacts/listes/" .Address}}" hx-get="{{lien "/contacts/listes/" .Address}}" hx-target="#lecture" hx-swap="innerHTML" hx-push-url="true" data-ligne>

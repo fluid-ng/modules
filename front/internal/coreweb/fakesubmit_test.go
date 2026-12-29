@@ -189,10 +189,17 @@ func (f *fakeCore) submissionSet(args map[string]any) (any, any) {
 			update[email] = patches[ref]
 		}
 	}
-	if len(update) == 0 || f.SkipThen {
+	destroy := []string{}
+	for _, ref := range strs(args["onSuccessDestroyEmail"]) {
+		if email, ok := done[strings.TrimPrefix(ref, "#")]; ok && !slices.Contains(destroy, email) {
+			destroy = append(destroy, email)
+			delete(update, email) // an Email destroyed is not updated
+		}
+	}
+	if len(update) == 0 && len(destroy) == 0 || f.SkipThen {
 		return res, nil
 	}
-	return res, f.emailSet(map[string]any{"accountId": args["accountId"], "update": update})
+	return res, f.emailSet(map[string]any{"accountId": args["accountId"], "update": update, "destroy": destroy})
 }
 
 // submissionQuery plays EmailSubmission/query (RFC 8621, 7.3) on the filters the front uses: emailIds, and NOT undoStatus.
@@ -505,6 +512,11 @@ func (f *fakeCore) tagSet(args map[string]any) any {
 // accountCaps are the capabilities of the token's own account.
 func (f *fakeCore) accountCaps() map[string]any {
 	c := map[string]any{capMail: map[string]any{}, capQuota: map[string]any{}}
+	sub := map[string]any{"maxDelayedSend": f.maxDelayed()}
+	if !f.NoFutureRelease { // the extension HOLDFOR is, with its longest interval and its latest date (RFC 4865)
+		sub["submissionExtensions"] = map[string]any{"FUTURERELEASE": []string{strconv.FormatInt(f.maxDelayed(), 10), "2030-01-02T03:04:05Z"}}
+	}
+	c[capSubmission] = sub
 	if f.Tags != nil && !f.NoAccountTags {
 		c[capTags] = map[string]any{}
 	}
@@ -513,6 +525,13 @@ func (f *fakeCore) accountCaps() map[string]any {
 	}
 	if f.Calendars != nil {
 		c[capCalendars] = map[string]any{}
+	}
+	if f.Sched != nil {
+		flags := map[string]any{}
+		for k, v := range f.Sched {
+			flags[k] = v
+		}
+		c[capScheduling] = flags
 	}
 	if f.Vacation != nil {
 		c[capVacation] = map[string]any{}

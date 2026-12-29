@@ -36,10 +36,11 @@ func NewSet(parse func(funcs template.FuncMap) (*template.Template, error)) (*Se
 
 // NewSetLang is NewSet for a parse that needs the language itself, not only its template functions: it
 // builds the functions that say a word of the interface (a right, a day) for that language.
+// Drafts have their set too, for a place that offers them by its own rule (Get).
 func NewSetLang(parse func(l *Lang) (*template.Template, error)) (*Set, error) {
 	s := &Set{by: map[string]*template.Template{}}
-	for _, code := range Available() {
-		l, _ := Lookup(code)
+	for _, code := range All() {
+		l, _ := Get(code)
 		t, err := parse(l)
 		if err != nil {
 			return nil, fmt.Errorf("i18n: templates for %s: %w", code, err)

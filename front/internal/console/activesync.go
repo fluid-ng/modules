@@ -92,7 +92,12 @@ func classSetting(a *admin.Account, cos []admin.COS, domainDefault string, domai
 }
 
 func newActiveSyncView(a *admin.Account, rg admin.Rights, class string, classKnown bool) activeSyncView {
-	v := activeSyncView{Can: rg.CanSet(mobileSync), Own: strings.ToUpper(strings.TrimSpace(a.Attrs.Get(mobileSync)))}
+	return newOpeningView(a, rg, mobileSync, class, classKnown)
+}
+
+// newOpeningView: the setting of an account for an attribute that opens an access, ActiveSync's or Exchange's.
+func newOpeningView(a *admin.Account, rg admin.Rights, attr, class string, classKnown bool) activeSyncView {
+	v := activeSyncView{Can: rg.CanSet(attr), Own: strings.ToUpper(strings.TrimSpace(a.Attrs.Get(attr)))}
 	if v.Own != "TRUE" && v.Own != "FALSE" {
 		v.Own = ""
 	}
